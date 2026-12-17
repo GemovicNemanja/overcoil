@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:overcoil:spec:results:diagnostic:1",
+  "title": "Results diagnostic",
+  "description": "A fault this area found in a result file, an artifact directory or a saved example case. Each code is stated beside the rule it enforces, in result-file.md, run-directories.md or examples.md. A reader emits diagnostics in the order those documents give, and a document that fails an earlier stage produces no diagnostic from a later one.",
+  "type": "object",
+  "required": ["code", "severity", "field"],
+  "additionalProperties": false,
+  "properties": {
+    "code": {
+      "type": "string",
+      "enum": [
+        "result_missing",
+        "result_too_large",
+        "result_encoding_invalid",
+        "result_json_invalid",
+        "result_version_missing",
+        "result_version_unsupported",
+        "result_field_missing",
+        "result_field_unknown",
+        "result_field_type",
+        "result_value_not_allowed",
+        "result_value_length",
+        "result_item_count",
+        "result_number_unsupported",
+        "result_depth_exceeded",
+        "deliverable_path_invalid",
+        "deliverable_outside_run",
+        "deliverable_unresolved",
+        "deliverable_protected",
+        "link_url_invalid",
+        "artifact_budget_exhausted",
+        "artifact_entry_skipped",
+        "artifact_count_exceeded",
+        "example_too_large",
+        "example_encoding_invalid",
+        "example_json_invalid",
+        "example_version_missing",
+        "example_version_unsupported",
+        "example_field_missing",
+        "example_field_unknown",
+        "example_field_type",
+        "example_value_not_allowed",
+        "example_value_length",
+        "example_value_format",
+        "example_value_range",
+        "example_item_count",
+        "example_number_unsupported",
+        "example_assertion_conflict",
+        "example_pattern_invalid",
+        "example_param_unknown",
+        "example_param_missing",
+        "example_param_invalid",
+        "example_param_sensitive",
+        "example_path_outside_case",
+        "example_file_missing",
+        "example_verifier_unusable",
+        "verify_input_too_large"
+      ]
+    },
+    "severity": {
+      "description": "An error makes what it names unusable; a warning never does.",
+      "type": "string",
+      "enum": ["error", "warning"]
+    },
+    "field": {
+      "description": "An RFC 6901 JSON Pointer into the document the code names, or null when the fault is the document itself rather than one of its members.",
+      "type": ["string", "null"],
+      "pattern": "^(/.*)?$"
+    },
+    "message": {
+      "description": "Text for a person. Conformance tests don't compare it.",
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

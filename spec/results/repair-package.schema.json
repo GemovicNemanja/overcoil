@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:overcoil:spec:results:repair-package:1",
+  "title": "Repair package, version 1",
+  "description": "What an agent is given so it can propose a revision: the command as it stands, what the run did, the facts about the environment it ran in, and the person's note. corrections.md states what is left out and what is masked. This is the object the protocol's repair.build and repair.get carry in `package`.",
+  "type": "object",
+  "required": ["overcoil_repair_package", "command", "run", "environment", "note"],
+  "additionalProperties": false,
+  "properties": {
+    "overcoil_repair_package": {"const": 1},
+    "command": {
+      "type": "object",
+      "required": ["command_id", "name", "full_file_revision", "executable_digest", "source"],
+      "additionalProperties": false,
+      "properties": {
+        "command_id": {"$ref": "#/$defs/command_id"},
+        "name": {"type": "string", "minLength": 1, "maxLength": 256},
+        "full_file_revision": {
+          "description": "The revision a proposed revision is written against. A proposal against another one is a conflict.",
+          "$ref": "#/$defs/digest"
+        },
+        "executable_digest": {"$ref": "#/$defs/digest"},
+        "source": {"type": "string", "maxLength": 1048576}
+      }
+    },
+    "run": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "run_id", "state", "inputs", "process_outcome", "task_outcome", "result", "result_diagnostics", "output"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "run_id": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/run_id"},
+            "state": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/run_state"},
+            "inputs": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/bound_inputs"},
+            "process_outcome": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/process_outcome"},
+            "task_outcome": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/task_outcome"},
+            "result": {
+              "oneOf": [
+                {"$ref": "urn:overcoil:spec:results:result:1#/$defs/normalized"},
+                {"$ref": "urn:overcoil:spec:results:result:2#/$defs/normalized"},
+                {"$ref": "urn:overcoil:spec:results:result:3#/$defs/normalized"},
+                {"type": "null"}
+              ]
+            },
+            "result_diagnostics": {
+              "type": "array",
+              "items": {"$ref": "urn:overcoil:spec:results:diagnostic:2"}
+            },
+            "output": {
+              "description": "Captured stdout and stderr, redacted and cut to the bound corrections.md gives.",
+              "type": "object",
+              "required": ["stdout", "stderr", "truncated"],
+              "additionalProperties": false,
+              "properties": {
+                "stdout": {"type": "string", "maxLength": 65536},
+                "stderr": {"type": "string", "maxLength": 65536},
+                "truncated": {"type": "boolean"}
+              }
+            }
+          }
+        },
+        {"type": "null"}
+      ]
+    },
+    "environment": {
+      "description": "Facts about the run's surroundings, as names and versions. No value of any variable appears here.",
+      "type": "object",
+      "required": [
+        "overcoil_version", "macos_version", "bash_version", "cwd", "executable", "profiles", "env_names", "secret_slots"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "overcoil_version": {"type": "string", "minLength": 1, "maxLength": 64},
+        "macos_version": {"type": "string", "minLength": 1, "maxLength": 64},
+        "bash_version": {"type": ["string", "null"], "maxLength": 64},
+        "cwd": {"type": ["string", "null"], "maxLength": 1024},
+        "executable": {
+          "description": "The absolute path the run's top-level executable resolved to, or null when it didn't resolve.",
+          "type": ["string", "null"],
+          "maxLength": 1024
+        },
+        "profiles": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "required": ["name", "revision"],
+            "additionalProperties": false,
+            "properties": {
+              "name": {"type": "string", "minLength": 1, "maxLength": 64},
+              "revision": {
+                "description": "The profile revision the run used, as the environment area writes it.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            }
+          }
+        },
+        "env_names": {
+          "description": "The names of the variables the run received, in ascending byte order.",
+          "type": "array",
+          "maxItems": 256,
+          "items": {"type": "string", "minLength": 1, "maxLength": 256}
+        },
+        "secret_slots": {
+          "description": "The names of the slots granted to the run. A slot name grants nothing and is never a value.",
+          "type": "array",
+          "maxItems": 64,
+          "items": {"type": "string", "minLength": 1, "maxLength": 64}
+        }
+      }
+    },
+    "note": {
+      "description": "What the person wrote about what went wrong: at most 16,384 bytes of UTF-8, the bound repair.build accepts.",
+      "type": ["string", "null"],
+      "maxLength": 16384
+    }
+  },
+  "$defs": {
+    "command_id": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id"},
+    "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  }
+}

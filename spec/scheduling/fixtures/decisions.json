@@ -1,0 +1,121 @@
+{
+  "description": "Schedule decisions over the approval channel, against the schedule's state, the command's approval in force and whether its present file is the version that approval admits, as schedules.md states them. Each world names a schedule and its command; a case names its world and the decision. Only pausing and resuming are decided about a schedule: enabling, reconnecting, editing and removing one are the approval of a version, decision.admit or, for a new timing from the Schedules window, decision.set_schedule_timing, so decision.schedule refuses each with invalid_params at /params/decision/kind. `presence_required` says whether an accepted decision needs a presence assertion, which records.json decides for the record it appends, and is null for a refusal, since the rules refuse it before presence is read; the assertion's own checks are the policy area's.",
+  "worlds": {
+    "enabled": {
+      "schedule": { "state": "enabled", "cause": null, "generation": 2, "revision": 3, "inputs": { "folder": "reports" } },
+      "command": {
+        "current_generation": 2,
+        "policy": "allow_scoped",
+        "file_admitted": true,
+        "scope": { "kind": "exact", "inputs": { "folder": "reports" } }
+      }
+    },
+    "paused-by-person": {
+      "schedule": { "state": "paused", "cause": "person", "generation": 2, "revision": 3, "inputs": { "folder": "reports" } },
+      "command": {
+        "current_generation": 2,
+        "policy": "allow_scoped",
+        "file_admitted": true,
+        "scope": { "kind": "exact", "inputs": { "folder": "reports" } }
+      }
+    },
+    "paused-by-runtime": {
+      "schedule": { "state": "paused", "cause": "interrupted_run", "generation": 2, "revision": 3, "inputs": { "folder": "reports" } },
+      "command": {
+        "current_generation": 2,
+        "policy": "allow_scoped",
+        "file_admitted": true,
+        "scope": { "kind": "exact", "inputs": { "folder": "reports" } }
+      }
+    },
+    "needs-review": {
+      "schedule": { "state": "needs_review", "cause": "file_changed", "generation": 3, "revision": 3, "inputs": { "folder": "reports" } },
+      "command": {
+        "current_generation": 3,
+        "policy": "allow_scoped",
+        "file_admitted": false,
+        "scope": { "kind": "any_valid" }
+      }
+    }
+  },
+  "cases": [
+    {
+      "name": "pause",
+      "covers": "a person pauses an enabled schedule with no presence, appending an enablement with enabled false",
+      "input": {"json": {"world": "enabled", "decision": {"kind": "pause"}}},
+      "expected": {"accepted": true, "code": null, "reason": null, "presence_required": false, "record": "schedule_enablement", "state": "paused", "cause": "person", "revision": 3}
+    },
+    {
+      "name": "pause-a-schedule-that-needs-review",
+      "covers": "only an enabled schedule is paused",
+      "input": {"json": {"world": "needs-review", "decision": {"kind": "pause"}}},
+      "expected": {"accepted": false, "code": "schedule_refused", "reason": "state_mismatch", "presence_required": null, "record": null, "state": "needs_review", "cause": "file_changed", "revision": 3}
+    },
+    {
+      "name": "resume-after-a-person-paused",
+      "covers": "a resume of a person's pause appends its enablement naming the generation in force, with no presence",
+      "input": {"json": {"world": "paused-by-person", "decision": {"kind": "resume", "generation": 2}}},
+      "expected": {"accepted": true, "code": null, "reason": null, "presence_required": false, "record": "schedule_enablement", "state": "enabled", "cause": null, "revision": 3}
+    },
+    {
+      "name": "resume-after-the-runtime-paused",
+      "covers": "a resume of the runtime's pause, while its enablement holds, appends nothing",
+      "input": {"json": {"world": "paused-by-runtime", "decision": {"kind": "resume", "generation": 2}}},
+      "expected": {"accepted": true, "code": null, "reason": null, "presence_required": false, "record": null, "state": "enabled", "cause": null, "revision": 3}
+    },
+    {
+      "name": "resume-against-a-newer-approval",
+      "covers": "a person's pause holds through a new version, and a resume names the generation that version's approval started, with no presence",
+      "input": {"json": {"world": "paused-by-person", "command": {"current_generation": 3, "scope": {"kind": "any_valid"}}, "decision": {"kind": "resume", "generation": 3}}},
+      "expected": {"accepted": true, "code": null, "reason": null, "presence_required": false, "record": "schedule_enablement", "state": "enabled", "cause": null, "revision": 3}
+    },
+    {
+      "name": "resume-against-a-touch-id-approval",
+      "covers": "a version that asks for Touch ID on every run never runs on a schedule, so its schedule isn't resumed",
+      "input": {"json": {"world": "paused-by-person", "command": {"current_generation": 3, "policy": "confirm", "scope": null}, "decision": {"kind": "resume", "generation": 3}}},
+      "expected": {"accepted": false, "code": "schedule_refused", "reason": "policy_not_allow_scoped", "presence_required": null, "record": null, "state": "paused", "cause": "person", "revision": 3}
+    },
+    {
+      "name": "resume-with-a-superseded-generation",
+      "covers": "a resume names the generation in force",
+      "input": {"json": {"world": "paused-by-person", "command": {"current_generation": 3}, "decision": {"kind": "resume", "generation": 2}}},
+      "expected": {"accepted": false, "code": "schedule_refused", "reason": "generation_not_current", "presence_required": null, "record": null, "state": "paused", "cause": "person", "revision": 3}
+    },
+    {
+      "name": "resume-against-a-changed-file",
+      "covers": "a schedule resumes only against the version its approval admits, so a changed file runs nothing until it is approved",
+      "input": {"json": {"world": "paused-by-person", "command": {"file_admitted": false}, "decision": {"kind": "resume", "generation": 2}}},
+      "expected": {"accepted": false, "code": "schedule_refused", "reason": "file_changed", "presence_required": null, "record": null, "state": "paused", "cause": "person", "revision": 3}
+    },
+    {
+      "name": "resume-a-schedule-that-needs-review",
+      "covers": "only a paused schedule is resumed; one under review comes back when its file's version is approved",
+      "input": {"json": {"world": "needs-review", "decision": {"kind": "resume", "generation": 3}}},
+      "expected": {"accepted": false, "code": "schedule_refused", "reason": "state_mismatch", "presence_required": null, "record": null, "state": "needs_review", "cause": "file_changed", "revision": 3}
+    },
+    {
+      "name": "enable-is-the-versions-approval",
+      "covers": "enabling is approving the version whose file holds the schedule, not a decision of its own",
+      "input": {"json": {"world": "needs-review", "decision": {"kind": "enable", "generation": 3}}},
+      "expected": {"accepted": false, "code": "invalid_params", "reason": null, "presence_required": null, "record": null, "state": "needs_review", "cause": "file_changed", "revision": 3}
+    },
+    {
+      "name": "reconnect-is-the-versions-approval",
+      "covers": "a schedule under review comes back with its file's approved version, so reconnecting isn't a decision",
+      "input": {"json": {"world": "needs-review", "decision": {"kind": "reconnect", "generation": 3}}},
+      "expected": {"accepted": false, "code": "invalid_params", "reason": null, "presence_required": null, "record": null, "state": "needs_review", "cause": "file_changed", "revision": 3}
+    },
+    {
+      "name": "edit-is-a-new-version",
+      "covers": "editing a schedule is editing its file, which a new version's approval revises",
+      "input": {"json": {"world": "enabled", "decision": {"kind": "edit", "revision": 3, "timing": {"kind": "daily", "times": ["10:00"], "time_zone": "Europe/Belgrade"}, "inputs": {"folder": "reports"}, "missed": {"policy": "skip"}}}},
+      "expected": {"accepted": false, "code": "invalid_params", "reason": null, "presence_required": null, "record": null, "state": "enabled", "cause": null, "revision": 3}
+    },
+    {
+      "name": "remove-is-a-new-version",
+      "covers": "removing a schedule is approving a version whose file no longer holds it",
+      "input": {"json": {"world": "enabled", "decision": {"kind": "remove"}}},
+      "expected": {"accepted": false, "code": "invalid_params", "reason": null, "presence_required": null, "record": null, "state": "enabled", "cause": null, "revision": 3}
+    }
+  ]
+}

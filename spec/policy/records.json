@@ -1,0 +1,137 @@
+{
+  "policy_record": 1,
+  "kinds": [
+    {
+      "kind": "admission",
+      "decision": "A person approves a command's current executable content together with everything it relies on and the buttons its file lists.",
+      "presence": "required",
+      "supersedes": { "kinds": ["admission", "run_policy"], "key": ["command_id"] },
+      "revokes": [],
+      "only_at_seq_1": false
+    },
+    {
+      "kind": "run_policy",
+      "decision": "A person makes the run policy, target challenge or scope stricter inside the current admission generation.",
+      "presence": "not_required",
+      "supersedes": { "kinds": ["run_policy"], "key": ["command_id", "generation"] },
+      "revokes": [],
+      "only_at_seq_1": false
+    },
+    {
+      "kind": "command_disable",
+      "decision": "A person disables or re-enables a command.",
+      "presence": "conditional",
+      "condition": "enabling_command",
+      "supersedes": { "kinds": ["command_disable"], "key": ["command_id"] },
+      "revokes": [],
+      "only_at_seq_1": false
+    },
+    {
+      "kind": "command_settings",
+      "decision": "A person allows a command parallel runs, or returns it to one run at a time.",
+      "presence": "not_required",
+      "supersedes": { "kinds": ["command_settings"], "key": ["command_id"] },
+      "revokes": [],
+      "only_at_seq_1": false
+    },
+    {
+      "kind": "finish_notification",
+      "decision": "A person turns on or off the notification posted each time a run of a command ends.",
+      "presence": "not_required",
+      "supersedes": { "kinds": ["finish_notification"], "key": ["command_id"] },
+      "revokes": [],
+      "only_at_seq_1": false
+    },
+    {
+      "kind": "retention_settings",
+      "decision": "A person reduces what Overcoil keeps, globally when command_id is null or for one command, or keeps only metadata for a command.",
+      "presence": "required",
+      "supersedes": { "kinds": ["retention_settings"], "key": ["command_id"] },
+      "revokes": [],
+      "only_at_seq_1": false
+    },
+    {
+      "kind": "setting_change",
+      "decision": "A safety key of the settings file takes a value in force, globally or for one command, folder, client or schedule: a stricter value its file asked for, recorded on read, or a value the person approved.",
+      "presence": "conditional",
+      "condition": "loosening_or_removing",
+      "supersedes": { "kinds": ["setting_change"], "key": ["key", "scope"] },
+      "revokes": [],
+      "only_at_seq_1": false
+    },
+    {
+      "kind": "revocation",
+      "decision": "A person withdraws something already granted.",
+      "presence": "not_required",
+      "supersedes": null,
+      "revokes": ["admission", "client_enrollment", "capability_grant", "root_registration", "schedule_enablement"],
+      "only_at_seq_1": false
+    },
+    {
+      "kind": "client_enrollment",
+      "decision": "A person enrolls a client as a principal with a capability set and writable roots.",
+      "presence": "required",
+      "supersedes": { "kinds": ["client_enrollment"], "key": ["principal_id"] },
+      "revokes": [],
+      "only_at_seq_1": false
+    },
+    {
+      "kind": "capability_grant",
+      "decision": "A person grants an enrolled client a capability no enrollment grants.",
+      "presence": "required",
+      "supersedes": { "kinds": ["capability_grant"], "key": ["principal_id", "capability"] },
+      "revokes": [],
+      "only_at_seq_1": false
+    },
+    {
+      "kind": "root_registration",
+      "decision": "A person registers a directory as a root Overcoil reads commands from.",
+      "presence": "required",
+      "supersedes": { "kinds": ["root_registration"], "key": ["root_id"] },
+      "revokes": [],
+      "only_at_seq_1": false
+    },
+    {
+      "kind": "profile_definition",
+      "decision": "A person creates or edits a profile, or an agent does for a profile no approval in force names.",
+      "presence": "conditional",
+      "condition": "used_by_admitted_command",
+      "supersedes": { "kinds": ["profile_definition", "profile_deletion"], "key": ["name"] },
+      "revokes": [],
+      "only_at_seq_1": false
+    },
+    {
+      "kind": "profile_deletion",
+      "decision": "A person deletes a profile, or an agent does for a profile no approval in force names.",
+      "presence": "conditional",
+      "condition": "used_by_admitted_command",
+      "supersedes": { "kinds": ["profile_definition"], "key": ["name"] },
+      "revokes": [],
+      "only_at_seq_1": false
+    },
+    {
+      "kind": "schedule_enablement",
+      "decision": "A person pauses a schedule or resumes it, naming the admission generation in force. The approval of the version whose file holds the schedule is its enablement and appends no record of its own; a schedule enabled apart from its file before schedules moved into the files has the record that enabled it.",
+      "presence": "not_required",
+      "supersedes": { "kinds": ["schedule_enablement"], "key": ["schedule_id"] },
+      "revokes": [],
+      "only_at_seq_1": false
+    },
+    {
+      "kind": "file_move",
+      "decision": "The runtime carries a command's approval in force over to the member its one-time move into the file wrote, so that approval covers the file as written.",
+      "presence": "not_required",
+      "supersedes": null,
+      "revokes": [],
+      "only_at_seq_1": false
+    },
+    {
+      "kind": "integrity_recovery",
+      "decision": "A person recovers from integrity lockdown, starting a chain that names the one it replaces.",
+      "presence": "required",
+      "supersedes": null,
+      "revokes": [],
+      "only_at_seq_1": true
+    }
+  ]
+}

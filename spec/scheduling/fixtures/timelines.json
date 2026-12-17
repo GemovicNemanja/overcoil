@@ -1,0 +1,1705 @@
+{
+  "description": "Timelines of clock, power, runtime and person events with the settlements a crash-free run must produce. defaults holds the contract's grace period and limits and the harness parameters; a case's config and start override them key by key.",
+  "defaults": {
+    "config": {
+      "grace_seconds": 60,
+      "wait_cap_seconds": 3600,
+      "max_running": 4,
+      "max_queued": 64
+    },
+    "start": {
+      "zone": "Europe/Belgrade"
+    },
+    "timer_latency_seconds": 0
+  },
+  "cases": [
+    {
+      "name": "steady-daily-repeated-timer",
+      "covers": "A daily 09:00 Europe/Belgrade schedule on an awake Mac with the runtime up for three days. The timer fires again at the same instant twice; neither extra fire dispatches anything.",
+      "input": {
+        "json": {
+          "start": {
+            "wall": "2026-06-01T06:00:00Z"
+          },
+          "schedules": [
+            {
+              "id": "daily",
+              "command": "report",
+              "timing": {
+                "kind": "daily",
+                "times": [
+                  "09:00"
+                ],
+                "time_zone": "Europe/Belgrade"
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T07:00:00Z"
+            },
+            {
+              "type": "repeat_timer"
+            },
+            {
+              "type": "advance_to",
+              "wall": "2026-06-03T12:00:00Z"
+            },
+            {
+              "type": "repeat_timer"
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-01T07:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-02T07:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-03T07:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        }
+      ]
+    },
+    {
+      "name": "sleep-across-occurrence-skip",
+      "covers": "Default missed-run policy. The Mac sleeps from 08:50 to 11:00 local time across a daily 09:00 Europe/Belgrade occurrence, which is recorded as skipped because the Mac was asleep. The next day runs normally.",
+      "input": {
+        "json": {
+          "start": {
+            "wall": "2026-06-01T06:00:00Z"
+          },
+          "schedules": [
+            {
+              "id": "daily",
+              "command": "report",
+              "timing": {
+                "kind": "daily",
+                "times": [
+                  "09:00"
+                ],
+                "time_zone": "Europe/Belgrade"
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T06:50:00Z"
+            },
+            {
+              "type": "sleep_until",
+              "wall": "2026-06-01T09:00:00Z"
+            },
+            {
+              "type": "advance_to",
+              "wall": "2026-06-02T08:00:00Z"
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-01T07:00:00Z",
+          "outcome": "skipped",
+          "reason": "missed",
+          "cause": "asleep"
+        },
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-02T07:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        }
+      ]
+    },
+    {
+      "name": "wake-within-grace",
+      "covers": "The grace period for on-time dispatch. Waking 40 seconds and exactly 60 seconds after the due instant still dispatches; waking 61 seconds after skips the occurrence as missed.",
+      "input": {
+        "json": {
+          "start": {
+            "wall": "2026-06-01T06:00:00Z"
+          },
+          "schedules": [
+            {
+              "id": "daily",
+              "command": "report",
+              "timing": {
+                "kind": "daily",
+                "times": [
+                  "09:00"
+                ],
+                "time_zone": "Europe/Belgrade"
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T06:59:00Z"
+            },
+            {
+              "type": "sleep_until",
+              "wall": "2026-06-01T07:00:40Z"
+            },
+            {
+              "type": "advance_to",
+              "wall": "2026-06-02T06:59:00Z"
+            },
+            {
+              "type": "sleep_until",
+              "wall": "2026-06-02T07:01:00Z"
+            },
+            {
+              "type": "advance_to",
+              "wall": "2026-06-03T06:59:00Z"
+            },
+            {
+              "type": "sleep_until",
+              "wall": "2026-06-03T07:01:01Z"
+            },
+            {
+              "type": "advance_to",
+              "wall": "2026-06-03T08:00:00Z"
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-01T07:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-02T07:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-03T07:00:00Z",
+          "outcome": "skipped",
+          "reason": "missed",
+          "cause": "asleep"
+        }
+      ]
+    },
+    {
+      "name": "sleep-run-latest-missed",
+      "covers": "Run the latest missed occurrence once, within 3 hours. A 2-hour-late occurrence runs on wake. After three nights asleep, two missed occurrences are skipped as one group and the latest, 90 minutes late, runs once. After two more days asleep the latest is 5 hours late, so the whole group is skipped.",
+      "input": {
+        "json": {
+          "start": {
+            "wall": "2026-06-01T06:00:00Z"
+          },
+          "schedules": [
+            {
+              "id": "daily",
+              "command": "report",
+              "timing": {
+                "kind": "daily",
+                "times": [
+                  "09:00"
+                ],
+                "time_zone": "Europe/Belgrade"
+              },
+              "missed": {
+                "policy": "run_latest",
+                "max_lateness_seconds": 10800
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T06:50:00Z"
+            },
+            {
+              "type": "sleep_until",
+              "wall": "2026-06-01T09:00:00Z"
+            },
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T20:00:00Z"
+            },
+            {
+              "type": "sleep_until",
+              "wall": "2026-06-04T08:30:00Z"
+            },
+            {
+              "type": "advance_to",
+              "wall": "2026-06-04T12:00:00Z"
+            },
+            {
+              "type": "sleep_until",
+              "wall": "2026-06-06T12:00:00Z"
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-01T07:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-02T07:00:00Z",
+          "through_at": "2026-06-03T07:00:00Z",
+          "count": 2,
+          "outcome": "skipped",
+          "reason": "missed",
+          "cause": "asleep"
+        },
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-04T07:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-05T07:00:00Z",
+          "through_at": "2026-06-06T07:00:00Z",
+          "count": 2,
+          "outcome": "skipped",
+          "reason": "missed",
+          "cause": "asleep"
+        }
+      ]
+    },
+    {
+      "name": "dark-wakes-across-occurrence-skip",
+      "covers": "Default missed-run policy. The Mac sleeps from 08:50 local time and makes two maintenance wakes without its display, the first 30 seconds after a daily 09:00 Europe/Belgrade occurrence is due. Neither settles anything; the full wake at 11:00 records the occurrence as skipped because the Mac was asleep. The next day runs normally.",
+      "input": {
+        "json": {
+          "start": {
+            "wall": "2026-06-01T06:00:00Z"
+          },
+          "schedules": [
+            {
+              "id": "daily",
+              "command": "report",
+              "timing": {
+                "kind": "daily",
+                "times": [
+                  "09:00"
+                ],
+                "time_zone": "Europe/Belgrade"
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T06:50:00Z"
+            },
+            {
+              "type": "dark_wake",
+              "wall": "2026-06-01T07:00:30Z"
+            },
+            {
+              "type": "dark_wake",
+              "wall": "2026-06-01T07:16:00Z"
+            },
+            {
+              "type": "sleep_until",
+              "wall": "2026-06-01T09:00:00Z"
+            },
+            {
+              "type": "advance_to",
+              "wall": "2026-06-02T08:00:00Z"
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-01T07:00:00Z",
+          "outcome": "skipped",
+          "reason": "missed",
+          "cause": "asleep"
+        },
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-02T07:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        }
+      ]
+    },
+    {
+      "name": "dark-wake-then-run-latest-at-full-wake",
+      "covers": "Run the latest missed occurrence within three hours. A maintenance wake ten minutes after a daily 09:00 Europe/Belgrade occurrence runs nothing; the full wake at 11:00, two hours late, runs it once.",
+      "input": {
+        "json": {
+          "start": {
+            "wall": "2026-06-01T06:00:00Z"
+          },
+          "schedules": [
+            {
+              "id": "daily",
+              "command": "report",
+              "timing": {
+                "kind": "daily",
+                "times": [
+                  "09:00"
+                ],
+                "time_zone": "Europe/Belgrade"
+              },
+              "missed": {
+                "policy": "run_latest",
+                "max_lateness_seconds": 10800
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T06:50:00Z"
+            },
+            {
+              "type": "dark_wake",
+              "wall": "2026-06-01T07:10:00Z"
+            },
+            {
+              "type": "sleep_until",
+              "wall": "2026-06-01T09:00:00Z"
+            },
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T12:00:00Z"
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-01T07:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        }
+      ]
+    },
+    {
+      "name": "dark-wake-then-too-late-at-full-wake",
+      "covers": "Run the latest missed occurrence within three hours. A maintenance wake ten minutes after a daily 09:00 Europe/Belgrade occurrence, while it could still run, runs nothing; the full wake at 12:30, three and a half hours late, records it as skipped because the Mac was asleep.",
+      "input": {
+        "json": {
+          "start": {
+            "wall": "2026-06-01T06:00:00Z"
+          },
+          "schedules": [
+            {
+              "id": "daily",
+              "command": "report",
+              "timing": {
+                "kind": "daily",
+                "times": [
+                  "09:00"
+                ],
+                "time_zone": "Europe/Belgrade"
+              },
+              "missed": {
+                "policy": "run_latest",
+                "max_lateness_seconds": 10800
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T06:50:00Z"
+            },
+            {
+              "type": "dark_wake",
+              "wall": "2026-06-01T07:10:00Z"
+            },
+            {
+              "type": "sleep_until",
+              "wall": "2026-06-01T10:30:00Z"
+            },
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T12:00:00Z"
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-01T07:00:00Z",
+          "outcome": "skipped",
+          "reason": "missed",
+          "cause": "asleep"
+        }
+      ]
+    },
+    {
+      "name": "runtime-down-across-occurrences",
+      "covers": "An hourly schedule while the runtime is not running for two days, as after logout. On start, the 49 occurrences it missed become one skipped group, and the latest, due 20 seconds before start, runs on time.",
+      "input": {
+        "json": {
+          "start": {
+            "wall": "2026-06-01T08:30:00Z"
+          },
+          "schedules": [
+            {
+              "id": "hourly",
+              "command": "sync",
+              "timing": {
+                "kind": "interval",
+                "anchor": "2026-06-01T00:00:00Z",
+                "every_seconds": 3600
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T10:30:00Z"
+            },
+            {
+              "type": "down",
+              "until": "2026-06-03T12:00:20Z"
+            },
+            {
+              "type": "advance_to",
+              "wall": "2026-06-03T14:00:00Z"
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "schedule": "hourly",
+          "revision": 1,
+          "due_at": "2026-06-01T09:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "hourly",
+          "revision": 1,
+          "due_at": "2026-06-01T10:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "hourly",
+          "revision": 1,
+          "due_at": "2026-06-01T11:00:00Z",
+          "through_at": "2026-06-03T11:00:00Z",
+          "count": 49,
+          "outcome": "skipped",
+          "reason": "missed",
+          "cause": "runtime_not_running"
+        },
+        {
+          "schedule": "hourly",
+          "revision": 1,
+          "due_at": "2026-06-03T12:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "hourly",
+          "revision": 1,
+          "due_at": "2026-06-03T13:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "hourly",
+          "revision": 1,
+          "due_at": "2026-06-03T14:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        }
+      ]
+    },
+    {
+      "name": "reboot-across-occurrences",
+      "covers": "Two reboots with run-latest-missed within 2 hours. The first ends an hour after an occurrence, which runs late on start. The second ends 3 hours after the latest of two missed occurrences, so both are skipped as one group. Continuous and uptime clocks restart from zero on each boot.",
+      "input": {
+        "json": {
+          "start": {
+            "wall": "2026-06-01T06:00:00Z"
+          },
+          "schedules": [
+            {
+              "id": "daily",
+              "command": "report",
+              "timing": {
+                "kind": "daily",
+                "times": [
+                  "09:00"
+                ],
+                "time_zone": "Europe/Belgrade"
+              },
+              "missed": {
+                "policy": "run_latest",
+                "max_lateness_seconds": 7200
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T08:00:00Z"
+            },
+            {
+              "type": "reboot",
+              "until": "2026-06-02T08:00:00Z"
+            },
+            {
+              "type": "advance_to",
+              "wall": "2026-06-02T09:00:00Z"
+            },
+            {
+              "type": "reboot",
+              "until": "2026-06-04T10:00:00Z"
+            },
+            {
+              "type": "advance_to",
+              "wall": "2026-06-05T08:00:00Z"
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-01T07:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-02T07:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-03T07:00:00Z",
+          "through_at": "2026-06-04T07:00:00Z",
+          "count": 2,
+          "outcome": "skipped",
+          "reason": "missed",
+          "cause": "runtime_not_running"
+        },
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-05T07:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        }
+      ]
+    },
+    {
+      "name": "long-outage-short-interval",
+      "covers": "A two-minute interval while the runtime is not running for three days. The 2,159 missed occurrences become one skipped group, and the occurrence due 30 seconds before start runs on time.",
+      "input": {
+        "json": {
+          "start": {
+            "wall": "2026-06-01T08:00:30Z"
+          },
+          "schedules": [
+            {
+              "id": "minutely",
+              "command": "poll",
+              "timing": {
+                "kind": "interval",
+                "anchor": "2026-06-01T00:00:00Z",
+                "every_seconds": 120
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T08:03:00Z"
+            },
+            {
+              "type": "down",
+              "until": "2026-06-04T08:02:30Z"
+            },
+            {
+              "type": "advance_to",
+              "wall": "2026-06-04T08:05:00Z"
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "schedule": "minutely",
+          "revision": 1,
+          "due_at": "2026-06-01T08:02:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "minutely",
+          "revision": 1,
+          "due_at": "2026-06-01T08:04:00Z",
+          "through_at": "2026-06-04T08:00:00Z",
+          "count": 2159,
+          "outcome": "skipped",
+          "reason": "missed",
+          "cause": "runtime_not_running"
+        },
+        {
+          "schedule": "minutely",
+          "revision": 1,
+          "due_at": "2026-06-04T08:02:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "minutely",
+          "revision": 1,
+          "due_at": "2026-06-04T08:04:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        }
+      ]
+    },
+    {
+      "name": "clock-moved-forward",
+      "covers": "The wall clock is set four hours forward at 09:30 UTC. The four hourly occurrences it jumps over, including 13:00 which is already 30 minutes late, are skipped as one group labeled as a clock change; 14:00 and 15:00 run on time.",
+      "input": {
+        "json": {
+          "start": {
+            "wall": "2026-06-01T08:30:00Z"
+          },
+          "schedules": [
+            {
+              "id": "hourly",
+              "command": "sync",
+              "timing": {
+                "kind": "interval",
+                "anchor": "2026-06-01T00:00:00Z",
+                "every_seconds": 3600
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T09:30:00Z"
+            },
+            {
+              "type": "set_clock",
+              "wall": "2026-06-01T13:30:00Z"
+            },
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T15:30:00Z"
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "schedule": "hourly",
+          "revision": 1,
+          "due_at": "2026-06-01T09:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "hourly",
+          "revision": 1,
+          "due_at": "2026-06-01T10:00:00Z",
+          "through_at": "2026-06-01T13:00:00Z",
+          "count": 4,
+          "outcome": "skipped",
+          "reason": "missed",
+          "cause": "clock_moved_forward"
+        },
+        {
+          "schedule": "hourly",
+          "revision": 1,
+          "due_at": "2026-06-01T14:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "hourly",
+          "revision": 1,
+          "due_at": "2026-06-01T15:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        }
+      ]
+    },
+    {
+      "name": "clock-moved-back",
+      "covers": "After the 10:00 UTC occurrence runs, the wall clock is set back from 10:30 to 09:15, so it passes 10:00 a second time. The 10:00 occurrence never runs again; 11:00 runs once the clock reaches it.",
+      "input": {
+        "json": {
+          "start": {
+            "wall": "2026-06-01T08:30:00Z"
+          },
+          "schedules": [
+            {
+              "id": "hourly",
+              "command": "sync",
+              "timing": {
+                "kind": "interval",
+                "anchor": "2026-06-01T00:00:00Z",
+                "every_seconds": 3600
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T10:30:00Z"
+            },
+            {
+              "type": "set_clock",
+              "wall": "2026-06-01T09:15:00Z"
+            },
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T11:30:00Z"
+            },
+            {
+              "type": "repeat_timer"
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "schedule": "hourly",
+          "revision": 1,
+          "due_at": "2026-06-01T09:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "hourly",
+          "revision": 1,
+          "due_at": "2026-06-01T10:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "hourly",
+          "revision": 1,
+          "due_at": "2026-06-01T11:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        }
+      ]
+    },
+    {
+      "name": "clock-far-ahead-then-corrected",
+      "covers": "The cost of the identity rule. The clock is wrongly set three days ahead, so the three daily occurrences it jumps over are skipped. When the clock is corrected, those identities are already settled and never run, and the schedule stays quiet until the clock passes the last of them.",
+      "input": {
+        "json": {
+          "start": {
+            "wall": "2026-06-01T06:00:00Z"
+          },
+          "schedules": [
+            {
+              "id": "daily",
+              "command": "report",
+              "timing": {
+                "kind": "daily",
+                "times": [
+                  "09:00"
+                ],
+                "time_zone": "Europe/Belgrade"
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T08:00:00Z"
+            },
+            {
+              "type": "set_clock",
+              "wall": "2026-06-04T08:00:00Z"
+            },
+            {
+              "type": "set_clock",
+              "wall": "2026-06-01T08:05:00Z"
+            },
+            {
+              "type": "advance_to",
+              "wall": "2026-06-05T08:00:00Z"
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-01T07:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-02T07:00:00Z",
+          "through_at": "2026-06-04T07:00:00Z",
+          "count": 3,
+          "outcome": "skipped",
+          "reason": "missed",
+          "cause": "clock_moved_forward"
+        },
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-05T07:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        }
+      ]
+    },
+    {
+      "name": "mac-time-zone-change",
+      "covers": "The Mac's time zone changes twice, as when travelling. A schedule keeps its own zone, so its 09:00 Europe/Belgrade occurrences stay at 07:00 UTC.",
+      "input": {
+        "json": {
+          "start": {
+            "wall": "2026-06-01T06:00:00Z"
+          },
+          "schedules": [
+            {
+              "id": "daily",
+              "command": "report",
+              "timing": {
+                "kind": "daily",
+                "times": [
+                  "09:00"
+                ],
+                "time_zone": "Europe/Belgrade"
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T08:00:00Z"
+            },
+            {
+              "type": "set_zone",
+              "zone": "America/New_York"
+            },
+            {
+              "type": "advance_to",
+              "wall": "2026-06-02T08:00:00Z"
+            },
+            {
+              "type": "set_zone",
+              "zone": "Asia/Tokyo"
+            },
+            {
+              "type": "advance_to",
+              "wall": "2026-06-03T08:00:00Z"
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-01T07:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-02T07:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-03T07:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        }
+      ]
+    },
+    {
+      "name": "dst-spring-forward-daily-0230",
+      "covers": "Daily 02:30 Europe/Belgrade on the night local 02:30 does not exist. Nothing is due that night, nothing is recorded for it, and the next night runs normally.",
+      "input": {
+        "json": {
+          "start": {
+            "wall": "2026-03-28T20:00:00Z"
+          },
+          "schedules": [
+            {
+              "id": "nightly",
+              "command": "backup",
+              "timing": {
+                "kind": "daily",
+                "times": [
+                  "02:30"
+                ],
+                "time_zone": "Europe/Belgrade"
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": "advance_to",
+              "wall": "2026-03-29T01:30:00Z"
+            },
+            {
+              "type": "repeat_timer"
+            },
+            {
+              "type": "advance_to",
+              "wall": "2026-03-30T02:00:00Z"
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "schedule": "nightly",
+          "revision": 1,
+          "due_at": "2026-03-30T00:30:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        }
+      ]
+    },
+    {
+      "name": "dst-fall-back-daily-0230",
+      "covers": "Daily 02:30 Europe/Belgrade on the night local 02:30 happens twice. The runtime is up and a timer fires at both instances, plus a repeated fire at the second; the occurrence runs once, at the first.",
+      "input": {
+        "json": {
+          "start": {
+            "wall": "2026-10-24T20:00:00Z"
+          },
+          "schedules": [
+            {
+              "id": "nightly",
+              "command": "backup",
+              "timing": {
+                "kind": "daily",
+                "times": [
+                  "02:30"
+                ],
+                "time_zone": "Europe/Belgrade"
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": "advance_to",
+              "wall": "2026-10-25T00:30:00Z"
+            },
+            {
+              "type": "advance_to",
+              "wall": "2026-10-25T01:30:00Z"
+            },
+            {
+              "type": "repeat_timer"
+            },
+            {
+              "type": "advance_to",
+              "wall": "2026-10-26T02:00:00Z"
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "schedule": "nightly",
+          "revision": 1,
+          "due_at": "2026-10-25T00:30:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "nightly",
+          "revision": 1,
+          "due_at": "2026-10-26T01:30:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        }
+      ]
+    },
+    {
+      "name": "pause-and-resume",
+      "covers": "A person pauses an hourly schedule at 10:30 and resumes it at 14:10. The four occurrences due while paused are recorded as one skipped group and are not caught up, even though the schedule would run the latest missed occurrence; 15:00 runs normally.",
+      "input": {
+        "json": {
+          "start": {
+            "wall": "2026-06-01T08:30:00Z"
+          },
+          "schedules": [
+            {
+              "id": "hourly",
+              "command": "sync",
+              "timing": {
+                "kind": "interval",
+                "anchor": "2026-06-01T00:00:00Z",
+                "every_seconds": 3600
+              },
+              "missed": {
+                "policy": "run_latest",
+                "max_lateness_seconds": 7200
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T10:30:00Z"
+            },
+            {
+              "type": "pause",
+              "schedule": "hourly"
+            },
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T14:10:00Z"
+            },
+            {
+              "type": "resume",
+              "schedule": "hourly"
+            },
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T15:30:00Z"
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "schedule": "hourly",
+          "revision": 1,
+          "due_at": "2026-06-01T09:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "hourly",
+          "revision": 1,
+          "due_at": "2026-06-01T10:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "hourly",
+          "revision": 1,
+          "due_at": "2026-06-01T11:00:00Z",
+          "through_at": "2026-06-01T14:00:00Z",
+          "count": 4,
+          "outcome": "skipped",
+          "reason": "paused",
+          "cause": "person"
+        },
+        {
+          "schedule": "hourly",
+          "revision": 1,
+          "due_at": "2026-06-01T15:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        }
+      ]
+    },
+    {
+      "name": "paused-at-end",
+      "covers": "A schedule paused at 10:30 stays paused. Nothing after the pause is dispatched or recorded.",
+      "input": {
+        "json": {
+          "start": {
+            "wall": "2026-06-01T08:30:00Z"
+          },
+          "schedules": [
+            {
+              "id": "hourly",
+              "command": "sync",
+              "timing": {
+                "kind": "interval",
+                "anchor": "2026-06-01T00:00:00Z",
+                "every_seconds": 3600
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T10:30:00Z"
+            },
+            {
+              "type": "pause",
+              "schedule": "hourly"
+            },
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T13:30:00Z"
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "schedule": "hourly",
+          "revision": 1,
+          "due_at": "2026-06-01T09:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "hourly",
+          "revision": 1,
+          "due_at": "2026-06-01T10:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        }
+      ]
+    },
+    {
+      "name": "edit-revision-same-day",
+      "covers": "A daily schedule is edited twice on the same day. Each new revision only considers occurrences after the edit, so moving 09:00 to 10:00 runs 10:00 the same day, and moving back to 09:00 after 09:00 has passed does not run 09:00 again that day.",
+      "input": {
+        "json": {
+          "start": {
+            "wall": "2026-06-01T06:00:00Z"
+          },
+          "schedules": [
+            {
+              "id": "daily",
+              "command": "report",
+              "timing": {
+                "kind": "daily",
+                "times": [
+                  "09:00"
+                ],
+                "time_zone": "Europe/Belgrade"
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T07:30:00Z"
+            },
+            {
+              "type": "edit",
+              "schedule": "daily",
+              "from_revision": 1,
+              "timing": {
+                "kind": "daily",
+                "times": [
+                  "10:00"
+                ],
+                "time_zone": "Europe/Belgrade"
+              }
+            },
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T08:30:00Z"
+            },
+            {
+              "type": "edit",
+              "schedule": "daily",
+              "from_revision": 2,
+              "timing": {
+                "kind": "daily",
+                "times": [
+                  "09:00"
+                ],
+                "time_zone": "Europe/Belgrade"
+              }
+            },
+            {
+              "type": "advance_to",
+              "wall": "2026-06-02T08:00:00Z"
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-01T07:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "daily",
+          "revision": 2,
+          "due_at": "2026-06-01T08:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "daily",
+          "revision": 3,
+          "due_at": "2026-06-02T07:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        }
+      ]
+    },
+    {
+      "name": "remove-schedule",
+      "covers": "A schedule removed at 10:30 never dispatches again.",
+      "input": {
+        "json": {
+          "start": {
+            "wall": "2026-06-01T08:30:00Z"
+          },
+          "schedules": [
+            {
+              "id": "hourly",
+              "command": "sync",
+              "timing": {
+                "kind": "interval",
+                "anchor": "2026-06-01T00:00:00Z",
+                "every_seconds": 3600
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T10:30:00Z"
+            },
+            {
+              "type": "remove",
+              "schedule": "hourly"
+            },
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T12:30:00Z"
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "schedule": "hourly",
+          "revision": 1,
+          "due_at": "2026-06-01T09:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "hourly",
+          "revision": 1,
+          "due_at": "2026-06-01T10:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        }
+      ]
+    },
+    {
+      "name": "admission-revoked",
+      "covers": "The command's admission is revoked at 10:30. Later occurrences are still claimed, but the dispatch boundary reads the revocation inside its transaction, and the admission gate blocks them with not_approved.",
+      "input": {
+        "json": {
+          "start": {
+            "wall": "2026-06-01T08:30:00Z"
+          },
+          "schedules": [
+            {
+              "id": "hourly",
+              "command": "sync",
+              "timing": {
+                "kind": "interval",
+                "anchor": "2026-06-01T00:00:00Z",
+                "every_seconds": 3600
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T10:30:00Z"
+            },
+            {
+              "type": "revoke",
+              "command": "sync"
+            },
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T12:30:00Z"
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "schedule": "hourly",
+          "revision": 1,
+          "due_at": "2026-06-01T09:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "hourly",
+          "revision": 1,
+          "due_at": "2026-06-01T10:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "hourly",
+          "revision": 1,
+          "due_at": "2026-06-01T11:00:00Z",
+          "outcome": "blocked",
+          "reason": "not_approved"
+        },
+        {
+          "schedule": "hourly",
+          "revision": 1,
+          "due_at": "2026-06-01T12:00:00Z",
+          "outcome": "blocked",
+          "reason": "not_approved"
+        }
+      ]
+    },
+    {
+      "name": "failure-no-retry",
+      "covers": "The command exits with status 1 every time. Each occurrence has exactly one failed run and one effect; nothing retries.",
+      "input": {
+        "json": {
+          "start": {
+            "wall": "2026-06-01T08:30:00Z"
+          },
+          "schedules": [
+            {
+              "id": "hourly",
+              "command": "sync",
+              "exit_code": 1,
+              "timing": {
+                "kind": "interval",
+                "anchor": "2026-06-01T00:00:00Z",
+                "every_seconds": 3600
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T10:59:00Z"
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "schedule": "hourly",
+          "revision": 1,
+          "due_at": "2026-06-01T09:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "failed"
+        },
+        {
+          "schedule": "hourly",
+          "revision": 1,
+          "due_at": "2026-06-01T10:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "failed"
+        }
+      ]
+    },
+    {
+      "name": "limits-overlap-and-queue",
+      "covers": "Five hourly schedules due at the same instant, with at most 2 running and 4 queued. e finds the queue full. b runs the same command as a, which is still running when b reaches the dispatch boundary, so b is blocked. d waits for a slot and then runs. Every occurrence is recorded.",
+      "input": {
+        "json": {
+          "config": {
+            "max_running": 2,
+            "max_queued": 4
+          },
+          "start": {
+            "wall": "2026-06-01T08:30:00Z"
+          },
+          "schedules": [
+            {
+              "id": "a",
+              "command": "cmd-x",
+              "timing": {
+                "kind": "interval",
+                "anchor": "2026-06-01T00:00:00Z",
+                "every_seconds": 3600
+              }
+            },
+            {
+              "id": "b",
+              "command": "cmd-x",
+              "timing": {
+                "kind": "interval",
+                "anchor": "2026-06-01T00:00:00Z",
+                "every_seconds": 3600
+              }
+            },
+            {
+              "id": "c",
+              "command": "cmd-c",
+              "timing": {
+                "kind": "interval",
+                "anchor": "2026-06-01T00:00:00Z",
+                "every_seconds": 3600
+              }
+            },
+            {
+              "id": "d",
+              "command": "cmd-d",
+              "timing": {
+                "kind": "interval",
+                "anchor": "2026-06-01T00:00:00Z",
+                "every_seconds": 3600
+              }
+            },
+            {
+              "id": "e",
+              "command": "cmd-e",
+              "timing": {
+                "kind": "interval",
+                "anchor": "2026-06-01T00:00:00Z",
+                "every_seconds": 3600
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": "advance_to",
+              "wall": "2026-06-01T10:30:00Z"
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "schedule": "a",
+          "revision": 1,
+          "due_at": "2026-06-01T09:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "a",
+          "revision": 1,
+          "due_at": "2026-06-01T10:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "b",
+          "revision": 1,
+          "due_at": "2026-06-01T09:00:00Z",
+          "outcome": "blocked",
+          "reason": "already_running"
+        },
+        {
+          "schedule": "b",
+          "revision": 1,
+          "due_at": "2026-06-01T10:00:00Z",
+          "outcome": "blocked",
+          "reason": "already_running"
+        },
+        {
+          "schedule": "c",
+          "revision": 1,
+          "due_at": "2026-06-01T09:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "c",
+          "revision": 1,
+          "due_at": "2026-06-01T10:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "d",
+          "revision": 1,
+          "due_at": "2026-06-01T09:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "d",
+          "revision": 1,
+          "due_at": "2026-06-01T10:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "e",
+          "revision": 1,
+          "due_at": "2026-06-01T09:00:00Z",
+          "outcome": "blocked",
+          "reason": "queue_full"
+        },
+        {
+          "schedule": "e",
+          "revision": 1,
+          "due_at": "2026-06-01T10:00:00Z",
+          "outcome": "blocked",
+          "reason": "queue_full"
+        }
+      ]
+    },
+    {
+      "name": "prune-then-restart",
+      "covers": "History retention deletes the first three days of occurrences and runs. The runtime then restarts and the clock is set back to just before a pruned occurrence, so the wall clock passes its due instant again. The schedule cursor, which pruning never touches, keeps it from running again.",
+      "input": {
+        "json": {
+          "start": {
+            "wall": "2026-06-01T06:00:00Z"
+          },
+          "schedules": [
+            {
+              "id": "daily",
+              "command": "report",
+              "timing": {
+                "kind": "daily",
+                "times": [
+                  "09:00"
+                ],
+                "time_zone": "Europe/Belgrade"
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": "advance_to",
+              "wall": "2026-06-05T08:00:00Z"
+            },
+            {
+              "type": "prune",
+              "before": "2026-06-04T00:00:00Z"
+            },
+            {
+              "type": "down",
+              "until": "2026-06-05T08:30:00Z"
+            },
+            {
+              "type": "set_clock",
+              "wall": "2026-06-02T06:59:30Z"
+            },
+            {
+              "type": "advance_to",
+              "wall": "2026-06-02T07:10:00Z"
+            },
+            {
+              "type": "repeat_timer"
+            },
+            {
+              "type": "set_clock",
+              "wall": "2026-06-05T09:00:00Z"
+            },
+            {
+              "type": "advance_to",
+              "wall": "2026-06-06T08:00:00Z"
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-01T07:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-02T07:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-03T07:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-04T07:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-05T07:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        },
+        {
+          "schedule": "daily",
+          "revision": 1,
+          "due_at": "2026-06-06T07:00:00Z",
+          "outcome": "dispatched",
+          "run_state": "succeeded"
+        }
+      ]
+    }
+  ]
+}

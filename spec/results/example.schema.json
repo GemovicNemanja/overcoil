@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:overcoil:spec:results:example:1",
+  "title": "Saved example case, version 1",
+  "description": "The example.json a case folder holds. examples.md states the case folder's layout, how params bind, what each assertion means and what a verifier must satisfy.",
+  "type": "object",
+  "required": ["overcoil_example"],
+  "additionalProperties": false,
+  "properties": {
+    "overcoil_example": {"const": 1},
+    "params": {
+      "description": "One value per parameter the case supplies, by the parameter's name. A parameter the case leaves out takes its declared default.",
+      "type": "object",
+      "default": {},
+      "maxProperties": 64,
+      "propertyNames": {"pattern": "^[a-z][a-z0-9_]{0,47}$"},
+      "additionalProperties": {
+        "oneOf": [
+          {"type": "string", "maxLength": 65536},
+          {"type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991},
+          {"type": "boolean"}
+        ]
+      }
+    },
+    "expect": {
+      "description": "Assertions the engine evaluates after the run. A case with no assertion and no verifier states nothing, so at least one of the two is required (examples.md).",
+      "type": "array",
+      "default": [],
+      "maxItems": 256,
+      "items": {"$ref": "#/$defs/assertion"}
+    },
+    "verifier": {
+      "description": "The command ID of an approved command that checks what an assertion can't.",
+      "oneOf": [
+        {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id"},
+        {"type": "null"}
+      ],
+      "default": null
+    },
+    "repeat": {
+      "description": "How many times the case runs. The effective count is never below the minimum for an agent routine (examples.md).",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20,
+      "default": 1
+    }
+  },
+  "$defs": {
+    "assertion": {
+      "type": "object",
+      "required": ["check", "path"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "check": {"enum": ["exists", "equals", "not_equals", "contains", "count", "matches"]},
+        "path": {
+          "description": "An RFC 6901 JSON Pointer into the document. The empty string is the whole document.",
+          "type": "string",
+          "maxLength": 1024,
+          "pattern": "^(/([^~]|~[01])*)*$"
+        },
+        "artifact": {
+          "description": "A JSON file under the run's artifact directory, by its path there. Absent means the run's result file.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "pattern": "^(?!/)(?!(.*/)?\\.{1,2}(/|$))[^\\u0000]+$"
+        }
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"check": {"enum": ["equals", "not_equals", "contains"]}}, "required": ["check"]},
+          "then": {"required": ["value"], "properties": {"value": {"$ref": "urn:overcoil:spec:results:result:1#/$defs/value"}}}
+        },
+        {
+          "if": {"properties": {"check": {"const": "count"}}, "required": ["check"]},
+          "then": {
+            "anyOf": [{"required": ["min"]}, {"required": ["max"]}],
+            "properties": {
+              "min": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+              "max": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}
+            }
+          }
+        },
+        {
+          "if": {"properties": {"check": {"const": "matches"}}, "required": ["check"]},
+          "then": {
+            "required": ["pattern"],
+            "properties": {
+              "pattern": {
+                "description": "The format area's pattern syntax, matching the whole string.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

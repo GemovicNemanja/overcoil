@@ -1,0 +1,691 @@
+{
+  "description": "Expected occurrence sequences. Each case gives a timing and a window from after (exclusive) to until (inclusive), and expects every due instant in the window, the local times in it that fall in a gap, and the local times that happen twice with the instant chosen. Written against tz database 2026c.",
+  "cases": [
+    {
+      "name": "daily-0230-europe-belgrade-spring-forward",
+      "covers": "Daily 02:30 in Europe/Belgrade across the start of daylight saving time. Local 02:00 to 02:59 does not exist on 2026-03-29, so that day has no occurrence.",
+      "input": {
+        "json": {
+          "timing": {
+            "kind": "daily",
+            "times": [
+              "02:30"
+            ],
+            "time_zone": "Europe/Belgrade"
+          },
+          "after": "2026-03-27T00:00:00Z",
+          "until": "2026-03-31T00:00:00Z"
+        }
+      },
+      "expected": {
+        "due": [
+          {
+            "due_at": "2026-03-27T01:30:00Z",
+            "local": "2026-03-27T02:30:00+01:00"
+          },
+          {
+            "due_at": "2026-03-28T01:30:00Z",
+            "local": "2026-03-28T02:30:00+01:00"
+          },
+          {
+            "due_at": "2026-03-30T00:30:00Z",
+            "local": "2026-03-30T02:30:00+02:00"
+          }
+        ],
+        "nonexistent": [
+          "2026-03-29T02:30:00"
+        ],
+        "folds": []
+      }
+    },
+    {
+      "name": "daily-0230-america-new-york-spring-forward",
+      "covers": "Daily 02:30 in America/New_York across the start of daylight saving time on 2026-03-08, where local 02:00 to 02:59 does not exist.",
+      "input": {
+        "json": {
+          "timing": {
+            "kind": "daily",
+            "times": [
+              "02:30"
+            ],
+            "time_zone": "America/New_York"
+          },
+          "after": "2026-03-07T00:00:00Z",
+          "until": "2026-03-10T00:00:00Z"
+        }
+      },
+      "expected": {
+        "due": [
+          {
+            "due_at": "2026-03-07T07:30:00Z",
+            "local": "2026-03-07T02:30:00-05:00"
+          },
+          {
+            "due_at": "2026-03-09T06:30:00Z",
+            "local": "2026-03-09T02:30:00-04:00"
+          }
+        ],
+        "nonexistent": [
+          "2026-03-08T02:30:00"
+        ],
+        "folds": []
+      }
+    },
+    {
+      "name": "daily-boundaries-europe-belgrade-spring-forward",
+      "covers": "Daily times on both edges of the 2026-03-29 gap in Europe/Belgrade. 01:59 and 03:00 exist and are one minute apart on the timeline; 02:00 and 02:59 do not exist.",
+      "input": {
+        "json": {
+          "timing": {
+            "kind": "daily",
+            "times": [
+              "01:59",
+              "02:00",
+              "02:59",
+              "03:00"
+            ],
+            "time_zone": "Europe/Belgrade"
+          },
+          "after": "2026-03-28T12:00:00Z",
+          "until": "2026-03-29T12:00:00Z"
+        }
+      },
+      "expected": {
+        "due": [
+          {
+            "due_at": "2026-03-29T00:59:00Z",
+            "local": "2026-03-29T01:59:00+01:00"
+          },
+          {
+            "due_at": "2026-03-29T01:00:00Z",
+            "local": "2026-03-29T03:00:00+02:00"
+          }
+        ],
+        "nonexistent": [
+          "2026-03-29T02:00:00",
+          "2026-03-29T02:59:00"
+        ],
+        "folds": []
+      }
+    },
+    {
+      "name": "daily-0230-europe-belgrade-fall-back",
+      "covers": "Daily 02:30 in Europe/Belgrade across the end of daylight saving time. Local 02:30 happens twice on 2026-10-25; the occurrence is due once, at the first instance.",
+      "input": {
+        "json": {
+          "timing": {
+            "kind": "daily",
+            "times": [
+              "02:30"
+            ],
+            "time_zone": "Europe/Belgrade"
+          },
+          "after": "2026-10-23T00:00:00Z",
+          "until": "2026-10-27T00:00:00Z"
+        }
+      },
+      "expected": {
+        "due": [
+          {
+            "due_at": "2026-10-23T00:30:00Z",
+            "local": "2026-10-23T02:30:00+02:00"
+          },
+          {
+            "due_at": "2026-10-24T00:30:00Z",
+            "local": "2026-10-24T02:30:00+02:00"
+          },
+          {
+            "due_at": "2026-10-25T00:30:00Z",
+            "local": "2026-10-25T02:30:00+02:00"
+          },
+          {
+            "due_at": "2026-10-26T01:30:00Z",
+            "local": "2026-10-26T02:30:00+01:00"
+          }
+        ],
+        "nonexistent": [],
+        "folds": [
+          {
+            "local": "2026-10-25T02:30:00",
+            "chosen": "2026-10-25T00:30:00Z",
+            "not_chosen": "2026-10-25T01:30:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "daily-0130-america-new-york-fall-back",
+      "covers": "Daily 01:30 in America/New_York across the end of daylight saving time on 2026-11-01, where local 01:00 to 01:59 happens twice.",
+      "input": {
+        "json": {
+          "timing": {
+            "kind": "daily",
+            "times": [
+              "01:30"
+            ],
+            "time_zone": "America/New_York"
+          },
+          "after": "2026-10-31T00:00:00Z",
+          "until": "2026-11-03T00:00:00Z"
+        }
+      },
+      "expected": {
+        "due": [
+          {
+            "due_at": "2026-10-31T05:30:00Z",
+            "local": "2026-10-31T01:30:00-04:00"
+          },
+          {
+            "due_at": "2026-11-01T05:30:00Z",
+            "local": "2026-11-01T01:30:00-04:00"
+          },
+          {
+            "due_at": "2026-11-02T06:30:00Z",
+            "local": "2026-11-02T01:30:00-05:00"
+          }
+        ],
+        "nonexistent": [],
+        "folds": [
+          {
+            "local": "2026-11-01T01:30:00",
+            "chosen": "2026-11-01T05:30:00Z",
+            "not_chosen": "2026-11-01T06:30:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "daily-boundaries-europe-belgrade-fall-back",
+      "covers": "Daily times on both edges of the 2026-10-25 fold in Europe/Belgrade. 02:00 and 02:59 happen twice and are due at their first instance; 01:59 and 03:00 happen once.",
+      "input": {
+        "json": {
+          "timing": {
+            "kind": "daily",
+            "times": [
+              "01:59",
+              "02:00",
+              "02:59",
+              "03:00"
+            ],
+            "time_zone": "Europe/Belgrade"
+          },
+          "after": "2026-10-24T12:00:00Z",
+          "until": "2026-10-25T12:00:00Z"
+        }
+      },
+      "expected": {
+        "due": [
+          {
+            "due_at": "2026-10-24T23:59:00Z",
+            "local": "2026-10-25T01:59:00+02:00"
+          },
+          {
+            "due_at": "2026-10-25T00:00:00Z",
+            "local": "2026-10-25T02:00:00+02:00"
+          },
+          {
+            "due_at": "2026-10-25T00:59:00Z",
+            "local": "2026-10-25T02:59:00+02:00"
+          },
+          {
+            "due_at": "2026-10-25T02:00:00Z",
+            "local": "2026-10-25T03:00:00+01:00"
+          }
+        ],
+        "nonexistent": [],
+        "folds": [
+          {
+            "local": "2026-10-25T02:00:00",
+            "chosen": "2026-10-25T00:00:00Z",
+            "not_chosen": "2026-10-25T01:00:00Z"
+          },
+          {
+            "local": "2026-10-25T02:59:00",
+            "chosen": "2026-10-25T00:59:00Z",
+            "not_chosen": "2026-10-25T01:59:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "daily-australia-lord-howe-half-hour-gap",
+      "covers": "Australia/Lord_Howe moves its clock forward by 30 minutes on 2026-10-04, so local 02:00 to 02:29 does not exist. 02:15 has no occurrence that day; 01:45 is unaffected.",
+      "input": {
+        "json": {
+          "timing": {
+            "kind": "daily",
+            "times": [
+              "01:45",
+              "02:15"
+            ],
+            "time_zone": "Australia/Lord_Howe"
+          },
+          "after": "2026-10-02T12:00:00Z",
+          "until": "2026-10-04T12:00:00Z"
+        }
+      },
+      "expected": {
+        "due": [
+          {
+            "due_at": "2026-10-02T15:15:00Z",
+            "local": "2026-10-03T01:45:00+10:30"
+          },
+          {
+            "due_at": "2026-10-02T15:45:00Z",
+            "local": "2026-10-03T02:15:00+10:30"
+          },
+          {
+            "due_at": "2026-10-03T15:15:00Z",
+            "local": "2026-10-04T01:45:00+10:30"
+          }
+        ],
+        "nonexistent": [
+          "2026-10-04T02:15:00"
+        ],
+        "folds": []
+      }
+    },
+    {
+      "name": "daily-australia-lord-howe-half-hour-fold",
+      "covers": "Australia/Lord_Howe moves its clock back by 30 minutes on 2026-04-05, so local 01:30 to 01:59 happens twice. 01:45 is due once at its first instance; 02:15 happens once.",
+      "input": {
+        "json": {
+          "timing": {
+            "kind": "daily",
+            "times": [
+              "01:45",
+              "02:15"
+            ],
+            "time_zone": "Australia/Lord_Howe"
+          },
+          "after": "2026-04-03T12:00:00Z",
+          "until": "2026-04-05T12:00:00Z"
+        }
+      },
+      "expected": {
+        "due": [
+          {
+            "due_at": "2026-04-03T14:45:00Z",
+            "local": "2026-04-04T01:45:00+11:00"
+          },
+          {
+            "due_at": "2026-04-03T15:15:00Z",
+            "local": "2026-04-04T02:15:00+11:00"
+          },
+          {
+            "due_at": "2026-04-04T14:45:00Z",
+            "local": "2026-04-05T01:45:00+11:00"
+          },
+          {
+            "due_at": "2026-04-04T15:45:00Z",
+            "local": "2026-04-05T02:15:00+10:30"
+          }
+        ],
+        "nonexistent": [],
+        "folds": [
+          {
+            "local": "2026-04-05T01:45:00",
+            "chosen": "2026-04-04T14:45:00Z",
+            "not_chosen": "2026-04-04T15:15:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "daily-0030-america-sao-paulo-midnight-gap",
+      "covers": "America/Sao_Paulo started daylight saving time at midnight on 2018-11-04, so local 00:00 to 00:59 did not exist and the gap sits at the start of the date.",
+      "input": {
+        "json": {
+          "timing": {
+            "kind": "daily",
+            "times": [
+              "00:30"
+            ],
+            "time_zone": "America/Sao_Paulo"
+          },
+          "after": "2018-11-02T12:00:00Z",
+          "until": "2018-11-05T12:00:00Z"
+        }
+      },
+      "expected": {
+        "due": [
+          {
+            "due_at": "2018-11-03T03:30:00Z",
+            "local": "2018-11-03T00:30:00-03:00"
+          },
+          {
+            "due_at": "2018-11-05T02:30:00Z",
+            "local": "2018-11-05T00:30:00-02:00"
+          }
+        ],
+        "nonexistent": [
+          "2018-11-04T00:30:00"
+        ],
+        "folds": []
+      }
+    },
+    {
+      "name": "daily-2330-america-sao-paulo-midnight-fold",
+      "covers": "America/Sao_Paulo ended daylight saving time at midnight on 2018-02-18, so local 23:00 to 23:59 on 2018-02-17 happened twice, straddling UTC midnight.",
+      "input": {
+        "json": {
+          "timing": {
+            "kind": "daily",
+            "times": [
+              "23:30"
+            ],
+            "time_zone": "America/Sao_Paulo"
+          },
+          "after": "2018-02-16T12:00:00Z",
+          "until": "2018-02-19T12:00:00Z"
+        }
+      },
+      "expected": {
+        "due": [
+          {
+            "due_at": "2018-02-17T01:30:00Z",
+            "local": "2018-02-16T23:30:00-02:00"
+          },
+          {
+            "due_at": "2018-02-18T01:30:00Z",
+            "local": "2018-02-17T23:30:00-02:00"
+          },
+          {
+            "due_at": "2018-02-19T02:30:00Z",
+            "local": "2018-02-18T23:30:00-03:00"
+          }
+        ],
+        "nonexistent": [],
+        "folds": [
+          {
+            "local": "2018-02-17T23:30:00",
+            "chosen": "2018-02-18T01:30:00Z",
+            "not_chosen": "2018-02-18T02:30:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "daily-1200-pacific-apia-skipped-day",
+      "covers": "Pacific/Apia moved across the date line at the end of 2011-12-29, so the whole local date 2011-12-30 did not exist. A daily noon schedule has no occurrence that date and stays 24 hours apart on the timeline.",
+      "input": {
+        "json": {
+          "timing": {
+            "kind": "daily",
+            "times": [
+              "12:00"
+            ],
+            "time_zone": "Pacific/Apia"
+          },
+          "after": "2011-12-28T12:00:00Z",
+          "until": "2012-01-01T12:00:00Z"
+        }
+      },
+      "expected": {
+        "due": [
+          {
+            "due_at": "2011-12-28T22:00:00Z",
+            "local": "2011-12-28T12:00:00-10:00"
+          },
+          {
+            "due_at": "2011-12-29T22:00:00Z",
+            "local": "2011-12-29T12:00:00-10:00"
+          },
+          {
+            "due_at": "2011-12-30T22:00:00Z",
+            "local": "2011-12-31T12:00:00+14:00"
+          },
+          {
+            "due_at": "2011-12-31T22:00:00Z",
+            "local": "2012-01-01T12:00:00+14:00"
+          }
+        ],
+        "nonexistent": [
+          "2011-12-30T12:00:00"
+        ],
+        "folds": []
+      }
+    },
+    {
+      "name": "daily-0230-europe-belgrade-spring-forward-2040",
+      "covers": "The same gap rule in 2040, beyond the transitions a 32-bit time zone file lists, where the zone's recurring rule decides the change.",
+      "input": {
+        "json": {
+          "timing": {
+            "kind": "daily",
+            "times": [
+              "02:30"
+            ],
+            "time_zone": "Europe/Belgrade"
+          },
+          "after": "2040-03-23T00:00:00Z",
+          "until": "2040-03-27T00:00:00Z"
+        }
+      },
+      "expected": {
+        "due": [
+          {
+            "due_at": "2040-03-23T01:30:00Z",
+            "local": "2040-03-23T02:30:00+01:00"
+          },
+          {
+            "due_at": "2040-03-24T01:30:00Z",
+            "local": "2040-03-24T02:30:00+01:00"
+          },
+          {
+            "due_at": "2040-03-26T00:30:00Z",
+            "local": "2040-03-26T02:30:00+02:00"
+          }
+        ],
+        "nonexistent": [
+          "2040-03-25T02:30:00"
+        ],
+        "folds": []
+      }
+    },
+    {
+      "name": "daily-0900-asia-kolkata",
+      "covers": "Daily 09:00 in Asia/Kolkata, a zone with a half-hour offset and no daylight saving time, over the same dates Europe changes its clocks.",
+      "input": {
+        "json": {
+          "timing": {
+            "kind": "daily",
+            "times": [
+              "09:00"
+            ],
+            "time_zone": "Asia/Kolkata"
+          },
+          "after": "2026-03-27T00:00:00Z",
+          "until": "2026-03-30T00:00:00Z"
+        }
+      },
+      "expected": {
+        "due": [
+          {
+            "due_at": "2026-03-27T03:30:00Z",
+            "local": "2026-03-27T09:00:00+05:30"
+          },
+          {
+            "due_at": "2026-03-28T03:30:00Z",
+            "local": "2026-03-28T09:00:00+05:30"
+          },
+          {
+            "due_at": "2026-03-29T03:30:00Z",
+            "local": "2026-03-29T09:00:00+05:30"
+          }
+        ],
+        "nonexistent": [],
+        "folds": []
+      }
+    },
+    {
+      "name": "weekly-sunday-0230-europe-belgrade-spring-forward",
+      "covers": "Weekly on Sunday at 02:30 in Europe/Belgrade. The daylight saving time change falls on Sunday 2026-03-29, so that week has no occurrence.",
+      "input": {
+        "json": {
+          "timing": {
+            "kind": "weekly",
+            "days": [
+              "sunday"
+            ],
+            "times": [
+              "02:30"
+            ],
+            "time_zone": "Europe/Belgrade"
+          },
+          "after": "2026-03-20T00:00:00Z",
+          "until": "2026-04-06T00:00:00Z"
+        }
+      },
+      "expected": {
+        "due": [
+          {
+            "due_at": "2026-03-22T01:30:00Z",
+            "local": "2026-03-22T02:30:00+01:00"
+          },
+          {
+            "due_at": "2026-04-05T00:30:00Z",
+            "local": "2026-04-05T02:30:00+02:00"
+          }
+        ],
+        "nonexistent": [
+          "2026-03-29T02:30:00"
+        ],
+        "folds": []
+      }
+    },
+    {
+      "name": "weekly-sunday-0230-europe-belgrade-fall-back",
+      "covers": "Weekly on Sunday at 02:30 in Europe/Belgrade. The daylight saving time change falls on Sunday 2026-10-25, so that week's occurrence is due once, at the first 02:30.",
+      "input": {
+        "json": {
+          "timing": {
+            "kind": "weekly",
+            "days": [
+              "sunday"
+            ],
+            "times": [
+              "02:30"
+            ],
+            "time_zone": "Europe/Belgrade"
+          },
+          "after": "2026-10-17T00:00:00Z",
+          "until": "2026-11-02T00:00:00Z"
+        }
+      },
+      "expected": {
+        "due": [
+          {
+            "due_at": "2026-10-18T00:30:00Z",
+            "local": "2026-10-18T02:30:00+02:00"
+          },
+          {
+            "due_at": "2026-10-25T00:30:00Z",
+            "local": "2026-10-25T02:30:00+02:00"
+          },
+          {
+            "due_at": "2026-11-01T01:30:00Z",
+            "local": "2026-11-01T02:30:00+01:00"
+          }
+        ],
+        "nonexistent": [],
+        "folds": [
+          {
+            "local": "2026-10-25T02:30:00",
+            "chosen": "2026-10-25T00:30:00Z",
+            "not_chosen": "2026-10-25T01:30:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "once-0230-europe-belgrade-nonexistent",
+      "covers": "A one-time schedule at a local time that does not exist has no occurrence at all.",
+      "input": {
+        "json": {
+          "timing": {
+            "kind": "once",
+            "local": "2026-03-29T02:30:00",
+            "time_zone": "Europe/Belgrade"
+          },
+          "after": "2026-03-28T00:00:00Z",
+          "until": "2026-03-30T00:00:00Z"
+        }
+      },
+      "expected": {
+        "due": [],
+        "nonexistent": [
+          "2026-03-29T02:30:00"
+        ],
+        "folds": []
+      }
+    },
+    {
+      "name": "once-0230-europe-belgrade-fold",
+      "covers": "A one-time schedule at a local time that happens twice is due once, at the first instance.",
+      "input": {
+        "json": {
+          "timing": {
+            "kind": "once",
+            "local": "2026-10-25T02:30:00",
+            "time_zone": "Europe/Belgrade"
+          },
+          "after": "2026-10-24T00:00:00Z",
+          "until": "2026-10-26T00:00:00Z"
+        }
+      },
+      "expected": {
+        "due": [
+          {
+            "due_at": "2026-10-25T00:30:00Z",
+            "local": "2026-10-25T02:30:00+02:00"
+          }
+        ],
+        "nonexistent": [],
+        "folds": [
+          {
+            "local": "2026-10-25T02:30:00",
+            "chosen": "2026-10-25T00:30:00Z",
+            "not_chosen": "2026-10-25T01:30:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "interval-90m-across-dst",
+      "covers": "Every 90 minutes from an anchor, across the night Europe changes to daylight saving time. An interval counts elapsed time, so the spacing stays 90 minutes on the timeline whatever local clocks do.",
+      "input": {
+        "json": {
+          "timing": {
+            "kind": "interval",
+            "anchor": "2026-03-28T23:00:00Z",
+            "every_seconds": 5400
+          },
+          "after": "2026-03-28T22:00:00Z",
+          "until": "2026-03-29T06:00:00Z"
+        }
+      },
+      "expected": {
+        "due": [
+          {
+            "due_at": "2026-03-28T23:00:00Z"
+          },
+          {
+            "due_at": "2026-03-29T00:30:00Z"
+          },
+          {
+            "due_at": "2026-03-29T02:00:00Z"
+          },
+          {
+            "due_at": "2026-03-29T03:30:00Z"
+          },
+          {
+            "due_at": "2026-03-29T05:00:00Z"
+          }
+        ],
+        "nonexistent": [],
+        "folds": []
+      }
+    }
+  ]
+}

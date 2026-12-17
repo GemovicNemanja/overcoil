@@ -1,0 +1,96 @@
+{
+  "description": "Edits of one schedule entry's timing, as decision.set_schedule_timing writes them (policy/decisions.md, decision.set_schedule_timing). Each case's input is a valid file, position the entry's place in the file's schedule from 0, and timing the new timing in schedule.schema.json's shape; output is the file the edit writes, byte for byte, also valid, whose entry at position holds timing.",
+  "cases": [
+    {
+      "name": "block-timing-stays-block",
+      "covers": "a timing written as a block mapping is written again in block style at its own indentation, members in the schema's order; a comment inside the old timing goes with it, and the comment before the entry and every other member stay byte for byte",
+      "input": {
+        "base": "files/base.md",
+        "edits": [
+          {
+            "replace": "timeout_seconds: 10\n",
+            "with": "timeout_seconds: 10\nschedule:\n  # mornings\n  - timing:\n      kind: daily # before work\n      times: [\"09:00\"]\n      time_zone: Europe/Belgrade\n    inputs:\n      word: morning\n    missed: {policy: skip}\n"
+          }
+        ]
+      },
+      "position": 0,
+      "timing": {
+        "kind": "weekly",
+        "time_zone": "Europe/Belgrade",
+        "days": [
+          "monday",
+          "friday"
+        ],
+        "times": [
+          "08:30",
+          "17:00"
+        ]
+      },
+      "output": {
+        "base": "files/base.md",
+        "edits": [
+          {
+            "replace": "timeout_seconds: 10\n",
+            "with": "timeout_seconds: 10\nschedule:\n  # mornings\n  - timing:\n      kind: weekly\n      days: [monday, friday]\n      times: [\"08:30\", \"17:00\"]\n      time_zone: Europe/Belgrade\n    inputs:\n      word: morning\n    missed: {policy: skip}\n"
+          }
+        ]
+      }
+    },
+    {
+      "name": "flow-timing-stays-flow",
+      "covers": "a timing written as a flow mapping is written as one flow mapping in its place, even when it isn't its entry's first member, and the other entry is untouched",
+      "input": {
+        "base": "files/base.md",
+        "edits": [
+          {
+            "replace": "timeout_seconds: 10\n",
+            "with": "timeout_seconds: 10\nschedule:\n  - inputs: {word: hourly}\n    timing: {kind: daily, times: [\"09:00\"], time_zone: UTC}\n  - timing: {kind: daily, times: [\"21:00\"], time_zone: UTC}\n"
+          }
+        ]
+      },
+      "position": 0,
+      "timing": {
+        "kind": "interval",
+        "anchor": "2026-06-01T00:00:00Z",
+        "every_seconds": 3600
+      },
+      "output": {
+        "base": "files/base.md",
+        "edits": [
+          {
+            "replace": "timeout_seconds: 10\n",
+            "with": "timeout_seconds: 10\nschedule:\n  - inputs: {word: hourly}\n    timing: {kind: interval, anchor: \"2026-06-01T00:00:00Z\", every_seconds: 3600}\n  - timing: {kind: daily, times: [\"21:00\"], time_zone: UTC}\n"
+          }
+        ]
+      }
+    },
+    {
+      "name": "timing-in-a-flow-sequence",
+      "covers": "a timing inside an entry of a flow sequence is written as one flow mapping in its place, at the entry's position, the earlier entry and the entry's other members untouched",
+      "input": {
+        "base": "files/base.md",
+        "edits": [
+          {
+            "replace": "timeout_seconds: 10\n",
+            "with": "timeout_seconds: 10\nschedule: [{timing: {kind: daily, times: [\"09:00\"], time_zone: UTC}}, {timing: {kind: once, local: \"2026-07-01T09:00:00\", time_zone: UTC}, overlap: skip_quietly}]\n"
+          }
+        ]
+      },
+      "position": 1,
+      "timing": {
+        "kind": "once",
+        "local": "2026-08-01T10:30:00",
+        "time_zone": "America/New_York"
+      },
+      "output": {
+        "base": "files/base.md",
+        "edits": [
+          {
+            "replace": "timeout_seconds: 10\n",
+            "with": "timeout_seconds: 10\nschedule: [{timing: {kind: daily, times: [\"09:00\"], time_zone: UTC}}, {timing: {kind: once, local: \"2026-08-01T10:30:00\", time_zone: America/New_York}, overlap: skip_quietly}]\n"
+          }
+        ]
+      }
+    }
+  ]
+}

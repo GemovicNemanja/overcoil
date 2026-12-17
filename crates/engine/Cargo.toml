@@ -1,0 +1,34 @@
+[package]
+name = "overcoil-engine"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+# The result file is opened without following a symbolic link or waiting on a pipe, which needs
+# the open flags only the C library names. Constants only: no call and no unsafe code.
+libc.workspace = true
+overcoil-format.workspace = true
+# The doctor probes read an agent CLI's version and sign-in state with its recipe's patterns.
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# The runner spawns the command and drains its two output pipes at the same time, so neither can
+# fill and stall the other; the Bash version probe is bounded in time. A run without approval's
+# pipes come from the platform's spawn and are read through tokio's pipe reader, which `net` holds.
+tokio = { workspace = true, features = ["process", "io-util", "rt", "sync", "macros", "time", "net"] }
+
+[dev-dependencies]
+overcoil-fixtures.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "test-util"] }
+
+[lints]
+workspace = true
+
+# Named after the crate rather than its tests/it directory: every crate's executable would
+# otherwise be called `it`, and a tool that prunes target/ by executable name takes
+# same-named executables for older builds of one (ENGINEERING.md §6).
+[[test]]
+name = "engine"
+path = "tests/it/main.rs"

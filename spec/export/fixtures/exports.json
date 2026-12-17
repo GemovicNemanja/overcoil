@@ -1,0 +1,93 @@
+{
+  "commands": {
+    "hello": "files/hello.md",
+    "archive-logs": "files/archive-logs.md"
+  },
+  "cli": "/Users/example/.local/bin/overcoil",
+  "cases": [
+    {
+      "name": "first-export",
+      "covers": "shims at empty paths are additions",
+      "rows": [],
+      "disk": [],
+      "wanted": ["hello", "archive-logs"],
+      "writes": [{"command": "hello", "change": "added"}, {"command": "archive-logs", "change": "added"}],
+      "unchanged": [],
+      "removals": [],
+      "conflicts": [],
+      "rows_after": ["archive-logs", "hello"]
+    },
+    {
+      "name": "nothing-to-do",
+      "covers": "a file that already holds the shim is left unwritten, and a file nobody lists is never touched",
+      "rows": [{"command": "hello"}],
+      "disk": [{"command": "hello", "content": "recorded"}, {"file": "notes.txt", "content": {"text": "mine\n"}}],
+      "wanted": ["hello"],
+      "writes": [],
+      "unchanged": ["hello"],
+      "removals": [],
+      "conflicts": [],
+      "rows_after": ["hello"]
+    },
+    {
+      "name": "unedited-older-shim",
+      "covers": "an unedited shim Overcoil wrote earlier is replaced",
+      "rows": [{"command": "hello", "cli": "/Users/example/old/overcoil"}],
+      "disk": [{"command": "hello", "content": "recorded"}],
+      "wanted": ["hello"],
+      "writes": [{"command": "hello", "change": "changed"}],
+      "unchanged": [],
+      "removals": [],
+      "conflicts": [],
+      "rows_after": ["hello"]
+    },
+    {
+      "name": "edited-shim",
+      "covers": "an edited shim is never overwritten, and its row is kept so a report still shows it",
+      "rows": [{"command": "hello", "cli": "/Users/example/old/overcoil"}],
+      "disk": [{"command": "hello", "content": "edited"}],
+      "wanted": ["hello"],
+      "writes": [],
+      "unchanged": [],
+      "removals": [],
+      "conflicts": [{"command": "hello", "reason": "user_edited"}],
+      "rows_after": ["hello"]
+    },
+    {
+      "name": "files-overcoil-did-not-write",
+      "covers": "a file no row names, and a link, at a shim's path are not Overcoil's and are left alone",
+      "rows": [],
+      "disk": [{"command": "hello", "content": {"text": "#!/bin/sh\necho mine\n"}}, {"command": "archive-logs", "content": "link"}],
+      "wanted": ["hello", "archive-logs"],
+      "writes": [],
+      "unchanged": [],
+      "removals": [],
+      "conflicts": [{"command": "hello", "reason": "not_owned"}, {"command": "archive-logs", "reason": "not_owned"}],
+      "rows_after": []
+    },
+    {
+      "name": "commands-no-longer-exported",
+      "covers": "an unedited shim no longer wanted is removed, an edited one is left with its row, and a row whose file is gone is dropped",
+      "rows": [{"command": "hello"}, {"command": "archive-logs"}],
+      "disk": [{"command": "hello", "content": "edited"}, {"command": "archive-logs", "content": "recorded"}],
+      "wanted": [],
+      "writes": [],
+      "unchanged": [],
+      "removals": ["archive-logs"],
+      "conflicts": [{"command": "hello", "reason": "user_edited"}],
+      "rows_after": ["hello"]
+    },
+    {
+      "name": "missing-file-exported-again",
+      "covers": "a shim whose file is gone is written again, and an unwanted row whose file is gone is dropped",
+      "rows": [{"command": "hello"}, {"command": "archive-logs"}],
+      "disk": [],
+      "wanted": ["hello"],
+      "writes": [{"command": "hello", "change": "added"}],
+      "unchanged": [],
+      "removals": [],
+      "conflicts": [],
+      "rows_after": ["hello"]
+    }
+  ]
+}

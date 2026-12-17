@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:overcoil:spec:results:flow-result:1",
+  "title": "Flow result, version 1",
+  "description": "What a flow's run reports once it ends, composed by the engine from its steps (flows.md). The state, the flag beside it, each step's settlement and the inputs each step bound are engine-observed; the task status, summary, links and outputs are what the steps' routines reported. A flow case's assertions read it (examples.md).",
+  "type": "object",
+  "required": ["overcoil_flow_result", "state", "continued_past_failure", "result_step", "task_status", "summary", "links", "outputs", "steps"],
+  "additionalProperties": false,
+  "properties": {
+    "overcoil_flow_result": {"const": 1},
+    "state": {
+      "description": "The run state the flow's run ended in (flows.md, the flow's state).",
+      "enum": ["succeeded", "failed", "cancelled", "timed_out", "interrupted_unknown"]
+    },
+    "continued_past_failure": {
+      "description": "Whether a step of the top-level list failed under on_failure: continue.",
+      "type": "boolean"
+    },
+    "result_step": {
+      "description": "The step whose task status and links the flow reports, the first in `result` that ran; null when the flow names none or none of those it names ran.",
+      "oneOf": [{"$ref": "urn:overcoil:spec:format:flow:2#/$defs/step_id"}, {"type": "null"}]
+    },
+    "task_status": {
+      "description": "The result step's task status, or failed when the flow declares outputs that aren't all available; null when there is neither.",
+      "oneOf": [{"$ref": "urn:overcoil:spec:results:result:1#/$defs/status"}, {"type": "null"}]
+    },
+    "summary": {
+      "description": "The summaries of every step `result` names that ran, joined in its order (flows.md, the flow's task outcome); empty when none ran or none reported one.",
+      "$ref": "urn:overcoil:spec:results:result:1#/$defs/summary"
+    },
+    "links": {"$ref": "urn:overcoil:spec:results:result:2#/$defs/links"},
+    "outputs": {
+      "description": "Every output the flow declares, once each is available; null when one isn't, or when the flow declares none.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": {"$ref": "urn:overcoil:spec:results:result:1#/$defs/value"}
+        },
+        {"type": "null"}
+      ]
+    },
+    "steps": {
+      "description": "One settlement for every step, service and scope of the flow block, by its name.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"$ref": "urn:overcoil:spec:format:flow:2#/$defs/step_id"},
+      "additionalProperties": {"$ref": "#/$defs/settlement"}
+    }
+  },
+  "$defs": {
+    "settled": {
+      "description": "How a step settled (flows.md, how a step settles).",
+      "enum": ["ran", "skipped", "offered", "handed_off", "refused"]
+    },
+    "settlement": {
+      "description": "How one step settled (flows.md, how a step settles), or one item of a step that fans out.",
+      "type": "object",
+      "required": ["settled", "failed", "run_state", "task_status", "inputs", "items"],
+      "additionalProperties": false,
+      "properties": {
+        "settled": {"$ref": "#/$defs/settled"},
+        "failed": {"type": "boolean"},
+        "run_state": {
+          "oneOf": [{"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/run_state"}, {"type": "null"}]
+        },
+        "task_status": {
+          "oneOf": [{"$ref": "urn:overcoil:spec:results:result:1#/$defs/status"}, {"type": "null"}]
+        },
+        "inputs": {
+          "description": "Every parameter the child declares, as the step bound it; a sensitive value is masked.",
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": {
+                "anyOf": [
+                  {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/masked"},
+                  {"$ref": "urn:overcoil:spec:results:result:1#/$defs/value"}
+                ]
+              }
+            },
+            {"type": "null"}
+          ]
+        },
+        "items": {
+          "oneOf": [
+            {"type": "array", "items": {"$ref": "#/$defs/settlement"}},
+            {"type": "null"}
+          ]
+        }
+      }
+    }
+  }
+}

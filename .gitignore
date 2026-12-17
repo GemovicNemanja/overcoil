@@ -1,0 +1,15 @@
+/target/
+# Agent worktrees live here. Left untracked, one can be swept into a commit as an embedded
+# repository.
+/.claude/worktrees/
+# The macOS shell's build: generated bindings, the XCFramework, Xcode's derived data and the
+# bundle. `make app` produces them.
+/apps/macos/build/
+/apps/macos/OvercoilShell/OvercoilCoreFFI.xcframework/
+/apps/macos/OvercoilShell/Sources/OvercoilCore/
+/apps/macos/OvercoilShell/.build/
+/apps/macos/OvercoilShell/.swiftpm/
+/apps/macos/Overcoil.xcodeproj/xcuserdata/
+/apps/macos/Overcoil.xcodeproj/project.xcworkspace/xcuserdata/
+# The release scripts/build-release.sh builds and packages.
+/dist/

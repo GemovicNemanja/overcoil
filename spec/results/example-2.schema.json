@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:overcoil:spec:results:example:2",
+  "title": "Saved example case, version 2",
+  "description": "The example.json of a case for a version 2 command: version 1's members, `json` values among the inputs, and for a flow the stubbed runs of its steps. examples.md states which members suit which kind of command, how stubs are checked, and how a flow case is verified; every member version 1 also has keeps its version 1 declaration.",
+  "type": "object",
+  "required": ["overcoil_example"],
+  "additionalProperties": false,
+  "properties": {
+    "overcoil_example": {"const": 2},
+    "params": {
+      "description": "One value per parameter the case supplies, by the parameter's name; a `json` parameter's value is written as itself. A parameter the case leaves out takes its declared default.",
+      "type": "object",
+      "default": {},
+      "maxProperties": 64,
+      "propertyNames": {"$ref": "urn:overcoil:spec:results:example:1#/properties/params/propertyNames"},
+      "additionalProperties": {"$ref": "#/$defs/param_value"}
+    },
+    "steps": {
+      "description": "A flow case's stubs: how each step's run ends, by the step's or service's name, in place of running it (examples.md, flow cases).",
+      "type": "object",
+      "default": {},
+      "maxProperties": 64,
+      "propertyNames": {"$ref": "urn:overcoil:spec:format:flow:2#/$defs/step_id"},
+      "additionalProperties": {"$ref": "#/$defs/step_stub"}
+    },
+    "expect": {"$ref": "urn:overcoil:spec:results:example:1#/properties/expect"},
+    "verifier": {"$ref": "urn:overcoil:spec:results:example:1#/properties/verifier"},
+    "repeat": {"$ref": "urn:overcoil:spec:results:example:1#/properties/repeat"}
+  },
+  "$defs": {
+    "param_value": {
+      "description": "A string, integer or boolean as version 1 has them, or an array or object for a `json` parameter. A string may be as long as a `json` parameter's string form allows; the parameter's declaration decides which values are valid for it (parameters.md, values), so a string longer than a `text` parameter's bound is example_param_invalid.",
+      "oneOf": [
+        {"type": "string", "maxLength": 1048576},
+        {"$ref": "urn:overcoil:spec:results:example:1#/properties/params/additionalProperties/oneOf/1"},
+        {"$ref": "urn:overcoil:spec:results:example:1#/properties/params/additionalProperties/oneOf/2"},
+        {"type": "array", "items": {"$ref": "urn:overcoil:spec:results:result:1#/$defs/value"}},
+        {"type": "object", "additionalProperties": {"$ref": "urn:overcoil:spec:results:result:1#/$defs/value"}}
+      ]
+    },
+    "stub": {
+      "description": "How one run of a step ends in a flow case, with what it reports. Every member has a default, so an empty stub is a run that succeeded, reported a complete task and nothing else.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "run_state": {
+          "description": "The state the run ends in: one a process reaches by itself or by its timeout.",
+          "enum": ["succeeded", "failed", "timed_out"],
+          "default": "succeeded"
+        },
+        "task_status": {
+          "oneOf": [{"$ref": "urn:overcoil:spec:results:result:1#/$defs/status"}, {"type": "null"}],
+          "default": "complete"
+        },
+        "summary": {"$ref": "urn:overcoil:spec:results:result:1#/$defs/summary"},
+        "links": {"$ref": "urn:overcoil:spec:results:result:2#/$defs/links"},
+        "deliverables": {"$ref": "urn:overcoil:spec:results:result:1#/$defs/deliverables"},
+        "outputs": {
+          "description": "The outputs the run reports; null for none.",
+          "$ref": "urn:overcoil:spec:results:result:1#/$defs/value"
+        },
+        "ready": {
+          "description": "A service's readiness value; null for a service that never becomes ready.",
+          "oneOf": [
+            {"type": "object", "additionalProperties": {"$ref": "urn:overcoil:spec:results:result:1#/$defs/value"}},
+            {"type": "null"}
+          ],
+          "default": null
+        }
+      }
+    },
+    "step_stub": {
+      "description": "One stub for every run of the step, or, for a step that fans out, a list of stubs that its runs take in item order.",
+      "oneOf": [
+        {"$ref": "#/$defs/stub"},
+        {
+          "type": "object",
+          "required": ["items"],
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 1000,
+              "items": {"$ref": "#/$defs/stub"}
+            }
+          }
+        }
+      ]
+    }
+  }
+}

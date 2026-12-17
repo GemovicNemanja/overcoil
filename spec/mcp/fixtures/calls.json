@@ -1,0 +1,351 @@
+{
+  "tool_surface": 1,
+  "cases": [
+    {
+      "name": "read-one-page",
+      "covers": "arguments become the operation's params unchanged, and the runtime's cursor comes back to the agent",
+      "input": {
+        "json": {
+          "call": {
+            "name": "command_list",
+            "arguments": {
+              "root": "work",
+              "page": {
+                "limit": 2
+              }
+            }
+          },
+          "response": {
+            "protocol": 1,
+            "type": "response",
+            "id": "1",
+            "ok": true,
+            "result": {
+              "items": [],
+              "next_cursor": "b3JjOmNvbW1hbmQubGlzdDoy"
+            }
+          }
+        }
+      },
+      "expected": {
+        "request": {
+          "protocol": 1,
+          "type": "request",
+          "id": "1",
+          "op": "command.list",
+          "params": {
+            "root": "work",
+            "page": {
+              "limit": 2
+            }
+          }
+        },
+        "result": {
+          "isError": false,
+          "structuredContent": {
+            "ok": true,
+            "result": {
+              "items": [],
+              "next_cursor": "b3JjOmNvbW1hbmQubGlzdDoy"
+            },
+            "error": null,
+            "request_id": null,
+            "deduplicated": null
+          }
+        }
+      }
+    },
+    {
+      "name": "deduplicated-write",
+      "covers": "a deduplicated tool's request_id leaves the arguments and becomes an envelope member",
+      "input": {
+        "json": {
+          "call": {
+            "name": "example_remove",
+            "arguments": {
+              "command": "work/weekly-report",
+              "case": "empty-week",
+              "expected_examples_revision": "e41c9a",
+              "request_id": "0f4b2c7e-9a1d-4c88-b3f5-6d20e7a91c34"
+            }
+          },
+          "response": {
+            "protocol": 1,
+            "type": "response",
+            "id": "1",
+            "ok": true,
+            "result": {
+              "command_id": "3f2b9c1a-5d4e-4f6a-8b7c-9d0e1f2a3b4c",
+              "case": "empty-week",
+              "examples_revision": null
+            },
+            "request_id": "0f4b2c7e-9a1d-4c88-b3f5-6d20e7a91c34",
+            "deduplicated": false
+          }
+        }
+      },
+      "expected": {
+        "request": {
+          "protocol": 1,
+          "type": "request",
+          "id": "1",
+          "op": "example.remove",
+          "params": {
+            "command": "work/weekly-report",
+            "case": "empty-week",
+            "expected_examples_revision": "e41c9a"
+          },
+          "request_id": "0f4b2c7e-9a1d-4c88-b3f5-6d20e7a91c34"
+        },
+        "result": {
+          "isError": false,
+          "structuredContent": {
+            "ok": true,
+            "result": {
+              "command_id": "3f2b9c1a-5d4e-4f6a-8b7c-9d0e1f2a3b4c",
+              "case": "empty-week",
+              "examples_revision": null
+            },
+            "error": null,
+            "request_id": "0f4b2c7e-9a1d-4c88-b3f5-6d20e7a91c34",
+            "deduplicated": false
+          }
+        }
+      }
+    },
+    {
+      "name": "deduplicated-replay",
+      "covers": "a replayed submission reaches the agent as deduplicated rather than as a second run",
+      "input": {
+        "json": {
+          "call": {
+            "name": "run_request",
+            "arguments": {
+              "command": "work/weekly-report",
+              "inputs": {},
+              "expected_schema_digest": null,
+              "request_id": "8c1e5a40-2b77-4d19-9f63-a0d4e2b81577"
+            }
+          },
+          "response": {
+            "protocol": 1,
+            "type": "response",
+            "id": "1",
+            "ok": true,
+            "result": {
+              "run_id": "run_01h8xk2m4nqp7rstvwyz3bcdef",
+              "state": "queued",
+              "command": {
+                "id": "3f2b9c1a-5d4e-4f6a-8b7c-9d0e1f2a3b4c",
+                "root": "work",
+                "name": "weekly-report", "title": "Weekly report"
+              },
+              "requested_at": "2026-09-16T09:00:00Z",
+              "confirmation_expires_at": null
+            },
+            "request_id": "8c1e5a40-2b77-4d19-9f63-a0d4e2b81577",
+            "deduplicated": true
+          }
+        }
+      },
+      "expected": {
+        "request": {
+          "protocol": 1,
+          "type": "request",
+          "id": "1",
+          "op": "run.request",
+          "params": {
+            "command": "work/weekly-report",
+            "inputs": {},
+            "expected_schema_digest": null
+          },
+          "request_id": "8c1e5a40-2b77-4d19-9f63-a0d4e2b81577"
+        },
+        "result": {
+          "isError": false,
+          "structuredContent": {
+            "ok": true,
+            "result": {
+              "run_id": "run_01h8xk2m4nqp7rstvwyz3bcdef",
+              "state": "queued",
+              "command": {
+                "id": "3f2b9c1a-5d4e-4f6a-8b7c-9d0e1f2a3b4c",
+                "root": "work",
+                "name": "weekly-report", "title": "Weekly report"
+              },
+              "requested_at": "2026-09-16T09:00:00Z",
+              "confirmation_expires_at": null
+            },
+            "error": null,
+            "request_id": "8c1e5a40-2b77-4d19-9f63-a0d4e2b81577",
+            "deduplicated": true
+          }
+        }
+      }
+    },
+    {
+      "name": "refused-at-a-gate",
+      "covers": "a refusal is a tool result with isError true, carrying the runtime's error object unchanged",
+      "input": {
+        "json": {
+          "call": {
+            "name": "run_request",
+            "arguments": {
+              "command": "work/weekly-report",
+              "inputs": {},
+              "expected_schema_digest": null,
+              "request_id": "d5a7f3b1-6c20-4e9a-8117-fe4c93d0a268"
+            }
+          },
+          "response": {
+            "protocol": 1,
+            "type": "response",
+            "id": "1",
+            "ok": false,
+            "error": {
+              "code": "not_approved",
+              "message": "The command has not been approved.",
+              "field": null,
+              "spans": [],
+              "diagnostics": [],
+              "retryable": false,
+              "next_step": {
+                "action": "review_command",
+                "text": "Ask the person to review the command in Overcoil.",
+                "command": "overcoil review work/weekly-report"
+              },
+              "details": {
+                "run_id": "run_01h8xk2m4nqp7rstvwyz3bcdef"
+              }
+            },
+            "request_id": "d5a7f3b1-6c20-4e9a-8117-fe4c93d0a268",
+            "deduplicated": false
+          }
+        }
+      },
+      "expected": {
+        "request": {
+          "protocol": 1,
+          "type": "request",
+          "id": "1",
+          "op": "run.request",
+          "params": {
+            "command": "work/weekly-report",
+            "inputs": {},
+            "expected_schema_digest": null
+          },
+          "request_id": "d5a7f3b1-6c20-4e9a-8117-fe4c93d0a268"
+        },
+        "result": {
+          "isError": true,
+          "structuredContent": {
+            "ok": false,
+            "result": null,
+            "error": {
+              "code": "not_approved",
+              "message": "The command has not been approved.",
+              "field": null,
+              "spans": [],
+              "diagnostics": [],
+              "retryable": false,
+              "next_step": {
+                "action": "review_command",
+                "text": "Ask the person to review the command in Overcoil.",
+                "command": "overcoil review work/weekly-report"
+              },
+              "details": {
+                "run_id": "run_01h8xk2m4nqp7rstvwyz3bcdef"
+              }
+            },
+            "request_id": "d5a7f3b1-6c20-4e9a-8117-fe4c93d0a268",
+            "deduplicated": false
+          }
+        }
+      }
+    },
+    {
+      "name": "a-name-invented-for-a-human-decision",
+      "covers": "no tool approves anything, and a guessed name is an MCP fault that reaches no runtime",
+      "input": {
+        "json": {
+          "call": {
+            "name": "command_approve",
+            "arguments": {
+              "command": "work/weekly-report"
+            }
+          },
+          "response": null
+        }
+      },
+      "expected": {
+        "request": null,
+        "jsonrpc_error": {
+          "code": -32602
+        }
+      }
+    },
+    {
+      "name": "arguments-fail-the-input-schema",
+      "covers": "arguments the tool's own schema rejects are an MCP fault, and nothing is sent",
+      "input": {
+        "json": {
+          "call": {
+            "name": "command_source",
+            "arguments": {
+              "command": 7
+            }
+          },
+          "response": null
+        }
+      },
+      "expected": {
+        "request": null,
+        "jsonrpc_error": {
+          "code": -32602
+        }
+      }
+    },
+    {
+      "name": "runtime-unreachable",
+      "covers": "the adapter's own refusal uses a registered code and suggests no command line",
+      "input": {
+        "json": {
+          "call": {
+            "name": "command_list",
+            "arguments": {}
+          },
+          "response": null,
+          "connection": "socket_missing"
+        }
+      },
+      "expected": {
+        "request": null,
+        "result": {
+          "isError": true,
+          "structuredContent": {
+            "ok": false,
+            "result": null,
+            "error": {
+              "code": "runtime_unavailable",
+              "message": "The Overcoil runtime is not running.",
+              "field": null,
+              "spans": [],
+              "diagnostics": [],
+              "retryable": true,
+              "next_step": {
+                "action": "open_app",
+                "text": "Ask the person to open Overcoil.",
+                "command": null
+              },
+              "details": {
+                "reason": "socket_missing"
+              }
+            },
+            "request_id": null,
+            "deduplicated": null
+          }
+        }
+      }
+    }
+  ]
+}

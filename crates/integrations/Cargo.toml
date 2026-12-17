@@ -1,0 +1,31 @@
+[package]
+name = "overcoil-integrations"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+# A Raycast shim is generated from a parsed command and its parameter-schema digest.
+overcoil-format.workspace = true
+# The tool surface is derived from the protocol's shapes and answers with its error objects.
+overcoil-protocol.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# A tool's arguments are checked against the `pattern` members of its derived input schema.
+regex.workspace = true
+# The export manifest records SHA-256 hashes of the shims it writes.
+sha2.workspace = true
+
+[dev-dependencies]
+overcoil-fixtures.workspace = true
+
+[lints]
+workspace = true
+
+# Named after the crate rather than its tests/it directory: every crate's executable would
+# otherwise be called `it`, and a tool that prunes target/ by executable name takes
+# same-named executables for older builds of one (ENGINEERING.md §6).
+[[test]]
+name = "integrations"
+path = "tests/it/main.rs"

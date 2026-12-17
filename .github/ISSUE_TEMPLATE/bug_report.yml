@@ -1,0 +1,52 @@
+name: Bug report
+description: Something in Overcoil doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Never paste a secret's value, a token or private output here: a secret slot's name is enough.
+  - type: input
+    id: version
+    attributes:
+      label: Overcoil version
+      description: The output of `overcoil --version`.
+      placeholder: overcoil 0.10.1
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: macOS 27.2 (26B123), Apple M3
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where it happened
+      multiple: true
+      options:
+        - The app or the menu bar
+        - The command line
+        - An agent over MCP
+        - Raycast
+        - Stream Deck
+        - A scheduled run
+        - The settings file
+        - Install, update or uninstall
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: The command file, if it can be shared, and the output of `overcoil --json doctor`. Remove anything private first.
+      render: text

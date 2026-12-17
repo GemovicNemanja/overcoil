@@ -1,0 +1,267 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:overcoil:spec:policy:invocation:1",
+  "title": "Overcoil prepared invocation, scope and confirmation, version 1",
+  "description": "The object a person confirms, the scope a confirmation-free run must fall inside, and what the dispatch transaction records.",
+  "$defs": {
+    "hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "commitment": {
+      "type": "object",
+      "description": "A keyed commitment to a sensitive value. It never carries the value.",
+      "required": ["commitment"],
+      "properties": {
+        "commitment": { "type": "string", "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$" }
+      },
+      "additionalProperties": false
+    },
+    "confirmation_id": {
+      "type": "string",
+      "pattern": "^cnf_[0-9a-hjkmnp-tv-z]{26}$"
+    },
+    "param_name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,47}$"
+    },
+    "bound_value": {
+      "oneOf": [
+        { "type": "string" },
+        { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/int53" },
+        { "type": "boolean" },
+        { "$ref": "#/$defs/commitment" }
+      ]
+    },
+    "bound_inputs": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/param_name" },
+      "additionalProperties": { "$ref": "#/$defs/bound_value" }
+    },
+    "scope": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind"],
+          "properties": { "kind": { "const": "any_valid" } },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["kind", "inputs"],
+          "properties": {
+            "kind": { "const": "exact" },
+            "inputs": { "$ref": "#/$defs/bound_inputs" }
+          },
+          "additionalProperties": false
+        },
+        { "type": "null" }
+      ]
+    },
+    "mixed_scope": {
+      "type": "object",
+      "description": "A step grant's scope (flows.md, step grants): exact holds each child parameter the step binds to a literal or leaves at its default, and any_valid names each one it binds from anything else. Every parameter the child declares is in exactly one of them.",
+      "required": ["kind", "exact", "any_valid"],
+      "properties": {
+        "kind": { "const": "mixed" },
+        "exact": { "$ref": "#/$defs/bound_inputs" },
+        "any_valid": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/param_name" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "env_entry": {
+      "type": "object",
+      "description": "A variable the run will receive. Values are pinned elsewhere and never appear here.",
+      "required": ["name", "source"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "source": { "enum": ["baseline", "profile", "param", "literal", "secret"] },
+        "profile": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/profile_name" },
+        "slot": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/slot_name" },
+        "param": { "$ref": "#/$defs/param_name" }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": { "properties": { "source": { "const": "profile" } } },
+          "then": { "required": ["profile"] },
+          "else": { "not": { "required": ["profile"] } }
+        },
+        {
+          "if": { "properties": { "source": { "const": "secret" } } },
+          "then": { "required": ["slot"] },
+          "else": { "not": { "required": ["slot"] } }
+        },
+        {
+          "if": { "properties": { "source": { "const": "param" } } },
+          "then": { "required": ["param"] },
+          "else": { "not": { "required": ["param"] } }
+        }
+      ]
+    },
+    "basis": {
+      "type": "object",
+      "description": "Every policy record sequence number the preparation relied on, except the requester's own record, which the caller gate reads at the boundary.",
+      "required": ["admission", "policy", "profiles", "root"],
+      "properties": {
+        "admission": {
+          "description": "Null for a case run of a proposal verification, which rests on the person's decision instead of an admission, and for a run without approval (approval.md, commands that need no approval).",
+          "oneOf": [
+            { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq" },
+            { "type": "null" }
+          ]
+        },
+        "policy": {
+          "oneOf": [
+            { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq" },
+            { "type": "null" }
+          ]
+        },
+        "profiles": {
+          "type": "array",
+          "items": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq" }
+        },
+        "root": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq" },
+        "flow": {
+          "description": "For a flow's step run, the flow's admission, which holds the step grant (flows.md). Absent for every other run, and for a step run of a flow without approval.",
+          "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq"
+        },
+        "children": {
+          "description": "For a flow's run, the admission of each child it pins, in the order of its pins; empty for a flow's run without approval, which pins none (flows.md, a flow without approval). Absent for every other run.",
+          "type": "array",
+          "items": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "prepared_invocation": {
+      "type": "object",
+      "description": "The canonical form whose bytes give the invocation fingerprint. A flow's run has no process: its runner is flow, it names its child pins, and it has no working directory, environment, executable or profiles (flows.md).",
+      "required": [
+        "basis",
+        "canonicalization",
+        "command",
+        "generation",
+        "inputs",
+        "policy",
+        "runner",
+        "timeout_seconds"
+      ],
+      "properties": {
+        "basis": { "$ref": "#/$defs/basis" },
+        "canonicalization": { "const": 1 },
+        "command": {
+          "type": "object",
+          "required": ["executable_digest", "full_file_revision", "id", "path", "root", "schema_digest"],
+          "properties": {
+            "executable_digest": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/revision" },
+            "full_file_revision": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/revision" },
+            "id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+            "path": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/relative_path" },
+            "root": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/root_name" },
+            "schema_digest": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/revision" }
+          },
+          "additionalProperties": false
+        },
+        "cwd": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/absolute_path" },
+        "env": { "type": "array", "items": { "$ref": "#/$defs/env_entry" } },
+        "executable": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/absolute_path" },
+        "generation": {
+          "description": "The admission generation the run rests on; null for a case run of a proposal verification and for a run without approval.",
+          "oneOf": [
+            { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/generation" },
+            { "type": "null" }
+          ]
+        },
+        "inputs": { "$ref": "#/$defs/bound_inputs" },
+        "policy": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/policy" },
+        "profiles": {
+          "type": "array",
+          "items": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/profile_use" }
+        },
+        "runner": { "enum": ["argv", "bash", "flow"] },
+        "children": {
+          "description": "For a flow's run, the children it pins; empty for a flow's run without approval, which pins none (flows.md, a flow without approval).",
+          "type": "array",
+          "items": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/child_pin" }
+        },
+        "timeout_seconds": {
+          "description": "The process's timeout, or a flow's deadline. The format area bounds each kind's.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400
+        }
+      },
+      "additionalProperties": false,
+      "if": { "properties": { "runner": { "const": "flow" } } },
+      "then": {
+        "required": ["children"],
+        "not": { "anyOf": [{ "required": ["cwd"] }, { "required": ["env"] }, { "required": ["executable"] }, { "required": ["profiles"] }] }
+      },
+      "else": {
+        "required": ["cwd", "env", "executable", "profiles"],
+        "not": { "required": ["children"] }
+      }
+    },
+    "confirmation": {
+      "type": "object",
+      "required": [
+        "confirmation_id",
+        "run_id",
+        "fingerprint",
+        "policy",
+        "target",
+        "created_at",
+        "expires_at",
+        "state"
+      ],
+      "properties": {
+        "confirmation_id": { "$ref": "#/$defs/confirmation_id" },
+        "run_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/run_id" },
+        "fingerprint": { "$ref": "#/$defs/hash" },
+        "policy": { "enum": ["confirm", "confirm_target"] },
+        "target": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/target" },
+        "created_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+        "expires_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+        "state": { "enum": ["pending", "used", "declined", "expired", "invalidated"] }
+      },
+      "additionalProperties": false
+    },
+    "dispatch_record": {
+      "type": "object",
+      "description": "What the dispatch transaction commits before anything is spawned.",
+      "required": [
+        "run_id",
+        "fingerprint",
+        "decided_at",
+        "basis",
+        "confirmation_id",
+        "scope_used",
+        "chain_head"
+      ],
+      "properties": {
+        "run_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/run_id" },
+        "fingerprint": { "$ref": "#/$defs/hash" },
+        "decided_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+        "basis": { "$ref": "#/$defs/basis" },
+        "confirmation_id": {
+          "oneOf": [{ "$ref": "#/$defs/confirmation_id" }, { "type": "null" }]
+        },
+        "scope_used": { "type": "boolean" },
+        "chain_head": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/head" }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": { "properties": { "scope_used": { "const": true } } },
+          "then": { "properties": { "confirmation_id": { "type": "null" } } },
+          "else": { "properties": { "confirmation_id": { "not": { "type": "null" } } } }
+        }
+      ]
+    }
+  }
+}

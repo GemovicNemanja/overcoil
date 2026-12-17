@@ -1,0 +1,96 @@
+# Engineering principles
+
+The rules Overcoil's code is held to: what it never does, the architecture principles every crate
+follows, the coding standards and the testing discipline. The code and the specifications cite
+them as `ENGINEERING.md` §4 and the like, so the section numbers are stable and skip the parts
+that cover the private workflow.
+
+## 2. North star and non-goals
+
+**Goal.** Overcoil is the engine that lets a person's agents create and run commands on their Mac, and lets the person run them from Raycast, a Stream Deck or by asking their agent. A coding agent captures a procedure as a command file, one Touch ID approves each version, and one local runtime runs it on demand or on a schedule, keeps the results, and turns corrections into checked revisions.
+
+**Non-goals.**
+
+- Nothing from `ARCHITECTURE.md` §12. Don't scaffold later capabilities, add extension points "for later", or stub runners that aren't in scope.
+- No model inference inside the runtime. Commands may call agent CLIs; Overcoil itself never calls a model.
+- Not a sandbox. Never describe approval, preview or validation as isolation or proof of safety.
+
+---
+
+## 4. Architecture principles
+
+These hold everywhere. Code that violates them is wrong by default. A genuinely necessary exception needs a decision record in `spec/decisions/`.
+
+1. **Human decisions are app-only.** Approving a version (one Touch ID, with its run setting, its schedules and the saved secrets it uses), confirming a `touch_id` run, saving, importing, replacing and deleting secrets, pausing and resuming schedules, disabling, enabling, archiving and restoring a command, client enrollment and disconnection, root registration, retention, changes to a profile an approved command uses, and lockdown recovery reach the runtime only through the app's approval channel (`ARCHITECTURE.md` §4.3–§4.7, `spec/policy/approval.md`), except that a narrowing the settings file asks for which deletes nothing and cuts nothing off applies on save, as below. So do the decisions composed commands add (`ARCHITECTURE.md` §4.9): re-acknowledging flows after a child changes, taking an offer, answering a waiting step and skipping a flow's clean-up steps when cancelling it. The app offers that last one (`decision.skip_cleanup`) only on its Skip clean-up page, opened from a stopping flow's row in the menu, so without the person a flow's clean-up steps always run after a cancellation (`spec/policy/decisions.md`, `spec/design/core-screens.md`). So do granting a client `runs.observe_scheduled` or the CLI access to every run (`ARCHITECTURE.md` §9.3, §4.7) and allowing an agent host to run commands without approval, when connecting it or later, which no client may ask for (`ARCHITECTURE.md` §4.3, `spec/policy/approval.md`). A client may ask for one of those profile changes, `runs.observe_scheduled`, access to every run, an artifact's deletion or protection, a routine state reset, a root's registration, less retention, a secret import or saving a value typed into the command line with a request, which decides nothing and expires after 7 days: only the person's answer in the app decides (`spec/policy/decisions.md`, requests). An import's request names a file, its keys and the slots, never a value, and the runtime reads the file only once the person approves it with Touch ID; a typed value's request names its slot, and the runtime holds the value in memory only until the person saves it with Touch ID or the request ends. An agent changes a profile no approved command uses itself, since nothing approved reads it. The CLI, MCP and shims never gain a path to them: no flags, tokens, environment switches, settings-file values or test hooks in release builds. The settings file holds every default and decision a person may change, and no gate trusts a value it reads there (`ARCHITECTURE.md` §8.6, `spec/storage/settings-file.md`). A preference in it (notifications, the running cap, keeping the Mac awake, the menu bar icon, opening at login, the appearance, the agent a run is handed to and the like) is no human decision: it applies when the person or their agent saves the file. A safety value in it is only a proposal. One that narrows applies on save as a signed record with no presence, as pausing a schedule narrows without one. One that widens, and one that narrows by deleting kept data or cutting off access (less history kept, metadata only, a folder removed, a client disconnected, a capability withdrawn: each key `spec/storage/settings.json` marks `tighten_needs_presence`), takes effect only when the person approves it with Touch ID in the app, which appends the signed record. The value in force of every safety setting is the signed chain's, never the file's. Whether a command needs no approval is an engine-resolved fact from its file and the runtime's records, never a client's claim.
+2. **One runtime owns execution and durable state** (`ARCHITECTURE.md` §2.1). Clients never spawn commands or write the store.
+3. **The `format` module is pure.** Bytes in; structure, spans, diagnostics and digest input out. No I/O, clock or environment access (`ARCHITECTURE.md` §3.8).
+4. **The runtime adds no inference.** Commands call agent CLIs like any other program (`ARCHITECTURE.md` §1.3).
+5. **Parity outside human decisions.** Everything a person can do that isn't a human decision is reachable from the CLI and MCP (`ARCHITECTURE.md` §9.2–§9.3).
+6. **Honest claims.**
+   - Never label a command safe, verified or sandboxed because it validated, previewed or exited 0.
+   - Never describe a run without approval as contained or limited: it gets nothing Overcoil adds, and no more is claimed (`ARCHITECTURE.md` §4.3, §4.8).
+   - Keep process outcome separate from task outcome, and author statements separate from engine-resolved facts (`ARCHITECTURE.md` §4.8, §7.1).
+7. **Fail closed.** Missing, corrupt or unverifiable policy blocks dispatch. Never fall back to a cached definition, a plaintext secret or a default grant (`ARCHITECTURE.md` §4.2, §4.6, §8.4).
+8. **Secrets stay out.** Secret values never reach logs, argv, generated source, plans, diagnostics, fixtures, snapshots or test output. Tests use fake slots (`ARCHITECTURE.md` §8.4–§8.5).
+9. **Platform code stays behind interfaces.** macOS process, permission, notification, keychain and LocalAuthentication calls live in platform modules. Portable crates build and test on Linux (`ARCHITECTURE.md` §1.5, §2.2).
+10. **Contracts before code.** When a spec is missing, ambiguous or wrong, stop and propose the spec change instead of coding around it.
+
+---
+
+## 5. Coding standards
+
+- **Toolchain.** Rust edition 2024, with the toolchain pinned by `rust-toolchain.toml`. The workspace `Cargo.toml` sets the resolver, plus the edition, `publish = false` and the workspace lints, which every crate inherits with `edition.workspace = true`, `publish.workspace = true` and `[lints] workspace = true`. `cargo fmt` is authoritative. `cargo clippy --workspace --all-targets -- -D warnings` must be clean.
+- **Crates.** Workspace packages are named `overcoil-<crate>` and live in `crates/<crate>/`, where `<crate>` is the module name from `ARCHITECTURE.md` §2.2, so no package shares a name with a crates.io package in dependency specifications, `cargo tree -p` or `cargo update -p`. Rust code imports a crate as `overcoil_<crate>`.
+- **One product version.** The workspace `Cargo.toml` sets `[workspace.package] version`, which every crate inherits with `version.workspace = true`. Every executable reports it from `env!("CARGO_PKG_VERSION")`, never from a literal, and `scripts/version.sh` reads the same line for the bundles' `CFBundleShortVersionString`, with `git rev-list --count HEAD` as `CFBundleVersion`. An update tells releases apart by it (`spec/protocol/transport.md`, version negotiation), so every release raises it.
+- **`unsafe`** only inside platform modules. The workspace lints deny `unsafe_code`, so a platform module opts in with `#[expect(unsafe_code, reason = "...")]`, and every block gets a `// SAFETY:` comment stating the invariant it relies on, which the workspace lint `clippy::undocumented_unsafe_blocks` enforces. All other crates use `#![forbid(unsafe_code)]`.
+- **Errors.**
+  - Library crates return typed errors.
+  - No `unwrap`, `expect` or `panic!` on any path reachable from user input, files, IPC, the environment or the OS. `expect` is allowed only for a true internal invariant, with a message naming it and `#[expect(clippy::expect_used, reason = "...")]` on the enclosing function or statement.
+  - Tests may unwrap, expect and panic.
+  - Lints enforce this rule. The workspace denies clippy's `unwrap_used`, `expect_used`, `panic`, `todo` and `unimplemented`, and the root `clippy.toml` allows unwrap, expect and panic in tests. Clippy counts `#[test]` functions and `#[cfg(test)]` modules as tests, but not a helper function at the top level of an integration test module: put such a helper in a `#[cfg(test)]` module, or give it an `#[expect(...)]` naming the lint and the reason.
+- **Suppressions.** Every `#[allow(...)]` or `#[expect(...)]` names the lint and gives the reason on the same line.
+- **Swift and `xcodebuild`**, in `apps/macos/` only.
+  - The bindings are generated: the `app` crate's view models, actions and document model carry `uniffi` derives beside their `serde` ones, `scripts/macos-bindings.sh` builds the crate as a static library and generates `OvercoilCore.swift` and the XCFramework from it, and nothing generated is committed. A Swift type for a view model is never written by hand.
+  - Swift holds rendering and lifecycle only: no strings a person reads beyond the platform's idiom (the core's `strings` module is their home), no decisions, no protocol access, no fallback. Identifiers that cross the boundary as strings are echoed, never compared.
+  - The package manifest is tools version 6.0 in the Swift 5 language mode, the deployment target is macOS 15.0 and the architecture is arm64 (decision 0004). The Xcode project never signs (`CODE_SIGNING_ALLOWED = NO`); signing is `scripts/sign-app.sh`, bounded, with `OC_SIGN_IDENTITY`.
+  - SwiftUI views take names that keep clear of the generated records (`ResultWindowScreen` beside the core's `ResultWindowView`), and `OvercoilCore.Document` is qualified where the platform has a `Document` of its own.
+  - Tests run through `make test-shell`, and the offscreen screen snapshots through `make snapshots`, with no app host, and nothing in a test launches the app, opens a window on the screen or shows a dialog.
+- **JavaScript and Node.js**, in `plugins/stream-deck/` only (decision 0026).
+  - The plugin is plain JavaScript modules run by Stream Deck's own Node.js 24: no npm package, no `package.json`, no lock file, no build step and no transpiler. It uses Node's built-in modules, `WebSocket` client and test runner, and nothing else.
+  - The plugin reaches Overcoil only by starting the command-line tool as `spec/export/stream-deck.md` states. It holds no credential, opens no socket of Overcoil's, reads nothing under `<support>`, starts no shell and keeps, logs and shows none of a run's output.
+  - Every word it shows lives in `bin/words.mjs`, with `’` for the apostrophe. Key settings, `ui/key.html`, take every word and every decision from the plugin's view (`bin/settings.mjs`) and hold none of their own; their script is a classic script, since a page Stream Deck loads from a file may not import modules.
+  - Its type is Inter: key settings load the faces with `@font-face` from the plugin's own `fonts` folder, which holds Inter 4.1's regular, medium and semibold faces, the same files as `apps/macos/Overcoil/Fonts`, with their `LICENSE.txt`. The key images name Inter first; Stream Deck draws them in the system's face where it has no Inter.
+  - Its glyphs are Wonder's icons (aquila-lab/wonder-icons, MIT), as the app's are: `bin/images.mjs` holds each on its own grid, Wonder's filled outlines on 16 beside the Touch ID fingerprint, Lucide's, stroked on 24, and the repository's `THIRD_PARTY_NOTICES.md` holds both notices, which `scripts/assemble.mjs` copies into the plugin folder, refusing to assemble without it. No other glyph comes from Lucide or anywhere else.
+  - Its manifest's `Version` is the product version followed by `.0`, which its tests check, so a release that raises the product version raises it too. `scripts/pack-stream-deck.sh` assembles and zips the installer into `target/stream-deck/`, which `make app` and `make release` embed in the bundle.
+  - Tests are files `plugins/stream-deck/test/*.test.mjs` run by `make test-plugin`, offline and with no clock-dependent waits: a key's timers are injected, the tool is the stand-in `test/fake-overcoil.mjs`, and Stream Deck is the stand-in server in `test/support.mjs`. Nothing in a test installs the plugin, opens the Stream Deck app or starts the installed `overcoil`.
+- **Dependencies.** Add only what the change needs, with `Cargo.lock` committed. A new dependency that brings native code, network access, cryptography or a build script is justified in the pull request's Why section.
+- **Comments** explain why, never what. They never mention tickets or pull requests.
+- **No emoji** in the repository or in commit messages: source, specs, fixtures, docs and comments.
+- **Apostrophes.** The app's own sentences, the runtime's messages, the `format` area's diagnostics and the engine's findings set the apostrophe as `’`, written `\u{2019}` in a Rust string literal (`spec/protocol/errors.md`, messages). Tests find a straight one with `overcoil_fixtures::words::straight_apostrophe`. The messages the CLI and the MCP adapter write themselves are outside this rule.
+- **Say it once.** Every fact has one home, and everything else points at it.
+  - A shape is declared once and referenced. A subschema that appears twice becomes a definition.
+  - A document links to the schema or registry that holds a shape or a mapping; it never restates it.
+  - A fixture pins behavior no schema or registry states. Where a registry already carries a mapping, a test walks the registry instead of taking a case per entry.
+  - Captured output is committed only when a claim rests on it, and never when it restates its own input.
+
+  Cover a rule and the boundaries around it, not every value that obeys it. A pull request that adds a file, a case or a captured artifact can say which claim would be unprovable without it.
+- **Verify every symbol.** Any type, function, flag, error code or path written into a spec, doc, error message or example must exist; grep before you write it.
+- **Describe what exists.** No "coming soon", "not yet implemented", "for now" or other status hedges in specs, docs or comments. If something is absent, say so plainly.
+
+---
+
+## 6. Testing discipline
+
+- **Every new code path gets tests in the same pull request.**
+- **Invariants arrive with their behavior.** The `ARCHITECTURE.md` §10.2 invariants become tests in the pull request that introduces the behavior they protect, not in a later clean-up.
+- **Unit tests are offline, deterministic and fast.** They use no network, real keychain, real launchd, clock-dependent sleeps or personal files. Inject fakes at the platform interfaces instead.
+- **Time bounds stay off the clock.** A test of client code that waits within a time bound, such as the `runtime_starting` retry, gives it either a bound no test reaches, when it counts the attempts made before the answer changes, or a bound the first refusal already passes, when it checks what happens after the bound. Only the pure policy's own test covers the bound's edges, without a clock (`overcoil_protocol::starting::StartingRetry::allows`). A count asserted against a short real bound fails on a slower machine.
+- **A crate's integration tests are modules of its one test executable.** Add them as a file in `crates/<crate>/tests/it/` declared with `mod <name>;` in `tests/it/main.rs`, which the crate's `Cargo.toml` names after the crate as a `[[test]]`, never as a new file directly under `tests/`: cargo links each of those into an executable of its own, tens of megabytes each, and a workspace of them fills the disk. The modules share one process, so a temporary directory is named apart from every other module's, not by the process ID alone, and a test that signals its own process lives in a second executable, as the `cli` crate's `tests/signals/` does.
+- **A script a test writes and then starts is written with `overcoil_fixtures::executable::write`.** On Linux a file written in the test's own process fails to start now and then while other test threads start processes; the helper's module says why and how it avoids that.
+- **macOS integration tests are opt-in.** They live in a module named `macos`, declared as `#[cfg(target_os = "macos")] mod macos { ... }`, are `#[ignore]`d, run explicitly with `make test-macos`, and are listed in `spec/testing/integration-tests.md`, which also says what may be one. `make test-macos` selects them by the `macos::` in their path, so no other module name, a test file's included, may end in `macos`.
+- **Fixtures are the source of truth.** Conformance fixtures under `spec/` are loaded by tests, never copied into them. `spec/README.md` says where they live and how tests load them. A fixture earns its place by pinning something no schema or registry states (§5).
+- **Never weaken a check to get green.** Don't loosen a test, assertion, threshold, lint or type. A red check is information; fix the cause. A flaky test is fixed, or quarantined with `#[ignore = "quarantined: <issue link>"]` outside any `macos` module, where neither `make test-macos` nor any CI job runs it. It is never retried until it passes.
+- **A spec ahead of the code.** When a spec change adds names the crates' types don't define, a test that compares a type with the spec sets them aside only in a named list beside it, with the reason. The test asserts that each name is in the spec, keeps every other comparison whole, and fails once the type gains the name, so the list goes with the implementation. A case it can't run is checked as far as it can be, never skipped.
+- **Destructive behavior is tested only against disposable fixtures.** Never use production services, real credentials or personal data.
+
+---

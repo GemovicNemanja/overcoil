@@ -1,0 +1,627 @@
+{
+  "documents": {
+    "run": {
+      "result": {
+        "overcoil_result": 1,
+        "status": "complete",
+        "summary": "42 rows exported",
+        "deliverables": [
+          {
+            "path": "report.md",
+            "label": ""
+          }
+        ],
+        "checks": [
+          {
+            "name": "row count",
+            "ok": true,
+            "evidence": ""
+          }
+        ],
+        "findings": {
+          "new_errors": [
+            "E500",
+            "E404"
+          ],
+          "coverage": "partial",
+          "a/b": 1,
+          "retries": 0
+        }
+      },
+      "artifacts": {
+        "out/data.json": {
+          "coverage": "complete",
+          "rows": [
+            1,
+            2,
+            3
+          ]
+        }
+      }
+    },
+    "null-findings": {
+      "result": {
+        "overcoil_result": 1,
+        "status": "complete",
+        "summary": "42 rows exported",
+        "deliverables": [
+          {
+            "path": "report.md",
+            "label": ""
+          }
+        ],
+        "checks": [
+          {
+            "name": "row count",
+            "ok": true,
+            "evidence": ""
+          }
+        ],
+        "findings": null
+      },
+      "artifacts": {
+        "out/data.json": {
+          "coverage": "complete",
+          "rows": [
+            1,
+            2,
+            3
+          ]
+        }
+      }
+    },
+    "unreadable-artifact": {
+      "result": {
+        "overcoil_result": 1,
+        "status": "complete",
+        "summary": "42 rows exported",
+        "deliverables": [
+          {
+            "path": "report.md",
+            "label": ""
+          }
+        ],
+        "checks": [
+          {
+            "name": "row count",
+            "ok": true,
+            "evidence": ""
+          }
+        ],
+        "findings": {
+          "new_errors": [
+            "E500",
+            "E404"
+          ],
+          "coverage": "partial",
+          "a/b": 1,
+          "retries": 0
+        }
+      },
+      "artifacts": {
+        "out/data.json": null
+      }
+    },
+    "unreadable-result": {
+      "result": null,
+      "artifacts": {
+        "out/data.json": {
+          "coverage": "complete",
+          "rows": [
+            1,
+            2,
+            3
+          ]
+        }
+      }
+    }
+  },
+  "cases": [
+    {
+      "name": "exists-holds",
+      "covers": "a pointer that resolves",
+      "input": {
+        "json": {
+          "documents": "run",
+          "assertion": {
+            "check": "exists",
+            "path": "/summary"
+          }
+        }
+      },
+      "expected": {
+        "passed": true,
+        "reason": null
+      }
+    },
+    {
+      "name": "exists-unresolved",
+      "covers": "a pointer that doesn't",
+      "input": {
+        "json": {
+          "documents": "run",
+          "assertion": {
+            "check": "exists",
+            "path": "/missing"
+          }
+        }
+      },
+      "expected": {
+        "passed": false,
+        "reason": "path_unresolved"
+      }
+    },
+    {
+      "name": "exists-null-value",
+      "covers": "a member whose value is null still exists",
+      "input": {
+        "json": {
+          "documents": "null-findings",
+          "assertion": {
+            "check": "exists",
+            "path": "/findings"
+          }
+        }
+      },
+      "expected": {
+        "passed": true,
+        "reason": null
+      }
+    },
+    {
+      "name": "empty-pointer",
+      "covers": "the empty pointer is the whole document",
+      "input": {
+        "json": {
+          "documents": "run",
+          "assertion": {
+            "check": "count",
+            "path": "",
+            "min": 6,
+            "max": 6
+          }
+        }
+      },
+      "expected": {
+        "passed": true,
+        "reason": null
+      }
+    },
+    {
+      "name": "pointer-escapes",
+      "covers": "an escaped pointer token",
+      "input": {
+        "json": {
+          "documents": "run",
+          "assertion": {
+            "check": "equals",
+            "path": "/findings/a~1b",
+            "value": 1
+          }
+        }
+      },
+      "expected": {
+        "passed": true,
+        "reason": null
+      }
+    },
+    {
+      "name": "pointer-dash",
+      "covers": "the array token dash never resolves",
+      "input": {
+        "json": {
+          "documents": "run",
+          "assertion": {
+            "check": "exists",
+            "path": "/findings/new_errors/-"
+          }
+        }
+      },
+      "expected": {
+        "passed": false,
+        "reason": "path_unresolved"
+      }
+    },
+    {
+      "name": "equals-holds",
+      "covers": "a value equal to the one stated",
+      "input": {
+        "json": {
+          "documents": "run",
+          "assertion": {
+            "check": "equals",
+            "path": "/status",
+            "value": "complete"
+          }
+        }
+      },
+      "expected": {
+        "passed": true,
+        "reason": null
+      }
+    },
+    {
+      "name": "equals-structural",
+      "covers": "objects compare as sets of members, arrays in order",
+      "input": {
+        "json": {
+          "documents": "run",
+          "assertion": {
+            "check": "equals",
+            "path": "/findings/new_errors",
+            "value": [
+              "E500",
+              "E404"
+            ]
+          }
+        }
+      },
+      "expected": {
+        "passed": true,
+        "reason": null
+      }
+    },
+    {
+      "name": "equals-type-differs",
+      "covers": "values of different types are never equal",
+      "input": {
+        "json": {
+          "documents": "run",
+          "assertion": {
+            "check": "equals",
+            "path": "/findings/retries",
+            "value": "0"
+          }
+        }
+      },
+      "expected": {
+        "passed": false,
+        "reason": "not_equal"
+      }
+    },
+    {
+      "name": "equals-unresolved",
+      "covers": "a check over a pointer that doesn't resolve",
+      "input": {
+        "json": {
+          "documents": "run",
+          "assertion": {
+            "check": "equals",
+            "path": "/missing",
+            "value": 1
+          }
+        }
+      },
+      "expected": {
+        "passed": false,
+        "reason": "path_unresolved"
+      }
+    },
+    {
+      "name": "not-equals-holds",
+      "covers": "a value different from the one stated",
+      "input": {
+        "json": {
+          "documents": "run",
+          "assertion": {
+            "check": "not_equals",
+            "path": "/status",
+            "value": "failed"
+          }
+        }
+      },
+      "expected": {
+        "passed": true,
+        "reason": null
+      }
+    },
+    {
+      "name": "not-equals-equal",
+      "covers": "the value was the one stated",
+      "input": {
+        "json": {
+          "documents": "run",
+          "assertion": {
+            "check": "not_equals",
+            "path": "/status",
+            "value": "complete"
+          }
+        }
+      },
+      "expected": {
+        "passed": false,
+        "reason": "equal"
+      }
+    },
+    {
+      "name": "contains-substring",
+      "covers": "a string holding the stated string",
+      "input": {
+        "json": {
+          "documents": "run",
+          "assertion": {
+            "check": "contains",
+            "path": "/summary",
+            "value": "rows"
+          }
+        }
+      },
+      "expected": {
+        "passed": true,
+        "reason": null
+      }
+    },
+    {
+      "name": "contains-element",
+      "covers": "an array holding an equal element",
+      "input": {
+        "json": {
+          "documents": "run",
+          "assertion": {
+            "check": "contains",
+            "path": "/findings/new_errors",
+            "value": "E404"
+          }
+        }
+      },
+      "expected": {
+        "passed": true,
+        "reason": null
+      }
+    },
+    {
+      "name": "contains-not-contained",
+      "covers": "neither a substring nor an element",
+      "input": {
+        "json": {
+          "documents": "run",
+          "assertion": {
+            "check": "contains",
+            "path": "/summary",
+            "value": "columns"
+          }
+        }
+      },
+      "expected": {
+        "passed": false,
+        "reason": "not_contained"
+      }
+    },
+    {
+      "name": "contains-type",
+      "covers": "an object is not searchable",
+      "input": {
+        "json": {
+          "documents": "run",
+          "assertion": {
+            "check": "contains",
+            "path": "/findings",
+            "value": "coverage"
+          }
+        }
+      },
+      "expected": {
+        "passed": false,
+        "reason": "type_not_searchable"
+      }
+    },
+    {
+      "name": "count-array",
+      "covers": "elements of an array",
+      "input": {
+        "json": {
+          "documents": "run",
+          "assertion": {
+            "check": "count",
+            "path": "/findings/new_errors",
+            "min": 1,
+            "max": 2
+          }
+        }
+      },
+      "expected": {
+        "passed": true,
+        "reason": null
+      }
+    },
+    {
+      "name": "count-object",
+      "covers": "members of an object",
+      "input": {
+        "json": {
+          "documents": "run",
+          "assertion": {
+            "check": "count",
+            "path": "/findings",
+            "min": 4,
+            "max": 4
+          }
+        }
+      },
+      "expected": {
+        "passed": true,
+        "reason": null
+      }
+    },
+    {
+      "name": "count-string",
+      "covers": "Unicode scalar values of a string",
+      "input": {
+        "json": {
+          "documents": "run",
+          "assertion": {
+            "check": "count",
+            "path": "/status",
+            "max": 8
+          }
+        }
+      },
+      "expected": {
+        "passed": true,
+        "reason": null
+      }
+    },
+    {
+      "name": "count-out-of-bounds",
+      "covers": "a count outside its bounds",
+      "input": {
+        "json": {
+          "documents": "run",
+          "assertion": {
+            "check": "count",
+            "path": "/findings/new_errors",
+            "min": 3
+          }
+        }
+      },
+      "expected": {
+        "passed": false,
+        "reason": "out_of_bounds"
+      }
+    },
+    {
+      "name": "count-type",
+      "covers": "an integer has no length",
+      "input": {
+        "json": {
+          "documents": "run",
+          "assertion": {
+            "check": "count",
+            "path": "/findings/retries",
+            "min": 1
+          }
+        }
+      },
+      "expected": {
+        "passed": false,
+        "reason": "type_not_countable"
+      }
+    },
+    {
+      "name": "matches-whole-value",
+      "covers": "a pattern matches the whole string",
+      "input": {
+        "json": {
+          "documents": "run",
+          "assertion": {
+            "check": "matches",
+            "path": "/summary",
+            "pattern": "[0-9]+ rows exported"
+          }
+        }
+      },
+      "expected": {
+        "passed": true,
+        "reason": null
+      }
+    },
+    {
+      "name": "matches-partial-fails",
+      "covers": "a pattern that matches only part of the value",
+      "input": {
+        "json": {
+          "documents": "run",
+          "assertion": {
+            "check": "matches",
+            "path": "/summary",
+            "pattern": "[0-9]+ rows"
+          }
+        }
+      },
+      "expected": {
+        "passed": false,
+        "reason": "no_match"
+      }
+    },
+    {
+      "name": "matches-not-a-string",
+      "covers": "a pattern over a value that isn't a string",
+      "input": {
+        "json": {
+          "documents": "run",
+          "assertion": {
+            "check": "matches",
+            "path": "/findings/retries",
+            "pattern": "[0-9]+"
+          }
+        }
+      },
+      "expected": {
+        "passed": false,
+        "reason": "not_a_string"
+      }
+    },
+    {
+      "name": "artifact-document",
+      "covers": "an assertion reads a JSON artifact of the run",
+      "input": {
+        "json": {
+          "documents": "run",
+          "assertion": {
+            "check": "equals",
+            "path": "/coverage",
+            "artifact": "out/data.json",
+            "value": "complete"
+          }
+        }
+      },
+      "expected": {
+        "passed": true,
+        "reason": null
+      }
+    },
+    {
+      "name": "artifact-unreadable",
+      "covers": "an artifact that wasn't admitted, or isn't a document Overcoil reads",
+      "input": {
+        "json": {
+          "documents": "unreadable-artifact",
+          "assertion": {
+            "check": "exists",
+            "path": "/coverage",
+            "artifact": "out/data.json"
+          }
+        }
+      },
+      "expected": {
+        "passed": false,
+        "reason": "document_unreadable"
+      }
+    },
+    {
+      "name": "result-unreadable",
+      "covers": "every assertion over a missing or invalid result file fails",
+      "input": {
+        "json": {
+          "documents": "unreadable-result",
+          "assertion": {
+            "check": "exists",
+            "path": "/status"
+          }
+        }
+      },
+      "expected": {
+        "passed": false,
+        "reason": "document_unreadable"
+      }
+    },
+    {
+      "name": "routine-claim-is-not-a-verdict",
+      "covers": "an assertion over a routine's own check reads what it claimed",
+      "input": {
+        "json": {
+          "documents": "run",
+          "assertion": {
+            "check": "equals",
+            "path": "/checks/0/ok",
+            "value": true
+          }
+        }
+      },
+      "expected": {
+        "passed": true,
+        "reason": null
+      }
+    }
+  ]
+}

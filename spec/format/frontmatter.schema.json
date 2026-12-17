@@ -1,0 +1,425 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:overcoil:spec:format:frontmatter:1",
+  "title": "Command file frontmatter, format version 1",
+  "description": "The frontmatter mapping as the YAML subset in parsing.md resolves it. diagnostics.md maps each kind of failure to a code, and parameters.md states the rules that relate several members.",
+  "type": "object",
+  "required": ["overcoil", "id", "name", "title", "risk", "cwd"],
+  "additionalProperties": false,
+  "properties": {
+    "overcoil": {
+      "description": "The format version. A file that declares another integer is unsupported (parsing.md).",
+      "type": "integer",
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "Canonical lowercase UUID. Immutable; survives renames and moves.",
+      "not": {
+        "const": "00000000-0000-0000-0000-000000000000"
+      }
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "Unique within the registered root; the catalogue checks uniqueness."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^\\P{Cc}*$"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 4096,
+      "pattern": "^(?:[\\t\\n]|\\P{Cc})*$",
+      "description": "The author's summary, never presented as verified behavior."
+    },
+    "tags": {
+      "type": "array",
+      "maxItems": 32,
+      "uniqueItems": true,
+      "default": [],
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "pattern": "^\\P{Cc}*$"
+      }
+    },
+    "risk": {
+      "description": "Bounds the run setting: run: automatic needs low, and the default of run follows it (parsing.md, the run setting). Never grants permission.",
+      "type": "string",
+      "enum": ["low", "confirm", "destructive"]
+    },
+    "run": {
+      "description": "How an approved run proceeds: automatic, with no prompt, or touch_id, with Touch ID on every run. Absent, automatic when risk is low and touch_id otherwise; automatic needs risk low (parsing.md, the run setting).",
+      "type": "string",
+      "enum": ["automatic", "touch_id"]
+    },
+    "schedule": {
+      "description": "When the command runs on its own: one or more schedules, each with the members of a schedule proposal (spec/scheduling/schedule.schema.json) but overcoil_schedule. The version's approval covers them (parsing.md, the schedule).",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": {"$ref": "#/$defs/schedule_entry"}
+    },
+    "buttons": {
+      "description": "The buttons the command is on: raycast for the Raycast export, stream_deck for Stream Deck keys. Outside the executable digest; the admission binds it, so adding a button needs the version's approval and removing one doesn't (parsing.md, the buttons).",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "uniqueItems": true,
+      "items": {"$ref": "#/$defs/button"}
+    },
+    "params": {
+      "description": "Input declarations, in the order the input form presents them.",
+      "type": "array",
+      "maxItems": 32,
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/parameter"
+      }
+    },
+    "cwd": {
+      "description": "The working directory: an absolute path, or a path inside a named workspace. `home` is built in; other workspace names are machine-local settings.",
+      "type": ["string", "object"],
+      "if": {
+        "type": "string"
+      },
+      "then": {
+        "$ref": "#/$defs/absolute_path"
+      },
+      "else": {
+        "$ref": "#/$defs/workspace_path"
+      }
+    },
+    "env": {
+      "description": "Environment variables: literal strings or secret references.",
+      "type": "object",
+      "maxProperties": 64,
+      "default": {},
+      "propertyNames": {
+        "$ref": "#/$defs/env_name"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/env_value"
+      }
+    },
+    "profiles": {
+      "description": "Environment profiles the command needs, granted at approval.",
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "default": [],
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+      }
+    },
+    "timeout_seconds": {
+      "description": "A machine may apply a lower cap.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3600,
+      "default": 60
+    },
+    "success_exit_codes": {
+      "description": "Exit codes that count as process success. Signals never do.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 256,
+      "uniqueItems": true,
+      "default": [0],
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 255
+      }
+    },
+    "enabled": {
+      "description": "`false` vetoes every run. `true` never clears a person's disable.",
+      "type": "boolean",
+      "default": true
+    },
+    "metadata": {
+      "description": "Inert: for display and editor extensions, never read as behavior.",
+      "type": "object"
+    },
+    "aliases": {
+      "description": "Inert, for note-editor compatibility.",
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "string",
+        "maxLength": 256
+      }
+    },
+    "cssclasses": {
+      "description": "Inert, for note-editor compatibility.",
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "string",
+        "maxLength": 256
+      }
+    }
+  },
+  "$defs": {
+    "button": {
+      "description": "A kind of button a person can press a command from: raycast for the Raycast export, stream_deck for Stream Deck keys.",
+      "type": "string",
+      "enum": ["raycast", "stream_deck"]
+    },
+    "absolute_path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "pattern": "^/\\P{Cc}*$"
+    },
+    "workspace_path": {
+      "type": "object",
+      "required": ["workspace", "path"],
+      "additionalProperties": false,
+      "properties": {
+        "workspace": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "^[^/\\p{Cc}]\\P{Cc}*$",
+          "description": "Relative to the workspace folder; `.` is the folder itself."
+        }
+      }
+    },
+    "env_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+      "description": "`OC_` names belong to parameter bindings and the run's own variables.",
+      "not": {
+        "pattern": "^OC_"
+      }
+    },
+    "env_value": {
+      "type": ["string", "object"],
+      "if": {
+        "type": "string"
+      },
+      "then": {
+        "maxLength": 4096
+      },
+      "else": {
+        "$ref": "#/$defs/secret_reference"
+      }
+    },
+    "secret_reference": {
+      "description": "Names a keychain slot, never a value. Grants decide whether the command may use it.",
+      "type": "object",
+      "required": ["secret"],
+      "additionalProperties": false,
+      "properties": {
+        "secret": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*$"
+        }
+      }
+    },
+    "schedule_entry": {
+      "description": "One schedule of the command, with the members a schedule proposal takes but overcoil_schedule, so the value grammar is the scheduling area's.",
+      "type": "object",
+      "required": ["timing"],
+      "additionalProperties": false,
+      "properties": {
+        "timing": {"$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/timing"},
+        "inputs": {"$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/saved_inputs", "default": {}},
+        "missed": {"$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/missed", "default": {"policy": "skip"}},
+        "overlap": {"$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/overlap", "default": "block"}
+      }
+    },
+    "parameter": {
+      "type": "object",
+      "required": ["name", "type"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,47}$",
+          "description": "Binds `OC_` plus the name in uppercase. The reserved names would collide with the run's own variables.",
+          "not": {
+            "enum": ["run_id", "result", "artifact_dir", "state_dir"]
+          }
+        },
+        "type": {
+          "type": "string",
+          "enum": ["text", "enum", "integer", "boolean", "path"]
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1024,
+          "pattern": "^(?:[\\t\\n]|\\P{Cc})*$"
+        },
+        "sensitive": {
+          "description": "Controls display and retention only; it doesn't hide the value from the process.",
+          "type": "boolean",
+          "default": false
+        },
+        "default": {
+          "description": "A valid value for the declaration (parameters.md)."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "text"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "properties": {
+              "default": {
+                "type": "string"
+              },
+              "min_length": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 65536,
+                "default": 0
+              },
+              "max_length": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65536,
+                "default": 4096
+              },
+              "pattern": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256,
+                "description": "Pattern syntax in parameters.md; matches the whole value."
+              },
+              "multiline": {
+                "type": "boolean",
+                "default": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "enum"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "required": ["values"],
+            "properties": {
+              "default": {
+                "type": "string"
+              },
+              "values": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 64,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "pattern": "^\\P{Cc}*$"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "integer"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "properties": {
+              "default": {
+                "type": "integer"
+              },
+              "min": {
+                "type": "integer"
+              },
+              "max": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "boolean"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "properties": {
+              "default": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "path"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "properties": {
+              "default": {
+                "type": "string"
+              },
+              "must_exist": {
+                "type": "boolean",
+                "default": false
+              },
+              "kind": {
+                "description": "`file` and `directory` imply that the path must exist.",
+                "type": "string",
+                "enum": ["any", "file", "directory"],
+                "default": "any"
+              }
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    }
+  }
+}

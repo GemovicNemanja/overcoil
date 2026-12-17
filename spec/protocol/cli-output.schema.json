@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:overcoil:spec:protocol:cli-output:1",
+  "title": "Overcoil CLI JSON output, version 1",
+  "description": "The single source for the JSON documents the CLI writes to stdout in JSON mode: a result document, or an event document in a --follow stream. A result document's result is the result of the operation cli.md names for the command, from operations.schema.json, or one of the CLI-local results defined here.",
+  "oneOf": [{"$ref": "#/$defs/result_document"}, {"$ref": "#/$defs/event_document"}],
+  "$defs": {
+    "result_document": {
+      "type": "object",
+      "required": [
+        "overcoil_cli", "type", "command", "ok", "exit_code", "state", "request_id", "deduplicated", "run_id", "result",
+        "error", "next_step"
+      ],
+      "properties": {
+        "overcoil_cli": {"const": 1},
+        "type": {"const": "result"},
+        "command": {"type": "string", "pattern": "^[a-z]+( [a-z]+(-[a-z]+)*)*$"},
+        "ok": {"type": "boolean"},
+        "exit_code": {"enum": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 130]},
+        "state": {"type": ["string", "null"]},
+        "request_id": {"oneOf": [{"$ref": "urn:overcoil:spec:protocol:envelope:1#/$defs/request_id"}, {"type": "null"}]},
+        "deduplicated": {"type": ["boolean", "null"]},
+        "run_id": {"oneOf": [{"type": "string", "pattern": "^run_[0-9a-hjkmnp-tv-z]{26}$"}, {"type": "null"}]},
+        "result": {"type": ["object", "null"]},
+        "error": {"oneOf": [{"$ref": "urn:overcoil:spec:protocol:envelope:1#/$defs/error"}, {"type": "null"}]},
+        "next_step": {"oneOf": [{"$ref": "urn:overcoil:spec:protocol:envelope:1#/$defs/next_step"}, {"type": "null"}]}
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {"properties": {"ok": {"const": true}}},
+          "then": {"properties": {"error": {"type": "null"}}},
+          "else": {
+            "properties": {"error": {"type": "object"}, "result": {"type": "null"}, "exit_code": {"not": {"const": 0}}}
+          }
+        },
+        {
+          "if": {"properties": {"request_id": {"type": "null"}}},
+          "then": {"properties": {"deduplicated": {"type": "null"}}},
+          "else": {"properties": {"deduplicated": {"type": "boolean"}}}
+        },
+        {
+          "if": {"properties": {"command": {"const": "check"}, "ok": {"const": true}}},
+          "then": {"properties": {"result": {"$ref": "#/$defs/check_result"}}}
+        },
+        {
+          "if": {"properties": {"command": {"const": "format"}, "ok": {"const": true}}},
+          "then": {"properties": {"result": {"$ref": "#/$defs/format_result"}}}
+        },
+        {
+          "if": {"properties": {"command": {"const": "version"}, "ok": {"const": true}}},
+          "then": {"properties": {"result": {"$ref": "#/$defs/version_result"}}}
+        },
+        {
+          "if": {"properties": {"command": {"const": "doctor"}, "ok": {"const": true}}},
+          "then": {"properties": {"result": {"$ref": "#/$defs/doctor_result"}}}
+        },
+        {
+          "if": {"properties": {"command": {"const": "show"}, "ok": {"const": true}}},
+          "then": {"properties": {"result": {"$ref": "#/$defs/show_result"}}}
+        }
+      ]
+    },
+    "event_document": {
+      "type": "object",
+      "required": ["overcoil_cli", "type", "event", "data"],
+      "properties": {
+        "overcoil_cli": {"const": 1},
+        "type": {"const": "event"},
+        "event": {"enum": ["run.state", "run.output", "run.step"]},
+        "data": {"type": "object"}
+      },
+      "additionalProperties": false
+    },
+    "check_result": {
+      "description": "One entry per path check was given, in order, then, with --examples, one per case of the folder as <dir>/<case>/example.json, whose diagnostics name a member of the case and carry no span (cli.md, Offline commands).",
+      "type": "object",
+      "required": ["files"],
+      "properties": {
+        "files": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["source", "valid", "diagnostics"],
+            "properties": {
+              "source": {"type": "string", "minLength": 1},
+              "valid": {"type": "boolean"},
+              "diagnostics": {
+                "type": "array",
+                "items": {"$ref": "urn:overcoil:spec:protocol:envelope:1#/$defs/diagnostic"}
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "format_result": {
+      "type": "object",
+      "required": ["source", "valid", "diagnostics", "content"],
+      "properties": {
+        "source": {"type": "string", "minLength": 1},
+        "valid": {"type": "boolean"},
+        "diagnostics": {"type": "array", "items": {"$ref": "urn:overcoil:spec:protocol:envelope:1#/$defs/diagnostic"}},
+        "content": {"type": ["string", "null"]}
+      },
+      "additionalProperties": false
+    },
+    "version_result": {
+      "type": "object",
+      "required": ["cli_version", "protocol_versions", "output_versions"],
+      "properties": {
+        "cli_version": {"type": "string", "minLength": 1, "maxLength": 64},
+        "protocol_versions": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "integer", "minimum": 1}
+        },
+        "output_versions": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "integer", "minimum": 1}
+        }
+      },
+      "additionalProperties": false
+    },
+    "doctor_result": {
+      "description": "The result of overcoil doctor: the doctor.report result, with the client's own findings first and the findings of doctor.probe after the report's, and doctor.probe's probes when --probe named any (cli.md).",
+      "type": "object",
+      "required": ["generated_at", "findings", "probes_available"],
+      "properties": {
+        "generated_at": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time"},
+        "findings": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/findings"},
+        "probes_available": {
+          "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/operations/doctor.report/result/properties/probes_available"
+        },
+        "probes": {
+          "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/operations/doctor.probe/result/properties/probes"
+        }
+      },
+      "additionalProperties": false
+    },
+    "show_result": {
+      "description": "The result of overcoil show: command.show's result, with command.source's, command.revisions', command.graph's and command.dependents' results when --source, --revisions, --graph and --used-by asked for them, and null otherwise (cli.md).",
+      "type": "object",
+      "required": ["command", "source", "revisions", "graph", "dependents"],
+      "properties": {
+        "command": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/operations/command.show/result"},
+        "source": {
+          "oneOf": [
+            {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/operations/command.source/result"},
+            {"type": "null"}
+          ]
+        },
+        "revisions": {
+          "oneOf": [
+            {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/operations/command.revisions/result"},
+            {"type": "null"}
+          ]
+        },
+        "graph": {
+          "oneOf": [
+            {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/operations/command.graph/result"},
+            {"type": "null"}
+          ]
+        },
+        "dependents": {
+          "oneOf": [
+            {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/operations/command.dependents/result"},
+            {"type": "null"}
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

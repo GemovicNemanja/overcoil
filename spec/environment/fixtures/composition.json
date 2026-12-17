@@ -1,0 +1,777 @@
+{
+  "bash_directory": "/opt/overcoil/bash",
+  "baseline": {
+    "HOME": "/Users/testuser",
+    "USER": "testuser",
+    "LOGNAME": "testuser",
+    "TMPDIR": "/private/var/overcoil/run/0123456789abcdefghjkmnpqrs/",
+    "PATH": "/opt/overcoil/bash:/usr/bin:/bin:/usr/sbin:/sbin",
+    "LANG": "en_US.UTF-8",
+    "OC_RUN_ID": "run_0123456789abcdefghjkmnpqrs"
+  },
+  "session": {
+    "SSH_AUTH_SOCK": "/private/tmp/agent-fake.sock",
+    "EDITOR": "vi",
+    "LANG": "de_DE.UTF-8"
+  },
+  "cases": [
+    {
+      "name": "baseline-only",
+      "covers": "with no profile and no env, a run gets the baseline and nothing else",
+      "input": {
+        "json": {
+          "profiles": [],
+          "env": {}
+        }
+      },
+      "environment": [
+        {
+          "name": "HOME",
+          "value": "/Users/testuser",
+          "source": "baseline"
+        },
+        {
+          "name": "LANG",
+          "value": "en_US.UTF-8",
+          "source": "baseline"
+        },
+        {
+          "name": "LOGNAME",
+          "value": "testuser",
+          "source": "baseline"
+        },
+        {
+          "name": "OC_RUN_ID",
+          "value": "run_0123456789abcdefghjkmnpqrs",
+          "source": "baseline"
+        },
+        {
+          "name": "PATH",
+          "value": "/opt/overcoil/bash:/usr/bin:/bin:/usr/sbin:/sbin",
+          "source": "baseline"
+        },
+        {
+          "name": "TMPDIR",
+          "value": "/private/var/overcoil/run/0123456789abcdefghjkmnpqrs/",
+          "source": "baseline"
+        },
+        {
+          "name": "USER",
+          "value": "testuser",
+          "source": "baseline"
+        }
+      ]
+    },
+    {
+      "name": "path-prepend-order",
+      "covers": "profile order, then entry order, decides PATH after the bundled Bash directory",
+      "input": {
+        "json": {
+          "profiles": [
+            {
+              "name": "homebrew",
+              "profile": {
+                "overcoil_profile": 1,
+                "path_prepend": [
+                  "/opt/homebrew/bin",
+                  "/opt/homebrew/sbin"
+                ],
+                "pass": [],
+                "set": {}
+              }
+            },
+            {
+              "name": "local-bin",
+              "profile": {
+                "overcoil_profile": 1,
+                "path_prepend": [
+                  "~/.local/bin"
+                ],
+                "pass": [],
+                "set": {}
+              }
+            }
+          ],
+          "env": {}
+        }
+      },
+      "environment": [
+        {
+          "name": "HOME",
+          "value": "/Users/testuser",
+          "source": "baseline"
+        },
+        {
+          "name": "LANG",
+          "value": "en_US.UTF-8",
+          "source": "baseline"
+        },
+        {
+          "name": "LOGNAME",
+          "value": "testuser",
+          "source": "baseline"
+        },
+        {
+          "name": "OC_RUN_ID",
+          "value": "run_0123456789abcdefghjkmnpqrs",
+          "source": "baseline"
+        },
+        {
+          "name": "PATH",
+          "value": "/opt/overcoil/bash:/opt/homebrew/bin:/opt/homebrew/sbin:/Users/testuser/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+          "source": "baseline"
+        },
+        {
+          "name": "TMPDIR",
+          "value": "/private/var/overcoil/run/0123456789abcdefghjkmnpqrs/",
+          "source": "baseline"
+        },
+        {
+          "name": "USER",
+          "value": "testuser",
+          "source": "baseline"
+        }
+      ]
+    },
+    {
+      "name": "path-prepend-home-relative",
+      "covers": "a leading ~/ expands to the home directory before composition",
+      "input": {
+        "json": {
+          "profiles": [
+            {
+              "name": "local-bin",
+              "profile": {
+                "overcoil_profile": 1,
+                "path_prepend": [
+                  "~/.local/bin"
+                ],
+                "pass": [],
+                "set": {}
+              }
+            }
+          ],
+          "env": {}
+        }
+      },
+      "environment": [
+        {
+          "name": "HOME",
+          "value": "/Users/testuser",
+          "source": "baseline"
+        },
+        {
+          "name": "LANG",
+          "value": "en_US.UTF-8",
+          "source": "baseline"
+        },
+        {
+          "name": "LOGNAME",
+          "value": "testuser",
+          "source": "baseline"
+        },
+        {
+          "name": "OC_RUN_ID",
+          "value": "run_0123456789abcdefghjkmnpqrs",
+          "source": "baseline"
+        },
+        {
+          "name": "PATH",
+          "value": "/opt/overcoil/bash:/Users/testuser/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+          "source": "baseline"
+        },
+        {
+          "name": "TMPDIR",
+          "value": "/private/var/overcoil/run/0123456789abcdefghjkmnpqrs/",
+          "source": "baseline"
+        },
+        {
+          "name": "USER",
+          "value": "testuser",
+          "source": "baseline"
+        }
+      ]
+    },
+    {
+      "name": "path-prepend-duplicate-across-profiles",
+      "covers": "a directory two profiles name keeps its first position",
+      "input": {
+        "json": {
+          "profiles": [
+            {
+              "name": "homebrew",
+              "profile": {
+                "overcoil_profile": 1,
+                "path_prepend": [
+                  "/opt/homebrew/bin",
+                  "/opt/tools/bin"
+                ],
+                "pass": [],
+                "set": {}
+              }
+            },
+            {
+              "name": "tools",
+              "profile": {
+                "overcoil_profile": 1,
+                "path_prepend": [
+                  "/opt/tools/bin",
+                  "/opt/tools/sbin"
+                ],
+                "pass": [],
+                "set": {}
+              }
+            }
+          ],
+          "env": {}
+        }
+      },
+      "environment": [
+        {
+          "name": "HOME",
+          "value": "/Users/testuser",
+          "source": "baseline"
+        },
+        {
+          "name": "LANG",
+          "value": "en_US.UTF-8",
+          "source": "baseline"
+        },
+        {
+          "name": "LOGNAME",
+          "value": "testuser",
+          "source": "baseline"
+        },
+        {
+          "name": "OC_RUN_ID",
+          "value": "run_0123456789abcdefghjkmnpqrs",
+          "source": "baseline"
+        },
+        {
+          "name": "PATH",
+          "value": "/opt/overcoil/bash:/opt/homebrew/bin:/opt/tools/bin:/opt/tools/sbin:/usr/bin:/bin:/usr/sbin:/sbin",
+          "source": "baseline"
+        },
+        {
+          "name": "TMPDIR",
+          "value": "/private/var/overcoil/run/0123456789abcdefghjkmnpqrs/",
+          "source": "baseline"
+        },
+        {
+          "name": "USER",
+          "value": "testuser",
+          "source": "baseline"
+        }
+      ]
+    },
+    {
+      "name": "path-prepend-repeats-a-baseline-directory",
+      "covers": "a directory already in the baseline PATH keeps its first position",
+      "input": {
+        "json": {
+          "profiles": [
+            {
+              "name": "system",
+              "profile": {
+                "overcoil_profile": 1,
+                "path_prepend": [
+                  "/usr/bin",
+                  "/opt/tools/bin"
+                ],
+                "pass": [],
+                "set": {}
+              }
+            }
+          ],
+          "env": {}
+        }
+      },
+      "environment": [
+        {
+          "name": "HOME",
+          "value": "/Users/testuser",
+          "source": "baseline"
+        },
+        {
+          "name": "LANG",
+          "value": "en_US.UTF-8",
+          "source": "baseline"
+        },
+        {
+          "name": "LOGNAME",
+          "value": "testuser",
+          "source": "baseline"
+        },
+        {
+          "name": "OC_RUN_ID",
+          "value": "run_0123456789abcdefghjkmnpqrs",
+          "source": "baseline"
+        },
+        {
+          "name": "PATH",
+          "value": "/opt/overcoil/bash:/usr/bin:/opt/tools/bin:/bin:/usr/sbin:/sbin",
+          "source": "baseline"
+        },
+        {
+          "name": "TMPDIR",
+          "value": "/private/var/overcoil/run/0123456789abcdefghjkmnpqrs/",
+          "source": "baseline"
+        },
+        {
+          "name": "USER",
+          "value": "testuser",
+          "source": "baseline"
+        }
+      ]
+    },
+    {
+      "name": "pass-present",
+      "covers": "a passed name the session holds becomes a variable sourced from the profile",
+      "input": {
+        "json": {
+          "profiles": [
+            {
+              "name": "ssh",
+              "profile": {
+                "overcoil_profile": 1,
+                "path_prepend": [],
+                "pass": [
+                  "SSH_AUTH_SOCK"
+                ],
+                "set": {}
+              }
+            }
+          ],
+          "env": {}
+        }
+      },
+      "environment": [
+        {
+          "name": "HOME",
+          "value": "/Users/testuser",
+          "source": "baseline"
+        },
+        {
+          "name": "LANG",
+          "value": "en_US.UTF-8",
+          "source": "baseline"
+        },
+        {
+          "name": "LOGNAME",
+          "value": "testuser",
+          "source": "baseline"
+        },
+        {
+          "name": "OC_RUN_ID",
+          "value": "run_0123456789abcdefghjkmnpqrs",
+          "source": "baseline"
+        },
+        {
+          "name": "PATH",
+          "value": "/opt/overcoil/bash:/usr/bin:/bin:/usr/sbin:/sbin",
+          "source": "baseline"
+        },
+        {
+          "name": "SSH_AUTH_SOCK",
+          "value": "/private/tmp/agent-fake.sock",
+          "source": "profile",
+          "profile": "ssh"
+        },
+        {
+          "name": "TMPDIR",
+          "value": "/private/var/overcoil/run/0123456789abcdefghjkmnpqrs/",
+          "source": "baseline"
+        },
+        {
+          "name": "USER",
+          "value": "testuser",
+          "source": "baseline"
+        }
+      ]
+    },
+    {
+      "name": "pass-absent",
+      "covers": "a passed name the session lacks contributes nothing and is not an error",
+      "input": {
+        "json": {
+          "profiles": [
+            {
+              "name": "ssh",
+              "profile": {
+                "overcoil_profile": 1,
+                "path_prepend": [],
+                "pass": [
+                  "GPG_AGENT_INFO"
+                ],
+                "set": {}
+              }
+            }
+          ],
+          "env": {}
+        }
+      },
+      "environment": [
+        {
+          "name": "HOME",
+          "value": "/Users/testuser",
+          "source": "baseline"
+        },
+        {
+          "name": "LANG",
+          "value": "en_US.UTF-8",
+          "source": "baseline"
+        },
+        {
+          "name": "LOGNAME",
+          "value": "testuser",
+          "source": "baseline"
+        },
+        {
+          "name": "OC_RUN_ID",
+          "value": "run_0123456789abcdefghjkmnpqrs",
+          "source": "baseline"
+        },
+        {
+          "name": "PATH",
+          "value": "/opt/overcoil/bash:/usr/bin:/bin:/usr/sbin:/sbin",
+          "source": "baseline"
+        },
+        {
+          "name": "TMPDIR",
+          "value": "/private/var/overcoil/run/0123456789abcdefghjkmnpqrs/",
+          "source": "baseline"
+        },
+        {
+          "name": "USER",
+          "value": "testuser",
+          "source": "baseline"
+        }
+      ]
+    },
+    {
+      "name": "set-beats-pass-in-one-profile",
+      "covers": "within one profile the stated literal beats the session value",
+      "input": {
+        "json": {
+          "profiles": [
+            {
+              "name": "ssh",
+              "profile": {
+                "overcoil_profile": 1,
+                "path_prepend": [],
+                "pass": [
+                  "SSH_AUTH_SOCK"
+                ],
+                "set": {
+                  "SSH_AUTH_SOCK": "/private/tmp/pinned-fake.sock"
+                }
+              }
+            }
+          ],
+          "env": {}
+        }
+      },
+      "environment": [
+        {
+          "name": "HOME",
+          "value": "/Users/testuser",
+          "source": "baseline"
+        },
+        {
+          "name": "LANG",
+          "value": "en_US.UTF-8",
+          "source": "baseline"
+        },
+        {
+          "name": "LOGNAME",
+          "value": "testuser",
+          "source": "baseline"
+        },
+        {
+          "name": "OC_RUN_ID",
+          "value": "run_0123456789abcdefghjkmnpqrs",
+          "source": "baseline"
+        },
+        {
+          "name": "PATH",
+          "value": "/opt/overcoil/bash:/usr/bin:/bin:/usr/sbin:/sbin",
+          "source": "baseline"
+        },
+        {
+          "name": "SSH_AUTH_SOCK",
+          "value": "/private/tmp/pinned-fake.sock",
+          "source": "profile",
+          "profile": "ssh"
+        },
+        {
+          "name": "TMPDIR",
+          "value": "/private/var/overcoil/run/0123456789abcdefghjkmnpqrs/",
+          "source": "baseline"
+        },
+        {
+          "name": "USER",
+          "value": "testuser",
+          "source": "baseline"
+        }
+      ]
+    },
+    {
+      "name": "later-profile-wins",
+      "covers": "two profiles setting one name resolve to the one the command lists later",
+      "input": {
+        "json": {
+          "profiles": [
+            {
+              "name": "first",
+              "profile": {
+                "overcoil_profile": 1,
+                "path_prepend": [],
+                "pass": [],
+                "set": {
+                  "REPORT_FORMAT": "text"
+                }
+              }
+            },
+            {
+              "name": "second",
+              "profile": {
+                "overcoil_profile": 1,
+                "path_prepend": [],
+                "pass": [],
+                "set": {
+                  "REPORT_FORMAT": "markdown"
+                }
+              }
+            }
+          ],
+          "env": {}
+        }
+      },
+      "environment": [
+        {
+          "name": "HOME",
+          "value": "/Users/testuser",
+          "source": "baseline"
+        },
+        {
+          "name": "LANG",
+          "value": "en_US.UTF-8",
+          "source": "baseline"
+        },
+        {
+          "name": "LOGNAME",
+          "value": "testuser",
+          "source": "baseline"
+        },
+        {
+          "name": "OC_RUN_ID",
+          "value": "run_0123456789abcdefghjkmnpqrs",
+          "source": "baseline"
+        },
+        {
+          "name": "PATH",
+          "value": "/opt/overcoil/bash:/usr/bin:/bin:/usr/sbin:/sbin",
+          "source": "baseline"
+        },
+        {
+          "name": "REPORT_FORMAT",
+          "value": "markdown",
+          "source": "profile",
+          "profile": "second"
+        },
+        {
+          "name": "TMPDIR",
+          "value": "/private/var/overcoil/run/0123456789abcdefghjkmnpqrs/",
+          "source": "baseline"
+        },
+        {
+          "name": "USER",
+          "value": "testuser",
+          "source": "baseline"
+        }
+      ]
+    },
+    {
+      "name": "command-env-beats-profile",
+      "covers": "the command's env beats every profile, because it is reviewed beside the script",
+      "input": {
+        "json": {
+          "profiles": [
+            {
+              "name": "first",
+              "profile": {
+                "overcoil_profile": 1,
+                "path_prepend": [],
+                "pass": [],
+                "set": {
+                  "REPORT_FORMAT": "text"
+                }
+              }
+            }
+          ],
+          "env": {
+            "REPORT_FORMAT": "markdown"
+          }
+        }
+      },
+      "environment": [
+        {
+          "name": "HOME",
+          "value": "/Users/testuser",
+          "source": "baseline"
+        },
+        {
+          "name": "LANG",
+          "value": "en_US.UTF-8",
+          "source": "baseline"
+        },
+        {
+          "name": "LOGNAME",
+          "value": "testuser",
+          "source": "baseline"
+        },
+        {
+          "name": "OC_RUN_ID",
+          "value": "run_0123456789abcdefghjkmnpqrs",
+          "source": "baseline"
+        },
+        {
+          "name": "PATH",
+          "value": "/opt/overcoil/bash:/usr/bin:/bin:/usr/sbin:/sbin",
+          "source": "baseline"
+        },
+        {
+          "name": "REPORT_FORMAT",
+          "value": "markdown",
+          "source": "literal"
+        },
+        {
+          "name": "TMPDIR",
+          "value": "/private/var/overcoil/run/0123456789abcdefghjkmnpqrs/",
+          "source": "baseline"
+        },
+        {
+          "name": "USER",
+          "value": "testuser",
+          "source": "baseline"
+        }
+      ]
+    },
+    {
+      "name": "profile-replaces-the-locale",
+      "covers": "LANG is not protected, so a profile may replace the baseline value",
+      "input": {
+        "json": {
+          "profiles": [
+            {
+              "name": "german",
+              "profile": {
+                "overcoil_profile": 1,
+                "path_prepend": [],
+                "pass": [],
+                "set": {
+                  "LANG": "de_DE.UTF-8"
+                }
+              }
+            }
+          ],
+          "env": {}
+        }
+      },
+      "environment": [
+        {
+          "name": "HOME",
+          "value": "/Users/testuser",
+          "source": "baseline"
+        },
+        {
+          "name": "LANG",
+          "value": "de_DE.UTF-8",
+          "source": "profile",
+          "profile": "german"
+        },
+        {
+          "name": "LOGNAME",
+          "value": "testuser",
+          "source": "baseline"
+        },
+        {
+          "name": "OC_RUN_ID",
+          "value": "run_0123456789abcdefghjkmnpqrs",
+          "source": "baseline"
+        },
+        {
+          "name": "PATH",
+          "value": "/opt/overcoil/bash:/usr/bin:/bin:/usr/sbin:/sbin",
+          "source": "baseline"
+        },
+        {
+          "name": "TMPDIR",
+          "value": "/private/var/overcoil/run/0123456789abcdefghjkmnpqrs/",
+          "source": "baseline"
+        },
+        {
+          "name": "USER",
+          "value": "testuser",
+          "source": "baseline"
+        }
+      ]
+    },
+    {
+      "name": "secret-reference",
+      "covers": "a granted slot contributes a variable whose value never appears",
+      "input": {
+        "json": {
+          "profiles": [],
+          "env": {
+            "SERVICE_TOKEN": {
+              "secret": "fake_report_token"
+            }
+          }
+        }
+      },
+      "environment": [
+        {
+          "name": "HOME",
+          "value": "/Users/testuser",
+          "source": "baseline"
+        },
+        {
+          "name": "LANG",
+          "value": "en_US.UTF-8",
+          "source": "baseline"
+        },
+        {
+          "name": "LOGNAME",
+          "value": "testuser",
+          "source": "baseline"
+        },
+        {
+          "name": "OC_RUN_ID",
+          "value": "run_0123456789abcdefghjkmnpqrs",
+          "source": "baseline"
+        },
+        {
+          "name": "PATH",
+          "value": "/opt/overcoil/bash:/usr/bin:/bin:/usr/sbin:/sbin",
+          "source": "baseline"
+        },
+        {
+          "name": "SERVICE_TOKEN",
+          "source": "secret",
+          "slot": "fake_report_token"
+        },
+        {
+          "name": "TMPDIR",
+          "value": "/private/var/overcoil/run/0123456789abcdefghjkmnpqrs/",
+          "source": "baseline"
+        },
+        {
+          "name": "USER",
+          "value": "testuser",
+          "source": "baseline"
+        }
+      ]
+    }
+  ]
+}

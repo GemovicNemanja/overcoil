@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:overcoil:spec:policy:presence:1",
+  "title": "Overcoil human-presence challenge and assertion, version 1",
+  "description": "The challenge the runtime issues for one decision, and the assertion the app returns with that decision.",
+  "$defs": {
+    "challenge_value": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+    },
+    "presence_challenge": {
+      "type": "object",
+      "required": ["presence_assertion", "challenge", "decision_fingerprint", "issued_at", "expires_at"],
+      "properties": {
+        "presence_assertion": { "const": 1 },
+        "challenge": { "$ref": "#/$defs/challenge_value" },
+        "decision_fingerprint": { "$ref": "urn:overcoil:spec:policy:invocation:1#/$defs/hash" },
+        "issued_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+        "expires_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" }
+      },
+      "additionalProperties": false
+    },
+    "presence_assertion": {
+      "type": "object",
+      "required": ["presence_assertion", "challenge", "decision_fingerprint", "method", "authenticated_at"],
+      "properties": {
+        "presence_assertion": { "const": 1 },
+        "challenge": { "$ref": "#/$defs/challenge_value" },
+        "decision_fingerprint": { "$ref": "urn:overcoil:spec:policy:invocation:1#/$defs/hash" },
+        "method": { "enum": ["biometry", "password"] },
+        "authenticated_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "$ref": "#/$defs/presence_assertion"
+}

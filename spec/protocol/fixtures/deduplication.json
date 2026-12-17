@@ -1,0 +1,511 @@
+{
+  "cases": [
+    {
+      "name": "equal-payload-replays",
+      "covers": "the same request ID and payload replays",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "submissions": [
+            {
+              "principal": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+              "request": {
+                "protocol": 1,
+                "type": "request",
+                "id": "1",
+                "op": "run.request",
+                "request_id": "r-1",
+                "params": {
+                  "command": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+                  "inputs": {"message": "Hi"},
+                  "expected_schema_digest": null
+                }
+              },
+              "refused_with": null
+            },
+            {
+              "principal": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+              "request": {
+                "protocol": 1,
+                "type": "request",
+                "id": "1",
+                "op": "run.request",
+                "request_id": "r-1",
+                "params": {
+                  "command": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+                  "inputs": {"message": "Hi"},
+                  "expected_schema_digest": null
+                }
+              },
+              "refused_with": null
+            }
+          ]
+        }
+      },
+      "expected": {"outcomes": [{"outcome": "created"}, {"outcome": "replayed", "of": 0}]}
+    },
+    {
+      "name": "different-payload-conflicts",
+      "covers": "the same request ID with another payload conflicts",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "submissions": [
+            {
+              "principal": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+              "request": {
+                "protocol": 1,
+                "type": "request",
+                "id": "1",
+                "op": "run.request",
+                "request_id": "r-1",
+                "params": {
+                  "command": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+                  "inputs": {"message": "Hi"},
+                  "expected_schema_digest": null
+                }
+              },
+              "refused_with": null
+            },
+            {
+              "principal": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+              "request": {
+                "protocol": 1,
+                "type": "request",
+                "id": "1",
+                "op": "run.request",
+                "request_id": "r-1",
+                "params": {
+                  "command": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+                  "inputs": {"message": "Bye"},
+                  "expected_schema_digest": null
+                }
+              },
+              "refused_with": null
+            }
+          ]
+        }
+      },
+      "expected": {"outcomes": [{"outcome": "created"}, {"outcome": "conflict", "code": "request_id_conflict"}]}
+    },
+    {
+      "name": "member-order-ignored",
+      "covers": "object members compare regardless of order",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "submissions": [
+            {
+              "principal": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+              "request": {
+                "protocol": 1,
+                "type": "request",
+                "id": "1",
+                "op": "run.request",
+                "request_id": "r-1",
+                "params": {
+                  "command": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+                  "inputs": {"message": "Hi"},
+                  "expected_schema_digest": null
+                }
+              },
+              "refused_with": null
+            },
+            {
+              "principal": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+              "request": {
+                "protocol": 1,
+                "type": "request",
+                "id": "1",
+                "op": "run.request",
+                "request_id": "r-1",
+                "params": {
+                  "expected_schema_digest": null,
+                  "inputs": {"message": "Hi"},
+                  "command": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0"
+                }
+              },
+              "refused_with": null
+            }
+          ]
+        }
+      },
+      "expected": {"outcomes": [{"outcome": "created"}, {"outcome": "replayed", "of": 0}]}
+    },
+    {
+      "name": "omitted-default-differs",
+      "covers": "payloads compare as sent, before defaults",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "submissions": [
+            {
+              "principal": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+              "request": {
+                "protocol": 1,
+                "type": "request",
+                "id": "1",
+                "op": "run.request",
+                "request_id": "r-1",
+                "params": {
+                  "command": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+                  "inputs": {},
+                  "expected_schema_digest": null
+                }
+              },
+              "refused_with": null
+            },
+            {
+              "principal": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+              "request": {
+                "protocol": 1,
+                "type": "request",
+                "id": "1",
+                "op": "run.request",
+                "request_id": "r-1",
+                "params": {
+                  "command": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+                  "inputs": {"message": "Hello from Overcoil"},
+                  "expected_schema_digest": null
+                }
+              },
+              "refused_with": null
+            }
+          ]
+        }
+      },
+      "expected": {"outcomes": [{"outcome": "created"}, {"outcome": "conflict", "code": "request_id_conflict"}]}
+    },
+    {
+      "name": "types-differ",
+      "covers": "values of different JSON types are never equal",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "submissions": [
+            {
+              "principal": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+              "request": {
+                "protocol": 1,
+                "type": "request",
+                "id": "1",
+                "op": "run.request",
+                "request_id": "r-1",
+                "params": {
+                  "command": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+                  "inputs": {"dry_run": true},
+                  "expected_schema_digest": null
+                }
+              },
+              "refused_with": null
+            },
+            {
+              "principal": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+              "request": {
+                "protocol": 1,
+                "type": "request",
+                "id": "1",
+                "op": "run.request",
+                "request_id": "r-1",
+                "params": {
+                  "command": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+                  "inputs": {"dry_run": 1},
+                  "expected_schema_digest": null
+                }
+              },
+              "refused_with": null
+            }
+          ]
+        }
+      },
+      "expected": {"outcomes": [{"outcome": "created"}, {"outcome": "conflict", "code": "request_id_conflict"}]}
+    },
+    {
+      "name": "array-order-matters",
+      "covers": "arrays compare in order",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "submissions": [
+            {
+              "principal": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+              "request": {
+                "protocol": 1,
+                "type": "request",
+                "id": "1",
+                "op": "verify.request",
+                "request_id": "v-1",
+                "params": {
+                  "command": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+                  "cases": ["alpha", "beta"],
+                  "expected_revision": null
+                }
+              },
+              "refused_with": null
+            },
+            {
+              "principal": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+              "request": {
+                "protocol": 1,
+                "type": "request",
+                "id": "1",
+                "op": "verify.request",
+                "request_id": "v-1",
+                "params": {
+                  "command": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+                  "cases": ["beta", "alpha"],
+                  "expected_revision": null
+                }
+              },
+              "refused_with": null
+            }
+          ]
+        }
+      },
+      "expected": {"outcomes": [{"outcome": "created"}, {"outcome": "conflict", "code": "request_id_conflict"}]}
+    },
+    {
+      "name": "other-operation-conflicts",
+      "covers": "the same request ID on another operation conflicts",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "submissions": [
+            {
+              "principal": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+              "request": {
+                "protocol": 1,
+                "type": "request",
+                "id": "1",
+                "op": "run.request",
+                "request_id": "r-1",
+                "params": {
+                  "command": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+                  "inputs": {"message": "Hi"},
+                  "expected_schema_digest": null
+                }
+              },
+              "refused_with": null
+            },
+            {
+              "principal": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+              "request": {
+                "protocol": 1,
+                "type": "request",
+                "id": "1",
+                "op": "verify.request",
+                "request_id": "r-1",
+                "params": {"command": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "cases": [], "expected_revision": null}
+              },
+              "refused_with": null
+            }
+          ]
+        }
+      },
+      "expected": {"outcomes": [{"outcome": "created"}, {"outcome": "conflict", "code": "request_id_conflict"}]}
+    },
+    {
+      "name": "principals-are-independent",
+      "covers": "request IDs are scoped to the principal",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "submissions": [
+            {
+              "principal": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+              "request": {
+                "protocol": 1,
+                "type": "request",
+                "id": "1",
+                "op": "run.request",
+                "request_id": "r-1",
+                "params": {
+                  "command": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+                  "inputs": {"message": "Hi"},
+                  "expected_schema_digest": null
+                }
+              },
+              "refused_with": null
+            },
+            {
+              "principal": "prn_01j8x3p0a2b4c6d8e0f2g4h6j8",
+              "request": {
+                "protocol": 1,
+                "type": "request",
+                "id": "1",
+                "op": "run.request",
+                "request_id": "r-1",
+                "params": {
+                  "command": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+                  "inputs": {"message": "Hi"},
+                  "expected_schema_digest": null
+                }
+              },
+              "refused_with": null
+            }
+          ]
+        }
+      },
+      "expected": {"outcomes": [{"outcome": "created"}, {"outcome": "created"}]}
+    },
+    {
+      "name": "unrecorded-refusal-leaves-id-unused",
+      "covers": "a refusal the registry doesn't record leaves the request ID unused",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "submissions": [
+            {
+              "principal": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+              "request": {
+                "protocol": 1,
+                "type": "request",
+                "id": "1",
+                "op": "run.request",
+                "request_id": "r-1",
+                "params": {
+                  "command": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+                  "inputs": {"message": 5},
+                  "expected_schema_digest": null
+                }
+              },
+              "refused_with": "invalid_input"
+            },
+            {
+              "principal": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+              "request": {
+                "protocol": 1,
+                "type": "request",
+                "id": "1",
+                "op": "run.request",
+                "request_id": "r-1",
+                "params": {
+                  "command": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+                  "inputs": {"message": "Hi"},
+                  "expected_schema_digest": null
+                }
+              },
+              "refused_with": null
+            }
+          ]
+        }
+      },
+      "expected": {"outcomes": [{"outcome": "refused", "code": "invalid_input"}, {"outcome": "created"}]}
+    },
+    {
+      "name": "recorded-refusal-replays",
+      "covers": "a recorded refusal replays with the same error",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "submissions": [
+            {
+              "principal": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+              "request": {
+                "protocol": 1,
+                "type": "request",
+                "id": "1",
+                "op": "run.request",
+                "request_id": "r-1",
+                "params": {
+                  "command": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+                  "inputs": {"message": "Hi"},
+                  "expected_schema_digest": null
+                }
+              },
+              "refused_with": "not_approved"
+            },
+            {
+              "principal": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+              "request": {
+                "protocol": 1,
+                "type": "request",
+                "id": "1",
+                "op": "run.request",
+                "request_id": "r-1",
+                "params": {
+                  "command": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+                  "inputs": {"message": "Hi"},
+                  "expected_schema_digest": null
+                }
+              },
+              "refused_with": null
+            }
+          ]
+        }
+      },
+      "expected": {
+        "outcomes": [
+          {"outcome": "refused", "code": "not_approved"},
+          {"outcome": "replayed", "of": 0, "code": "not_approved"}
+        ]
+      }
+    },
+    {
+      "name": "retry-after-queue-full-needs-new-id",
+      "covers": "retrying on purpose uses a new request ID",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "submissions": [
+            {
+              "principal": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+              "request": {
+                "protocol": 1,
+                "type": "request",
+                "id": "1",
+                "op": "run.request",
+                "request_id": "r-1",
+                "params": {
+                  "command": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+                  "inputs": {"message": "Hi"},
+                  "expected_schema_digest": null
+                }
+              },
+              "refused_with": "queue_full"
+            },
+            {
+              "principal": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+              "request": {
+                "protocol": 1,
+                "type": "request",
+                "id": "1",
+                "op": "run.request",
+                "request_id": "r-1",
+                "params": {
+                  "command": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+                  "inputs": {"message": "Hi"},
+                  "expected_schema_digest": null
+                }
+              },
+              "refused_with": null
+            },
+            {
+              "principal": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+              "request": {
+                "protocol": 1,
+                "type": "request",
+                "id": "1",
+                "op": "run.request",
+                "request_id": "r-2",
+                "params": {
+                  "command": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+                  "inputs": {"message": "Hi"},
+                  "expected_schema_digest": null
+                }
+              },
+              "refused_with": null
+            }
+          ]
+        }
+      },
+      "expected": {
+        "outcomes": [
+          {"outcome": "refused", "code": "queue_full"},
+          {"outcome": "replayed", "of": 0, "code": "queue_full"},
+          {"outcome": "created"}
+        ]
+      }
+    }
+  ]
+}

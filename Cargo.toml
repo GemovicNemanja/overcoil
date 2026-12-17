@@ -1,0 +1,85 @@
+[workspace]
+members = ["crates/*"]
+# A virtual manifest has no edition to imply a resolver, so it is set explicitly.
+resolver = "3"
+
+[workspace.package]
+# The product version every executable reports and every bundle carries (scripts/version.sh):
+# `overcoil --version`, `overcoil-runtime --version`, the runtime's hello and the bundles'
+# CFBundleShortVersionString all read this one value, and update.sh tells releases apart by it.
+version = "0.10.1"
+edition = "2024"
+publish = false
+# Every crate is source available under the Functional Source License (LICENSE.md).
+license = "FSL-1.1-ALv2"
+
+# Every crate names its dependencies with `workspace = true`, so one version serves the workspace.
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+# Fixture loading verifies a generated input's SHA-256 (spec/README.md), and the executable digest
+# and record hashes are SHA-256 as well.
+sha2 = "0.10"
+# The store links the SQLite it ships with, never the one macOS provides, so STRICT tables,
+# generated columns and the durability settings behave the same on every Mac and in CI
+# (spec/storage/transactions.md). The bundled feature compiles it from C source in a build script.
+# The functions feature lets the store define the SQL function a history read sorts and resumes by.
+rusqlite = { version = "0.40", features = ["bundled", "functions"] }
+# The store's path check compares file ownership with the runtime's own user ID, which only the C
+# library reports. It is called from the store's one platform module.
+libc = "0.2"
+# The command file body is parsed with the block structure of CommonMark (spec/format/parsing.md).
+# Only the parser is used: no HTML rendering, no command-line features.
+pulldown-cmark = { version = "0.13", default-features = false }
+# The runtime serves many socket connections, supervises child processes and drains two output
+# pipes at once, and each of those waits on the kernel. tokio multiplexes them on a few threads
+# under one scheduler, so a slow commit or a chatty command never stalls the connection that is
+# asking for `run.status`. Each crate names the features it uses.
+tokio = { version = "1.53", default-features = false }
+# The application core's bindings for the native shells are generated from the Rust types, so
+# the view models keep one home and no shell hand-writes them (decision 0007). The scaffolding
+# is pure Rust and builds on every platform; the generator itself, which brings its own
+# command-line dependencies, joins only the `app` crate's `bindgen` feature.
+uniffi = { version = "0.32", default-features = false }
+# The agent CLI recipes read a probe's output with the patterns spec/environment/recipes.json
+# writes, which name a capture group; the format crate's pattern engine matches whole values and
+# captures nothing. Pure Rust, no build script, and only its standard-library feature.
+regex = { version = "1.13", default-features = false, features = ["std"] }
+# The scheduler resolves each schedule's local times in its own IANA zone, with the gap and fold
+# rules of spec/scheduling/occurrences.md, from the tz database the system ships in
+# /usr/share/zoneinfo (decision 0001). Only its standard-library and zoneinfo features: no
+# bundled database, no build script, no network access and no cryptography.
+jiff = { version = "0.2.35", default-features = false, features = ["std", "tzdb-zoneinfo"] }
+# A secret import reads an application's own YAML config file for its values (spec/policy/
+# decisions.md, YAML in an import), which the format crate's frontmatter subset refuses. Only the
+# event parser: pure Rust with no unsafe code, no build script, no network access and no
+# cryptography, and it never resolves a tag or loads anything; the runtime builds the document
+# from its events itself, sharing each alias's node and bounding nodes and depth.
+saphyr-parser = "0.4"
+overcoil-format = { path = "crates/format" }
+overcoil-protocol = { path = "crates/protocol" }
+overcoil-catalogue = { path = "crates/catalogue" }
+overcoil-engine = { path = "crates/engine" }
+overcoil-store = { path = "crates/store" }
+overcoil-integrations = { path = "crates/integrations" }
+overcoil-runtime = { path = "crates/runtime" }
+overcoil-fixtures = { path = "crates/fixtures" }
+overcoil-app = { path = "crates/app" }
+overcoil-platform-macos = { path = "crates/platform-macos" }
+
+# Every crate opts in with `[lints] workspace = true`.
+[workspace.lints.rust]
+# Only platform modules may use unsafe code, each opting in with
+# #[expect(unsafe_code, reason = "...")]. Pure crates also forbid it in their source.
+unsafe_code = "deny"
+
+# Library code must not panic on input (ENGINEERING.md §5). The root clippy.toml allows unwrap, expect
+# and panic in tests.
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+# Every unsafe block states the invariant it relies on in a `// SAFETY:` comment (ENGINEERING.md §5).
+undocumented_unsafe_blocks = "deny"

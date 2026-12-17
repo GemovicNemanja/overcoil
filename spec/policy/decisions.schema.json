@@ -1,0 +1,2279 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:overcoil:spec:policy:decisions:1",
+  "title": "Overcoil human-decision operations",
+  "description": "The parameters and result of every operation only the approval endpoint serves: the human decisions, the four pending reads, admission.forecast and settings.set, at $defs/operations/<op>/params and $defs/operations/<op>/result. decisions.md states the rules the shapes can't.",
+  "$defs": {
+    "update_version": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})$",
+      "description": "A release's product version, <major>.<minor>.<patch>."
+    },
+    "update_outcome": {
+      "enum": [
+        "up_to_date", "staged", "disk_full", "network_unreachable", "release_key_missing",
+        "tag_not_signed", "tag_inconsistent", "tag_missing_hash", "download_failed", "hash_mismatch", "stage_failed",
+        "verification_failed", "timed_out", "script_failed", "not_started", "install_failed",
+        "install_rolled_back"
+      ],
+      "description": "How an updater check, or the update the app started, ended (spec/scheduling/auto-update.md)."
+    },
+    "presence": {
+      "oneOf": [
+        { "$ref": "urn:overcoil:spec:policy:presence:1#/$defs/presence_assertion" },
+        { "type": "null" }
+      ]
+    },
+    "fingerprint": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "admission_decision": {
+      "type": "object",
+      "required": [
+        "command_id",
+        "executable_digest",
+        "schema_digest",
+        "policy",
+        "scope",
+        "target",
+        "profiles",
+        "secret_grants"
+      ],
+      "properties": {
+        "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+        "executable_digest": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/revision" },
+        "schema_digest": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/revision" },
+        "policy": {
+          "description": "With scope and target, the file's run setting as policies.json records it in run_settings; for each command of a step that re-approves several after a re-trust, its prior approval's (decisions.md).",
+          "$ref": "urn:overcoil:spec:policy:record:1#/$defs/policy"
+        },
+        "scope": { "$ref": "urn:overcoil:spec:policy:invocation:1#/$defs/scope" },
+        "target": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/target" },
+        "profiles": {
+          "type": "array",
+          "items": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/profile_use" }
+        },
+        "secret_grants": {
+          "type": "array",
+          "items": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/secret_grant" }
+        },
+        "examples_override": {
+          "description": "The person approves although the command's saved examples failed on this executable digest. Required to be true then, and false otherwise.",
+          "type": "boolean",
+          "default": false
+        },
+        "children": {
+          "description": "For a flow, the pin of each child the person reviewed, ordered by command ID; absent for any other command (flows.md).",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/child_pin" }
+        },
+        "step_grants": {
+          "description": "For a flow, the step grant of each call step and service except those whose person is offer, in written order; absent for any other command (flows.md, step grants).",
+          "type": "array",
+          "items": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/step_grant" }
+        },
+        "approve_children": {
+          "description": "For a flow, the children approved with it: each child that needs no approval and has no approval in force that admits its file, by its command ID and the digests of its current file, ordered by command ID (flows.md, children approved with the flow). Each gets its own admission, appended before the flow's, and the flow's pin names the generation it records. Absent or empty when there are none.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/child_approval" },
+          "default": []
+        },
+        "reacknowledge": {
+          "description": "Flows that pin this command, or a flow named before them here, re-acknowledged with the generation this decision gives each command they pin, a flow after every flow it pins that this list names (decisions.md, re-acknowledging flows).",
+          "type": "array",
+          "items": { "$ref": "#/$defs/reacknowledgment" },
+          "default": []
+        }
+      },
+      "additionalProperties": false
+    },
+    "child_approval": {
+      "description": "A child a flow's decision approves with it, by its command ID and the digests of its current file (decisions.md, approving a flow).",
+      "type": "object",
+      "required": ["command_id", "executable_digest", "schema_digest"],
+      "properties": {
+        "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+        "executable_digest": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/revision" },
+        "schema_digest": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/revision" }
+      },
+      "additionalProperties": false
+    },
+    "child_approval_forecast": {
+      "description": "A child admission.forecast says a flow's decision would approve with it, with the generation its admission would record and the status of its saved examples on its current file, null when it has none (decisions.md, admission.forecast).",
+      "type": "object",
+      "required": ["command_id", "executable_digest", "schema_digest", "generation", "examples"],
+      "properties": {
+        "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+        "executable_digest": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/revision" },
+        "schema_digest": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/revision" },
+        "generation": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/generation" },
+        "examples": {
+          "oneOf": [
+            { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/examples_basis/properties/status" },
+            { "type": "null" }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "reacknowledgment": {
+      "type": "object",
+      "required": ["command_id"],
+      "properties": {
+        "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" }
+      },
+      "additionalProperties": false
+    },
+    "admission_payloads": {
+      "description": "An admission payload a decision appends.",
+      "type": "object",
+      "required": ["payload"],
+      "properties": {
+        "payload": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/payload" }
+      },
+      "additionalProperties": false
+    },
+    "grant_forecast": {
+      "description": "What admission.forecast reads for one call step or service of a flow that takes a step grant: the grant the runtime derives from the step's child, and the rule of flows.md that grant fails against the child's policy in force (decisions.md, admission.forecast).",
+      "type": "object",
+      "required": ["step", "command_id", "scope", "grant", "exceeds"],
+      "properties": {
+        "step": { "$ref": "urn:overcoil:spec:format:flow:2#/$defs/step_id" },
+        "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+        "scope": { "$ref": "urn:overcoil:spec:policy:invocation:1#/$defs/mixed_scope" },
+        "grant": {
+          "description": "The grant derived from the child's policy in force, or for a child approved with the flow from the policy its admission would record; null for a child with no approval in force that admits its file that isn't approved with the flow.",
+          "oneOf": [{ "$ref": "urn:overcoil:spec:policy:record:1#/$defs/step_grant" }, { "type": "null" }]
+        },
+        "exceeds": {
+          "description": "The reason step_grant_exceeds_child would name for the derived grant; null when it lies within the child's policy in force, and with a null grant.",
+          "enum": ["policy", "scope", "target", null]
+        }
+      },
+      "additionalProperties": false
+    },
+    "reacknowledgment_forecast": {
+      "description": "Whether a decision could re-acknowledge one flow, as the refusal it would answer if it named that flow after the flows below it, and the flow's verdict before and after (decisions.md, admission.forecast).",
+      "type": "object",
+      "required": ["command_id", "pins_flows", "code", "details", "before", "after"],
+      "properties": {
+        "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+        "pins_flows": {
+          "description": "The flows listed before this one, in its list or an earlier one, that it pins, in the order the decision appends them (decisions.md, admission.forecast).",
+          "type": "array",
+          "items": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" }
+        },
+        "code": { "enum": ["reacknowledgment_refused", "examples_failing", null] },
+        "details": {
+          "description": "The details errors.json defines for code, or null with it.",
+          "type": ["object", "null"]
+        },
+        "before": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/flow_verdict" },
+        "after": { "oneOf": [{ "$ref": "urn:overcoil:spec:policy:record:1#/$defs/flow_verdict" }, { "type": "null" }] }
+      },
+      "additionalProperties": false,
+      "if": { "properties": { "code": { "const": null } } },
+      "then": { "properties": { "details": { "const": null } } },
+      "else": { "properties": { "details": { "type": "object" } } }
+    },
+    "offer_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/offer_id" },
+    "item_index": {
+      "description": "One index of a step instance's items path (operations.md in the protocol area, step rows), from 0; null for none.",
+      "oneOf": [{ "type": "integer", "minimum": 0, "maximum": 999 }, { "type": "null" }]
+    },
+    "running_flows": {
+      "description": "What a decision that withdraws a flow's requester does to the flows the requester started that are running when it commits (flows.md, a withdrawn requester): stop them, or let them finish. An absent member means stop.",
+      "enum": ["stop", "finish"]
+    },
+    "profile_save_decision": {
+      "type": "object",
+      "required": ["name", "base_revision", "profile"],
+      "properties": {
+        "name": { "$ref": "urn:overcoil:spec:environment:profile:1#/$defs/profile_name" },
+        "base_revision": {
+          "oneOf": [
+            { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/count" },
+            { "type": "null" }
+          ]
+        },
+        "profile": { "$ref": "urn:overcoil:spec:environment:profile:1" }
+      },
+      "additionalProperties": false
+    },
+    "profile_delete_decision": {
+      "type": "object",
+      "required": ["name", "revision"],
+      "properties": {
+        "name": { "$ref": "urn:overcoil:spec:environment:profile:1#/$defs/profile_name" },
+        "revision": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/count" }
+      },
+      "additionalProperties": false
+    },
+    "recovery_decision": {
+      "type": "object",
+      "required": ["resolution"],
+      "properties": {
+        "resolution": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/recovery_resolution" }
+      },
+      "additionalProperties": false
+    },
+    "root_decision": {
+      "type": "object",
+      "required": ["name", "path", "create"],
+      "properties": {
+        "name": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/root_name" },
+        "path": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/absolute_path" },
+        "create": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "setup_decision": {
+      "type": "object",
+      "description": "What first-run setup decides under one presence assertion (decisions.md, decision.setup): the first folder's registration under the root ID a register_root challenge drew, and the enrollments the app began for the tools the person chose, in the order they are appended. An enrollment's writable roots may name that root.",
+      "required": ["root_id", "register_root", "enrollments"],
+      "properties": {
+        "root_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/root_id" },
+        "register_root": { "$ref": "#/$defs/root_decision" },
+        "enrollments": { "type": "array", "maxItems": 4, "items": { "$ref": "#/$defs/enrollment_decision" } }
+      },
+      "additionalProperties": false
+    },
+    "enrollment_decision": {
+      "type": "object",
+      "description": "What a person decides when enrolling a pending client: the enrollment, the name the principal takes (the requested one, or another the person gives), the capabilities and writable roots they grant, and the capabilities granted apart they grant in the same decision. An absent or empty grants member grants none.",
+      "required": ["enrollment_id", "name", "capabilities", "writable_roots"],
+      "properties": {
+        "enrollment_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/enrollment_id" },
+        "name": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/principal_name" },
+        "capabilities": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/capabilities" },
+        "writable_roots": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/root_id" }
+        },
+        "grants": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/capability" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "capability_decision": {
+      "type": "object",
+      "description": "What a person decides when granting a capability no enrollment grants: the enrolled principal and the capability. Which capabilities and client kinds qualify is protocol/capabilities.json's granted_by_decision.",
+      "required": ["principal_id", "capability"],
+      "properties": {
+        "principal_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/principal_id" },
+        "capability": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/capability" }
+      },
+      "additionalProperties": false
+    },
+    "artifact_decision": {
+      "type": "object",
+      "description": "What a person decides about an artifact: the run, the artifact by its name in artifact.list, and whether its content is deleted or protected from expiry.",
+      "required": ["run_id", "name", "action"],
+      "properties": {
+        "run_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/run_id" },
+        "name": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/relative_path" },
+        "action": { "enum": ["delete", "protect"] }
+      },
+      "additionalProperties": false
+    },
+    "state_reset_decision": {
+      "type": "object",
+      "description": "The command whose routine state the person empties.",
+      "required": ["command_id"],
+      "properties": {
+        "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" }
+      },
+      "additionalProperties": false
+    },
+    "pending_request": {
+      "type": "object",
+      "description": "A client's request waiting for the person's answer: who asked, and the decision it holds (decisions.md, requests).",
+      "required": ["request_id", "requester", "kind", "decision", "created_at"],
+      "properties": {
+        "request_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/client_request_id" },
+        "requester": {
+          "type": "object",
+          "description": "The principal that asked, by the name its enrollment gave it.",
+          "required": ["principal_id", "name"],
+          "properties": {
+            "principal_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/principal_id" },
+            "name": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/principal_name" }
+          },
+          "additionalProperties": false
+        },
+        "kind": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/client_request_kind" },
+        "decision": { "type": "object" },
+        "created_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" }
+      },
+      "additionalProperties": false,
+      "allOf": [{ "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/client_request_decision" }]
+    },
+    "readmit": {
+      "description": "Further commands re-approved after a re-trust in the same step as decision, each as its own admission decision, in the order the person saw them (decisions.md, re-approving unchanged commands together). Every command in the step, decision's included, must repeat its prior approval.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/admission_decision" },
+      "default": []
+    },
+    "schedule_decision": {
+      "description": "What a person decides about a schedule (schedules.md): a pause may carry the choice for the flows the schedule started that are running, and a resume names the generation the schedule runs against. A schedule is an entry of its command's file, so turning it on, revising it and removing it are the approval of a version: decision.admit, or decision.set_schedule_timing for a new timing chosen in the Schedules window.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind"],
+          "properties": {
+            "kind": { "const": "pause" },
+            "running_flows": { "$ref": "#/$defs/running_flows" }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["kind", "generation"],
+          "properties": {
+            "kind": { "const": "resume" },
+            "generation": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/generation" }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "schedule_choice": {
+      "type": "object",
+      "description": "A decision about one schedule, as decision.challenge names it.",
+      "required": ["schedule_id", "decision"],
+      "properties": {
+        "schedule_id": { "$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/schedule_id" },
+        "decision": { "$ref": "#/$defs/schedule_decision" }
+      },
+      "additionalProperties": false
+    },
+    "confirm_run_choice": {
+      "type": "object",
+      "description": "The waiting run a confirm_run challenge names, and the invocation fingerprint the person saw for it, which run.pending reported and which is the challenge's decision fingerprint.",
+      "required": ["run_id", "invocation_fingerprint"],
+      "properties": {
+        "run_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/run_id" },
+        "invocation_fingerprint": { "$ref": "#/$defs/fingerprint" }
+      },
+      "additionalProperties": false
+    },
+    "pending_run": {
+      "type": "object",
+      "description": "A run waiting for the person's answer, with the invocation prepared from current state: a run of a command, a flow's own run or a flow's step run (decisions.md, run.pending). Sensitive inputs appear with their values, for the app alone; no environment value appears, and no secret.",
+      "required": [
+        "run_id",
+        "command",
+        "requested_by",
+        "requested_at",
+        "expires_at",
+        "policy",
+        "run_setting",
+        "inputs",
+        "invocation",
+        "target",
+        "invocation_fingerprint"
+      ],
+      "properties": {
+        "run_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/run_id" },
+        "command": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_summary" },
+        "requested_by": {
+          "oneOf": [
+            {
+              "type": "object",
+              "description": "The principal that requested the run, by the name its enrollment gave it.",
+              "required": ["principal_id", "name"],
+              "properties": {
+                "principal_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/principal_id" },
+                "name": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/principal_name" }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "description": "For a flow's step run, which the flow-run caller requested and no principal: the flow run whose step it is, and the step's instance, as run.status names them in parent.",
+              "required": ["flow_run_id", "step", "items"],
+              "properties": {
+                "flow_run_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/run_id" },
+                "step": { "$ref": "urn:overcoil:spec:format:flow:2#/$defs/step_id" },
+                "items": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/items_path" }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "requested_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+        "expires_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+        "policy": { "enum": ["confirm", "confirm_target"] },
+        "run_setting": {
+          "description": "The run setting the confirmation is answered under, read as decision.confirm_run reads it: touch_id needs presence, automatic carries none (decisions.md, run.pending).",
+          "$ref": "urn:overcoil:spec:format:frontmatter:1#/properties/run"
+        },
+        "inputs": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/inputs" },
+        "invocation": {
+          "oneOf": [
+            { "$ref": "#/$defs/pending_process" },
+            { "$ref": "#/$defs/pending_flow" }
+          ]
+        },
+        "target": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/target" },
+        "invocation_fingerprint": { "$ref": "#/$defs/fingerprint" }
+      },
+      "additionalProperties": false
+    },
+    "pending_process": {
+      "type": "object",
+      "description": "The process a pending run of a command, or a flow's step run, would start.",
+      "required": ["runner", "executable", "argv", "cwd", "environment", "profiles", "timeout_seconds"],
+      "properties": {
+        "runner": { "enum": ["argv", "bash"] },
+        "executable": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/absolute_path" },
+        "argv": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "cwd": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/absolute_path" },
+        "environment": {
+          "type": "array",
+          "items": {
+            "allOf": [
+              { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/environment_variable" },
+              { "not": { "required": ["value"] } }
+            ]
+          }
+        },
+        "profiles": {
+          "type": "array",
+          "items": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/profile_use" }
+        },
+        "timeout_seconds": { "$ref": "urn:overcoil:spec:format:frontmatter:1#/properties/timeout_seconds" }
+      },
+      "additionalProperties": false
+    },
+    "pending_flow": {
+      "type": "object",
+      "description": "What a flow's own pending run would dispatch, which runs no process: the children it pins, none for a flow without approval, and its deadline, as its prepared invocation names them (invocation.schema.json).",
+      "required": ["runner", "children", "timeout_seconds"],
+      "properties": {
+        "runner": { "const": "flow" },
+        "children": {
+          "type": "array",
+          "items": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/child_pin" }
+        },
+        "timeout_seconds": { "$ref": "urn:overcoil:spec:policy:invocation:1#/$defs/prepared_invocation/properties/timeout_seconds" }
+      },
+      "additionalProperties": false
+    },
+    "pending_enrollment": {
+      "type": "object",
+      "description": "An enrollment waiting for the person's answer. Everything but the IDs, the pairing code, the proposed capabilities and the times is what the client claims about itself.",
+      "required": [
+        "enrollment_id",
+        "principal_id",
+        "name",
+        "kind",
+        "display_name",
+        "client_version",
+        "claimed_info",
+        "pairing_code",
+        "proposed_capabilities",
+        "begun_at",
+        "expires_at"
+      ],
+      "properties": {
+        "enrollment_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/enrollment_id" },
+        "principal_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/principal_id" },
+        "name": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/principal_name" },
+        "kind": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/operations/client.enroll.begin/params/properties/kind" },
+        "display_name": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/display_name" },
+        "client_version": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/version_string" },
+        "claimed_info": { "type": "object" },
+        "pairing_code": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/pairing_code" },
+        "proposed_capabilities": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/capabilities" },
+        "begun_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+        "expires_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" }
+      },
+      "additionalProperties": false
+    },
+    "profile_result": {
+      "type": "object",
+      "required": [
+        "seq",
+        "recorded_at",
+        "name",
+        "revision",
+        "decision_fingerprint",
+        "needs_acknowledgment"
+      ],
+      "properties": {
+        "seq": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq" },
+        "recorded_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+        "name": { "$ref": "urn:overcoil:spec:environment:profile:1#/$defs/profile_name" },
+        "revision": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/count" },
+        "decision_fingerprint": { "$ref": "#/$defs/fingerprint" },
+        "needs_acknowledgment": {
+          "type": "array",
+          "items": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "archive_command_decision": {
+      "description": "A command archived, as a challenge's archive_command member names it while presence.also_ask_for lists archive. Its fingerprint covers the challenge's parameters (presence.md, how a decision carries presence).",
+      "type": "object",
+      "required": ["command_id", "full_file_revision"],
+      "properties": {
+        "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+        "full_file_revision": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/revision" }
+      },
+      "additionalProperties": false
+    },
+    "revoke_client_decision": {
+      "description": "A client disconnected, as a challenge's revoke_client member names it while presence.also_ask_for lists disconnect.",
+      "type": "object",
+      "required": ["principal_id"],
+      "properties": {
+        "principal_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/principal_id" },
+        "running_flows": { "$ref": "#/$defs/running_flows" }
+      },
+      "additionalProperties": false
+    },
+    "remove_root_decision": {
+      "description": "A folder Overcoil stops reading, as a challenge's remove_root member names it while presence.also_ask_for lists remove_folder.",
+      "type": "object",
+      "required": ["root_id"],
+      "properties": {
+        "root_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/root_id" }
+      },
+      "additionalProperties": false
+    },
+    "skip_cleanup_decision": {
+      "description": "A flow stopped with its clean-up steps skipped, as a challenge's skip_cleanup member names it while presence.also_ask_for lists skip_cleanup.",
+      "type": "object",
+      "required": ["run_id"],
+      "properties": {
+        "run_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/run_id" }
+      },
+      "additionalProperties": false
+    },
+    "answer_wait_decision": {
+      "description": "A waiting step opened, as a challenge's answer_wait member names it while presence.also_ask_for lists open_waiting_step.",
+      "type": "object",
+      "required": ["run_id", "step", "item", "answer"],
+      "properties": {
+        "run_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/run_id" },
+        "step": { "$ref": "urn:overcoil:spec:format:flow:2#/$defs/step_id" },
+        "item": { "$ref": "#/$defs/item_index" },
+        "scope_item": { "$ref": "#/$defs/item_index", "default": null },
+        "answer": { "enum": ["open", "skip"] }
+      },
+      "additionalProperties": false
+    },
+    "take_offer_choice": {
+      "description": "An offer taken, as a challenge's take_offer member names it while presence.also_ask_for lists take_offer: by its ID alone, so no sensitive input reaches a challenge.",
+      "type": "object",
+      "required": ["offer_id"],
+      "properties": {
+        "offer_id": { "$ref": "#/$defs/offer_id" }
+      },
+      "additionalProperties": false
+    },
+    "disable_command_decision": {
+      "description": "A command disabled or enabled, as decision.disable_command carries it and a challenge's disable_command member names it.",
+      "type": "object",
+      "required": ["command_id", "disabled"],
+      "properties": {
+        "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+        "disabled": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "restore_command_decision": {
+      "description": "An archived command restored, as a challenge's restore_command member names it. A restore appends no record, so its fingerprint covers the challenge's parameters (presence.md, how a decision carries presence).",
+      "type": "object",
+      "required": ["command_id"],
+      "properties": {
+        "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" }
+      },
+      "additionalProperties": false
+    },
+    "set_buttons_decision": {
+      "description": "The buttons a command's file should list, as decision.set_buttons carries them and a challenge's set_buttons member names them: the command, the list (empty for none), the full-file revision the window showed, and the flows the admission it appends re-acknowledges, as decision.admit names them (decisions.md, decision.set_buttons).",
+      "type": "object",
+      "required": ["command_id", "buttons", "expected_revision"],
+      "properties": {
+        "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+        "buttons": {
+          "type": "array",
+          "maxItems": 2,
+          "items": { "$ref": "urn:overcoil:spec:format:frontmatter:1#/$defs/button" }
+        },
+        "expected_revision": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/revision" },
+        "reacknowledge": { "$ref": "#/$defs/admission_decision/properties/reacknowledge" }
+      },
+      "additionalProperties": false
+    },
+    "set_schedule_timing_decision": {
+      "description": "A schedule's new timing, as decision.set_schedule_timing carries it and a challenge's set_schedule_timing member names it: the command, the schedule, the timing its entry in the file should hold, the full-file revision the window read, and the flows the admission it appends re-acknowledges, as decision.admit names them (decisions.md, decision.set_schedule_timing).",
+      "type": "object",
+      "required": ["command_id", "schedule_id", "timing", "expected_revision"],
+      "properties": {
+        "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+        "schedule_id": { "$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/schedule_id" },
+        "timing": { "$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/timing" },
+        "expected_revision": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/revision" },
+        "reacknowledge": { "$ref": "#/$defs/admission_decision/properties/reacknowledge" }
+      },
+      "additionalProperties": false
+    },
+    "secret_decision": {
+      "description": "The slot a challenge names for decision.secret_set or decision.secret_remove, and the slot a secret_add request holds. It never carries a value (decisions.md, presence).",
+      "type": "object",
+      "required": ["slot"],
+      "properties": {
+        "slot": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/slot_name" }
+      },
+      "additionalProperties": false
+    },
+    "secret_import_entry": {
+      "description": "Where one imported value is in its file: the slot it is saved under, and either the key path that finds it or the whole file (decisions.md, decision.secret_import).",
+      "type": "object",
+      "required": ["slot"],
+      "properties": {
+        "slot": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/slot_name" },
+        "key": {
+          "description": "A key path in a YAML, JSON or .env file, as decisions.md reads it.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "whole_file": { "const": true }
+      },
+      "oneOf": [
+        { "required": ["key"] },
+        { "required": ["whole_file"] }
+      ],
+      "additionalProperties": false
+    },
+    "secret_import_decision": {
+      "description": "What a secret import names: one file and the entries read from it. It never carries a value (decisions.md, decision.secret_import).",
+      "type": "object",
+      "required": ["file", "entries"],
+      "properties": {
+        "file": {
+          "description": "The file, by an absolute path or one under the home folder written ~/, with no '.' or '..' part.",
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 1024,
+          "pattern": "^(/|~/)"
+        },
+        "entries": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/secret_import_entry" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "secret_import_failure": {
+      "description": "One entry of a secret import that gave no value: its index in the decision's entries, its slot and why, never a value (decisions.md, decision.secret_import).",
+      "type": "object",
+      "required": ["entry", "slot", "reason"],
+      "properties": {
+        "entry": { "type": "integer", "minimum": 0 },
+        "slot": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/slot_name" },
+        "reason": {
+          "enum": [
+            "file_missing",
+            "file_unreadable",
+            "file_too_large",
+            "format_unparseable",
+            "key_not_found",
+            "value_not_scalar",
+            "value_empty",
+            "value_not_text",
+            "value_too_large"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "secret_add_challenge": {
+      "description": "The typed value a challenge names: the client's request and exactly the slot it holds, never the value, so the assertion binds both (decisions.md, decision.secret_add).",
+      "type": "object",
+      "required": ["request_id", "decision"],
+      "properties": {
+        "request_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/client_request_id" },
+        "decision": { "$ref": "#/$defs/secret_decision" }
+      },
+      "additionalProperties": false
+    },
+    "secret_import_challenge": {
+      "description": "The import a challenge names: the client's request and exactly the decision it holds, so the assertion binds both.",
+      "type": "object",
+      "required": ["request_id", "decision"],
+      "properties": {
+        "request_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/client_request_id" },
+        "decision": { "$ref": "#/$defs/secret_import_decision" }
+      },
+      "additionalProperties": false
+    },
+    "retention_choice": {
+      "description": "The limits of one retention scope, as decision.retention and its challenge name them and the retention_settings record carries them without its kind.",
+      "type": "object",
+      "required": ["artifact_budget_bytes", "artifact_max_age_ms", "command_id", "metadata_only", "run_max_age_ms", "run_max_count", "run_max_output_bytes"],
+      "properties": {
+        "artifact_budget_bytes": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/artifact_budget_bytes" },
+        "artifact_max_age_ms": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/artifact_max_age_ms" },
+        "command_id": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/retention_scope" },
+        "metadata_only": { "type": "boolean" },
+        "run_max_age_ms": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/run_max_age_ms" },
+        "run_max_count": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/run_max_count" },
+        "run_max_output_bytes": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/run_max_output_bytes" }
+      },
+      "additionalProperties": false
+    },
+    "setting_change": {
+      "description": "One line of the settings file the app changes, from the members its own controls write: the menu's Appearance switch, setup's connect step and update switch, and Fix with's menu (decisions.md, preferences the app writes). Each value is the settings file schema's.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["member", "value"],
+          "properties": {"member": {"const": "appearance"}, "value": {"$ref": "urn:overcoil:spec:storage:settings-file:1#/$defs/appearance"}},
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["member", "value"],
+          "properties": {"member": {"const": "agent.use"}, "value": {"$ref": "urn:overcoil:spec:storage:settings-file:1#/$defs/agent.use"}},
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["member", "value"],
+          "properties": {"member": {"const": "agent.open_in"}, "value": {"$ref": "urn:overcoil:spec:storage:settings-file:1#/$defs/agent.open_in"}},
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["member", "value"],
+          "properties": {"member": {"const": "fix_failed_runs.ask_each_time"}, "value": {"$ref": "urn:overcoil:spec:storage:settings-file:1#/$defs/fix_failed_runs.ask_each_time"}},
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["member", "value"],
+          "properties": {"member": {"const": "auto_update"}, "value": {"$ref": "urn:overcoil:spec:storage:settings-file:1#/$defs/auto_update"}},
+          "additionalProperties": false
+        }
+      ]
+    },
+    "settings_page_id": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/settings_page_id" },
+    "pending_setting": {
+      "type": "object",
+      "description": "One safety value the settings file asks for that waits for the person (decisions.md, settings.pending): the key, the scope, the value in force, the value asked for, its direction against the value in force, and whether it reaches commands not yet written.",
+      "required": ["key", "scope", "in_force", "asked", "direction", "reaches_new_commands"],
+      "properties": {
+        "key": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/setting_key" },
+        "scope": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/setting_scope" },
+        "in_force": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/setting_value" },
+        "asked": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/setting_value" },
+        "direction": { "enum": ["looser", "stricter"] },
+        "reaches_new_commands": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "settings_page": {
+      "type": "object",
+      "description": "A page of the decision window: the safety values one read of the settings file asks for that wait for the person.",
+      "required": ["page_id", "read", "read_at", "changes"],
+      "properties": {
+        "page_id": { "$ref": "#/$defs/settings_page_id" },
+        "read": { "type": "integer", "minimum": 1 },
+        "read_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+        "changes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/pending_setting" } }
+      },
+      "additionalProperties": false
+    },
+    "operations": {
+      "decision.challenge": {
+        "params": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["decision"],
+              "properties": {
+                "decision": { "$ref": "#/$defs/admission_decision" },
+                "readmit": { "$ref": "#/$defs/readmit" }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["profile_save"],
+              "properties": { "profile_save": { "$ref": "#/$defs/profile_save_decision" } },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["profile_delete"],
+              "properties": { "profile_delete": { "$ref": "#/$defs/profile_delete_decision" } },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["recover"],
+              "properties": { "recover": { "$ref": "#/$defs/recovery_decision" } },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["enroll_client"],
+              "properties": { "enroll_client": { "$ref": "#/$defs/enrollment_decision" } },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["schedule"],
+              "properties": { "schedule": { "$ref": "#/$defs/schedule_choice" } },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["register_root"],
+              "properties": { "register_root": { "$ref": "#/$defs/root_decision" } },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["grant_capability"],
+              "properties": { "grant_capability": { "$ref": "#/$defs/capability_decision" } },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["retention"],
+              "properties": { "retention": { "$ref": "#/$defs/retention_choice" } },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["confirm_run"],
+              "properties": { "confirm_run": { "$ref": "#/$defs/confirm_run_choice" } },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["secret_set"],
+              "properties": { "secret_set": { "$ref": "#/$defs/secret_decision" } },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["secret_remove"],
+              "properties": { "secret_remove": { "$ref": "#/$defs/secret_decision" } },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["disable_command"],
+              "properties": { "disable_command": { "$ref": "#/$defs/disable_command_decision" } },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["restore_command"],
+              "properties": { "restore_command": { "$ref": "#/$defs/restore_command_decision" } },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["set_buttons"],
+              "properties": { "set_buttons": { "$ref": "#/$defs/set_buttons_decision" } },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["secret_import"],
+              "properties": { "secret_import": { "$ref": "#/$defs/secret_import_challenge" } },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["secret_add"],
+              "properties": { "secret_add": { "$ref": "#/$defs/secret_add_challenge" } },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["set_schedule_timing"],
+              "properties": { "set_schedule_timing": { "$ref": "#/$defs/set_schedule_timing_decision" } },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["archive_command"],
+              "properties": { "archive_command": { "$ref": "#/$defs/archive_command_decision" } },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["revoke_client"],
+              "properties": { "revoke_client": { "$ref": "#/$defs/revoke_client_decision" } },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["withdraw_capability"],
+              "properties": { "withdraw_capability": { "$ref": "#/$defs/capability_decision" } },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["remove_root"],
+              "properties": { "remove_root": { "$ref": "#/$defs/remove_root_decision" } },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["skip_cleanup"],
+              "properties": { "skip_cleanup": { "$ref": "#/$defs/skip_cleanup_decision" } },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["answer_wait"],
+              "properties": { "answer_wait": { "$ref": "#/$defs/answer_wait_decision" } },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["take_offer"],
+              "properties": { "take_offer": { "$ref": "#/$defs/take_offer_choice" } },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["settings"],
+              "properties": {
+                "settings": {
+                  "type": "object",
+                  "required": ["page_id"],
+                  "properties": { "page_id": { "$ref": "#/$defs/settings_page_id" } },
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["setup"],
+              "properties": { "setup": { "$ref": "#/$defs/setup_decision" } },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "result": {
+          "type": "object",
+          "required": ["challenge"],
+          "properties": {
+            "challenge": { "$ref": "urn:overcoil:spec:policy:presence:1#/$defs/presence_challenge" },
+            "payload": {
+              "description": "The payload the decision appends, which the challenge's decision fingerprint covers. Present for every decision but settings, whose payloads are setting_changes, and confirm_run, secret_set, secret_remove, secret_import, secret_add and restore_command, which append no record: confirm_run's decision fingerprint is the run's invocation fingerprint (decisions.md, decision.confirm_run), and a secret decision's or a restore's covers the challenge's parameters (presence.md, how a decision carries presence). For set_buttons it is the admission of the file as the switch writes it, and for set_schedule_timing the admission of the file as the new timing writes it.",
+              "$ref": "urn:overcoil:spec:policy:record:1#/$defs/payload"
+            },
+            "readmissions": {
+              "description": "For a decision that names readmit, each further command's admission payload, in the order readmit names them; the fingerprint covers them after payload. Absent otherwise.",
+              "type": "array",
+              "minItems": 1,
+              "items": { "$ref": "#/$defs/admission_payloads" }
+            },
+            "child_admissions": {
+              "description": "For a flow's decision that names approve_children, each child's admission payload, in the order approve_children names them; the fingerprint covers them before payload (decisions.md, approving a flow). Absent otherwise.",
+              "type": "array",
+              "minItems": 1,
+              "items": { "$ref": "#/$defs/admission_payloads" }
+            },
+            "reacknowledgments": {
+              "description": "For a decision that names reacknowledge, each flow's admission payload, in the order reacknowledge names them; the fingerprint covers them after payload (decisions.md, re-acknowledging flows). Absent otherwise.",
+              "type": "array",
+              "minItems": 1,
+              "items": { "$ref": "#/$defs/admission_payloads" }
+            },
+            "setting_changes": {
+              "description": "For a settings page's approval, each payload it would append, in the page's order: a setting_change per change, or for a folder's or client's change the root_registration, revocation or capability_grant records it appends; the fingerprint covers them all, and payload is absent (decisions.md, decision.settings). Absent otherwise.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "oneOf": [
+                  { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/setting_change" },
+                  { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/root_registration" },
+                  { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/revocation" },
+                  { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/capability_grant" }
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.admit": {
+        "params": {
+          "type": "object",
+          "required": ["decision", "presence"],
+          "properties": {
+            "decision": { "$ref": "#/$defs/admission_decision" },
+            "readmit": { "$ref": "#/$defs/readmit" },
+            "presence": { "$ref": "#/$defs/presence" }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["seq", "recorded_at", "generation", "decision_fingerprint"],
+          "properties": {
+            "seq": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq" },
+            "recorded_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+            "generation": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/generation" },
+            "decision_fingerprint": { "$ref": "#/$defs/fingerprint" },
+            "readmitted": {
+              "description": "For a decision that names readmit, each further command's admission, in the order readmit names them; seq, recorded_at and generation above are the first command's. Absent otherwise.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": ["command_id", "seq", "generation"],
+                "properties": {
+                  "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+                  "seq": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq" },
+                  "generation": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/generation" }
+                },
+                "additionalProperties": false
+              }
+            },
+            "appended": {
+              "description": "For a decision that names approve_children or reacknowledge, every admission it appended other than the decision's own, in the order appended; seq, recorded_at and generation above are the decision's own command's. Absent otherwise.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": ["command_id", "seq", "generation"],
+                "properties": {
+                  "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+                  "seq": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq" },
+                  "generation": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/generation" }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.verify_proposal": {
+        "params": {
+          "type": "object",
+          "required": ["command_id", "executable_digest", "cases"],
+          "properties": {
+            "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+            "executable_digest": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/revision" },
+            "cases": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/case_name" }
+            }
+          },
+          "additionalProperties": false
+        },
+        "result": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/operations/verify.request/result" }
+      },
+      "decision.reject": {
+        "params": {
+          "type": "object",
+          "required": ["command_id", "note"],
+          "properties": {
+            "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+            "note": { "type": "string", "minLength": 1 }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["command_id", "full_file_revision", "recorded_at"],
+          "properties": {
+            "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+            "full_file_revision": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/revision" },
+            "recorded_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.profile_save": {
+        "params": {
+          "type": "object",
+          "required": ["decision", "presence"],
+          "properties": {
+            "decision": { "$ref": "#/$defs/profile_save_decision" },
+            "presence": { "$ref": "#/$defs/presence" },
+            "request_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/client_request_id" }
+          },
+          "additionalProperties": false
+        },
+        "result": { "$ref": "#/$defs/profile_result" }
+      },
+      "decision.profile_delete": {
+        "params": {
+          "type": "object",
+          "required": ["decision", "presence"],
+          "properties": {
+            "decision": { "$ref": "#/$defs/profile_delete_decision" },
+            "presence": { "$ref": "#/$defs/presence" },
+            "request_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/client_request_id" }
+          },
+          "additionalProperties": false
+        },
+        "result": { "$ref": "#/$defs/profile_result" }
+      },
+      "decision.confirm_run": {
+        "params": {
+          "type": "object",
+          "required": ["run_id", "answer", "invocation_fingerprint", "target", "presence"],
+          "properties": {
+            "run_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/run_id" },
+            "answer": { "enum": ["confirm", "decline"] },
+            "invocation_fingerprint": { "$ref": "#/$defs/fingerprint" },
+            "target": {
+              "description": "Always null: no target is typed, and a target response is invalid_params (decisions.md, decision.confirm_run).",
+              "type": "null"
+            },
+            "presence": { "$ref": "#/$defs/presence" }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["run_id", "answer", "state", "answered_at"],
+          "properties": {
+            "run_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/run_id" },
+            "answer": { "enum": ["confirm", "decline"] },
+            "state": { "enum": ["queued", "rejected"] },
+            "answered_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.recover": {
+        "params": {
+          "type": "object",
+          "required": ["decision", "presence"],
+          "properties": {
+            "decision": { "$ref": "#/$defs/recovery_decision" },
+            "presence": { "$ref": "#/$defs/presence" }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["resolution", "seq", "recorded_at", "carried", "decision_fingerprint"],
+          "properties": {
+            "resolution": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/recovery_resolution" },
+            "seq": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq" },
+            "recorded_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+            "carried": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/count" },
+            "decision_fingerprint": { "$ref": "#/$defs/fingerprint" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.enroll_client": {
+        "params": {
+          "type": "object",
+          "required": ["decision", "presence"],
+          "properties": {
+            "decision": { "$ref": "#/$defs/enrollment_decision" },
+            "presence": { "$ref": "#/$defs/presence" }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["seq", "recorded_at", "principal", "decision_fingerprint"],
+          "properties": {
+            "seq": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq" },
+            "recorded_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+            "principal": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/principal" },
+            "decision_fingerprint": { "$ref": "#/$defs/fingerprint" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.reject_client": {
+        "params": {
+          "type": "object",
+          "required": ["enrollment_id"],
+          "properties": {
+            "enrollment_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/enrollment_id" },
+            "note": { "type": "string", "minLength": 1 }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["enrollment_id", "state", "decided_at"],
+          "properties": {
+            "enrollment_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/enrollment_id" },
+            "state": { "const": "rejected" },
+            "decided_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.revoke_client": {
+        "params": {
+          "type": "object",
+          "required": ["principal_id"],
+          "properties": {
+            "presence": {
+              "description": "Asked for only while the settings file's presence.also_ask_for in force lists disconnect (presence.md, what the settings file changes); absent or null otherwise.",
+              "$ref": "#/$defs/presence"
+            },
+            "principal_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/principal_id" },
+            "running_flows": { "$ref": "#/$defs/running_flows" }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["seq", "recorded_at", "principal_id"],
+          "properties": {
+            "seq": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq" },
+            "recorded_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+            "principal_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/principal_id" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.grant_capability": {
+        "params": {
+          "type": "object",
+          "required": ["decision", "presence"],
+          "properties": {
+            "decision": { "$ref": "#/$defs/capability_decision" },
+            "presence": { "$ref": "#/$defs/presence" },
+            "request_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/client_request_id" }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["seq", "recorded_at", "principal", "decision_fingerprint"],
+          "properties": {
+            "seq": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq" },
+            "recorded_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+            "principal": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/principal" },
+            "decision_fingerprint": { "$ref": "#/$defs/fingerprint" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.withdraw_capability": {
+        "params": {
+          "type": "object",
+          "required": ["principal_id", "capability"],
+          "properties": {
+            "presence": {
+              "description": "Asked for only while the settings file's presence.also_ask_for in force lists withdraw_capability (presence.md, what the settings file changes); absent or null otherwise.",
+              "$ref": "#/$defs/presence"
+            },
+            "principal_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/principal_id" },
+            "capability": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/capability" }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["seq", "recorded_at", "principal"],
+          "properties": {
+            "seq": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq" },
+            "recorded_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+            "principal": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/principal" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.disable_command": {
+        "params": {
+          "type": "object",
+          "required": ["command_id", "disabled", "presence"],
+          "properties": {
+            "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+            "disabled": { "type": "boolean" },
+            "presence": {
+              "description": "Required to enable, disabled false (presence.md, in the Commands window); null to disable.",
+              "$ref": "#/$defs/presence"
+            }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["seq", "recorded_at", "command_id", "disabled"],
+          "properties": {
+            "seq": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq" },
+            "recorded_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+            "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+            "disabled": { "type": "boolean" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.command_settings": {
+        "params": {
+          "type": "object",
+          "required": ["command_id", "allow_parallel_runs"],
+          "properties": {
+            "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+            "allow_parallel_runs": { "type": "boolean" }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["seq", "recorded_at", "command_id", "allow_parallel_runs"],
+          "properties": {
+            "seq": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq" },
+            "recorded_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+            "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+            "allow_parallel_runs": { "type": "boolean" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.revoke_admission": {
+        "params": {
+          "type": "object",
+          "required": ["command_id"],
+          "properties": {
+            "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["seq", "recorded_at", "command_id", "generation"],
+          "properties": {
+            "seq": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq" },
+            "recorded_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+            "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+            "generation": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/generation" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.archive_command": {
+        "params": {
+          "type": "object",
+          "required": ["command_id", "full_file_revision"],
+          "properties": {
+            "presence": {
+              "description": "Asked for only while the settings file's presence.also_ask_for in force lists archive (presence.md, what the settings file changes); absent or null otherwise.",
+              "$ref": "#/$defs/presence"
+            },
+            "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+            "full_file_revision": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/revision" }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["command_id", "full_file_revision", "archived_at", "seq", "review_state"],
+          "properties": {
+            "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+            "full_file_revision": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/revision" },
+            "archived_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+            "seq": {
+              "description": "The revocation's sequence number, or null when the command had no approval in force and nothing was appended.",
+              "oneOf": [
+                { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq" },
+                { "type": "null" }
+              ]
+            },
+            "review_state": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/review_state" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.restore_command": {
+        "params": {
+          "type": "object",
+          "required": ["command_id", "presence"],
+          "properties": {
+            "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+            "presence": {
+              "description": "Required for every restore (presence.md, in the Commands window).",
+              "$ref": "#/$defs/presence"
+            }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["command_id", "source", "full_file_revision", "restored_at", "review_state"],
+          "properties": {
+            "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+            "source": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/source" },
+            "full_file_revision": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/revision" },
+            "restored_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+            "review_state": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/review_state" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.set_buttons": {
+        "params": {
+          "type": "object",
+          "required": ["command_id", "buttons", "expected_revision", "presence"],
+          "properties": {
+            "command_id": { "$ref": "#/$defs/set_buttons_decision/properties/command_id" },
+            "buttons": { "$ref": "#/$defs/set_buttons_decision/properties/buttons" },
+            "expected_revision": { "$ref": "#/$defs/set_buttons_decision/properties/expected_revision" },
+            "reacknowledge": { "$ref": "#/$defs/set_buttons_decision/properties/reacknowledge" },
+            "presence": {
+              "description": "Required when the list turns a button on and the command's approval in force covers its file, so the decision appends an admission; null otherwise (decisions.md, decision.set_buttons).",
+              "$ref": "#/$defs/presence"
+            }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["command_id", "full_file_revision", "buttons", "seq"],
+          "properties": {
+            "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+            "full_file_revision": {
+              "description": "The full-file revision the switch wrote, or the file's own when the list was the file's and nothing was written.",
+              "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/revision"
+            },
+            "buttons": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_core/properties/buttons" },
+            "seq": {
+              "description": "The admission's sequence number, or null when nothing was appended.",
+              "oneOf": [
+                { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq" },
+                { "type": "null" }
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.set_schedule_timing": {
+        "params": {
+          "type": "object",
+          "required": ["command_id", "schedule_id", "timing", "expected_revision", "presence"],
+          "properties": {
+            "command_id": { "$ref": "#/$defs/set_schedule_timing_decision/properties/command_id" },
+            "schedule_id": { "$ref": "#/$defs/set_schedule_timing_decision/properties/schedule_id" },
+            "timing": { "$ref": "#/$defs/set_schedule_timing_decision/properties/timing" },
+            "expected_revision": { "$ref": "#/$defs/set_schedule_timing_decision/properties/expected_revision" },
+            "reacknowledge": { "$ref": "#/$defs/set_schedule_timing_decision/properties/reacknowledge" },
+            "presence": {
+              "description": "Always required: the decision appends the admission of the version it writes (decisions.md, decision.set_schedule_timing). Null is refused with presence_required.",
+              "$ref": "#/$defs/presence"
+            }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["command_id", "schedule_id", "full_file_revision", "seq", "recorded_at", "generation", "decision_fingerprint", "schedule"],
+          "properties": {
+            "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+            "schedule_id": { "$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/schedule_id" },
+            "full_file_revision": {
+              "description": "The full-file revision the edit wrote, which the admission names.",
+              "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/revision"
+            },
+            "seq": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq" },
+            "recorded_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+            "generation": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/generation" },
+            "decision_fingerprint": { "$ref": "#/$defs/fingerprint" },
+            "appended": { "$ref": "#/$defs/operations/decision.admit/result/properties/appended" },
+            "schedule": {
+              "description": "The schedule afterwards, at its next revision; null only when it is no longer listed.",
+              "oneOf": [
+                { "$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/schedule" },
+                { "type": "null" }
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.secret_set": {
+        "params": {
+          "type": "object",
+          "required": ["slot", "value", "presence"],
+          "properties": {
+            "slot": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/slot_name" },
+            "value": {
+              "description": "The slot's value. decisions.md bounds it in bytes; it never appears in a result, an error, a log line, the store or a challenge.",
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[^\\u0000]*$"
+            },
+            "presence": { "$ref": "#/$defs/presence" }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["slot", "replaced", "created_at", "rotated_at"],
+          "properties": {
+            "slot": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/slot_name" },
+            "replaced": {
+              "description": "True when the slot already had a value, which this decision replaced.",
+              "type": "boolean"
+            },
+            "created_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+            "rotated_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.secret_remove": {
+        "params": {
+          "type": "object",
+          "required": ["slot", "presence"],
+          "properties": {
+            "slot": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/slot_name" },
+            "presence": { "$ref": "#/$defs/presence" }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["slot", "removed_at", "grants"],
+          "properties": {
+            "slot": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/slot_name" },
+            "removed_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+            "grants": {
+              "description": "The approvals in force that still grant the slot, by command ID and then variable. Their runs end with secret_unavailable until the slot is set again.",
+              "type": "array",
+              "items": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/secret_grant_use" }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.secret_import": {
+        "params": {
+          "type": "object",
+          "required": ["request_id", "decision", "presence"],
+          "properties": {
+            "request_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/client_request_id" },
+            "decision": { "$ref": "#/$defs/secret_import_decision" },
+            "presence": { "$ref": "#/$defs/presence" }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["request_id", "slots", "failures", "decided_at"],
+          "properties": {
+            "request_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/client_request_id" },
+            "slots": {
+              "description": "Each slot saved, as the store now holds it, in entry order.",
+              "type": "array",
+              "minItems": 1,
+              "items": { "$ref": "#/$defs/operations/decision.secret_set/result" }
+            },
+            "failures": {
+              "description": "Each entry that gave no value, in entry order; empty when every entry was saved.",
+              "type": "array",
+              "items": { "$ref": "#/$defs/secret_import_failure" }
+            },
+            "decided_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.secret_add": {
+        "params": {
+          "type": "object",
+          "required": ["request_id", "decision", "presence"],
+          "properties": {
+            "request_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/client_request_id" },
+            "decision": { "$ref": "#/$defs/secret_decision" },
+            "presence": { "$ref": "#/$defs/presence" }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["request_id", "saved", "decided_at"],
+          "properties": {
+            "request_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/client_request_id" },
+            "saved": { "$ref": "#/$defs/operations/decision.secret_set/result" },
+            "decided_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.share_repair_package": {
+        "params": {
+          "type": "object",
+          "required": ["repair_package_id", "principal_id"],
+          "properties": {
+            "repair_package_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/repair_package_id" },
+            "principal_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/principal_id" }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["repair_package_id", "shared_with", "recorded_at"],
+          "properties": {
+            "repair_package_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/repair_package_id" },
+            "shared_with": {
+              "description": "Every client the package is shared with, in ascending order.",
+              "type": "array",
+              "items": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/principal_id" }
+            },
+            "recorded_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.write_repair_file": {
+        "params": {
+          "type": "object",
+          "required": ["repair_package_id"],
+          "properties": {
+            "repair_package_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/repair_package_id" }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["repair_package_id", "run_id", "path", "written_at"],
+          "properties": {
+            "repair_package_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/repair_package_id" },
+            "run_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/run_id" },
+            "path": {
+              "description": "The file's absolute path, <support>/fixes/<run id>.json, which the fix prompt names.",
+              "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/absolute_path"
+            },
+            "written_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.schedule": {
+        "params": {
+          "type": "object",
+          "required": ["schedule_id", "decision", "presence"],
+          "properties": {
+            "schedule_id": { "$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/schedule_id" },
+            "decision": { "$ref": "#/$defs/schedule_decision" },
+            "presence": { "$ref": "#/$defs/presence" }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["schedule_id", "seq", "recorded_at", "decision_fingerprint", "schedule"],
+          "properties": {
+            "schedule_id": { "$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/schedule_id" },
+            "seq": {
+              "description": "The place in the chain of the schedule's own appended record; null for a decision that appends none.",
+              "oneOf": [{ "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq" }, { "type": "null" }]
+            },
+            "recorded_at": {
+              "oneOf": [{ "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" }, { "type": "null" }]
+            },
+            "decision_fingerprint": {
+              "oneOf": [{ "$ref": "#/$defs/fingerprint" }, { "type": "null" }]
+            },
+            "schedule": {
+              "description": "The schedule afterwards.",
+              "$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/schedule"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "run.pending": {
+        "params": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["runs"],
+          "properties": {
+            "runs": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/pending_run" }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "request.pending": {
+        "params": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["requests"],
+          "properties": {
+            "requests": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/pending_request" }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "settings.pending": {
+        "params": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["pages"],
+          "properties": {
+            "pages": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/settings_page" }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.settings": {
+        "params": {
+          "type": "object",
+          "required": ["page_id", "answer", "presence"],
+          "properties": {
+            "page_id": { "$ref": "#/$defs/settings_page_id" },
+            "answer": { "enum": ["approve", "decline"] },
+            "note": { "type": "string", "minLength": 1 },
+            "presence": { "$ref": "#/$defs/presence" }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["page_id", "state", "decided_at", "seqs"],
+          "properties": {
+            "page_id": { "$ref": "#/$defs/settings_page_id" },
+            "state": { "enum": ["approved", "declined"] },
+            "decided_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+            "seqs": {
+              "description": "The sequence number of each setting_change appended, in the page's order; empty for a decline.",
+              "type": "array",
+              "items": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq" }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.decline_request": {
+        "params": {
+          "type": "object",
+          "required": ["request_id"],
+          "properties": {
+            "request_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/client_request_id" },
+            "note": { "type": "string", "minLength": 1 }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["request_id", "state", "decided_at"],
+          "properties": {
+            "request_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/client_request_id" },
+            "state": { "const": "declined" },
+            "decided_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "client.pending": {
+        "params": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["enrollments"],
+          "properties": {
+            "enrollments": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/pending_enrollment" }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "admission.forecast": {
+        "params": {
+          "type": "object",
+          "required": [
+            "command_id", "executable_digest", "schema_digest", "policy", "scope", "target", "profiles", "secret_grants"
+          ],
+          "properties": {
+            "command_id": { "$ref": "#/$defs/admission_decision/properties/command_id" },
+            "executable_digest": { "$ref": "#/$defs/admission_decision/properties/executable_digest" },
+            "schema_digest": { "$ref": "#/$defs/admission_decision/properties/schema_digest" },
+            "policy": { "$ref": "#/$defs/admission_decision/properties/policy" },
+            "scope": { "$ref": "#/$defs/admission_decision/properties/scope" },
+            "target": { "$ref": "#/$defs/admission_decision/properties/target" },
+            "profiles": { "$ref": "#/$defs/admission_decision/properties/profiles" },
+            "secret_grants": { "$ref": "#/$defs/admission_decision/properties/secret_grants" }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["command_id", "flow", "reacknowledgments"],
+          "properties": {
+            "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+            "flow": {
+              "description": "For a flow, the step grants its approval would derive and the verdict with them; null for any other command.",
+              "oneOf": [
+                {
+                  "type": "object",
+                  "required": ["steps", "approve_children", "verdict"],
+                  "properties": {
+                    "steps": { "type": "array", "items": { "$ref": "#/$defs/grant_forecast" } },
+                    "approve_children": { "type": "array", "items": { "$ref": "#/$defs/child_approval_forecast" } },
+                    "verdict": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/flow_verdict" }
+                  },
+                  "additionalProperties": false
+                },
+                { "type": "null" }
+              ]
+            },
+            "reacknowledgments": {
+              "description": "The flows the decision's own reacknowledge could name, in an order it can name them in (decisions.md, admission.forecast).",
+              "type": "array",
+              "items": { "$ref": "#/$defs/reacknowledgment_forecast" }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.retention": {
+        "params": {
+          "type": "object",
+          "required": ["decision", "presence"],
+          "properties": {
+            "decision": { "$ref": "#/$defs/retention_choice" },
+            "presence": { "$ref": "#/$defs/presence" },
+            "request_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/client_request_id" }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["seq", "recorded_at", "settings"],
+          "properties": {
+            "seq": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq" },
+            "recorded_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+            "settings": { "$ref": "#/$defs/retention_choice" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.artifact": {
+        "params": {
+          "type": "object",
+          "required": ["run_id", "name", "action"],
+          "properties": {
+            "run_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/run_id" },
+            "name": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/relative_path" },
+            "action": { "enum": ["delete", "protect"] },
+            "request_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/client_request_id" }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["run_id", "artifact", "recorded_at"],
+          "properties": {
+            "run_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/run_id" },
+            "artifact": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/artifact_entry" },
+            "recorded_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.state_reset": {
+        "params": {
+          "type": "object",
+          "required": ["command_id"],
+          "properties": {
+            "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+            "request_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/client_request_id" }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["command_id", "reset_at", "backed_up"],
+          "properties": {
+            "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+            "reset_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+            "backed_up": { "type": "boolean" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.register_root": {
+        "params": {
+          "type": "object",
+          "required": ["root_id", "decision", "example", "presence"],
+          "properties": {
+            "root_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/root_id" },
+            "decision": { "$ref": "#/$defs/root_decision" },
+            "example": { "type": "boolean" },
+            "settings_file": {
+              "description": "Whether the runtime writes the settings file with its defaults when none exists (spec/storage/settings-file.md). False when absent.",
+              "type": "boolean",
+              "default": false
+            },
+            "presence": { "$ref": "#/$defs/presence" },
+            "request_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/client_request_id" }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["seq", "recorded_at", "root", "created", "example", "settings_file", "decision_fingerprint"],
+          "properties": {
+            "seq": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq" },
+            "recorded_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+            "root": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/root_entry" },
+            "created": { "type": "boolean" },
+            "example": { "oneOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+            "settings_file": {
+              "description": "The settings file the decision wrote; null when it wrote none.",
+              "oneOf": [{ "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/absolute_path" }, { "type": "null" }]
+            },
+            "decision_fingerprint": { "$ref": "#/$defs/fingerprint" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.setup": {
+        "params": {
+          "type": "object",
+          "required": ["decision", "example", "presence"],
+          "properties": {
+            "decision": { "$ref": "#/$defs/setup_decision" },
+            "example": { "type": "boolean" },
+            "settings_file": {
+              "description": "Whether the runtime writes the settings file with its defaults when none exists, as decision.register_root's settings_file does. False when absent.",
+              "type": "boolean",
+              "default": false
+            },
+            "presence": { "$ref": "#/$defs/presence" }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["seq", "recorded_at", "root", "created", "example", "settings_file", "principals", "decision_fingerprint"],
+          "properties": {
+            "seq": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq" },
+            "recorded_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+            "root": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/root_entry" },
+            "created": { "type": "boolean" },
+            "example": { "oneOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+            "settings_file": {
+              "description": "The settings file the decision wrote; null when it wrote none.",
+              "oneOf": [{ "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/absolute_path" }, { "type": "null" }]
+            },
+            "principals": {
+              "description": "The principal each enrollment made, in the decision's order.",
+              "type": "array",
+              "items": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/principal" }
+            },
+            "decision_fingerprint": { "$ref": "#/$defs/fingerprint" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.remove_root": {
+        "params": {
+          "type": "object",
+          "required": ["root_id"],
+          "properties": {
+            "presence": {
+              "description": "Asked for only while the settings file's presence.also_ask_for in force lists remove_folder (presence.md, what the settings file changes); absent or null otherwise.",
+              "$ref": "#/$defs/presence"
+            },
+            "root_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/root_id" }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["seq", "recorded_at", "root_id"],
+          "properties": {
+            "seq": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq" },
+            "recorded_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+            "root_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/root_id" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.request_notifications": {
+        "params": { "type": "object", "additionalProperties": false },
+        "result": {
+          "type": "object",
+          "required": ["notifications"],
+          "properties": {
+            "notifications": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/notifications" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.answer_wait": {
+        "params": {
+          "type": "object",
+          "required": ["run_id", "step", "item", "answer"],
+          "properties": {
+            "presence": {
+              "description": "Asked for only while the settings file's presence.also_ask_for in force lists open_waiting_step and the answer opens the step (presence.md, what the settings file changes); absent or null otherwise.",
+              "$ref": "#/$defs/presence"
+            },
+            "run_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/run_id" },
+            "step": { "$ref": "urn:overcoil:spec:format:flow:2#/$defs/step_id" },
+            "item": {
+              "description": "The last index of the waiting step instance's items path; null for a step that doesn't fan out.",
+              "$ref": "#/$defs/item_index"
+            },
+            "scope_item": {
+              "description": "The index before item, the scope's item, when the items path has two; null or absent otherwise.",
+              "$ref": "#/$defs/item_index",
+              "default": null
+            },
+            "answer": { "enum": ["open", "skip"] }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["run_id", "step", "item", "answer", "step_run_id", "answered_at"],
+          "properties": {
+            "run_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/run_id" },
+            "step": { "$ref": "urn:overcoil:spec:format:flow:2#/$defs/step_id" },
+            "item": { "$ref": "#/$defs/item_index" },
+            "scope_item": { "$ref": "#/$defs/item_index" },
+            "answer": { "enum": ["open", "skip"] },
+            "step_run_id": {
+              "description": "The step run opening it requested, which waits for its confirmation; null for a skip.",
+              "oneOf": [{ "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/run_id" }, { "type": "null" }]
+            },
+            "answered_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.take_offer": {
+        "params": {
+          "type": "object",
+          "required": ["offer_id", "sensitive_inputs"],
+          "properties": {
+            "presence": {
+              "description": "Asked for only while the settings file's presence.also_ask_for in force lists take_offer (presence.md, what the settings file changes); absent or null otherwise.",
+              "$ref": "#/$defs/presence"
+            },
+            "offer_id": { "$ref": "#/$defs/offer_id" },
+            "sensitive_inputs": {
+              "description": "The string form of each sensitive input the offer holds as a commitment, entered again by the person; empty when it holds none.",
+              "type": "object",
+              "propertyNames": { "$ref": "urn:overcoil:spec:policy:invocation:1#/$defs/param_name" },
+              "additionalProperties": { "type": "string" }
+            }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["offer_id", "run_id", "state", "taken_at"],
+          "properties": {
+            "offer_id": { "$ref": "#/$defs/offer_id" },
+            "run_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/run_id" },
+            "state": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/run_state" },
+            "taken_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.dismiss_offer": {
+        "params": {
+          "type": "object",
+          "required": ["offer_id"],
+          "properties": {
+            "offer_id": { "$ref": "#/$defs/offer_id" }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["offer_id", "dismissed_at"],
+          "properties": {
+            "offer_id": { "$ref": "#/$defs/offer_id" },
+            "dismissed_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.skip_cleanup": {
+        "params": {
+          "type": "object",
+          "required": ["run_id"],
+          "properties": {
+            "presence": {
+              "description": "Asked for only while the settings file's presence.also_ask_for in force lists skip_cleanup (presence.md, what the settings file changes); absent or null otherwise.",
+              "$ref": "#/$defs/presence"
+            },
+            "run_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/run_id" }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["run_id", "cancel", "skipped", "decided_at"],
+          "properties": {
+            "run_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/run_id" },
+            "cancel": {
+              "description": "requested when the decision requested the flow's cancellation, already_requested when it found the cancellation requested and cancelled nothing more (decisions.md, decision.skip_cleanup). A flow's run that hasn't ended always needs one or the other, so never not_needed.",
+              "allOf": [
+                { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/cancel_outcome" },
+                { "not": { "const": "not_needed" } }
+              ]
+            },
+            "skipped": {
+              "description": "The clean-up steps of the flow's own block the decision settled as skipped, in written order. A sub-flow's are in its own step rows.",
+              "type": "array",
+              "items": { "$ref": "urn:overcoil:spec:format:flow:2#/$defs/step_id" }
+            },
+            "decided_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.drain": {
+        "params": { "type": "object", "additionalProperties": false },
+        "result": {
+          "type": "object",
+          "required": ["draining_since", "running", "queued"],
+          "properties": {
+            "draining_since": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+            "running": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/count" },
+            "queued": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/count" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.undrain": {
+        "params": { "type": "object", "additionalProperties": false },
+        "result": {
+          "type": "object",
+          "required": ["draining"],
+          "properties": {
+            "draining": { "type": "boolean", "description": "Whether the runtime was draining when the decision came." }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.check_for_update": {
+        "params": { "type": "object", "additionalProperties": false },
+        "result": {
+          "type": "object",
+          "required": ["started", "refused"],
+          "properties": {
+            "started": { "type": "boolean", "description": "Whether a check starts now." },
+            "refused": {
+              "oneOf": [{ "type": "null" }, { "enum": ["auto_update_off", "not_installed", "draining", "checking"] }],
+              "description": "Why no check starts: auto_update reads off, the runtime runs from no installed copy, it drains, or a check is under way."
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "update.status": {
+        "params": { "type": "object", "additionalProperties": false },
+        "result": {
+          "type": "object",
+          "required": ["auto_update", "staged", "last_check", "failure", "next_check_at"],
+          "properties": {
+            "auto_update": { "type": "boolean", "description": "The settings file's auto_update in force on the chain; false in lockdown or when the chain can't be read." },
+            "staged": {
+              "oneOf": [
+                { "type": "null" },
+                {
+                  "type": "object",
+                  "required": ["version", "app"],
+                  "properties": {
+                    "version": { "$ref": "#/$defs/update_version" },
+                    "app": { "type": "string", "minLength": 1, "description": "The staged Overcoil.app's absolute path." }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "last_check": {
+              "oneOf": [
+                { "type": "null" },
+                {
+                  "type": "object",
+                  "required": ["at", "outcome"],
+                  "properties": {
+                    "at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+                    "outcome": { "$ref": "#/$defs/update_outcome" }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "failure": {
+              "oneOf": [
+                { "type": "null" },
+                {
+                  "type": "object",
+                  "required": ["reason", "version", "at"],
+                  "properties": {
+                    "reason": { "$ref": "#/$defs/update_outcome" },
+                    "version": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/update_version" }] },
+                    "at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "next_check_at": { "oneOf": [{ "type": "null" }, { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" }] }
+          },
+          "additionalProperties": false
+        }
+      },
+      "settings.set": {
+        "params": { "$ref": "#/$defs/setting_change" },
+        "result": { "$ref": "#/$defs/setting_change" }
+      }
+    }
+  }
+}

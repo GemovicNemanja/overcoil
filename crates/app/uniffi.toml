@@ -1,0 +1,7 @@
+# How the generated Swift names the core. The shell's package imports `OvercoilCore`; the C
+# module underneath it is `OvercoilCoreFFI`. Records are immutable: a shell reads a snapshot and
+# never edits it.
+[bindings.swift]
+module_name = "OvercoilCore"
+ffi_module_name = "OvercoilCoreFFI"
+generate_immutable_records = true

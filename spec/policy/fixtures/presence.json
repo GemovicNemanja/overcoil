@@ -1,0 +1,525 @@
+{
+  "presence_assertion": 1,
+  "challenge_lifetime_seconds": 120,
+  "fingerprints": [
+    {
+      "payload": {
+        "kind": "run_policy",
+        "command_id": "3f2a1c44-5b6d-4e7f-8a9b-0c1d2e3f4a5b",
+        "generation": 2,
+        "policy": "confirm_target",
+        "target": {
+          "kind": "inputs",
+          "params": [
+            "target"
+          ]
+        },
+        "scope": null
+      },
+      "decision_fingerprint": "555e4687526b1cf1e3fa1c328ecee6bcd45ce975719dfeef25c45c2d10a4b81d"
+    },
+    {
+      "payload": {
+        "kind": "client_enrollment",
+        "principal_id": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+        "enrollment_id": "enr_01j8x3m0a2b4c6d8e0f2g4h6j8",
+        "name": "cli",
+        "client_kind": "cli",
+        "capabilities": [
+          "catalogue.read",
+          "runs.request"
+        ],
+        "writable_roots": [
+          "root_01j8x3n1b3c5d7e9f1g3h5j7k9"
+        ]
+      },
+      "decision_fingerprint": "03858c59034267d0e6e1d8ce0109a19d3c5be347ab2d5134a843ae2639e84519"
+    }
+  ],
+  "cases": [
+    {
+      "name": "approval-without-an-assertion",
+      "covers": "every approval takes presence, one tap per version, whether or not it sets allow_scoped or grants a secret",
+      "input": {
+        "json": {
+          "payload_kind": "admission",
+          "condition_holds": false,
+          "assertion": null
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "presence_required",
+        "reason": "missing"
+      }
+    },
+    {
+      "name": "changing-retention-without-an-assertion",
+      "covers": "changing how long run history is kept takes presence",
+      "input": {
+        "json": {
+          "payload_kind": "retention_settings",
+          "condition_holds": false,
+          "assertion": null
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "presence_required",
+        "reason": "missing"
+      }
+    },
+    {
+      "name": "resuming-a-schedule-without-an-assertion",
+      "covers": "a resume restores only what the version's approval turned on, so it needs no presence",
+      "input": {
+        "json": {
+          "payload_kind": "schedule_enablement",
+          "condition_holds": true,
+          "assertion": null
+        }
+      },
+      "expected": {
+        "accepted": true,
+        "code": null,
+        "reason": null
+      }
+    },
+    {
+      "name": "pausing-a-schedule-without-an-assertion",
+      "covers": "making things stricter never needs presence",
+      "input": {
+        "json": {
+          "payload_kind": "schedule_enablement",
+          "condition_holds": false,
+          "assertion": null
+        }
+      },
+      "expected": {
+        "accepted": true,
+        "code": null,
+        "reason": null
+      }
+    },
+    {
+      "name": "editing-a-profile-an-admitted-command-uses",
+      "covers": "a profile change that reaches approved commands needs presence",
+      "input": {
+        "json": {
+          "payload_kind": "profile_definition",
+          "condition_holds": true,
+          "assertion": null
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "presence_required",
+        "reason": "missing"
+      }
+    },
+    {
+      "name": "editing-a-profile-no-admitted-command-uses",
+      "covers": "the condition, not the kind, decides",
+      "input": {
+        "json": {
+          "payload_kind": "profile_definition",
+          "condition_holds": false,
+          "assertion": null
+        }
+      },
+      "expected": {
+        "accepted": true,
+        "code": null,
+        "reason": null
+      }
+    },
+    {
+      "name": "enrolling-a-client-without-an-assertion",
+      "covers": "enrollment needs presence",
+      "input": {
+        "json": {
+          "payload_kind": "client_enrollment",
+          "condition_holds": true,
+          "assertion": null
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "presence_required",
+        "reason": "missing"
+      }
+    },
+    {
+      "name": "registering-a-root-without-an-assertion",
+      "covers": "root registration needs presence",
+      "input": {
+        "json": {
+          "payload_kind": "root_registration",
+          "condition_holds": true,
+          "assertion": null
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "presence_required",
+        "reason": "missing"
+      }
+    },
+    {
+      "name": "granting-a-capability-without-an-assertion",
+      "covers": "letting a client read scheduled runs needs presence",
+      "input": {
+        "json": {
+          "payload_kind": "capability_grant",
+          "condition_holds": false,
+          "assertion": null
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "presence_required",
+        "reason": "missing"
+      }
+    },
+    {
+      "name": "recovering-from-lockdown-without-an-assertion",
+      "covers": "recovery needs presence",
+      "input": {
+        "json": {
+          "payload_kind": "integrity_recovery",
+          "condition_holds": true,
+          "assertion": null
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "presence_required",
+        "reason": "missing"
+      }
+    },
+    {
+      "name": "revoking-without-an-assertion",
+      "covers": "withdrawing something already granted needs no presence",
+      "input": {
+        "json": {
+          "payload_kind": "revocation",
+          "condition_holds": true,
+          "assertion": null
+        }
+      },
+      "expected": {
+        "accepted": true,
+        "code": null,
+        "reason": null
+      }
+    },
+    {
+      "name": "confirming-a-touch-id-run-without-an-assertion",
+      "covers": "a touch_id run is confirmed only with presence",
+      "input": {
+        "json": {
+          "decision": "confirm_run",
+          "run_setting": "touch_id",
+          "answer": "confirm",
+          "assertion": null
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "presence_required",
+        "reason": "missing"
+      }
+    },
+    {
+      "name": "confirming-a-touch-id-run-with-its-assertion",
+      "covers": "an assertion from the run's own challenge, bound to its invocation fingerprint, confirms it",
+      "input": {
+        "json": {
+          "decision": "confirm_run",
+          "run_setting": "touch_id",
+          "answer": "confirm",
+          "assertion": {
+            "challenge_state": "pending",
+            "issued_at": "2026-03-02T11:00:00Z",
+            "authenticated_at": "2026-03-02T11:00:30Z",
+            "received_at": "2026-03-02T11:00:31Z",
+            "binds_decision": true,
+            "names_the_run": true,
+            "method": "biometry"
+          }
+        }
+      },
+      "expected": {
+        "accepted": true,
+        "code": null,
+        "reason": null
+      }
+    },
+    {
+      "name": "confirming-a-touch-id-run-with-another-runs-assertion",
+      "covers": "a confirm_run challenge names one run, so an assertion for another run with the same invocation fingerprint confirms nothing",
+      "input": {
+        "json": {
+          "decision": "confirm_run",
+          "run_setting": "touch_id",
+          "answer": "confirm",
+          "assertion": {
+            "challenge_state": "pending",
+            "issued_at": "2026-03-02T11:00:00Z",
+            "authenticated_at": "2026-03-02T11:00:30Z",
+            "received_at": "2026-03-02T11:00:31Z",
+            "binds_decision": true,
+            "names_the_run": false,
+            "method": "biometry"
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "presence_required",
+        "reason": "decision_mismatch"
+      }
+    },
+    {
+      "name": "declining-a-touch-id-run-without-an-assertion",
+      "covers": "declining authorizes nothing and needs no presence",
+      "input": {
+        "json": {
+          "decision": "confirm_run",
+          "run_setting": "touch_id",
+          "answer": "decline",
+          "assertion": null
+        }
+      },
+      "expected": {
+        "accepted": true,
+        "code": null,
+        "reason": null
+      }
+    },
+    {
+      "name": "confirming-an-automatic-run-without-an-assertion",
+      "covers": "a confirmation of a run whose run setting in force is automatic, such as an opened waiting step's, is an ordinary in-app decision",
+      "input": {
+        "json": {
+          "decision": "confirm_run",
+          "run_setting": "automatic",
+          "answer": "confirm",
+          "assertion": null
+        }
+      },
+      "expected": {
+        "accepted": true,
+        "code": null,
+        "reason": null
+      }
+    },
+    {
+      "name": "assertion-inside-its-lifetime",
+      "covers": "an assertion that binds the decision and answers a live challenge is accepted",
+      "input": {
+        "json": {
+          "payload_kind": "client_enrollment",
+          "condition_holds": true,
+          "assertion": {
+            "challenge_state": "pending",
+            "issued_at": "2026-03-02T11:00:00Z",
+            "authenticated_at": "2026-03-02T11:00:30Z",
+            "received_at": "2026-03-02T11:00:31Z",
+            "binds_decision": true,
+            "method": "biometry"
+          }
+        }
+      },
+      "expected": {
+        "accepted": true,
+        "code": null,
+        "reason": null
+      }
+    },
+    {
+      "name": "assertion-at-the-last-second-of-its-lifetime",
+      "covers": "a challenge is live through its expiry instant",
+      "input": {
+        "json": {
+          "payload_kind": "client_enrollment",
+          "condition_holds": true,
+          "assertion": {
+            "challenge_state": "pending",
+            "issued_at": "2026-03-02T11:00:00Z",
+            "authenticated_at": "2026-03-02T11:00:30Z",
+            "received_at": "2026-03-02T11:02:00Z",
+            "binds_decision": true,
+            "method": "biometry"
+          }
+        }
+      },
+      "expected": {
+        "accepted": true,
+        "code": null,
+        "reason": null
+      }
+    },
+    {
+      "name": "assertion-one-second-late",
+      "covers": "a challenge lasts 120 seconds",
+      "input": {
+        "json": {
+          "payload_kind": "client_enrollment",
+          "condition_holds": true,
+          "assertion": {
+            "challenge_state": "pending",
+            "issued_at": "2026-03-02T11:00:00Z",
+            "authenticated_at": "2026-03-02T11:00:30Z",
+            "received_at": "2026-03-02T11:02:01Z",
+            "binds_decision": true,
+            "method": "biometry"
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "presence_required",
+        "reason": "expired"
+      }
+    },
+    {
+      "name": "assertion-replayed",
+      "covers": "a challenge is consumed by the transaction that appends the record",
+      "input": {
+        "json": {
+          "payload_kind": "client_enrollment",
+          "condition_holds": true,
+          "assertion": {
+            "challenge_state": "used",
+            "issued_at": "2026-03-02T11:00:00Z",
+            "authenticated_at": "2026-03-02T11:00:30Z",
+            "received_at": "2026-03-02T11:00:31Z",
+            "binds_decision": true,
+            "method": "biometry"
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "presence_required",
+        "reason": "used"
+      }
+    },
+    {
+      "name": "assertion-replayed-after-its-lifetime",
+      "covers": "a consumed challenge is reported as used before its expiry is checked",
+      "input": {
+        "json": {
+          "payload_kind": "client_enrollment",
+          "condition_holds": true,
+          "assertion": {
+            "challenge_state": "used",
+            "issued_at": "2026-03-02T11:00:00Z",
+            "authenticated_at": "2026-03-02T11:00:30Z",
+            "received_at": "2026-03-02T11:02:01Z",
+            "binds_decision": true,
+            "method": "biometry"
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "presence_required",
+        "reason": "used"
+      }
+    },
+    {
+      "name": "assertion-for-another-decision-after-its-lifetime",
+      "covers": "expiry is checked before the decision fingerprint",
+      "input": {
+        "json": {
+          "payload_kind": "client_enrollment",
+          "condition_holds": true,
+          "assertion": {
+            "challenge_state": "pending",
+            "issued_at": "2026-03-02T11:00:00Z",
+            "authenticated_at": "2026-03-02T11:00:30Z",
+            "received_at": "2026-03-02T11:02:01Z",
+            "binds_decision": false,
+            "method": "biometry"
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "presence_required",
+        "reason": "expired"
+      }
+    },
+    {
+      "name": "assertion-with-a-challenge-the-runtime-never-issued",
+      "covers": "only the runtime's own challenges count",
+      "input": {
+        "json": {
+          "payload_kind": "client_enrollment",
+          "condition_holds": true,
+          "assertion": {
+            "challenge_state": "unknown",
+            "issued_at": "2026-03-02T11:00:00Z",
+            "authenticated_at": "2026-03-02T11:00:30Z",
+            "received_at": "2026-03-02T11:00:31Z",
+            "binds_decision": true,
+            "method": "biometry"
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "presence_required",
+        "reason": "unknown_challenge"
+      }
+    },
+    {
+      "name": "assertion-obtained-for-another-decision",
+      "covers": "an assertion is bound to one decision fingerprint",
+      "input": {
+        "json": {
+          "payload_kind": "client_enrollment",
+          "condition_holds": true,
+          "assertion": {
+            "challenge_state": "pending",
+            "issued_at": "2026-03-02T11:00:00Z",
+            "authenticated_at": "2026-03-02T11:00:30Z",
+            "received_at": "2026-03-02T11:00:31Z",
+            "binds_decision": false,
+            "method": "biometry"
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "presence_required",
+        "reason": "decision_mismatch"
+      }
+    },
+    {
+      "name": "assertion-made-with-the-account-password",
+      "covers": "either authentication method satisfies presence",
+      "input": {
+        "json": {
+          "payload_kind": "client_enrollment",
+          "condition_holds": true,
+          "assertion": {
+            "challenge_state": "pending",
+            "issued_at": "2026-03-02T11:00:00Z",
+            "authenticated_at": "2026-03-02T11:00:30Z",
+            "received_at": "2026-03-02T11:00:31Z",
+            "binds_decision": true,
+            "method": "password"
+          }
+        }
+      },
+      "expected": {
+        "accepted": true,
+        "code": null,
+        "reason": null
+      }
+    }
+  ]
+}

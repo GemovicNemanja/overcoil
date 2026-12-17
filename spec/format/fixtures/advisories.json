@@ -1,0 +1,1342 @@
+{
+  "advisories": 1,
+  "cases": [
+    {
+      "name": "url-in-bash",
+      "covers": "a URL anywhere in the Run text names its host, without the port, path or query; the span is the whole URL",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\ncurl -fsS \"https://api.example.com/v1/items?limit=5&page=2\" > items.json\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "remote_host",
+          "detail": "url",
+          "subject": "api.example.com",
+          "span": {
+            "start": 163,
+            "end": 210
+          }
+        }
+      ]
+    },
+    {
+      "name": "url-with-userinfo",
+      "covers": "the host leaves out the userinfo and port, and a password in the userinfo is a credential-looking literal reported by location only",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\ngit clone https://builder:hunter22@git.example.com:8443/team/repo.git work\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "remote_host",
+          "detail": "url",
+          "subject": "git.example.com",
+          "span": {
+            "start": 162,
+            "end": 221
+          }
+        },
+        {
+          "kind": "credential_literal",
+          "detail": "url_password",
+          "subject": null,
+          "span": {
+            "start": 178,
+            "end": 186
+          }
+        }
+      ]
+    },
+    {
+      "name": "loopback-and-file-urls",
+      "covers": "a loopback host and a scheme in `url_schemes_excluded` give no advisory",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\ncurl -fsS http://127.0.0.1:8080/health\ncurl -fsS http://localhost/ready\nopen file:///tmp/report.html\n```\n"
+      },
+      "advisories": []
+    },
+    {
+      "name": "any-scheme",
+      "covers": "a URL of any scheme outside `url_schemes_excluded` names its host",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\npsql \"postgres://reporter@db.example.internal:5432/sales\" -c \"select 1\"\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "remote_host",
+          "detail": "url",
+          "subject": "db.example.internal",
+          "span": {
+            "start": 158,
+            "end": 208
+          }
+        }
+      ]
+    },
+    {
+      "name": "ssh-first-operand",
+      "covers": "a remote shell's first operand names the host, skipping the values of its options",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\nssh -i ~/.ssh/deploy_key -p 2222 deploy@build.example.net 'uptime'\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "remote_host",
+          "detail": "ssh",
+          "subject": "build.example.net",
+          "span": {
+            "start": 185,
+            "end": 209
+          }
+        }
+      ]
+    },
+    {
+      "name": "ssh-host-from-a-variable",
+      "covers": "a host the text reads from a variable is reported as written",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\nssh \"$OC_HOST\" uptime\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "remote_host",
+          "detail": "ssh",
+          "subject": "$OC_HOST",
+          "span": {
+            "start": 156,
+            "end": 166
+          }
+        }
+      ]
+    },
+    {
+      "name": "rsync-host-path-and-delete",
+      "covers": "a `host:path` operand names its host, and `rsync --delete` deletes files; both span their own reach",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\nrsync -az --delete ./site/ web@www.example.org:/srv/site/\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "file_delete",
+          "detail": "rsync --delete",
+          "subject": "./site/ web@www.example.org:/srv/site/",
+          "span": {
+            "start": 152,
+            "end": 209
+          }
+        },
+        {
+          "kind": "remote_host",
+          "detail": "rsync",
+          "subject": "www.example.org",
+          "span": {
+            "start": 179,
+            "end": 209
+          }
+        }
+      ]
+    },
+    {
+      "name": "git-scp-style-remote",
+      "covers": "git's `user@host:path` remote names its host",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\ngit remote add origin git@code.example.com:team/tools.git\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "remote_host",
+          "detail": "git",
+          "subject": "code.example.com",
+          "span": {
+            "start": 174,
+            "end": 209
+          }
+        }
+      ]
+    },
+    {
+      "name": "rm",
+      "covers": "a deleting program's operands are its subject as written, and a redirection target isn't one",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\nrm -rf \"$OC_STATE_DIR/cache\" > /dev/null\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "file_delete",
+          "detail": "rm",
+          "subject": "\"$OC_STATE_DIR/cache\"",
+          "span": {
+            "start": 152,
+            "end": 192
+          }
+        }
+      ]
+    },
+    {
+      "name": "mv",
+      "covers": "a moving program names what it moves",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\nmv report.md archive/\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "file_move",
+          "detail": "mv",
+          "subject": "report.md archive/",
+          "span": {
+            "start": 152,
+            "end": 173
+          }
+        }
+      ]
+    },
+    {
+      "name": "find-delete",
+      "covers": "`find -delete` names its leading operands",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\nfind /tmp/scratch -name '*.tmp' -delete\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "file_delete",
+          "detail": "find -delete",
+          "subject": "/tmp/scratch",
+          "span": {
+            "start": 152,
+            "end": 191
+          }
+        }
+      ]
+    },
+    {
+      "name": "git-clean",
+      "covers": "a deleting subcommand has no subject",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\ngit clean -fdx\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "file_delete",
+          "detail": "git clean",
+          "subject": null,
+          "span": {
+            "start": 152,
+            "end": 166
+          }
+        }
+      ]
+    },
+    {
+      "name": "wrappers",
+      "covers": "a wrapper's command is read after the wrapper and its options, and the span starts at that command's word",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\nsudo -n rm /tmp/old.log\nls -1 | xargs -n1 rm\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "file_delete",
+          "detail": "rm",
+          "subject": "/tmp/old.log",
+          "span": {
+            "start": 160,
+            "end": 175
+          }
+        },
+        {
+          "kind": "file_delete",
+          "detail": "rm",
+          "subject": null,
+          "span": {
+            "start": 194,
+            "end": 196
+          }
+        }
+      ]
+    },
+    {
+      "name": "wrappers-with-redirections",
+      "covers": "a redirection between a wrapper and its command, with its target when that stands apart, is skipped and left out of the subject",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\nxargs < list.txt rm -f\nsudo 2>/dev/null rm -rf build\nnohup > nohup.log rm -r cache\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "file_delete",
+          "detail": "rm",
+          "subject": null,
+          "span": {
+            "start": 169,
+            "end": 174
+          }
+        },
+        {
+          "kind": "file_delete",
+          "detail": "rm",
+          "subject": "build",
+          "span": {
+            "start": 192,
+            "end": 204
+          }
+        },
+        {
+          "kind": "file_delete",
+          "detail": "rm",
+          "subject": "cache",
+          "span": {
+            "start": 223,
+            "end": 234
+          }
+        }
+      ]
+    },
+    {
+      "name": "wrapper-describing-a-command",
+      "covers": "`command` with an option holding v or V describes a command and runs none, so it gives no advisory, while `command` alone runs the command after it",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\ncommand -v rm > /dev/null && command rm -f old.log\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "file_delete",
+          "detail": "rm",
+          "subject": "old.log",
+          "span": {
+            "start": 189,
+            "end": 202
+          }
+        }
+      ]
+    },
+    {
+      "name": "brace-substitution",
+      "covers": "the commands inside `${ command; }` and `${| command; }` are read as those inside `$( )` are",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\necho ${ rm -f a.log; }\n: ${| mv b.txt c.txt; }\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "file_delete",
+          "detail": "rm",
+          "subject": "a.log",
+          "span": {
+            "start": 160,
+            "end": 171
+          }
+        },
+        {
+          "kind": "file_move",
+          "detail": "mv",
+          "subject": "b.txt c.txt",
+          "span": {
+            "start": 181,
+            "end": 195
+          }
+        }
+      ]
+    },
+    {
+      "name": "array-list",
+      "covers": "the words of an array assignment's list are no commands, while a command substitution inside the list runs, and after it the rest of the assignment keeps the place where Bash reads another assignment, a list or a subscript read whole",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\nfiles=(rm -f a.log)\nargs+=(mv b.txt c.txt)\nlist=(x $(rm d.log) y)\nlist=($(echo e) f) more=(rm -f g.log)\nlist=($(echo h)) a[1<<2]=3\nrm -f i.log\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "file_delete",
+          "detail": "rm",
+          "subject": "d.log",
+          "span": {
+            "start": 205,
+            "end": 213
+          }
+        },
+        {
+          "kind": "file_delete",
+          "detail": "rm",
+          "subject": "i.log",
+          "span": {
+            "start": 283,
+            "end": 294
+          }
+        }
+      ]
+    },
+    {
+      "name": "quoted-and-commented-commands",
+      "covers": "a command quoted as data or in a comment is not a command",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\necho \"rm -rf /tmp/cache\"\n# mv notes.md old/ happens by hand\n```\n"
+      },
+      "advisories": []
+    },
+    {
+      "name": "commands-inside-double-quoted-substitutions",
+      "covers": "a `$( )`, a backtick substitution and a substitution inside a `${...}` expansion run inside double quotes as they do unquoted, with quoting starting afresh inside them, so a deletion, a move, a remote host and a printed secret there are reported; the word around a substitution stays whole, so the command it belongs to is read as before; a command quoted as data, after `\\$`, after `$$` or between escaped backticks is not a command",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\nenv:\n  API_TOKEN: {secret: demo_api_token}\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\nsummary=\"$(rm -rf \"$OC_STATE_DIR/cache\")\"\necho \"moved: `mv draft.txt final.txt`\"\nprintf '%s\\n' \"${OC_LABEL:-$(ssh deploy@build.example.com cat label)}\"\necho \"$(printf %s \"$API_TOKEN\")\"\necho \"rm -rf /tmp/cache, \\$(rm x), $$(rm y) and \\`rm z\\`\"\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "file_delete",
+          "detail": "rm",
+          "subject": "\"$OC_STATE_DIR/cache\"",
+          "span": {
+            "start": 206,
+            "end": 234
+          }
+        },
+        {
+          "kind": "file_move",
+          "detail": "mv",
+          "subject": "draft.txt final.txt",
+          "span": {
+            "start": 251,
+            "end": 273
+          }
+        },
+        {
+          "kind": "remote_host",
+          "detail": "ssh",
+          "subject": "build.example.com",
+          "span": {
+            "start": 309,
+            "end": 333
+          }
+        },
+        {
+          "kind": "secret_print",
+          "detail": "echo",
+          "subject": "API_TOKEN",
+          "span": {
+            "start": 347,
+            "end": 379
+          }
+        },
+        {
+          "kind": "secret_print",
+          "detail": "printf",
+          "subject": "API_TOKEN",
+          "span": {
+            "start": 355,
+            "end": 377
+          }
+        }
+      ]
+    },
+    {
+      "name": "a-secret-printed-through-an-unquoted-substitution",
+      "covers": "an unquoted substitution is part of the word it stands in, so the command around it is handed what it prints and the words after it are that command's: `echo` and `printf` both print the secret, and `echo`'s span runs to its last token, past the substitution",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\nenv:\n  API_TOKEN: {secret: demo_api_token}\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\necho $(printf %s \"$API_TOKEN\") > /dev/stderr\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "secret_print",
+          "detail": "echo",
+          "subject": "API_TOKEN",
+          "span": {
+            "start": 195,
+            "end": 239
+          }
+        },
+        {
+          "kind": "secret_print",
+          "detail": "printf",
+          "subject": "API_TOKEN",
+          "span": {
+            "start": 202,
+            "end": 224
+          }
+        }
+      ]
+    },
+    {
+      "name": "commands-in-an-unquoted-here-document-body",
+      "covers": "Bash runs the substitutions in a here-document body whose delimiter is unquoted, an apostrophe there being a plain character, so a deletion, a move, a remote host and a printed secret inside them are reported; a body whose delimiter is quoted is text, and the commands written in it are not",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\nenv:\n  API_TOKEN: {secret: demo_api_token}\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\ncat > \"$OC_ARTIFACT_DIR/report.md\" <<EOF\n# Report\nCleared: $(rm -rf \"$OC_STATE_DIR/cache\")\nMoved: `mv draft.txt final.txt`\nLabel: ${OC_LABEL:-$(ssh deploy@build.example.com cat label)}\nToken: $(printf %s \"$API_TOKEN\") and 'quoted $(rm stale.txt)'\nEOF\ncat > notes.md <<'EOF'\nRun $(rm -rf /tmp/cache) to clear it, or `mv a b`.\nEOF\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "file_delete",
+          "detail": "rm",
+          "subject": "\"$OC_STATE_DIR/cache\"",
+          "span": {
+            "start": 256,
+            "end": 284
+          }
+        },
+        {
+          "kind": "file_move",
+          "detail": "mv",
+          "subject": "draft.txt final.txt",
+          "span": {
+            "start": 294,
+            "end": 316
+          }
+        },
+        {
+          "kind": "remote_host",
+          "detail": "ssh",
+          "subject": "build.example.com",
+          "span": {
+            "start": 343,
+            "end": 367
+          }
+        },
+        {
+          "kind": "secret_print",
+          "detail": "printf",
+          "subject": "API_TOKEN",
+          "span": {
+            "start": 389,
+            "end": 411
+          }
+        },
+        {
+          "kind": "file_delete",
+          "detail": "rm",
+          "subject": "stale.txt",
+          "span": {
+            "start": 427,
+            "end": 439
+          }
+        }
+      ]
+    },
+    {
+      "name": "commands-after-a-dollar-apostrophe-in-a-double-quoted-expansion",
+      "covers": "Bash decodes a `$'...'` inside a double-quoted `${...}`, so a backslash keeps an apostrophe from ending it and the commands on the lines after it are read, and a substitution in it runs while an escaped `$` opens none",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\necho \"Label: ${OC_LABEL:-$'\\'\\''}\"\nrm -rf \"$OC_STATE_DIR/cache\"\necho \"Cleared: ${OC_LABEL:+$'$(rm stale.txt)\\$(rm kept.txt)'}\"\necho \"it's done\"\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "file_delete",
+          "detail": "rm",
+          "subject": "\"$OC_STATE_DIR/cache\"",
+          "span": {
+            "start": 187,
+            "end": 215
+          }
+        },
+        {
+          "kind": "file_delete",
+          "detail": "rm",
+          "subject": "stale.txt",
+          "span": {
+            "start": 247,
+            "end": 259
+          }
+        }
+      ]
+    },
+    {
+      "name": "commands-after-a-backtick-that-ends-a-here-document-body",
+      "covers": "Bash reads a backtick substitution to the next backtick no backslash escapes before the here-documents in it, so a body there ends at that backtick and the commands after it are read",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\nlabel=`cat <<EOF\n` ` rm -rf \"$OC_STATE_DIR/cache\"\nEOF\n`\necho \"$label\"\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "file_delete",
+          "detail": "rm",
+          "subject": "\"$OC_STATE_DIR/cache\"",
+          "span": {
+            "start": 173,
+            "end": 201
+          }
+        }
+      ]
+    },
+    {
+      "name": "commands-after-a-here-string-and-a-shift",
+      "covers": "a here-string `<<<` and a shift `<<` inside `$((...))` open no here-document, so the commands after them are read",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\njq -r .name <<< \"$payload\" > name.txt\nrm -rf build\nmask=$((1 << 4))\nmv draft.txt final.txt\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "file_delete",
+          "detail": "rm",
+          "subject": "build",
+          "span": {
+            "start": 190,
+            "end": 202
+          }
+        },
+        {
+          "kind": "file_move",
+          "detail": "mv",
+          "subject": "draft.txt final.txt",
+          "span": {
+            "start": 220,
+            "end": 242
+          }
+        }
+      ]
+    },
+    {
+      "name": "commands-after-a-shift-in-an-expansion-or-a-subscript",
+      "covers": "`<<` inside a `${...}` expansion, an expansion's subscript, an assignment's subscript where a command begins, or `$[...]` opens no here-document, so the command after each is read",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\necho ${name/<</-}\nrm -f g.txt\necho ${list[1<<2]}\nrm -f n.txt\nlist[1<<2]=3\nrm -f i.txt\necho $[1<<2]\nrm -f k.txt\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "file_delete",
+          "detail": "rm",
+          "subject": "g.txt",
+          "span": {
+            "start": 170,
+            "end": 181
+          }
+        },
+        {
+          "kind": "file_delete",
+          "detail": "rm",
+          "subject": "n.txt",
+          "span": {
+            "start": 201,
+            "end": 212
+          }
+        },
+        {
+          "kind": "file_delete",
+          "detail": "rm",
+          "subject": "i.txt",
+          "span": {
+            "start": 226,
+            "end": 237
+          }
+        },
+        {
+          "kind": "file_delete",
+          "detail": "rm",
+          "subject": "k.txt",
+          "span": {
+            "start": 251,
+            "end": 262
+          }
+        }
+      ]
+    },
+    {
+      "name": "commands-after-reserved-words",
+      "covers": "a command after `!`, `if`, `then`, `elif`, `else`, `while`, `until`, `do`, `time` with `-p` and `--`, or `coproc` has its own command word, so a printed secret, a deletion, a move and a remote host there are reported as anywhere else; the name a `coproc` gives a group is not a command",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\nenv:\n  SENTRY_TOKEN: {secret: demo_sentry_token}\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\nif ! printf 'Authorization: Bearer %s\\n' \"$SENTRY_TOKEN\" | tee -a trace.log | curl -fsS -H @- -o issues.json https://sentry.example.com/api/0/issues/; then exit 1; fi\nif [ -s issues.json ]; then mv issues.json last.json; elif ssh -n deploy@build.example.com true; then :; else rmdir empty; fi\nwhile ! rsync -a --delete dist/ web.example.com:/srv/site; do sleep 5; done\nuntil scp report.txt backup.example.com:/reports; do sleep 5; done\nfor f in *.tmp; do rm -f \"$f\"; done\n! time -p -- echo \"$SENTRY_TOKEN\" > /dev/null\ncoproc unlink { cat; }\ncoproc shred -u old.key\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "secret_print",
+          "detail": "printf",
+          "subject": "SENTRY_TOKEN",
+          "span": {
+            "start": 206,
+            "end": 257
+          }
+        },
+        {
+          "kind": "remote_host",
+          "detail": "url",
+          "subject": "sentry.example.com",
+          "span": {
+            "start": 310,
+            "end": 350
+          }
+        },
+        {
+          "kind": "file_move",
+          "detail": "mv",
+          "subject": "issues.json last.json",
+          "span": {
+            "start": 396,
+            "end": 420
+          }
+        },
+        {
+          "kind": "remote_host",
+          "detail": "ssh",
+          "subject": "build.example.com",
+          "span": {
+            "start": 434,
+            "end": 458
+          }
+        },
+        {
+          "kind": "file_delete",
+          "detail": "rmdir",
+          "subject": "empty",
+          "span": {
+            "start": 478,
+            "end": 489
+          }
+        },
+        {
+          "kind": "file_delete",
+          "detail": "rsync --delete",
+          "subject": "dist/ web.example.com:/srv/site",
+          "span": {
+            "start": 502,
+            "end": 551
+          }
+        },
+        {
+          "kind": "remote_host",
+          "detail": "rsync",
+          "subject": "web.example.com",
+          "span": {
+            "start": 526,
+            "end": 551
+          }
+        },
+        {
+          "kind": "remote_host",
+          "detail": "scp",
+          "subject": "backup.example.com",
+          "span": {
+            "start": 591,
+            "end": 618
+          }
+        },
+        {
+          "kind": "file_delete",
+          "detail": "rm",
+          "subject": "\"$f\"",
+          "span": {
+            "start": 656,
+            "end": 666
+          }
+        },
+        {
+          "kind": "secret_print",
+          "detail": "echo",
+          "subject": "SENTRY_TOKEN",
+          "span": {
+            "start": 686,
+            "end": 718
+          }
+        },
+        {
+          "kind": "file_delete",
+          "detail": "shred",
+          "subject": "old.key",
+          "span": {
+            "start": 749,
+            "end": 765
+          }
+        }
+      ]
+    },
+    {
+      "name": "commands-after-a-redirection-or-an-assignment",
+      "covers": "redirections and assignments before a command word, `NAME+=` and subscripted names included, are skipped in any order, and a redirection's target standing apart is not the command word",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\nenv:\n  SENTRY_TOKEN: {secret: demo_sentry_token}\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\n2>/dev/null rm -rf cache\n> token.txt LC_ALL=C echo \"$SENTRY_TOKEN\"\nPATH+=:/opt/bin opts[0]=-v 2> err.txt git clean -fdx\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "file_delete",
+          "detail": "rm",
+          "subject": "cache",
+          "span": {
+            "start": 213,
+            "end": 225
+          }
+        },
+        {
+          "kind": "secret_print",
+          "detail": "echo",
+          "subject": "SENTRY_TOKEN",
+          "span": {
+            "start": 247,
+            "end": 267
+          }
+        },
+        {
+          "kind": "file_delete",
+          "detail": "git clean",
+          "subject": null,
+          "span": {
+            "start": 306,
+            "end": 320
+          }
+        }
+      ]
+    },
+    {
+      "name": "commands-after-a-subscript-after-a-reserved-word-or-a-redirection",
+      "covers": "a `<<` in a subscripted assignment after a reserved word, a redirection, another assignment, or the word after `coproc` and an assignment opens no here-document, so the commands on the lines after it are reported; after an assignment and then a redirection Bash reads `a[1` as the command word and `<<` opens a here-document, so neither the `rm` after it on that line nor its body is a command",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\nenv:\n  SENTRY_TOKEN: {secret: demo_sentry_token}\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\n! a[1<<2]=3 true\nrm -f after-bang\nif a[1<<2]=3 true; then :; fi\nrm -f after-if\n2>/dev/null a[1<<2]=3 true\nrm -f after-redirection\ntime -p > /dev/null opts[0]=-v a[1<<2]=3 true\necho \"$SENTRY_TOKEN\" > /dev/null\nX=1 > /dev/null a[1<<2]=3 rm x\nrm -f inside\n2]=3\ncoproc n Y=1 a[1<<2]=3\nrm -f after-coprocess-word\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "file_delete",
+          "detail": "rm",
+          "subject": "after-bang",
+          "span": {
+            "start": 218,
+            "end": 234
+          }
+        },
+        {
+          "kind": "file_delete",
+          "detail": "rm",
+          "subject": "after-if",
+          "span": {
+            "start": 265,
+            "end": 279
+          }
+        },
+        {
+          "kind": "file_delete",
+          "detail": "rm",
+          "subject": "after-redirection",
+          "span": {
+            "start": 307,
+            "end": 330
+          }
+        },
+        {
+          "kind": "secret_print",
+          "detail": "echo",
+          "subject": "SENTRY_TOKEN",
+          "span": {
+            "start": 377,
+            "end": 409
+          }
+        },
+        {
+          "kind": "file_delete",
+          "detail": "rm",
+          "subject": "after-coprocess-word",
+          "span": {
+            "start": 482,
+            "end": 508
+          }
+        }
+      ]
+    },
+    {
+      "name": "a-coprocess-with-a-brace-word",
+      "covers": "a `{` that does not stand as a word opens no group, so the word after `coproc` before it is the command and not the coprocess's name; Bash runs `rm a b`, and the brace word is the deletion's operand as written",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\nenv:\n  SENTRY_TOKEN: {secret: demo_sentry_token}\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\ncoproc rm {a,b}\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "file_delete",
+          "detail": "rm",
+          "subject": "{a,b}",
+          "span": {
+            "start": 208,
+            "end": 216
+          }
+        }
+      ]
+    },
+    {
+      "name": "false-negative-through-a-variable",
+      "covers": "a deletion reached through a variable is missed: an empty list says nothing about what runs; the one inside the function's text is still found",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\nfind_and_remove() { rm \"$1\"; }\nfind_and_remove /tmp/old.log\ncleanup=rm\n$cleanup /tmp/other.log\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "file_delete",
+          "detail": "rm",
+          "subject": "\"$1\"",
+          "span": {
+            "start": 172,
+            "end": 179
+          }
+        }
+      ]
+    },
+    {
+      "name": "false-positive-url-in-a-message",
+      "covers": "a URL printed as a message is still reported: an advisory is about the text, not about what runs",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\necho \"Docs live at https://docs.example.com/guide\"\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "remote_host",
+          "detail": "url",
+          "subject": "docs.example.com",
+          "span": {
+            "start": 171,
+            "end": 201
+          }
+        }
+      ]
+    },
+    {
+      "name": "argv-url",
+      "covers": "a URL in an `argv` element carries the element's span",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\nparams:\n  - name: path\n    type: text\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```argv\n[\"/usr/bin/curl\", \"-fsS\", \"https://status.example.com/api\", {\"param\": \"path\"}]\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "remote_host",
+          "detail": "url",
+          "subject": "status.example.com",
+          "span": {
+            "start": 216,
+            "end": 248
+          }
+        }
+      ]
+    },
+    {
+      "name": "argv-rm-with-a-parameter",
+      "covers": "an `argv` block is one command, and a parameter operand is written as its name in angle brackets",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\nparams:\n  - name: path\n    type: path\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```argv\n[\"/bin/rm\", \"-f\", {\"param\": \"path\"}]\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "file_delete",
+          "detail": "rm",
+          "subject": "<path>",
+          "span": {
+            "start": 191,
+            "end": 225
+          }
+        }
+      ]
+    },
+    {
+      "name": "private-key-in-a-here-document",
+      "covers": "a private key marker in a here-document body is reported at the marker",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\ncat > deploy.pem <<'KEY'\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAAfakefakefake\n-----END OPENSSH PRIVATE KEY-----\nKEY\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "credential_literal",
+          "detail": "private_key",
+          "subject": null,
+          "span": {
+            "start": 177,
+            "end": 212
+          }
+        }
+      ]
+    },
+    {
+      "name": "aws-access-key",
+      "covers": "a prefixed token with an exact length",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\nexport AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "credential_literal",
+          "detail": "aws_access_key",
+          "subject": null,
+          "span": {
+            "start": 177,
+            "end": 197
+          }
+        }
+      ]
+    },
+    {
+      "name": "aws-access-key-too-long",
+      "covers": "one character past `max_length` is not that token; the value is still a named assignment",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\nexport AWS_ACCESS_KEY=AKIAIOSFODNN7EXAMPLEX\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "credential_literal",
+          "detail": "named_assignment",
+          "subject": null,
+          "span": {
+            "start": 174,
+            "end": 195
+          }
+        }
+      ]
+    },
+    {
+      "name": "github-token",
+      "covers": "a GitHub token at its minimum length; it wins over the named assignment it overlaps",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\nGITHUB_TOKEN=ghp_0123456789abcdefghijABCDEFGHIJ012345 gh release list\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "credential_literal",
+          "detail": "github_token",
+          "subject": null,
+          "span": {
+            "start": 165,
+            "end": 205
+          }
+        }
+      ]
+    },
+    {
+      "name": "github-token-too-short",
+      "covers": "one character short of `min_length` is no token",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\ncurl -H \"X-Debug: ghp_0123456789abcdefghijABCDEFGHIJ01234\" https://api.example.com\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "remote_host",
+          "detail": "url",
+          "subject": "api.example.com",
+          "span": {
+            "start": 211,
+            "end": 234
+          }
+        }
+      ]
+    },
+    {
+      "name": "bearer-token",
+      "covers": "a bearer token is reported at the token",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\ncurl -H \"Authorization: Bearer abcdefghijklmnop0123\" https://api.example.com/me\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "credential_literal",
+          "detail": "bearer_token",
+          "subject": null,
+          "span": {
+            "start": 183,
+            "end": 203
+          }
+        },
+        {
+          "kind": "remote_host",
+          "detail": "url",
+          "subject": "api.example.com",
+          "span": {
+            "start": 205,
+            "end": 231
+          }
+        }
+      ]
+    },
+    {
+      "name": "slack-token",
+      "covers": "a Slack token with its dash-joined body",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\ncurl -fsS -d \"token=xoxb-000000000000-fakefakefake\" https://slack.com/api/auth.test\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "credential_literal",
+          "detail": "slack_token",
+          "subject": null,
+          "span": {
+            "start": 172,
+            "end": 202
+          }
+        },
+        {
+          "kind": "remote_host",
+          "detail": "url",
+          "subject": "slack.com",
+          "span": {
+            "start": 204,
+            "end": 235
+          }
+        }
+      ]
+    },
+    {
+      "name": "jwt",
+      "covers": "a JSON Web Token is reported whole",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\ncurl -H \"Cookie: session=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJmYWtlIn0.ZmFrZXNpZ25hdHVyZQ\" https://app.example.com\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "credential_literal",
+          "detail": "jwt",
+          "subject": null,
+          "span": {
+            "start": 177,
+            "end": 236
+          }
+        },
+        {
+          "kind": "remote_host",
+          "detail": "url",
+          "subject": "app.example.com",
+          "span": {
+            "start": 238,
+            "end": 261
+          }
+        }
+      ]
+    },
+    {
+      "name": "named-assignments",
+      "covers": "a literal given to a credential-looking name is reported by location; a value read from a variable, a number, an ignored word or a name that only contains the word is not",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\nDB_PASSWORD='correct horse' ./backup.sh\n./login --api-token=fakevalue42\nPASSWORD=\"$OC_PASSWORD\" ./login\nmax_tokens=4000 ./call\nexport SECRET_NAME=true\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "credential_literal",
+          "detail": "named_assignment",
+          "subject": null,
+          "span": {
+            "start": 165,
+            "end": 178
+          }
+        },
+        {
+          "kind": "credential_literal",
+          "detail": "named_assignment",
+          "subject": null,
+          "span": {
+            "start": 212,
+            "end": 223
+          }
+        }
+      ]
+    },
+    {
+      "name": "env-literals",
+      "covers": "the `env` text is read for URLs and credential-looking literals, and a secret-key prefix wins over the assignment it overlaps; a secret reference names a slot, not a value, so it is no literal",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\nenv:\n  API_KEY: sk-fakefakefakefakefake1234\n  SERVICE_URL: https://sync.example.com\n  SERVICE_TOKEN: {secret: fake_report_token}\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\n./sync\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "credential_literal",
+          "detail": "secret_key",
+          "subject": null,
+          "span": {
+            "start": 126,
+            "end": 153
+          }
+        },
+        {
+          "kind": "remote_host",
+          "detail": "url",
+          "subject": "sync.example.com",
+          "span": {
+            "start": 169,
+            "end": 193
+          }
+        }
+      ]
+    },
+    {
+      "name": "secret-print",
+      "covers": "a printing program handed `$NAME` or `${NAME}` for an `env` name bound to a secret slot is reported with the name, never a value, after a wrapper and whether or not the write is redirected or piped to a program outside `pipe_readers`; `-pass env:NAME` hands the name, not the value, and is not reported",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\nenv:\n  BACKUP_PASSPHRASE: {secret: demo_backup_passphrase}\n  GREETING: hello\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\necho \"$BACKUP_PASSPHRASE\"\nprintf '%s\\n' \"${BACKUP_PASSPHRASE}\" >&2\nsudo echo ${BACKUP_PASSPHRASE} \"$GREETING\"\nprintf '%s' \"$BACKUP_PASSPHRASE\" | base64\nopenssl enc -aes-256-cbc -pass env:BACKUP_PASSPHRASE -in notes.tar -out notes.enc\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "secret_print",
+          "detail": "echo",
+          "subject": "BACKUP_PASSPHRASE",
+          "span": {
+            "start": 229,
+            "end": 254
+          }
+        },
+        {
+          "kind": "secret_print",
+          "detail": "printf",
+          "subject": "BACKUP_PASSPHRASE",
+          "span": {
+            "start": 255,
+            "end": 295
+          }
+        },
+        {
+          "kind": "secret_print",
+          "detail": "echo",
+          "subject": "BACKUP_PASSPHRASE",
+          "span": {
+            "start": 301,
+            "end": 338
+          }
+        },
+        {
+          "kind": "secret_print",
+          "detail": "printf",
+          "subject": "BACKUP_PASSPHRASE",
+          "span": {
+            "start": 339,
+            "end": 371
+          }
+        }
+      ]
+    },
+    {
+      "name": "secret-print-boundaries",
+      "covers": "a name that only contains a secret name, a length expansion, a single-quoted or escaped reference, a here-document and a copy through another variable are not reported, the miss through the copy being a false negative; a program outside `programs` that sends a secret out is not reported either; two secrets in one command are one advisory naming each once in order",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\nenv:\n  BACKUP_PASSPHRASE: {secret: demo_backup_passphrase}\n  API_TOKEN: {secret: demo_api_token}\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\necho \"$BACKUP_PASSPHRASE_HINT\" \"$PASSPHRASE\" '$BACKUP_PASSPHRASE' \"\\$BACKUP_PASSPHRASE\" '${BACKUP_PASSPHRASE}'\nprintf '%s\\n' \"${#BACKUP_PASSPHRASE}\" \"$BACKUP_PASSPHRASE_2\"\ncat <<EOF\n$BACKUP_PASSPHRASE\nEOF\ncopy=\"$BACKUP_PASSPHRASE\"\necho \"$copy\"\nprintf '%s' \"$BACKUP_PASSPHRASE\" | base64 | tee out.txt\ncurl -H \"Authorization: Bearer $API_TOKEN\" https://api.example.com/v1/me\necho \"$API_TOKEN\" \"$BACKUP_PASSPHRASE\" \"$API_TOKEN\"\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "secret_print",
+          "detail": "printf",
+          "subject": "BACKUP_PASSPHRASE",
+          "span": {
+            "start": 493,
+            "end": 525
+          }
+        },
+        {
+          "kind": "remote_host",
+          "detail": "url",
+          "subject": "api.example.com",
+          "span": {
+            "start": 592,
+            "end": 621
+          }
+        },
+        {
+          "kind": "secret_print",
+          "detail": "echo",
+          "subject": "API_TOKEN BACKUP_PASSPHRASE",
+          "span": {
+            "start": 622,
+            "end": 673
+          }
+        }
+      ]
+    },
+    {
+      "name": "secret-print-quoting",
+      "covers": "a `$'...'` stretch ends where Bash ends it, at the quote a backslash doesn't escape, and an apostrophe inside double quotes begins no single-quoted stretch, so the references after both are reported; a reference inside `$'...'`, and a name after `$$`, the shell's process ID, are no references",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\nenv:\n  API_TOKEN: {secret: demo_api_token}\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\necho $'it\\'s '\"$API_TOKEN\"\nprintf '%s\\n' \"it's $API_TOKEN\"\necho $'$API_TOKEN' $$API_TOKEN\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "secret_print",
+          "detail": "echo",
+          "subject": "API_TOKEN",
+          "span": {
+            "start": 195,
+            "end": 221
+          }
+        },
+        {
+          "kind": "secret_print",
+          "detail": "printf",
+          "subject": "API_TOKEN",
+          "span": {
+            "start": 222,
+            "end": 253
+          }
+        }
+      ]
+    },
+    {
+      "name": "secret-print-argv-is-text",
+      "covers": "an `argv` element holding `$NAME` is text no shell expands, so it is not a reference",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\nenv:\n  BACKUP_PASSPHRASE: {secret: demo_backup_passphrase}\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```argv\n[\"/bin/echo\", \"$BACKUP_PASSPHRASE\"]\n```\n"
+      },
+      "advisories": []
+    },
+    {
+      "name": "secret-print-into-a-pipe-reader",
+      "covers": "a printing command whose standard output still goes into its pipe once its own redirections apply, and whose pipe feeds a program in `pipe_readers` past its wrappers, on the next line or with a substitution among its words, hands the secret to that program's standard input and is not reported; one piped into another program, such as `cat` or `tee`, which can write it out, one that sends its output to standard error or a file before the pipe, and one inside a group whose output is piped are reported, the last being a false positive",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\nenv:\n  API_TOKEN: {secret: demo_api_token}\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\nprintf 'Authorization: Bearer %s\\n' \"$API_TOKEN\" | curl -fsS -H @- http://127.0.0.1:8080/me\nprintf 'header = \"Authorization: Bearer %s\"\\n' \"$API_TOKEN\" |\n  command curl --config - -o items.json http://127.0.0.1:8080/items\necho \"$API_TOKEN\" | curl -fsS -d @- \"$(printf '%s' http://127.0.0.1:8080/login)\" > session.json\nprintf '%s' \"$API_TOKEN\" | cat\nprintf '%s' \"$API_TOKEN\" | tee header.txt | curl -fsS -H @- http://127.0.0.1:8080/me\nprintf '%s' \"$API_TOKEN\" >&2 | curl -fsS -H @- http://127.0.0.1:8080/me\nprintf '%s' \"$API_TOKEN\" > header.txt | curl -fsS -H @header.txt http://127.0.0.1:8080/me\n{ printf '%s' \"$API_TOKEN\"; } | curl -fsS -H @- http://127.0.0.1:8080/me\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "secret_print",
+          "detail": "printf",
+          "subject": "API_TOKEN",
+          "span": {
+            "start": 513,
+            "end": 537
+          }
+        },
+        {
+          "kind": "secret_print",
+          "detail": "printf",
+          "subject": "API_TOKEN",
+          "span": {
+            "start": 544,
+            "end": 568
+          }
+        },
+        {
+          "kind": "secret_print",
+          "detail": "printf",
+          "subject": "API_TOKEN",
+          "span": {
+            "start": 629,
+            "end": 657
+          }
+        },
+        {
+          "kind": "secret_print",
+          "detail": "printf",
+          "subject": "API_TOKEN",
+          "span": {
+            "start": 701,
+            "end": 738
+          }
+        },
+        {
+          "kind": "secret_print",
+          "detail": "printf",
+          "subject": "API_TOKEN",
+          "span": {
+            "start": 793,
+            "end": 817
+          }
+        }
+      ]
+    },
+    {
+      "name": "nothing-to-note",
+      "covers": "a Run block with nothing the rules name has no advisories",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\necho ok\n```\n"
+      },
+      "advisories": []
+    },
+    {
+      "name": "commands-past-the-scan-s-bound",
+      "covers": "the scan stops where a block opens one construct more than its bound (checks.md), here a substitution inside a double quote and 31 others: a deletion before it is reported, and the deletion and the remote host after it are not, since no command past that point is read, while a URL after it is, since URLs are read from the text",
+      "input": {
+        "text": "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: sample\ntitle: Sample\nrisk: confirm\ncwd: /tmp\n---\n\n# Sample\n\nA sample.\n\n## Run\n\n```bash\nrm -rf \"$OC_STATE_DIR/before\"\nx=\"$($($($($($($($($($($($($($($($($($($($($($($($($($($($($($($($(rm -rf \"$OC_STATE_DIR/inside\"))))))))))))))))))))))))))))))))\"\nssh deploy@build.example.com uptime\ncurl -s https://status.example.com/ping\n```\n"
+      },
+      "advisories": [
+        {
+          "kind": "file_delete",
+          "detail": "rm",
+          "subject": "\"$OC_STATE_DIR/before\"",
+          "span": {
+            "start": 152,
+            "end": 181
+          }
+        },
+        {
+          "kind": "remote_host",
+          "detail": "url",
+          "subject": "status.example.com",
+          "span": {
+            "start": 356,
+            "end": 387
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,104 @@
+{
+  "description": "A schedule whose command became a service in a later revision (schedules.md, services). A valid service file holds no schedule, so approving that revision removes the schedules its file held before, and what is left to decide is resuming one. A decision case gives the facts a resume reads: whether the generation it names is the command's approval in force, whether the command that generation admits declares lifetime: service, the run policy in force, whether the scope covers the saved inputs, and whether the schedule is paused, the state a resume leaves. Its expected outcome is whether the resume is accepted, the schedule_refused reason, and the enable_refusal schedule.show forecasts from the same facts. A claim case gives what the claim of an occurrence reads, in its order: whether a present file holds the command, whether that file declares lifetime: service, and the input code a binding failure gives, null when the saved inputs bind; its expected outcome is the occurrence's outcome and reason, and whether the claim created a run.",
+  "cases": [
+    {
+      "name": "resuming-a-service-is-refused",
+      "covers": "service_only: the new revision declares lifetime: service, so resuming its schedule against the new generation is refused",
+      "input": {
+        "json": {
+          "kind": "decision",
+          "generation_current": true,
+          "service": true,
+          "policy": "allow_scoped",
+          "scope_covers": true,
+          "state_left": true
+        }
+      },
+      "expected": {"accepted": false, "reason": "service_only", "enable_refusal": "service_only"}
+    },
+    {
+      "name": "the-generation-is-checked-before-the-service",
+      "covers": "the requirements' order: a decision naming a superseded generation is generation_not_current, whatever the command is now",
+      "input": {
+        "json": {
+          "kind": "decision",
+          "generation_current": false,
+          "service": true,
+          "policy": "allow_scoped",
+          "scope_covers": true,
+          "state_left": true
+        }
+      },
+      "expected": {"accepted": false, "reason": "generation_not_current", "enable_refusal": "generation_not_current"}
+    },
+    {
+      "name": "the-service-is-checked-before-the-policy",
+      "covers": "the requirements' order: a service whose policy in force asks before each run is refused as a service",
+      "input": {
+        "json": {
+          "kind": "decision",
+          "generation_current": true,
+          "service": true,
+          "policy": "confirm",
+          "scope_covers": false,
+          "state_left": true
+        }
+      },
+      "expected": {"accepted": false, "reason": "service_only", "enable_refusal": "service_only"}
+    },
+    {
+      "name": "the-service-is-checked-before-the-state",
+      "covers": "the requirements' order: a service whose schedule isn't paused is refused as a service, which the forecast, leaving the state out, names too",
+      "input": {
+        "json": {
+          "kind": "decision",
+          "generation_current": true,
+          "service": true,
+          "policy": "allow_scoped",
+          "scope_covers": true,
+          "state_left": false
+        }
+      },
+      "expected": {"accepted": false, "reason": "service_only", "enable_refusal": "service_only"}
+    },
+    {
+      "name": "a-command-that-is-no-service-is-accepted",
+      "covers": "the requirement passes for a command that declares no lifetime: service",
+      "input": {
+        "json": {
+          "kind": "decision",
+          "generation_current": true,
+          "service": false,
+          "policy": "allow_scoped",
+          "scope_covers": true,
+          "state_left": true
+        }
+      },
+      "expected": {"accepted": true, "reason": null, "enable_refusal": null}
+    },
+    {
+      "name": "an-occurrence-of-a-service-requests-nothing",
+      "covers": "the scheduler's own request: an occurrence whose command's present file declares lifetime: service is blocked with service_only and no run",
+      "input": {"json": {"kind": "claim", "file_present": true, "service": true, "input_code": null}},
+      "expected": {"outcome": "blocked", "reason": "service_only", "run": false}
+    },
+    {
+      "name": "availability-comes-before-the-service",
+      "covers": "the claim's order: a command no present file holds is command_unavailable, as for run.request",
+      "input": {"json": {"kind": "claim", "file_present": false, "service": false, "input_code": null}},
+      "expected": {"outcome": "blocked", "reason": "command_unavailable", "run": false}
+    },
+    {
+      "name": "the-service-comes-before-the-inputs",
+      "covers": "the claim's order: a service whose saved inputs no longer bind is blocked as a service, as run.request checks a service before its inputs",
+      "input": {"json": {"kind": "claim", "file_present": true, "service": true, "input_code": "missing_input"}},
+      "expected": {"outcome": "blocked", "reason": "service_only", "run": false}
+    },
+    {
+      "name": "a-command-that-is-no-service-is-claimed",
+      "covers": "the check passes for a command that declares no lifetime: service, and the claim creates the run",
+      "input": {"json": {"kind": "claim", "file_present": true, "service": false, "input_code": null}},
+      "expected": {"outcome": "queued", "reason": null, "run": true}
+    }
+  ]
+}

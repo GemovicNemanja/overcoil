@@ -1,0 +1,583 @@
+{
+  "description": "Flow cases verified against stubbed step runs (verification.md, a flow case): the flow result each case's run reports and the verdict its assertions give. The catalogue holds the flows and every child they name.",
+  "catalogue": [
+    {"file": "files/tidy-downloads.md"},
+    {"file": "files/list-old-files.md"},
+    {"file": "files/archive-files.md"},
+    {"file": "files/remove-files.md"},
+    {"file": "files/write-report.md"},
+    {"file": "files/post-note.md"},
+    {"file": "files/check-pages.md"},
+    {"file": "files/serve-site.md"},
+    {"file": "files/check-page.md"},
+    {"file": "files/summarize-checks.md"}
+  ],
+  "cases": [
+    {
+      "name": "archives-and-offers",
+      "covers": "bindings, a held condition, an offering step that records its inputs, a clean-up step, the first result step that ran with the summaries of both result steps joined in the list's order, and the flow's outputs",
+      "command": "tidy-downloads",
+      "input": {
+        "json": {
+          "overcoil_example": 2,
+          "params": {"area": "downloads"},
+          "steps": {
+            "scan": {
+              "summary": "2 old files",
+              "outputs": {"files": ["a.log", "b.log"], "count": 2, "label": "old logs"}
+            },
+            "archive": {"outputs": {"archived": 2}},
+            "report": {"summary": "Archived 2 files"},
+            "note": {}
+          },
+          "expect": [
+            {"check": "equals", "path": "/steps/remove/settled", "value": "offered"},
+            {"check": "equals", "path": "/outputs/old_files", "value": 2},
+            {"check": "equals", "path": "/steps/archive/inputs/files", "value": ["a.log", "b.log"]}
+          ]
+        }
+      },
+      "expected": {
+        "run_state": "succeeded",
+        "flow_result": {
+          "overcoil_flow_result": 1,
+          "state": "succeeded",
+          "continued_past_failure": false,
+          "result_step": "report",
+          "task_status": "complete",
+          "summary": "Archived 2 files \u00b7 2 old files",
+          "links": [],
+          "outputs": {"old_files": 2},
+          "steps": {
+            "scan": {
+              "settled": "ran",
+              "failed": false,
+              "run_state": "succeeded",
+              "task_status": "complete",
+              "inputs": {"area": "downloads", "min_age_days": 30},
+              "items": null
+            },
+            "archive": {
+              "settled": "ran",
+              "failed": false,
+              "run_state": "succeeded",
+              "task_status": "complete",
+              "inputs": {"files": ["a.log", "b.log"], "label": "old logs", "dry_run": false},
+              "items": null
+            },
+            "remove": {
+              "settled": "offered",
+              "failed": false,
+              "run_state": null,
+              "task_status": null,
+              "inputs": {"files": ["a.log", "b.log"], "count": 2},
+              "items": null
+            },
+            "report": {
+              "settled": "ran",
+              "failed": false,
+              "run_state": "succeeded",
+              "task_status": "complete",
+              "inputs": {"archived": 2, "dry_run": false},
+              "items": null
+            },
+            "note": {
+              "settled": "ran",
+              "failed": false,
+              "run_state": "succeeded",
+              "task_status": "complete",
+              "inputs": {"word": "done"},
+              "items": null
+            }
+          }
+        },
+        "passed": true,
+        "assertions": [
+          {"check": "equals", "path": "/steps/remove/settled", "artifact": null, "passed": true, "reason": null},
+          {"check": "equals", "path": "/outputs/old_files", "artifact": null, "passed": true, "reason": null},
+          {
+            "check": "equals",
+            "path": "/steps/archive/inputs/files",
+            "artifact": null,
+            "passed": true,
+            "reason": null
+          }
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "nothing-to-tidy",
+      "covers": "a condition that doesn't hold, a task condition over a step that didn't run, a skip that spreads only through data, the next result step in the list, and a failing assertion",
+      "command": "tidy-downloads",
+      "input": {
+        "json": {
+          "overcoil_example": 2,
+          "params": {"area": "downloads", "min_age_days": 7},
+          "steps": {
+            "scan": {"summary": "Nothing to tidy", "outputs": {"files": [], "count": 0, "label": "none"}},
+            "archive": {"outputs": {"archived": 0}},
+            "report": {},
+            "note": {}
+          },
+          "expect": [
+            {"check": "equals", "path": "/steps/report/settled", "value": "skipped"},
+            {"check": "equals", "path": "/result_step", "value": "scan"},
+            {"check": "equals", "path": "/task_status", "value": "incomplete"}
+          ]
+        }
+      },
+      "expected": {
+        "run_state": "succeeded",
+        "flow_result": {
+          "overcoil_flow_result": 1,
+          "state": "succeeded",
+          "continued_past_failure": false,
+          "result_step": "scan",
+          "task_status": "complete",
+          "summary": "Nothing to tidy",
+          "links": [],
+          "outputs": {"old_files": 0},
+          "steps": {
+            "scan": {
+              "settled": "ran",
+              "failed": false,
+              "run_state": "succeeded",
+              "task_status": "complete",
+              "inputs": {"area": "downloads", "min_age_days": 7},
+              "items": null
+            },
+            "archive": {
+              "settled": "skipped",
+              "failed": false,
+              "run_state": null,
+              "task_status": null,
+              "inputs": null,
+              "items": null
+            },
+            "remove": {
+              "settled": "skipped",
+              "failed": false,
+              "run_state": null,
+              "task_status": null,
+              "inputs": null,
+              "items": null
+            },
+            "report": {
+              "settled": "skipped",
+              "failed": false,
+              "run_state": null,
+              "task_status": null,
+              "inputs": null,
+              "items": null
+            },
+            "note": {
+              "settled": "ran",
+              "failed": false,
+              "run_state": "succeeded",
+              "task_status": "complete",
+              "inputs": {"word": "done"},
+              "items": null
+            }
+          }
+        },
+        "passed": false,
+        "assertions": [
+          {"check": "equals", "path": "/steps/report/settled", "artifact": null, "passed": true, "reason": null},
+          {"check": "equals", "path": "/result_step", "artifact": null, "passed": true, "reason": null},
+          {"check": "equals", "path": "/task_status", "artifact": null, "passed": false, "reason": "not_equal"}
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "label-refused",
+      "covers": "a bound value the child's declaration rejects refuses the step, which stops its list while the clean-up step still runs",
+      "command": "tidy-downloads",
+      "input": {
+        "json": {
+          "overcoil_example": 2,
+          "params": {"area": "downloads"},
+          "steps": {
+            "scan": {
+              "summary": "2 old files",
+              "outputs": {"files": ["a.log", "b.log"], "count": 2, "label": "logs older than a month"}
+            },
+            "archive": {"outputs": {"archived": 2}},
+            "report": {},
+            "note": {}
+          },
+          "expect": [
+            {"check": "equals", "path": "/state", "value": "failed"},
+            {"check": "equals", "path": "/steps/archive/settled", "value": "refused"},
+            {"check": "equals", "path": "/steps/note/settled", "value": "ran"}
+          ]
+        }
+      },
+      "expected": {
+        "run_state": "failed",
+        "flow_result": {
+          "overcoil_flow_result": 1,
+          "state": "failed",
+          "continued_past_failure": false,
+          "result_step": "scan",
+          "task_status": "complete",
+          "summary": "2 old files",
+          "links": [],
+          "outputs": {"old_files": 2},
+          "steps": {
+            "scan": {
+              "settled": "ran",
+              "failed": false,
+              "run_state": "succeeded",
+              "task_status": "complete",
+              "inputs": {"area": "downloads", "min_age_days": 30},
+              "items": null
+            },
+            "archive": {
+              "settled": "refused",
+              "failed": true,
+              "run_state": null,
+              "task_status": null,
+              "inputs": null,
+              "items": null
+            },
+            "remove": {
+              "settled": "skipped",
+              "failed": false,
+              "run_state": null,
+              "task_status": null,
+              "inputs": null,
+              "items": null
+            },
+            "report": {
+              "settled": "skipped",
+              "failed": false,
+              "run_state": null,
+              "task_status": null,
+              "inputs": null,
+              "items": null
+            },
+            "note": {
+              "settled": "ran",
+              "failed": false,
+              "run_state": "succeeded",
+              "task_status": "complete",
+              "inputs": {"word": "done"},
+              "items": null
+            }
+          }
+        },
+        "passed": true,
+        "assertions": [
+          {"check": "equals", "path": "/state", "artifact": null, "passed": true, "reason": null},
+          {"check": "equals", "path": "/steps/archive/settled", "artifact": null, "passed": true, "reason": null},
+          {"check": "equals", "path": "/steps/note/settled", "artifact": null, "passed": true, "reason": null}
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "scan-outputs-not-accepted",
+      "covers": "a stub with no outputs for a child that declares them fails its step's task, and the flow's outputs are then unavailable, failing the flow's task",
+      "command": "tidy-downloads",
+      "input": {
+        "json": {
+          "overcoil_example": 2,
+          "params": {"area": "downloads"},
+          "steps": {"scan": {"summary": "Scanned"}, "archive": {}, "report": {}, "note": {}},
+          "expect": [
+            {"check": "equals", "path": "/steps/scan/task_status", "value": "failed"},
+            {"check": "equals", "path": "/outputs", "value": null}
+          ]
+        }
+      },
+      "expected": {
+        "run_state": "failed",
+        "flow_result": {
+          "overcoil_flow_result": 1,
+          "state": "failed",
+          "continued_past_failure": false,
+          "result_step": "scan",
+          "task_status": "failed",
+          "summary": "Scanned",
+          "links": [],
+          "outputs": null,
+          "steps": {
+            "scan": {
+              "settled": "ran",
+              "failed": true,
+              "run_state": "succeeded",
+              "task_status": "failed",
+              "inputs": {"area": "downloads", "min_age_days": 30},
+              "items": null
+            },
+            "archive": {
+              "settled": "skipped",
+              "failed": false,
+              "run_state": null,
+              "task_status": null,
+              "inputs": null,
+              "items": null
+            },
+            "remove": {
+              "settled": "skipped",
+              "failed": false,
+              "run_state": null,
+              "task_status": null,
+              "inputs": null,
+              "items": null
+            },
+            "report": {
+              "settled": "skipped",
+              "failed": false,
+              "run_state": null,
+              "task_status": null,
+              "inputs": null,
+              "items": null
+            },
+            "note": {
+              "settled": "ran",
+              "failed": false,
+              "run_state": "succeeded",
+              "task_status": "complete",
+              "inputs": {"word": "done"},
+              "items": null
+            }
+          }
+        },
+        "passed": true,
+        "assertions": [
+          {"check": "equals", "path": "/steps/scan/task_status", "artifact": null, "passed": true, "reason": null},
+          {"check": "equals", "path": "/outputs", "artifact": null, "passed": true, "reason": null}
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "one-page-fails",
+      "covers": "a service's readiness value and a lease bound into a fan-out, one stub per item, a collect that keeps a failed item's accepted outputs, and a flow that succeeded past a failure",
+      "command": "check-pages",
+      "input": {
+        "json": {
+          "overcoil_example": 2,
+          "params": {"pages": ["/", "/about", "/missing"]},
+          "steps": {
+            "server": {"ready": {"port": 5181}},
+            "check": {
+              "items": [
+                {"outputs": {"ok": true, "page": "/"}},
+                {"outputs": {"ok": true, "page": "/about"}},
+                {"run_state": "failed", "task_status": "failed", "outputs": {"ok": false, "page": "/missing"}}
+              ]
+            },
+            "summary": {"summary": "1 of 3 pages failed", "outputs": {"failed": 1}}
+          },
+          "expect": [
+            {"check": "equals", "path": "/steps/check/items/2/failed", "value": true},
+            {"check": "count", "path": "/steps/summary/inputs/results", "min": 3, "max": 3},
+            {"check": "equals", "path": "/continued_past_failure", "value": true}
+          ]
+        }
+      },
+      "expected": {
+        "run_state": "succeeded",
+        "flow_result": {
+          "overcoil_flow_result": 1,
+          "state": "succeeded",
+          "continued_past_failure": true,
+          "result_step": "summary",
+          "task_status": "complete",
+          "summary": "1 of 3 pages failed",
+          "links": [],
+          "outputs": {"failed": 1},
+          "steps": {
+            "site": {
+              "settled": "ran",
+              "failed": true,
+              "run_state": null,
+              "task_status": null,
+              "inputs": null,
+              "items": null
+            },
+            "server": {
+              "settled": "ran",
+              "failed": false,
+              "run_state": "succeeded",
+              "task_status": "complete",
+              "inputs": {"port": 5181},
+              "items": null
+            },
+            "check": {
+              "settled": "ran",
+              "failed": true,
+              "run_state": null,
+              "task_status": null,
+              "inputs": null,
+              "items": [
+                {
+                  "settled": "ran",
+                  "failed": false,
+                  "run_state": "succeeded",
+                  "task_status": "complete",
+                  "inputs": {"port": 5181, "page": "/"},
+                  "items": null
+                },
+                {
+                  "settled": "ran",
+                  "failed": false,
+                  "run_state": "succeeded",
+                  "task_status": "complete",
+                  "inputs": {"port": 5181, "page": "/about"},
+                  "items": null
+                },
+                {
+                  "settled": "ran",
+                  "failed": true,
+                  "run_state": "failed",
+                  "task_status": "failed",
+                  "inputs": {"port": 5181, "page": "/missing"},
+                  "items": null
+                }
+              ]
+            },
+            "summary": {
+              "settled": "ran",
+              "failed": false,
+              "run_state": "succeeded",
+              "task_status": "complete",
+              "inputs": {
+                "results": [
+                  {"ok": true, "page": "/"},
+                  {"ok": true, "page": "/about"},
+                  {"ok": false, "page": "/missing"}
+                ]
+              },
+              "items": null
+            }
+          }
+        },
+        "passed": true,
+        "assertions": [
+          {
+            "check": "equals",
+            "path": "/steps/check/items/2/failed",
+            "artifact": null,
+            "passed": true,
+            "reason": null
+          },
+          {
+            "check": "count",
+            "path": "/steps/summary/inputs/results",
+            "artifact": null,
+            "passed": true,
+            "reason": null
+          },
+          {"check": "equals", "path": "/continued_past_failure", "artifact": null, "passed": true, "reason": null}
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "server-never-ready",
+      "covers": "a service that never becomes ready fails its scope, whose inner steps settle as skipped, and no result step leaves the task to the missing outputs",
+      "command": "check-pages",
+      "input": {
+        "json": {
+          "overcoil_example": 2,
+          "params": {"pages": ["/", "/about", "/missing"]},
+          "steps": {
+            "server": {"run_state": "timed_out", "task_status": null},
+            "check": {},
+            "summary": {"outputs": {"failed": 0}}
+          },
+          "expect": [
+            {"check": "equals", "path": "/steps/check/settled", "value": "skipped"},
+            {"check": "equals", "path": "/task_status", "value": "failed"},
+            {"check": "equals", "path": "/state", "value": "succeeded"}
+          ]
+        }
+      },
+      "expected": {
+        "run_state": "succeeded",
+        "flow_result": {
+          "overcoil_flow_result": 1,
+          "state": "succeeded",
+          "continued_past_failure": true,
+          "result_step": null,
+          "task_status": "failed",
+          "summary": "",
+          "links": [],
+          "outputs": null,
+          "steps": {
+            "site": {
+              "settled": "ran",
+              "failed": true,
+              "run_state": null,
+              "task_status": null,
+              "inputs": null,
+              "items": null
+            },
+            "server": {
+              "settled": "ran",
+              "failed": true,
+              "run_state": "timed_out",
+              "task_status": null,
+              "inputs": {"port": 5181},
+              "items": null
+            },
+            "check": {
+              "settled": "skipped",
+              "failed": false,
+              "run_state": null,
+              "task_status": null,
+              "inputs": null,
+              "items": null
+            },
+            "summary": {
+              "settled": "skipped",
+              "failed": false,
+              "run_state": null,
+              "task_status": null,
+              "inputs": null,
+              "items": null
+            }
+          }
+        },
+        "passed": true,
+        "assertions": [
+          {"check": "equals", "path": "/steps/check/settled", "artifact": null, "passed": true, "reason": null},
+          {"check": "equals", "path": "/task_status", "artifact": null, "passed": true, "reason": null},
+          {"check": "equals", "path": "/state", "artifact": null, "passed": true, "reason": null}
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "stub-list-too-short",
+      "covers": "example_stub_missing: an item the stub's list doesn't cover stops the run, and the repetition is not evaluated",
+      "command": "check-pages",
+      "input": {
+        "json": {
+          "overcoil_example": 2,
+          "params": {"pages": ["/", "/about", "/missing"]},
+          "steps": {
+            "server": {"ready": {"port": 5181}},
+            "check": {
+              "items": [{"outputs": {"ok": true, "page": "/"}}, {"outputs": {"ok": true, "page": "/about"}}]
+            },
+            "summary": {"outputs": {"failed": 0}}
+          },
+          "expect": [{"check": "equals", "path": "/state", "value": "succeeded"}]
+        }
+      },
+      "expected": {
+        "run_state": "cancelled",
+        "flow_result": null,
+        "passed": null,
+        "assertions": [],
+        "diagnostics": [{"code": "example_stub_missing", "severity": "error", "field": "/steps/check"}]
+      }
+    }
+  ]
+}

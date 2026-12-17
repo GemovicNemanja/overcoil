@@ -1,0 +1,818 @@
+{
+  "worlds": {
+    "flow-boundary": {
+      "boundary": "flow",
+      "run": "by_hand",
+      "flow": {
+        "valid": true,
+        "composition_errors": false,
+        "admission_current": true,
+        "disabled": false,
+        "can_run_unattended": true
+      },
+      "requester_withdrawn_before_this_boundary": [],
+      "children": [
+        {
+          "step": "list",
+          "valid": true,
+          "pinned_generation": 3,
+          "current_generation": 3,
+          "revoked": false,
+          "file_has_pinned_digest": true,
+          "disabled": false
+        },
+        {
+          "step": "notify",
+          "valid": true,
+          "pinned_generation": 1,
+          "current_generation": 1,
+          "revoked": false,
+          "file_has_pinned_digest": true,
+          "disabled": false
+        }
+      ],
+      "invocation": {
+        "scope_covers": true,
+        "confirmation_used": false
+      }
+    },
+    "step-boundary": {
+      "boundary": "step",
+      "run": "by_hand",
+      "flow": {
+        "state": "running",
+        "stopped_by": null
+      },
+      "requester_withdrawn_since_the_flows_boundary": [],
+      "lockdown": false,
+      "step_is_cleanup": false,
+      "child": {
+        "pinned_generation": 3,
+        "current_generation": 3,
+        "revoked": false,
+        "disabled": false,
+        "file_on_disk_changed_since_capture": false
+      },
+      "other_children": {
+        "pins_hold": true,
+        "disabled": false
+      },
+      "grant": {
+        "policy": "allow_scoped",
+        "lies_within": true,
+        "scope_covers": true
+      },
+      "child_policy_covers": false,
+      "confirmation_used": false,
+      "conflict": null,
+      "exclusive_name_held_by_another_command": false,
+      "queue_full": false
+    }
+  },
+  "cases": [
+    {
+      "name": "every-pin-holds",
+      "covers": "a flow dispatches when its own gates and every pin hold",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-boundary",
+            "edits": []
+          }
+        }
+      },
+      "expected": {
+        "outcome": "dispatch",
+        "gate": null,
+        "code": null,
+        "reason": null
+      }
+    },
+    {
+      "name": "a-child-approved-again-since",
+      "covers": "child_changed: a pinned child's new generation",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-boundary",
+            "edits": [
+              {
+                "set": "/children/1/current_generation",
+                "value": 2
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "admission",
+        "code": "not_approved",
+        "reason": "child_changed"
+      }
+    },
+    {
+      "name": "a-pinned-generation-revoked",
+      "covers": "child_changed: the pinned generation was revoked",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-boundary",
+            "edits": [
+              {
+                "set": "/children/0/revoked",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "admission",
+        "code": "not_approved",
+        "reason": "child_changed"
+      }
+    },
+    {
+      "name": "a-child-edited-on-disk-and-not-approved",
+      "covers": "child_changed: the child's file no longer has the pinned digest, so nothing of the flow starts",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-boundary",
+            "edits": [
+              {
+                "set": "/children/0/file_has_pinned_digest",
+                "value": false
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "admission",
+        "code": "not_approved",
+        "reason": "child_changed"
+      }
+    },
+    {
+      "name": "a-pinned-child-disabled",
+      "covers": "a disabled child keeps its flow from starting",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-boundary",
+            "edits": [
+              {
+                "set": "/children/1/disabled",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "enabled",
+        "code": "command_disabled",
+        "reason": null
+      }
+    },
+    {
+      "name": "a-composition-error",
+      "covers": "a flow with a composition error doesn't run",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-boundary",
+            "edits": [
+              {
+                "set": "/flow/composition_errors",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "valid_definition",
+        "code": "command_invalid",
+        "reason": null
+      }
+    },
+    {
+      "name": "an-unattended-run-of-a-flow-that-cant-run-unattended",
+      "covers": "not_unattended: the verdict is computed again at an unattended run's boundary",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-boundary",
+            "edits": [
+              {
+                "set": "/run",
+                "value": "unattended"
+              },
+              {
+                "set": "/flow/can_run_unattended",
+                "value": false
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "admission",
+        "code": "not_approved",
+        "reason": "not_unattended"
+      }
+    },
+    {
+      "name": "a-run-by-hand-needs-no-unattended-verdict",
+      "covers": "a flow started by hand isn't held to the verdict",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-boundary",
+            "edits": [
+              {
+                "set": "/flow/can_run_unattended",
+                "value": false
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "dispatch",
+        "gate": null,
+        "code": null,
+        "reason": null
+      }
+    },
+    {
+      "name": "a-step-under-its-grant",
+      "covers": "a step run whose grant covers its inputs dispatches with no confirmation",
+      "input": {
+        "json": {
+          "world": {
+            "base": "step-boundary",
+            "edits": []
+          }
+        }
+      },
+      "expected": {
+        "outcome": "dispatch",
+        "gate": null,
+        "code": null,
+        "reason": null
+      }
+    },
+    {
+      "name": "a-child-edited-on-disk-after-the-capture",
+      "covers": "a running flow's steps run the captured bytes",
+      "input": {
+        "json": {
+          "world": {
+            "base": "step-boundary",
+            "edits": [
+              {
+                "set": "/child/file_on_disk_changed_since_capture",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "dispatch",
+        "gate": null,
+        "code": null,
+        "reason": null
+      }
+    },
+    {
+      "name": "a-child-approved-again-mid-flow",
+      "covers": "child_changed at a step's boundary: no step runs a child under another generation than its pin",
+      "input": {
+        "json": {
+          "world": {
+            "base": "step-boundary",
+            "edits": [
+              {
+                "set": "/child/current_generation",
+                "value": 4
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "admission",
+        "code": "not_approved",
+        "reason": "child_changed"
+      }
+    },
+    {
+      "name": "another-pinned-child-disabled-mid-flow",
+      "covers": "a disable of any child the flow pins stops the flow, and a claimed step is cancelled",
+      "input": {
+        "json": {
+          "world": {
+            "base": "step-boundary",
+            "edits": [
+              {
+                "set": "/flow/stopped_by",
+                "value": "another_child_disabled"
+              },
+              {
+                "set": "/other_children/disabled",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "cancel",
+        "gate": "caller",
+        "code": null,
+        "reason": null
+      }
+    },
+    {
+      "name": "the-flow-cancelled",
+      "covers": "a cancelled flow dispatches nothing more",
+      "input": {
+        "json": {
+          "world": {
+            "base": "step-boundary",
+            "edits": [
+              {
+                "set": "/flow/stopped_by",
+                "value": "cancellation"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "cancel",
+        "gate": "caller",
+        "code": null,
+        "reason": null
+      }
+    },
+    {
+      "name": "a-clean-up-step-after-a-cancellation",
+      "covers": "a cancelled flow's clean-up steps still run until a person skips them",
+      "input": {
+        "json": {
+          "world": {
+            "base": "step-boundary",
+            "edits": [
+              {
+                "set": "/flow/stopped_by",
+                "value": "cancellation"
+              },
+              {
+                "set": "/step_is_cleanup",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "dispatch",
+        "gate": null,
+        "code": null,
+        "reason": null
+      }
+    },
+    {
+      "name": "a-clean-up-step-after-a-revocation",
+      "covers": "after any stop but a cancellation no clean-up step runs",
+      "input": {
+        "json": {
+          "world": {
+            "base": "step-boundary",
+            "edits": [
+              {
+                "set": "/flow/stopped_by",
+                "value": "another_child_revoked"
+              },
+              {
+                "set": "/other_children/pins_hold",
+                "value": false
+              },
+              {
+                "set": "/step_is_cleanup",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "cancel",
+        "gate": "caller",
+        "code": null,
+        "reason": null
+      }
+    },
+    {
+      "name": "the-requesters-enrollment-withdrawn-mid-flow",
+      "covers": "stop: a revocation of the principal that requested the flow stops it, and a claimed step is cancelled",
+      "input": {
+        "json": {
+          "world": {
+            "base": "step-boundary",
+            "edits": [
+              {
+                "set": "/requester_withdrawn_since_the_flows_boundary",
+                "value": [
+                  {
+                    "by": "revoke_client",
+                    "running_flows": "stop"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "cancel",
+        "gate": "caller",
+        "code": null,
+        "reason": null
+      }
+    },
+    {
+      "name": "a-flow-let-finish-dispatches-its-next-step",
+      "covers": "finish: a flow running when the person revoked its requester and let its flows finish dispatches its steps to the end",
+      "input": {
+        "json": {
+          "world": {
+            "base": "step-boundary",
+            "edits": [
+              {
+                "set": "/requester_withdrawn_since_the_flows_boundary",
+                "value": [
+                  {
+                    "by": "revoke_client",
+                    "running_flows": "finish"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "dispatch",
+        "gate": null,
+        "code": null,
+        "reason": null
+      }
+    },
+    {
+      "name": "a-removal-with-no-choice-stops-the-flow",
+      "covers": "an absent running_flows is a stop",
+      "input": {
+        "json": {
+          "world": {
+            "base": "step-boundary",
+            "edits": [
+              {
+                "set": "/run",
+                "value": "unattended"
+              },
+              {
+                "set": "/requester_withdrawn_since_the_flows_boundary",
+                "value": [
+                  {
+                    "by": "schedule_remove",
+                    "running_flows": null
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "cancel",
+        "gate": "caller",
+        "code": null,
+        "reason": null
+      }
+    },
+    {
+      "name": "a-later-stop-ends-a-flow-let-finish",
+      "covers": "each decision about the requester decides again: a pause with finish, a resume and a pause with stop stop the flow",
+      "input": {
+        "json": {
+          "world": {
+            "base": "step-boundary",
+            "edits": [
+              {
+                "set": "/run",
+                "value": "unattended"
+              },
+              {
+                "set": "/requester_withdrawn_since_the_flows_boundary",
+                "value": [
+                  {
+                    "by": "schedule_pause",
+                    "running_flows": "finish"
+                  },
+                  {
+                    "by": "schedule_pause",
+                    "running_flows": "stop"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "cancel",
+        "gate": "caller",
+        "code": null,
+        "reason": null
+      }
+    },
+    {
+      "name": "a-flow-let-finish-in-lockdown",
+      "covers": "lockdown stops a flow let finish as it stops every flow",
+      "input": {
+        "json": {
+          "world": {
+            "base": "step-boundary",
+            "edits": [
+              {
+                "set": "/requester_withdrawn_since_the_flows_boundary",
+                "value": [
+                  {
+                    "by": "revoke_client",
+                    "running_flows": "finish"
+                  }
+                ]
+              },
+              {
+                "set": "/lockdown",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "integrity",
+        "code": "integrity_lockdown",
+        "reason": null
+      }
+    },
+    {
+      "name": "a-flow-not-started-when-its-requester-was-revoked",
+      "covers": "finish covers only the flows already past their boundary: a flow run the principal requested that hadn't started is cancelled at its boundary",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-boundary",
+            "edits": [
+              {
+                "set": "/requester_withdrawn_before_this_boundary",
+                "value": [
+                  {
+                    "by": "revoke_client",
+                    "running_flows": "finish"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "cancel",
+        "gate": "caller",
+        "code": null,
+        "reason": null
+      }
+    },
+    {
+      "name": "a-clean-up-step-after-the-schedule-paused",
+      "covers": "a withdrawn requester stops a flow as a cancellation does: its clean-up steps still run",
+      "input": {
+        "json": {
+          "world": {
+            "base": "step-boundary",
+            "edits": [
+              {
+                "set": "/run",
+                "value": "unattended"
+              },
+              {
+                "set": "/requester_withdrawn_since_the_flows_boundary",
+                "value": [
+                  {
+                    "by": "schedule_pause",
+                    "running_flows": "stop"
+                  }
+                ]
+              },
+              {
+                "set": "/step_is_cleanup",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "dispatch",
+        "gate": null,
+        "code": null,
+        "reason": null
+      }
+    },
+    {
+      "name": "the-flows-deadline-passed",
+      "covers": "nothing dispatches once the deadline commits",
+      "input": {
+        "json": {
+          "world": {
+            "base": "step-boundary",
+            "edits": [
+              {
+                "set": "/flow/stopped_by",
+                "value": "deadline"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "cancel",
+        "gate": "caller",
+        "code": null,
+        "reason": null
+      }
+    },
+    {
+      "name": "a-grant-outside-its-child-by-hand-with-a-confirmation",
+      "covers": "a step under the child's own policy runs with the confirmation it asked for",
+      "input": {
+        "json": {
+          "world": {
+            "base": "step-boundary",
+            "edits": [
+              {
+                "set": "/grant/lies_within",
+                "value": false
+              },
+              {
+                "set": "/confirmation_used",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "dispatch",
+        "gate": null,
+        "code": null,
+        "reason": null
+      }
+    },
+    {
+      "name": "an-unattended-step-the-scope-does-not-cover",
+      "covers": "an unattended flow run's step raises no confirmation",
+      "input": {
+        "json": {
+          "world": {
+            "base": "step-boundary",
+            "edits": [
+              {
+                "set": "/run",
+                "value": "unattended"
+              },
+              {
+                "set": "/grant/scope_covers",
+                "value": false
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "invocation",
+        "code": "confirmation_expired",
+        "reason": null
+      }
+    },
+    {
+      "name": "a-run-of-the-same-command-outside-the-flow",
+      "covers": "a step queues behind a conflicting run instead of failing with already_running",
+      "input": {
+        "json": {
+          "world": {
+            "base": "step-boundary",
+            "edits": [
+              {
+                "set": "/conflict",
+                "value": "outside_flow"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "queue",
+        "gate": "conflict",
+        "code": null,
+        "reason": null
+      }
+    },
+    {
+      "name": "a-run-of-the-same-command-inside-the-flow",
+      "covers": "a flow's own runs of one command don't conflict",
+      "input": {
+        "json": {
+          "world": {
+            "base": "step-boundary",
+            "edits": [
+              {
+                "set": "/conflict",
+                "value": "inside_flow"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "dispatch",
+        "gate": null,
+        "code": null,
+        "reason": null
+      }
+    },
+    {
+      "name": "an-exclusive-name-held",
+      "covers": "a run waits while another command holding one of its exclusive names runs",
+      "input": {
+        "json": {
+          "world": {
+            "base": "step-boundary",
+            "edits": [
+              {
+                "set": "/exclusive_name_held_by_another_command",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "queue",
+        "gate": "exclusive",
+        "code": null,
+        "reason": null
+      }
+    },
+    {
+      "name": "the-queue-full",
+      "covers": "a step that finds the queue full is refused",
+      "input": {
+        "json": {
+          "world": {
+            "base": "step-boundary",
+            "edits": [
+              {
+                "set": "/queue_full",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "queue",
+        "code": "queue_full",
+        "reason": null
+      }
+    }
+  ]
+}

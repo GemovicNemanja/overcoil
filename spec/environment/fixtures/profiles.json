@@ -1,0 +1,317 @@
+{
+  "cases": [
+    {
+      "name": "empty-profile",
+      "covers": "a profile that adds nothing is valid, and is how an emptied preset is stored",
+      "input": {
+        "json": {
+          "overcoil_profile": 1,
+          "path_prepend": [],
+          "pass": [],
+          "set": {}
+        }
+      },
+      "accepted": true
+    },
+    {
+      "name": "every-member",
+      "covers": "absolute and home-relative directories, a passed name and a literal together",
+      "input": {
+        "json": {
+          "overcoil_profile": 1,
+          "path_prepend": [
+            "/opt/tools/bin",
+            "~/.local/bin"
+          ],
+          "pass": [
+            "SSH_AUTH_SOCK"
+          ],
+          "set": {
+            "REPORT_FORMAT": "markdown"
+          }
+        }
+      },
+      "accepted": true
+    },
+    {
+      "name": "literal-with-spaces-and-quotes",
+      "covers": "a literal is used byte for byte, with no expansion",
+      "input": {
+        "json": {
+          "overcoil_profile": 1,
+          "path_prepend": [],
+          "pass": [],
+          "set": {
+            "GREETING": "hello \"world\" $HOME ~"
+          }
+        }
+      },
+      "accepted": true
+    },
+    {
+      "name": "path-prepend-at-limit",
+      "covers": "path_prepend at its maximum length",
+      "input": {
+        "json": {
+          "overcoil_profile": 1,
+          "path_prepend": [
+            "/opt/p01",
+            "/opt/p02",
+            "/opt/p03",
+            "/opt/p04",
+            "/opt/p05",
+            "/opt/p06",
+            "/opt/p07",
+            "/opt/p08",
+            "/opt/p09",
+            "/opt/p10",
+            "/opt/p11",
+            "/opt/p12",
+            "/opt/p13",
+            "/opt/p14",
+            "/opt/p15",
+            "/opt/p16"
+          ],
+          "pass": [],
+          "set": {}
+        }
+      },
+      "accepted": true
+    },
+    {
+      "name": "path-prepend-past-limit",
+      "covers": "path_prepend one entry past its maximum",
+      "input": {
+        "json": {
+          "overcoil_profile": 1,
+          "path_prepend": [
+            "/opt/p01",
+            "/opt/p02",
+            "/opt/p03",
+            "/opt/p04",
+            "/opt/p05",
+            "/opt/p06",
+            "/opt/p07",
+            "/opt/p08",
+            "/opt/p09",
+            "/opt/p10",
+            "/opt/p11",
+            "/opt/p12",
+            "/opt/p13",
+            "/opt/p14",
+            "/opt/p15",
+            "/opt/p16",
+            "/opt/p17"
+          ],
+          "pass": [],
+          "set": {}
+        }
+      },
+      "accepted": false,
+      "field": "/path_prepend"
+    },
+    {
+      "name": "path-prepend-duplicate",
+      "covers": "the same directory twice in one profile",
+      "input": {
+        "json": {
+          "overcoil_profile": 1,
+          "path_prepend": [
+            "/opt/tools/bin",
+            "/opt/tools/bin"
+          ],
+          "pass": [],
+          "set": {}
+        }
+      },
+      "accepted": false,
+      "field": "/path_prepend"
+    },
+    {
+      "name": "relative-path",
+      "covers": "a directory that is neither absolute nor home-relative",
+      "input": {
+        "json": {
+          "overcoil_profile": 1,
+          "path_prepend": [
+            "opt/tools/bin"
+          ],
+          "pass": [],
+          "set": {}
+        }
+      },
+      "accepted": false,
+      "field": "/path_prepend/0"
+    },
+    {
+      "name": "home-without-separator",
+      "covers": "a bare ~ is not the home-relative form",
+      "input": {
+        "json": {
+          "overcoil_profile": 1,
+          "path_prepend": [
+            "~tools/bin"
+          ],
+          "pass": [],
+          "set": {}
+        }
+      },
+      "accepted": false,
+      "field": "/path_prepend/0"
+    },
+    {
+      "name": "parent-segment",
+      "covers": "a path that walks upwards",
+      "input": {
+        "json": {
+          "overcoil_profile": 1,
+          "path_prepend": [
+            "/opt/tools/../bin"
+          ],
+          "pass": [],
+          "set": {}
+        }
+      },
+      "accepted": false,
+      "field": "/path_prepend/0"
+    },
+    {
+      "name": "current-segment",
+      "covers": "a path with a . segment",
+      "input": {
+        "json": {
+          "overcoil_profile": 1,
+          "path_prepend": [
+            "/opt/./bin"
+          ],
+          "pass": [],
+          "set": {}
+        }
+      },
+      "accepted": false,
+      "field": "/path_prepend/0"
+    },
+    {
+      "name": "trailing-separator",
+      "covers": "a directory written with a trailing separator",
+      "input": {
+        "json": {
+          "overcoil_profile": 1,
+          "path_prepend": [
+            "/opt/tools/bin/"
+          ],
+          "pass": [],
+          "set": {}
+        }
+      },
+      "accepted": false,
+      "field": "/path_prepend/0"
+    },
+    {
+      "name": "passed-name-with-hyphen",
+      "covers": "a passed name that is not an environment variable name",
+      "input": {
+        "json": {
+          "overcoil_profile": 1,
+          "path_prepend": [],
+          "pass": [
+            "SSH-AUTH-SOCK"
+          ],
+          "set": {}
+        }
+      },
+      "accepted": false,
+      "field": "/pass/0"
+    },
+    {
+      "name": "passed-name-leading-digit",
+      "covers": "a passed name that starts with a digit",
+      "input": {
+        "json": {
+          "overcoil_profile": 1,
+          "path_prepend": [],
+          "pass": [
+            "1PASSWORD_SOCK"
+          ],
+          "set": {}
+        }
+      },
+      "accepted": false,
+      "field": "/pass/0"
+    },
+    {
+      "name": "set-name-with-hyphen",
+      "covers": "a set name that is not an environment variable name",
+      "input": {
+        "json": {
+          "overcoil_profile": 1,
+          "path_prepend": [],
+          "pass": [],
+          "set": {
+            "REPORT-FORMAT": "markdown"
+          }
+        }
+      },
+      "accepted": false,
+      "field": "/set/REPORT-FORMAT"
+    },
+    {
+      "name": "literal-with-newline",
+      "covers": "a literal carrying a control character",
+      "input": {
+        "json": {
+          "overcoil_profile": 1,
+          "path_prepend": [],
+          "pass": [],
+          "set": {
+            "NOTE": "first\nsecond"
+          }
+        }
+      },
+      "accepted": false,
+      "field": "/set/NOTE"
+    },
+    {
+      "name": "missing-member",
+      "covers": "a stored profile states every member",
+      "input": {
+        "json": {
+          "overcoil_profile": 1,
+          "path_prepend": [],
+          "pass": []
+        }
+      },
+      "accepted": false,
+      "field": "/set"
+    },
+    {
+      "name": "unknown-member",
+      "covers": "a member the schema does not define",
+      "input": {
+        "json": {
+          "overcoil_profile": 1,
+          "path_prepend": [],
+          "pass": [],
+          "set": {},
+          "prepend": []
+        }
+      },
+      "accepted": false,
+      "field": "/prepend"
+    },
+    {
+      "name": "unsupported-version",
+      "covers": "a version this contract does not define",
+      "input": {
+        "json": {
+          "overcoil_profile": 2,
+          "path_prepend": [],
+          "pass": [],
+          "set": {}
+        }
+      },
+      "accepted": false,
+      "field": "/overcoil_profile"
+    }
+  ]
+}

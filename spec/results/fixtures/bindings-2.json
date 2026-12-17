@@ -1,0 +1,94 @@
+{
+  "description": "The version 2 bindings a run receives by what kind of run it is, and the files its input directory holds (run-directories.md). In values, <support> is the application-support directory, <run> the run's ID, <parent> the ID of the flow run it is a step of or that handed it off, and <root> the ID of the flow run that owns the scratch folder; null is a binding the run doesn't receive.",
+  "cases": [
+    {
+      "name": "run-alone",
+      "covers": "a run outside a flow, of a command with no json parameter, gets none of the version 2 bindings",
+      "input": {"json": {"run": "alone", "json_params": {}}},
+      "expected": {
+        "bindings": {"OC_INPUT_DIR": null, "OC_FLOW_DIR": null, "OC_READY": null, "OC_PARENT_RUN_ID": null},
+        "files": {}
+      }
+    },
+    {
+      "name": "json-parameter",
+      "covers": "a json parameter's file holds the value's RFC 8785 string form, and its binding holds the file's path",
+      "input": {
+        "json": {
+          "run": "alone",
+          "json_params": {"options": {"zeta": 1, "alpha": [true, "café"], "beta": {"b": 2, "a": "x"}}}
+        }
+      },
+      "expected": {
+        "bindings": {
+          "OC_INPUT_DIR": "<support>/runs/<run>/inputs",
+          "OC_FLOW_DIR": null,
+          "OC_READY": null,
+          "OC_PARENT_RUN_ID": null,
+          "OC_OPTIONS": "<support>/runs/<run>/inputs/options.json"
+        },
+        "files": {"inputs/options.json": "{\"alpha\":[true,\"café\"],\"beta\":{\"a\":\"x\",\"b\":2},\"zeta\":1}"}
+      }
+    },
+    {
+      "name": "step-of-a-flow",
+      "covers": "a step run gets its flow's scratch folder and its flow's run ID",
+      "input": {"json": {"run": "step", "json_params": {}}},
+      "expected": {
+        "bindings": {
+          "OC_INPUT_DIR": null,
+          "OC_FLOW_DIR": "<support>/flows/<root>",
+          "OC_READY": null,
+          "OC_PARENT_RUN_ID": "<parent>"
+        },
+        "files": {}
+      }
+    },
+    {
+      "name": "step-of-a-sub-flow",
+      "covers": "a sub-flow's step shares the folder of the flow that started the sub-flow, and names the sub-flow's run as its parent",
+      "input": {"json": {"run": "sub_flow_step", "json_params": {}}},
+      "expected": {
+        "bindings": {
+          "OC_INPUT_DIR": null,
+          "OC_FLOW_DIR": "<support>/flows/<root>",
+          "OC_READY": null,
+          "OC_PARENT_RUN_ID": "<parent>"
+        },
+        "files": {}
+      }
+    },
+    {
+      "name": "service",
+      "covers": "a service gets its readiness file beside the flow bindings",
+      "input": {"json": {"run": "service", "json_params": {}}},
+      "expected": {
+        "bindings": {
+          "OC_INPUT_DIR": null,
+          "OC_FLOW_DIR": "<support>/flows/<root>",
+          "OC_READY": "<support>/runs/<run>/ready.json",
+          "OC_PARENT_RUN_ID": "<parent>"
+        },
+        "files": {}
+      }
+    },
+    {
+      "name": "detached-command",
+      "covers": "a detached command names the flow run that handed it off, and gets no scratch folder",
+      "input": {"json": {"run": "detached", "json_params": {}}},
+      "expected": {
+        "bindings": {"OC_INPUT_DIR": null, "OC_FLOW_DIR": null, "OC_READY": null, "OC_PARENT_RUN_ID": "<parent>"},
+        "files": {}
+      }
+    },
+    {
+      "name": "taken-from-an-offer",
+      "covers": "a run taken from an offer is no step run and gets none of them",
+      "input": {"json": {"run": "taken_offer", "json_params": {}}},
+      "expected": {
+        "bindings": {"OC_INPUT_DIR": null, "OC_FLOW_DIR": null, "OC_READY": null, "OC_PARENT_RUN_ID": null},
+        "files": {}
+      }
+    }
+  ]
+}

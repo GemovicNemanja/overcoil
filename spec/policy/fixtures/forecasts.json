@@ -1,0 +1,1983 @@
+{
+  "worlds": {
+    "tidy": {
+      "children": {
+        "list": {
+          "command_id": "00000000-0000-4000-8000-0000000000a1",
+          "kind": "command",
+          "risk": "low",
+          "executable_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "schema_digest": "9999999999999999999999999999999999999999999999999999999999999999",
+          "generation": 3,
+          "revoked": false,
+          "admits_file": true,
+          "policy": "allow_scoped",
+          "target": null,
+          "scope": {
+            "kind": "exact",
+            "inputs": {
+              "root": "/tmp/overcoil-fixture/inbox",
+              "max_age_days": 3
+            }
+          },
+          "profiles": [],
+          "secret_grants": [],
+          "examples_status": null,
+          "params": {
+            "root": {
+              "type": "path"
+            },
+            "max_age_days": {
+              "type": "integer",
+              "min": 1,
+              "max": 30
+            }
+          }
+        },
+        "rename": {
+          "command_id": "00000000-0000-4000-8000-0000000000a2",
+          "kind": "command",
+          "risk": "confirm",
+          "executable_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "schema_digest": "9999999999999999999999999999999999999999999999999999999999999999",
+          "generation": 2,
+          "revoked": false,
+          "admits_file": true,
+          "policy": "confirm_target",
+          "target": {
+            "kind": "inputs",
+            "params": [
+              "path"
+            ]
+          },
+          "scope": null,
+          "profiles": [],
+          "secret_grants": [],
+          "examples_status": null,
+          "params": {
+            "path": {
+              "type": "path"
+            }
+          }
+        },
+        "notify": {
+          "command_id": "00000000-0000-4000-8000-0000000000c1",
+          "kind": "command",
+          "risk": "low",
+          "executable_digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "schema_digest": "9999999999999999999999999999999999999999999999999999999999999999",
+          "generation": 1,
+          "revoked": false,
+          "admits_file": true,
+          "policy": "confirm",
+          "target": null,
+          "scope": null,
+          "profiles": [],
+          "secret_grants": [],
+          "examples_status": null,
+          "params": {
+            "message": {
+              "type": "text"
+            }
+          }
+        }
+      },
+      "flow": {
+        "command_id": "00000000-0000-4000-8000-0000000000f1",
+        "risk": "low",
+        "composition_errors": false,
+        "executable_digest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "schema_digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "params": {
+          "root": {
+            "type": "path"
+          }
+        },
+        "steps": [
+          {
+            "id": "list",
+            "command": "list",
+            "person": null,
+            "inputs": {
+              "root": {
+                "input": "root"
+              },
+              "max_age_days": 3
+            }
+          },
+          {
+            "id": "rename",
+            "command": "rename",
+            "person": "wait",
+            "inputs": {
+              "path": {
+                "from": "list",
+                "output": "/paths/0"
+              }
+            }
+          },
+          {
+            "id": "notify",
+            "command": "notify",
+            "person": null,
+            "inputs": {
+              "message": "Tidied"
+            }
+          }
+        ]
+      },
+      "dependents": {
+        "list": [
+          {
+            "name": "archived",
+            "command_id": "00000000-0000-4000-8000-0000000000f3",
+            "approval_in_force": false,
+            "otherwise_in_force": false,
+            "trust_relevant_change": null,
+            "step_grants_derived_again": null,
+            "examples_status": null,
+            "verdict": null,
+            "verdict_with_the_new_child": null
+          },
+          {
+            "name": "tidy",
+            "command_id": "00000000-0000-4000-8000-0000000000f1",
+            "approval_in_force": true,
+            "otherwise_in_force": true,
+            "trust_relevant_change": null,
+            "step_grants_derived_again": "equal",
+            "examples_status": null,
+            "verdict": {
+              "effective_risk": "low",
+              "unattended": {
+                "eligible": false,
+                "reasons": [
+                  {
+                    "reason": "waiting_step",
+                    "step": "rename"
+                  },
+                  {
+                    "reason": "step_grant",
+                    "step": "notify"
+                  }
+                ]
+              }
+            },
+            "verdict_with_the_new_child": {
+              "effective_risk": "low",
+              "unattended": {
+                "eligible": false,
+                "reasons": [
+                  {
+                    "reason": "waiting_step",
+                    "step": "rename"
+                  },
+                  {
+                    "reason": "step_grant",
+                    "step": "notify"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "weekly",
+            "command_id": "00000000-0000-4000-8000-0000000000f2",
+            "approval_in_force": true,
+            "otherwise_in_force": true,
+            "trust_relevant_change": null,
+            "step_grants_derived_again": "equal",
+            "examples_status": null,
+            "verdict": {
+              "effective_risk": "low",
+              "unattended": {
+                "eligible": true,
+                "reasons": []
+              }
+            },
+            "verdict_with_the_new_child": {
+              "effective_risk": "low",
+              "unattended": {
+                "eligible": true,
+                "reasons": []
+              }
+            }
+          }
+        ],
+        "rename": [],
+        "notify": [
+          {
+            "name": "nightly",
+            "command_id": "00000000-0000-4000-8000-0000000000f4",
+            "approval_in_force": true,
+            "otherwise_in_force": true,
+            "trust_relevant_change": null,
+            "step_grants_derived_again": "equal",
+            "examples_status": null,
+            "verdict": {
+              "effective_risk": "low",
+              "unattended": {
+                "eligible": true,
+                "reasons": []
+              }
+            },
+            "verdict_with_the_new_child": {
+              "effective_risk": "low",
+              "unattended": {
+                "eligible": true,
+                "reasons": []
+              }
+            }
+          }
+        ]
+      },
+      "forecast": {
+        "command_id": "00000000-0000-4000-8000-0000000000f1",
+        "executable_digest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "schema_digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "policy": "confirm",
+        "scope": null,
+        "target": null,
+        "profiles": [],
+        "secret_grants": []
+      }
+    }
+  },
+  "cases": [
+    {
+      "name": "each-step-derives-its-grant-from-its-child",
+      "covers": "each step's grant is derived from its child's policy in force: allow_scoped with the mixed scope for an automatic child, confirm_target with its own target for a child carried over under it, and confirm for a touch_id child; the dynamic edge into a child carried over with an exact scope exceeds it on its scope, which the verdict counts as a grant that doesn't lie within",
+      "input": {
+        "json": {
+          "world": {
+            "base": "tidy",
+            "edits": []
+          }
+        }
+      },
+      "expected": {
+        "code": null,
+        "details": null,
+        "field": null,
+        "result": {
+          "command_id": "00000000-0000-4000-8000-0000000000f1",
+          "flow": {
+            "steps": [
+              {
+                "step": "list",
+                "command_id": "00000000-0000-4000-8000-0000000000a1",
+                "scope": {
+                  "kind": "mixed",
+                  "exact": {
+                    "max_age_days": 3
+                  },
+                  "any_valid": [
+                    "root"
+                  ]
+                },
+                "grant": {
+                  "step": "list",
+                  "command_id": "00000000-0000-4000-8000-0000000000a1",
+                  "policy": "allow_scoped",
+                  "target": null,
+                  "scope": {
+                    "kind": "mixed",
+                    "exact": {
+                      "max_age_days": 3
+                    },
+                    "any_valid": [
+                      "root"
+                    ]
+                  }
+                },
+                "exceeds": "scope"
+              },
+              {
+                "step": "rename",
+                "command_id": "00000000-0000-4000-8000-0000000000a2",
+                "scope": {
+                  "kind": "mixed",
+                  "exact": {},
+                  "any_valid": [
+                    "path"
+                  ]
+                },
+                "grant": {
+                  "step": "rename",
+                  "command_id": "00000000-0000-4000-8000-0000000000a2",
+                  "policy": "confirm_target",
+                  "target": {
+                    "kind": "inputs",
+                    "params": [
+                      "path"
+                    ]
+                  },
+                  "scope": null
+                },
+                "exceeds": null
+              },
+              {
+                "step": "notify",
+                "command_id": "00000000-0000-4000-8000-0000000000c1",
+                "scope": {
+                  "kind": "mixed",
+                  "exact": {
+                    "message": "Tidied"
+                  },
+                  "any_valid": []
+                },
+                "grant": {
+                  "step": "notify",
+                  "command_id": "00000000-0000-4000-8000-0000000000c1",
+                  "policy": "confirm",
+                  "target": null,
+                  "scope": null
+                },
+                "exceeds": null
+              }
+            ],
+            "approve_children": [],
+            "verdict": {
+              "effective_risk": "low",
+              "unattended": {
+                "eligible": false,
+                "reasons": [
+                  {
+                    "reason": "step_grant",
+                    "step": "list"
+                  },
+                  {
+                    "reason": "waiting_step",
+                    "step": "rename"
+                  },
+                  {
+                    "reason": "step_grant",
+                    "step": "notify"
+                  }
+                ]
+              }
+            }
+          },
+          "reacknowledgments": []
+        }
+      }
+    },
+    {
+      "name": "a-grant-within-an-automatic-child-exceeds-nothing",
+      "covers": "the grant derived for a child approved under automatic lies within it, so the verdict names no reason for its step",
+      "input": {
+        "json": {
+          "world": {
+            "base": "tidy",
+            "edits": [
+              {
+                "set": "/children/list/scope",
+                "value": {
+                  "kind": "any_valid"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "code": null,
+        "details": null,
+        "field": null,
+        "result": {
+          "command_id": "00000000-0000-4000-8000-0000000000f1",
+          "flow": {
+            "steps": [
+              {
+                "step": "list",
+                "command_id": "00000000-0000-4000-8000-0000000000a1",
+                "scope": {
+                  "kind": "mixed",
+                  "exact": {
+                    "max_age_days": 3
+                  },
+                  "any_valid": [
+                    "root"
+                  ]
+                },
+                "grant": {
+                  "step": "list",
+                  "command_id": "00000000-0000-4000-8000-0000000000a1",
+                  "policy": "allow_scoped",
+                  "target": null,
+                  "scope": {
+                    "kind": "mixed",
+                    "exact": {
+                      "max_age_days": 3
+                    },
+                    "any_valid": [
+                      "root"
+                    ]
+                  }
+                },
+                "exceeds": null
+              },
+              {
+                "step": "rename",
+                "command_id": "00000000-0000-4000-8000-0000000000a2",
+                "scope": {
+                  "kind": "mixed",
+                  "exact": {},
+                  "any_valid": [
+                    "path"
+                  ]
+                },
+                "grant": {
+                  "step": "rename",
+                  "command_id": "00000000-0000-4000-8000-0000000000a2",
+                  "policy": "confirm_target",
+                  "target": {
+                    "kind": "inputs",
+                    "params": [
+                      "path"
+                    ]
+                  },
+                  "scope": null
+                },
+                "exceeds": null
+              },
+              {
+                "step": "notify",
+                "command_id": "00000000-0000-4000-8000-0000000000c1",
+                "scope": {
+                  "kind": "mixed",
+                  "exact": {
+                    "message": "Tidied"
+                  },
+                  "any_valid": []
+                },
+                "grant": {
+                  "step": "notify",
+                  "command_id": "00000000-0000-4000-8000-0000000000c1",
+                  "policy": "confirm",
+                  "target": null,
+                  "scope": null
+                },
+                "exceeds": null
+              }
+            ],
+            "approve_children": [],
+            "verdict": {
+              "effective_risk": "low",
+              "unattended": {
+                "eligible": false,
+                "reasons": [
+                  {
+                    "reason": "waiting_step",
+                    "step": "rename"
+                  },
+                  {
+                    "reason": "step_grant",
+                    "step": "notify"
+                  }
+                ]
+              }
+            }
+          },
+          "reacknowledgments": []
+        }
+      }
+    },
+    {
+      "name": "a-child-with-no-approval-in-force-derives-no-grant",
+      "covers": "a step whose child has no approval in force that admits its file has no grant to derive, and counts in the verdict as one whose grant isn't allow_scoped",
+      "input": {
+        "json": {
+          "world": {
+            "base": "tidy",
+            "edits": [
+              {
+                "set": "/children/notify/admits_file",
+                "value": false
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "code": null,
+        "details": null,
+        "field": null,
+        "result": {
+          "command_id": "00000000-0000-4000-8000-0000000000f1",
+          "flow": {
+            "steps": [
+              {
+                "step": "list",
+                "command_id": "00000000-0000-4000-8000-0000000000a1",
+                "scope": {
+                  "kind": "mixed",
+                  "exact": {
+                    "max_age_days": 3
+                  },
+                  "any_valid": [
+                    "root"
+                  ]
+                },
+                "grant": {
+                  "step": "list",
+                  "command_id": "00000000-0000-4000-8000-0000000000a1",
+                  "policy": "allow_scoped",
+                  "target": null,
+                  "scope": {
+                    "kind": "mixed",
+                    "exact": {
+                      "max_age_days": 3
+                    },
+                    "any_valid": [
+                      "root"
+                    ]
+                  }
+                },
+                "exceeds": "scope"
+              },
+              {
+                "step": "rename",
+                "command_id": "00000000-0000-4000-8000-0000000000a2",
+                "scope": {
+                  "kind": "mixed",
+                  "exact": {},
+                  "any_valid": [
+                    "path"
+                  ]
+                },
+                "grant": {
+                  "step": "rename",
+                  "command_id": "00000000-0000-4000-8000-0000000000a2",
+                  "policy": "confirm_target",
+                  "target": {
+                    "kind": "inputs",
+                    "params": [
+                      "path"
+                    ]
+                  },
+                  "scope": null
+                },
+                "exceeds": null
+              },
+              {
+                "step": "notify",
+                "command_id": "00000000-0000-4000-8000-0000000000c1",
+                "scope": {
+                  "kind": "mixed",
+                  "exact": {
+                    "message": "Tidied"
+                  },
+                  "any_valid": []
+                },
+                "grant": null,
+                "exceeds": null
+              }
+            ],
+            "approve_children": [],
+            "verdict": {
+              "effective_risk": "low",
+              "unattended": {
+                "eligible": false,
+                "reasons": [
+                  {
+                    "reason": "step_grant",
+                    "step": "list"
+                  },
+                  {
+                    "reason": "waiting_step",
+                    "step": "rename"
+                  },
+                  {
+                    "reason": "step_grant",
+                    "step": "notify"
+                  }
+                ]
+              }
+            }
+          },
+          "reacknowledgments": []
+        }
+      }
+    },
+    {
+      "name": "a-child-that-needs-no-approval-derives-its-grant-as-approved-with-the-flow",
+      "covers": "a child with no approval in force that admits its file but needing no approval is listed in approve_children with the generation its admission would record, and its step derives the grant that admission's policy gives, as if it were appended",
+      "input": {
+        "json": {
+          "world": {
+            "base": "tidy",
+            "edits": [
+              {
+                "set": "/children/notify/admits_file",
+                "value": false
+              },
+              {
+                "set": "/children/notify/needs_approval",
+                "value": false
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "code": null,
+        "details": null,
+        "field": null,
+        "result": {
+          "command_id": "00000000-0000-4000-8000-0000000000f1",
+          "flow": {
+            "steps": [
+              {
+                "step": "list",
+                "command_id": "00000000-0000-4000-8000-0000000000a1",
+                "scope": {
+                  "kind": "mixed",
+                  "exact": {
+                    "max_age_days": 3
+                  },
+                  "any_valid": [
+                    "root"
+                  ]
+                },
+                "grant": {
+                  "step": "list",
+                  "command_id": "00000000-0000-4000-8000-0000000000a1",
+                  "policy": "allow_scoped",
+                  "target": null,
+                  "scope": {
+                    "kind": "mixed",
+                    "exact": {
+                      "max_age_days": 3
+                    },
+                    "any_valid": [
+                      "root"
+                    ]
+                  }
+                },
+                "exceeds": "scope"
+              },
+              {
+                "step": "rename",
+                "command_id": "00000000-0000-4000-8000-0000000000a2",
+                "scope": {
+                  "kind": "mixed",
+                  "exact": {},
+                  "any_valid": [
+                    "path"
+                  ]
+                },
+                "grant": {
+                  "step": "rename",
+                  "command_id": "00000000-0000-4000-8000-0000000000a2",
+                  "policy": "confirm_target",
+                  "target": {
+                    "kind": "inputs",
+                    "params": [
+                      "path"
+                    ]
+                  },
+                  "scope": null
+                },
+                "exceeds": null
+              },
+              {
+                "step": "notify",
+                "command_id": "00000000-0000-4000-8000-0000000000c1",
+                "scope": {
+                  "kind": "mixed",
+                  "exact": {
+                    "message": "Tidied"
+                  },
+                  "any_valid": []
+                },
+                "grant": {
+                  "step": "notify",
+                  "command_id": "00000000-0000-4000-8000-0000000000c1",
+                  "policy": "confirm",
+                  "target": null,
+                  "scope": null
+                },
+                "exceeds": null
+              }
+            ],
+            "approve_children": [
+              {
+                "command_id": "00000000-0000-4000-8000-0000000000c1",
+                "executable_digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "schema_digest": "9999999999999999999999999999999999999999999999999999999999999999",
+                "generation": 2,
+                "examples": null
+              }
+            ],
+            "verdict": {
+              "effective_risk": "low",
+              "unattended": {
+                "eligible": false,
+                "reasons": [
+                  {
+                    "reason": "step_grant",
+                    "step": "list"
+                  },
+                  {
+                    "reason": "waiting_step",
+                    "step": "rename"
+                  },
+                  {
+                    "reason": "step_grant",
+                    "step": "notify"
+                  }
+                ]
+              }
+            }
+          },
+          "reacknowledgments": []
+        }
+      }
+    },
+    {
+      "name": "a-child-approved-with-the-flow-whose-examples-failed-is-listed-with-that-status",
+      "covers": "a child the tap would approve with the flow is listed with the status of its saved examples on its current file, failed included, since the decision naming it is refused examples_failing at its entry and the page says so first; its step's grant is derived as for any child listed",
+      "input": {
+        "json": {
+          "world": {
+            "base": "tidy",
+            "edits": [
+              {
+                "set": "/children/notify/admits_file",
+                "value": false
+              },
+              {
+                "set": "/children/notify/needs_approval",
+                "value": false
+              },
+              {
+                "set": "/children/notify/examples_status",
+                "value": "failed"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "code": null,
+        "details": null,
+        "field": null,
+        "result": {
+          "command_id": "00000000-0000-4000-8000-0000000000f1",
+          "flow": {
+            "steps": [
+              {
+                "step": "list",
+                "command_id": "00000000-0000-4000-8000-0000000000a1",
+                "scope": {
+                  "kind": "mixed",
+                  "exact": {
+                    "max_age_days": 3
+                  },
+                  "any_valid": [
+                    "root"
+                  ]
+                },
+                "grant": {
+                  "step": "list",
+                  "command_id": "00000000-0000-4000-8000-0000000000a1",
+                  "policy": "allow_scoped",
+                  "target": null,
+                  "scope": {
+                    "kind": "mixed",
+                    "exact": {
+                      "max_age_days": 3
+                    },
+                    "any_valid": [
+                      "root"
+                    ]
+                  }
+                },
+                "exceeds": "scope"
+              },
+              {
+                "step": "rename",
+                "command_id": "00000000-0000-4000-8000-0000000000a2",
+                "scope": {
+                  "kind": "mixed",
+                  "exact": {},
+                  "any_valid": [
+                    "path"
+                  ]
+                },
+                "grant": {
+                  "step": "rename",
+                  "command_id": "00000000-0000-4000-8000-0000000000a2",
+                  "policy": "confirm_target",
+                  "target": {
+                    "kind": "inputs",
+                    "params": [
+                      "path"
+                    ]
+                  },
+                  "scope": null
+                },
+                "exceeds": null
+              },
+              {
+                "step": "notify",
+                "command_id": "00000000-0000-4000-8000-0000000000c1",
+                "scope": {
+                  "kind": "mixed",
+                  "exact": {
+                    "message": "Tidied"
+                  },
+                  "any_valid": []
+                },
+                "grant": {
+                  "step": "notify",
+                  "command_id": "00000000-0000-4000-8000-0000000000c1",
+                  "policy": "confirm",
+                  "target": null,
+                  "scope": null
+                },
+                "exceeds": null
+              }
+            ],
+            "approve_children": [
+              {
+                "command_id": "00000000-0000-4000-8000-0000000000c1",
+                "executable_digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "schema_digest": "9999999999999999999999999999999999999999999999999999999999999999",
+                "generation": 2,
+                "examples": "failed"
+              }
+            ],
+            "verdict": {
+              "effective_risk": "low",
+              "unattended": {
+                "eligible": false,
+                "reasons": [
+                  {
+                    "reason": "step_grant",
+                    "step": "list"
+                  },
+                  {
+                    "reason": "waiting_step",
+                    "step": "rename"
+                  },
+                  {
+                    "reason": "step_grant",
+                    "step": "notify"
+                  }
+                ]
+              }
+            }
+          },
+          "reacknowledgments": []
+        }
+      }
+    },
+    {
+      "name": "a-step-choice-is-refused",
+      "covers": "the person chooses no step grant, so a forecast that carries step_choices is refused at the member",
+      "input": {
+        "json": {
+          "world": {
+            "base": "tidy",
+            "edits": [
+              {
+                "set": "/forecast/step_choices",
+                "value": [
+                  {
+                    "step": "rename",
+                    "policy": "allow_scoped",
+                    "target": null
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "code": "invalid_params",
+        "details": null,
+        "field": "/params/step_choices",
+        "result": null
+      }
+    },
+    {
+      "name": "an-unknown-command-is-refused-before-its-digests",
+      "covers": "the reference is checked before the digests, as decision.admit checks them",
+      "input": {
+        "json": {
+          "world": {
+            "base": "tidy",
+            "edits": [
+              {
+                "set": "/forecast/command_id",
+                "value": "00000000-0000-4000-8000-0000000000ff"
+              },
+              {
+                "set": "/forecast/executable_digest",
+                "value": "0000000000000000000000000000000000000000000000000000000000000000"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "code": "command_not_found",
+        "details": {
+          "reference": "00000000-0000-4000-8000-0000000000ff"
+        },
+        "field": "/params/command_id",
+        "result": null
+      }
+    },
+    {
+      "name": "a-changed-verdict-keeps-a-flow-from-re-acknowledgment",
+      "covers": "reacknowledgment_refused with unattended_changed, the first failing condition being the fourth, carries the verdict before and after",
+      "input": {
+        "json": {
+          "world": {
+            "base": "tidy",
+            "edits": [
+              {
+                "set": "/children/notify/executable_digest",
+                "value": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+              },
+              {
+                "set": "/children/notify/admits_file",
+                "value": false
+              },
+              {
+                "set": "/forecast",
+                "value": {
+                  "command_id": "00000000-0000-4000-8000-0000000000c1",
+                  "executable_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                  "schema_digest": "9999999999999999999999999999999999999999999999999999999999999999",
+                  "policy": "confirm",
+                  "scope": null,
+                  "target": null,
+                  "profiles": [],
+                  "secret_grants": []
+                }
+              },
+              {
+                "set": "/dependents/notify/0/verdict_with_the_new_child",
+                "value": {
+                  "effective_risk": "low",
+                  "unattended": {
+                    "eligible": false,
+                    "reasons": [
+                      {
+                        "reason": "sensitive_parameter",
+                        "step": "notify"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "code": null,
+        "details": null,
+        "field": null,
+        "result": {
+          "command_id": "00000000-0000-4000-8000-0000000000c1",
+          "flow": null,
+          "reacknowledgments": [
+            {
+              "command_id": "00000000-0000-4000-8000-0000000000f4",
+              "pins_flows": [],
+              "code": "reacknowledgment_refused",
+              "details": {
+                "command_id": "00000000-0000-4000-8000-0000000000f4",
+                "reason": "unattended_changed"
+              },
+              "before": {
+                "effective_risk": "low",
+                "unattended": {
+                  "eligible": true,
+                  "reasons": []
+                }
+              },
+              "after": {
+                "effective_risk": "low",
+                "unattended": {
+                  "eligible": false,
+                  "reasons": [
+                    {
+                      "reason": "sensitive_parameter",
+                      "step": "notify"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "an-earlier-condition-leaves-the-verdict-after-unread",
+      "covers": "when a condition before the fourth fails, only it is named and after is null",
+      "input": {
+        "json": {
+          "world": {
+            "base": "tidy",
+            "edits": [
+              {
+                "set": "/children/notify/executable_digest",
+                "value": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+              },
+              {
+                "set": "/children/notify/admits_file",
+                "value": false
+              },
+              {
+                "set": "/forecast",
+                "value": {
+                  "command_id": "00000000-0000-4000-8000-0000000000c1",
+                  "executable_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                  "schema_digest": "9999999999999999999999999999999999999999999999999999999999999999",
+                  "policy": "confirm",
+                  "scope": null,
+                  "target": null,
+                  "profiles": [],
+                  "secret_grants": []
+                }
+              },
+              {
+                "set": "/dependents/notify/0/trust_relevant_change",
+                "value": "effects"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "code": null,
+        "details": null,
+        "field": null,
+        "result": {
+          "command_id": "00000000-0000-4000-8000-0000000000c1",
+          "flow": null,
+          "reacknowledgments": [
+            {
+              "command_id": "00000000-0000-4000-8000-0000000000f4",
+              "pins_flows": [],
+              "code": "reacknowledgment_refused",
+              "details": {
+                "command_id": "00000000-0000-4000-8000-0000000000f4",
+                "reason": "trust_relevant_change",
+                "fact": "effects"
+              },
+              "before": {
+                "effective_risk": "low",
+                "unattended": {
+                  "eligible": true,
+                  "reasons": []
+                }
+              },
+              "after": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "failing-examples-keep-a-flow-from-re-acknowledgment",
+      "covers": "a flow whose saved examples failed is examples_failing, after every condition holds",
+      "input": {
+        "json": {
+          "world": {
+            "base": "tidy",
+            "edits": [
+              {
+                "set": "/children/notify/executable_digest",
+                "value": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+              },
+              {
+                "set": "/children/notify/admits_file",
+                "value": false
+              },
+              {
+                "set": "/forecast",
+                "value": {
+                  "command_id": "00000000-0000-4000-8000-0000000000c1",
+                  "executable_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                  "schema_digest": "9999999999999999999999999999999999999999999999999999999999999999",
+                  "policy": "confirm",
+                  "scope": null,
+                  "target": null,
+                  "profiles": [],
+                  "secret_grants": []
+                }
+              },
+              {
+                "set": "/dependents/notify/0/examples_status",
+                "value": {
+                  "status": "failed",
+                  "examples_revision": "ex-4",
+                  "verification_id": "ver_01j9f6a0b2c4d6e8f0g2h4j6k8"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "code": null,
+        "details": null,
+        "field": null,
+        "result": {
+          "command_id": "00000000-0000-4000-8000-0000000000c1",
+          "flow": null,
+          "reacknowledgments": [
+            {
+              "command_id": "00000000-0000-4000-8000-0000000000f4",
+              "pins_flows": [],
+              "code": "examples_failing",
+              "details": {
+                "examples_revision": "ex-4",
+                "verification_id": "ver_01j9f6a0b2c4d6e8f0g2h4j6k8"
+              },
+              "before": {
+                "effective_risk": "low",
+                "unattended": {
+                  "eligible": true,
+                  "reasons": []
+                }
+              },
+              "after": {
+                "effective_risk": "low",
+                "unattended": {
+                  "eligible": true,
+                  "reasons": []
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a-flow-above-a-re-acknowledgeable-flow-is-listed-after-it",
+      "covers": "up the chain: a flow that pins a flow the decision could re-acknowledge is listed after it, judged with that flow's pin moved, and names it in pins_flows",
+      "input": {
+        "json": {
+          "world": {
+            "base": "tidy",
+            "edits": [
+              {
+                "set": "/children/notify/executable_digest",
+                "value": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+              },
+              {
+                "set": "/children/notify/admits_file",
+                "value": false
+              },
+              {
+                "set": "/forecast",
+                "value": {
+                  "command_id": "00000000-0000-4000-8000-0000000000c1",
+                  "executable_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                  "schema_digest": "9999999999999999999999999999999999999999999999999999999999999999",
+                  "policy": "confirm",
+                  "scope": null,
+                  "target": null,
+                  "profiles": [],
+                  "secret_grants": []
+                }
+              },
+              {
+                "set": "/dependents/nightly",
+                "value": [
+                  {
+                    "name": "monthly",
+                    "command_id": "00000000-0000-4000-8000-0000000000f5",
+                    "approval_in_force": true,
+                    "otherwise_in_force": true,
+                    "trust_relevant_change": null,
+                    "step_grants_derived_again": "equal",
+                    "examples_status": null,
+                    "verdict": {
+                      "effective_risk": "low",
+                      "unattended": {
+                        "eligible": true,
+                        "reasons": []
+                      }
+                    },
+                    "verdict_with_the_new_child": {
+                      "effective_risk": "low",
+                      "unattended": {
+                        "eligible": true,
+                        "reasons": []
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "code": null,
+        "details": null,
+        "field": null,
+        "result": {
+          "command_id": "00000000-0000-4000-8000-0000000000c1",
+          "flow": null,
+          "reacknowledgments": [
+            {
+              "command_id": "00000000-0000-4000-8000-0000000000f4",
+              "pins_flows": [],
+              "code": null,
+              "details": null,
+              "before": {
+                "effective_risk": "low",
+                "unattended": {
+                  "eligible": true,
+                  "reasons": []
+                }
+              },
+              "after": {
+                "effective_risk": "low",
+                "unattended": {
+                  "eligible": true,
+                  "reasons": []
+                }
+              }
+            },
+            {
+              "command_id": "00000000-0000-4000-8000-0000000000f5",
+              "pins_flows": [
+                "00000000-0000-4000-8000-0000000000f4"
+              ],
+              "code": null,
+              "details": null,
+              "before": {
+                "effective_risk": "low",
+                "unattended": {
+                  "eligible": true,
+                  "reasons": []
+                }
+              },
+              "after": {
+                "effective_risk": "low",
+                "unattended": {
+                  "eligible": true,
+                  "reasons": []
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a-flow-that-needs-review-ends-the-chain",
+      "covers": "a flow above a re-acknowledgeable flow that fails a condition is listed with it, and the flows that pin only it aren't listed",
+      "input": {
+        "json": {
+          "world": {
+            "base": "tidy",
+            "edits": [
+              {
+                "set": "/children/notify/executable_digest",
+                "value": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+              },
+              {
+                "set": "/children/notify/admits_file",
+                "value": false
+              },
+              {
+                "set": "/forecast",
+                "value": {
+                  "command_id": "00000000-0000-4000-8000-0000000000c1",
+                  "executable_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                  "schema_digest": "9999999999999999999999999999999999999999999999999999999999999999",
+                  "policy": "confirm",
+                  "scope": null,
+                  "target": null,
+                  "profiles": [],
+                  "secret_grants": []
+                }
+              },
+              {
+                "set": "/dependents/nightly",
+                "value": [
+                  {
+                    "name": "monthly",
+                    "command_id": "00000000-0000-4000-8000-0000000000f5",
+                    "approval_in_force": true,
+                    "otherwise_in_force": false,
+                    "trust_relevant_change": null,
+                    "step_grants_derived_again": "equal",
+                    "examples_status": null,
+                    "verdict": {
+                      "effective_risk": "low",
+                      "unattended": {
+                        "eligible": true,
+                        "reasons": []
+                      }
+                    },
+                    "verdict_with_the_new_child": {
+                      "effective_risk": "low",
+                      "unattended": {
+                        "eligible": true,
+                        "reasons": []
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "set": "/dependents/monthly",
+                "value": [
+                  {
+                    "name": "yearly",
+                    "command_id": "00000000-0000-4000-8000-0000000000f6",
+                    "approval_in_force": true,
+                    "otherwise_in_force": true,
+                    "trust_relevant_change": null,
+                    "step_grants_derived_again": "equal",
+                    "examples_status": null,
+                    "verdict": {
+                      "effective_risk": "low",
+                      "unattended": {
+                        "eligible": true,
+                        "reasons": []
+                      }
+                    },
+                    "verdict_with_the_new_child": {
+                      "effective_risk": "low",
+                      "unattended": {
+                        "eligible": true,
+                        "reasons": []
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "code": null,
+        "details": null,
+        "field": null,
+        "result": {
+          "command_id": "00000000-0000-4000-8000-0000000000c1",
+          "flow": null,
+          "reacknowledgments": [
+            {
+              "command_id": "00000000-0000-4000-8000-0000000000f4",
+              "pins_flows": [],
+              "code": null,
+              "details": null,
+              "before": {
+                "effective_risk": "low",
+                "unattended": {
+                  "eligible": true,
+                  "reasons": []
+                }
+              },
+              "after": {
+                "effective_risk": "low",
+                "unattended": {
+                  "eligible": true,
+                  "reasons": []
+                }
+              }
+            },
+            {
+              "command_id": "00000000-0000-4000-8000-0000000000f5",
+              "pins_flows": [
+                "00000000-0000-4000-8000-0000000000f4"
+              ],
+              "code": "reacknowledgment_refused",
+              "details": {
+                "command_id": "00000000-0000-4000-8000-0000000000f5",
+                "reason": "flow_needs_review"
+              },
+              "before": {
+                "effective_risk": "low",
+                "unattended": {
+                  "eligible": true,
+                  "reasons": []
+                }
+              },
+              "after": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a-flow-that-pins-the-command-and-a-listed-flow-follows-that-flow",
+      "covers": "a flow that pins the command and a flow listed for it is listed once, after that flow, though command.dependents lists it first, and names it in pins_flows",
+      "input": {
+        "json": {
+          "world": {
+            "base": "tidy",
+            "edits": [
+              {
+                "set": "/children/notify/executable_digest",
+                "value": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+              },
+              {
+                "set": "/children/notify/admits_file",
+                "value": false
+              },
+              {
+                "set": "/forecast",
+                "value": {
+                  "command_id": "00000000-0000-4000-8000-0000000000c1",
+                  "executable_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                  "schema_digest": "9999999999999999999999999999999999999999999999999999999999999999",
+                  "policy": "confirm",
+                  "scope": null,
+                  "target": null,
+                  "profiles": [],
+                  "secret_grants": []
+                }
+              },
+              {
+                "set": "/dependents/notify",
+                "value": [
+                  {
+                    "name": "digest",
+                    "command_id": "00000000-0000-4000-8000-0000000000f7",
+                    "approval_in_force": true,
+                    "otherwise_in_force": true,
+                    "trust_relevant_change": null,
+                    "step_grants_derived_again": "equal",
+                    "examples_status": null,
+                    "verdict": {
+                      "effective_risk": "low",
+                      "unattended": {
+                        "eligible": true,
+                        "reasons": []
+                      }
+                    },
+                    "verdict_with_the_new_child": {
+                      "effective_risk": "low",
+                      "unattended": {
+                        "eligible": true,
+                        "reasons": []
+                      }
+                    }
+                  },
+                  {
+                    "name": "nightly",
+                    "command_id": "00000000-0000-4000-8000-0000000000f4",
+                    "approval_in_force": true,
+                    "otherwise_in_force": true,
+                    "trust_relevant_change": null,
+                    "step_grants_derived_again": "equal",
+                    "examples_status": null,
+                    "verdict": {
+                      "effective_risk": "low",
+                      "unattended": {
+                        "eligible": true,
+                        "reasons": []
+                      }
+                    },
+                    "verdict_with_the_new_child": {
+                      "effective_risk": "low",
+                      "unattended": {
+                        "eligible": true,
+                        "reasons": []
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "set": "/dependents/nightly",
+                "value": [
+                  {
+                    "name": "digest",
+                    "command_id": "00000000-0000-4000-8000-0000000000f7",
+                    "approval_in_force": true,
+                    "otherwise_in_force": true,
+                    "trust_relevant_change": null,
+                    "step_grants_derived_again": "equal",
+                    "examples_status": null,
+                    "verdict": {
+                      "effective_risk": "low",
+                      "unattended": {
+                        "eligible": true,
+                        "reasons": []
+                      }
+                    },
+                    "verdict_with_the_new_child": {
+                      "effective_risk": "low",
+                      "unattended": {
+                        "eligible": true,
+                        "reasons": []
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "code": null,
+        "details": null,
+        "field": null,
+        "result": {
+          "command_id": "00000000-0000-4000-8000-0000000000c1",
+          "flow": null,
+          "reacknowledgments": [
+            {
+              "command_id": "00000000-0000-4000-8000-0000000000f4",
+              "pins_flows": [],
+              "code": null,
+              "details": null,
+              "before": {
+                "effective_risk": "low",
+                "unattended": {
+                  "eligible": true,
+                  "reasons": []
+                }
+              },
+              "after": {
+                "effective_risk": "low",
+                "unattended": {
+                  "eligible": true,
+                  "reasons": []
+                }
+              }
+            },
+            {
+              "command_id": "00000000-0000-4000-8000-0000000000f7",
+              "pins_flows": [
+                "00000000-0000-4000-8000-0000000000f4"
+              ],
+              "code": null,
+              "details": null,
+              "before": {
+                "effective_risk": "low",
+                "unattended": {
+                  "eligible": true,
+                  "reasons": []
+                }
+              },
+              "after": {
+                "effective_risk": "low",
+                "unattended": {
+                  "eligible": true,
+                  "reasons": []
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a-flow-above-the-flow-being-approved-is-listed-after-the-flow-it-pins",
+      "covers": "a forecast of a flow lists the flows above it up the chain, each after the listed flow it pins, and leaves out the flows that pin only its children, which its approval gives no new generation",
+      "input": {
+        "json": {
+          "world": {
+            "base": "tidy",
+            "edits": [
+              {
+                "set": "/dependents/list",
+                "value": [
+                  {
+                    "name": "archived",
+                    "command_id": "00000000-0000-4000-8000-0000000000f3",
+                    "approval_in_force": false,
+                    "otherwise_in_force": false,
+                    "trust_relevant_change": null,
+                    "step_grants_derived_again": null,
+                    "examples_status": null,
+                    "verdict": null,
+                    "verdict_with_the_new_child": null
+                  },
+                  {
+                    "name": "tidy",
+                    "command_id": "00000000-0000-4000-8000-0000000000f1",
+                    "approval_in_force": true,
+                    "otherwise_in_force": true,
+                    "trust_relevant_change": null,
+                    "step_grants_derived_again": "equal",
+                    "examples_status": null,
+                    "verdict": {
+                      "effective_risk": "low",
+                      "unattended": {
+                        "eligible": false,
+                        "reasons": [
+                          {
+                            "reason": "waiting_step",
+                            "step": "rename"
+                          },
+                          {
+                            "reason": "step_grant",
+                            "step": "notify"
+                          }
+                        ]
+                      }
+                    },
+                    "verdict_with_the_new_child": {
+                      "effective_risk": "low",
+                      "unattended": {
+                        "eligible": false,
+                        "reasons": [
+                          {
+                            "reason": "waiting_step",
+                            "step": "rename"
+                          },
+                          {
+                            "reason": "step_grant",
+                            "step": "notify"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "name": "weekly",
+                    "command_id": "00000000-0000-4000-8000-0000000000f2",
+                    "approval_in_force": true,
+                    "otherwise_in_force": true,
+                    "trust_relevant_change": null,
+                    "step_grants_derived_again": "equal",
+                    "examples_status": null,
+                    "verdict": {
+                      "effective_risk": "low",
+                      "unattended": {
+                        "eligible": true,
+                        "reasons": []
+                      }
+                    },
+                    "verdict_with_the_new_child": {
+                      "effective_risk": "low",
+                      "unattended": {
+                        "eligible": true,
+                        "reasons": []
+                      }
+                    }
+                  },
+                  {
+                    "name": "sweep",
+                    "command_id": "00000000-0000-4000-8000-0000000000f7",
+                    "approval_in_force": true,
+                    "otherwise_in_force": true,
+                    "trust_relevant_change": null,
+                    "step_grants_derived_again": "equal",
+                    "examples_status": null,
+                    "verdict": {
+                      "effective_risk": "low",
+                      "unattended": {
+                        "eligible": true,
+                        "reasons": []
+                      }
+                    },
+                    "verdict_with_the_new_child": {
+                      "effective_risk": "low",
+                      "unattended": {
+                        "eligible": true,
+                        "reasons": []
+                      }
+                    }
+                  },
+                  {
+                    "name": "audit",
+                    "command_id": "00000000-0000-4000-8000-0000000000f9",
+                    "approval_in_force": true,
+                    "otherwise_in_force": true,
+                    "trust_relevant_change": null,
+                    "step_grants_derived_again": "equal",
+                    "examples_status": null,
+                    "verdict": {
+                      "effective_risk": "low",
+                      "unattended": {
+                        "eligible": true,
+                        "reasons": []
+                      }
+                    },
+                    "verdict_with_the_new_child": {
+                      "effective_risk": "low",
+                      "unattended": {
+                        "eligible": true,
+                        "reasons": []
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "set": "/dependents/notify",
+                "value": [
+                  {
+                    "name": "nightly",
+                    "command_id": "00000000-0000-4000-8000-0000000000f4",
+                    "approval_in_force": true,
+                    "otherwise_in_force": true,
+                    "trust_relevant_change": null,
+                    "step_grants_derived_again": "equal",
+                    "examples_status": null,
+                    "verdict": {
+                      "effective_risk": "low",
+                      "unattended": {
+                        "eligible": true,
+                        "reasons": []
+                      }
+                    },
+                    "verdict_with_the_new_child": {
+                      "effective_risk": "low",
+                      "unattended": {
+                        "eligible": true,
+                        "reasons": []
+                      }
+                    }
+                  },
+                  {
+                    "name": "sweep",
+                    "command_id": "00000000-0000-4000-8000-0000000000f7",
+                    "approval_in_force": true,
+                    "otherwise_in_force": true,
+                    "trust_relevant_change": null,
+                    "step_grants_derived_again": "equal",
+                    "examples_status": null,
+                    "verdict": {
+                      "effective_risk": "low",
+                      "unattended": {
+                        "eligible": true,
+                        "reasons": []
+                      }
+                    },
+                    "verdict_with_the_new_child": {
+                      "effective_risk": "low",
+                      "unattended": {
+                        "eligible": true,
+                        "reasons": []
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "set": "/dependents/tidy",
+                "value": [
+                  {
+                    "name": "review",
+                    "command_id": "00000000-0000-4000-8000-0000000000f8",
+                    "approval_in_force": true,
+                    "otherwise_in_force": true,
+                    "trust_relevant_change": null,
+                    "step_grants_derived_again": "equal",
+                    "examples_status": null,
+                    "verdict": {
+                      "effective_risk": "low",
+                      "unattended": {
+                        "eligible": true,
+                        "reasons": []
+                      }
+                    },
+                    "verdict_with_the_new_child": {
+                      "effective_risk": "low",
+                      "unattended": {
+                        "eligible": true,
+                        "reasons": []
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "set": "/dependents/review",
+                "value": [
+                  {
+                    "name": "audit",
+                    "command_id": "00000000-0000-4000-8000-0000000000f9",
+                    "approval_in_force": true,
+                    "otherwise_in_force": true,
+                    "trust_relevant_change": null,
+                    "step_grants_derived_again": "equal",
+                    "examples_status": null,
+                    "verdict": {
+                      "effective_risk": "low",
+                      "unattended": {
+                        "eligible": true,
+                        "reasons": []
+                      }
+                    },
+                    "verdict_with_the_new_child": {
+                      "effective_risk": "low",
+                      "unattended": {
+                        "eligible": true,
+                        "reasons": []
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "code": null,
+        "details": null,
+        "field": null,
+        "result": {
+          "command_id": "00000000-0000-4000-8000-0000000000f1",
+          "flow": {
+            "steps": [
+              {
+                "step": "list",
+                "command_id": "00000000-0000-4000-8000-0000000000a1",
+                "scope": {
+                  "kind": "mixed",
+                  "exact": {
+                    "max_age_days": 3
+                  },
+                  "any_valid": [
+                    "root"
+                  ]
+                },
+                "grant": {
+                  "step": "list",
+                  "command_id": "00000000-0000-4000-8000-0000000000a1",
+                  "policy": "allow_scoped",
+                  "target": null,
+                  "scope": {
+                    "kind": "mixed",
+                    "exact": {
+                      "max_age_days": 3
+                    },
+                    "any_valid": [
+                      "root"
+                    ]
+                  }
+                },
+                "exceeds": "scope"
+              },
+              {
+                "step": "rename",
+                "command_id": "00000000-0000-4000-8000-0000000000a2",
+                "scope": {
+                  "kind": "mixed",
+                  "exact": {},
+                  "any_valid": [
+                    "path"
+                  ]
+                },
+                "grant": {
+                  "step": "rename",
+                  "command_id": "00000000-0000-4000-8000-0000000000a2",
+                  "policy": "confirm_target",
+                  "target": {
+                    "kind": "inputs",
+                    "params": [
+                      "path"
+                    ]
+                  },
+                  "scope": null
+                },
+                "exceeds": null
+              },
+              {
+                "step": "notify",
+                "command_id": "00000000-0000-4000-8000-0000000000c1",
+                "scope": {
+                  "kind": "mixed",
+                  "exact": {
+                    "message": "Tidied"
+                  },
+                  "any_valid": []
+                },
+                "grant": {
+                  "step": "notify",
+                  "command_id": "00000000-0000-4000-8000-0000000000c1",
+                  "policy": "confirm",
+                  "target": null,
+                  "scope": null
+                },
+                "exceeds": null
+              }
+            ],
+            "approve_children": [],
+            "verdict": {
+              "effective_risk": "low",
+              "unattended": {
+                "eligible": false,
+                "reasons": [
+                  {
+                    "reason": "step_grant",
+                    "step": "list"
+                  },
+                  {
+                    "reason": "waiting_step",
+                    "step": "rename"
+                  },
+                  {
+                    "reason": "step_grant",
+                    "step": "notify"
+                  }
+                ]
+              }
+            }
+          },
+          "reacknowledgments": [
+            {
+              "command_id": "00000000-0000-4000-8000-0000000000f8",
+              "pins_flows": [],
+              "code": null,
+              "details": null,
+              "before": {
+                "effective_risk": "low",
+                "unattended": {
+                  "eligible": true,
+                  "reasons": []
+                }
+              },
+              "after": {
+                "effective_risk": "low",
+                "unattended": {
+                  "eligible": true,
+                  "reasons": []
+                }
+              }
+            },
+            {
+              "command_id": "00000000-0000-4000-8000-0000000000f9",
+              "pins_flows": [
+                "00000000-0000-4000-8000-0000000000f8"
+              ],
+              "code": null,
+              "details": null,
+              "before": {
+                "effective_risk": "low",
+                "unattended": {
+                  "eligible": true,
+                  "reasons": []
+                }
+              },
+              "after": {
+                "effective_risk": "low",
+                "unattended": {
+                  "eligible": true,
+                  "reasons": []
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

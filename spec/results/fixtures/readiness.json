@@ -1,0 +1,74 @@
+{
+  "description": "What a service's readiness file holds at each check until its readiness timeout, against serve-site's ready schema, and whether and when the service became ready (flows.md, readiness). A null check found nothing at the path.",
+  "service": {"file": "files/serve-site.md"},
+  "cases": [
+    {
+      "name": "ready-when-written",
+      "covers": "the first check that finds a valid value makes the service ready",
+      "input": {"json": {"known": ["fake-secret-value"], "checks": [null, "{\"port\":5181}\n"]}},
+      "expected": {"ready": {"port": 5181}, "at_check": 1, "diagnostics": []}
+    },
+    {
+      "name": "half-written-then-whole",
+      "covers": "a file that doesn't parse yet is read again at the next check",
+      "input": {"json": {"known": ["fake-secret-value"], "checks": ["{\"po", "{\"port\":5182}"]}},
+      "expected": {"ready": {"port": 5182}, "at_check": 1, "diagnostics": []}
+    },
+    {
+      "name": "invalid-then-valid",
+      "covers": "a value its ready schema rejects is read again too",
+      "input": {"json": {"known": ["fake-secret-value"], "checks": ["{\"port\":80}", "{\"port\":5183}"]}},
+      "expected": {"ready": {"port": 5183}, "at_check": 1, "diagnostics": []}
+    },
+    {
+      "name": "later-writes-ignored",
+      "covers": "the value that made the service ready is fixed",
+      "input": {"json": {"known": ["fake-secret-value"], "checks": ["{\"port\":5181}", "{\"port\":5190}"]}},
+      "expected": {"ready": {"port": 5181}, "at_check": 0, "diagnostics": []}
+    },
+    {
+      "name": "undeclared-member-kept",
+      "covers": "a member ready doesn't declare is allowed and kept",
+      "input": {"json": {"known": ["fake-secret-value"], "checks": ["{\"port\":5181,\"pid\":4242}"]}},
+      "expected": {"ready": {"port": 5181, "pid": 4242}, "at_check": 0, "diagnostics": []}
+    },
+    {
+      "name": "never-valid",
+      "covers": "ready_invalid: the last check found a value its ready schema rejects, at that value",
+      "input": {"json": {"known": ["fake-secret-value"], "checks": ["{\"port\":80}"]}},
+      "expected": {
+        "ready": null,
+        "at_check": null,
+        "diagnostics": [{"code": "ready_invalid", "severity": "error", "field": "/port"}]
+      }
+    },
+    {
+      "name": "never-parsed",
+      "covers": "ready_invalid: the last check found bytes that are no JSON object, with field null",
+      "input": {"json": {"known": ["fake-secret-value"], "checks": ["{\"port\":"]}},
+      "expected": {
+        "ready": null,
+        "at_check": null,
+        "diagnostics": [{"code": "ready_invalid", "severity": "error", "field": null}]
+      }
+    },
+    {
+      "name": "redacted",
+      "covers": "ready_redacted: a value that carried a known value is never bound masked",
+      "input": {
+        "json": {"known": ["fake-secret-value"], "checks": ["{\"port\":5181,\"note\":\"fake-secret-value\"}"]}
+      },
+      "expected": {
+        "ready": null,
+        "at_check": null,
+        "diagnostics": [{"code": "ready_redacted", "severity": "error", "field": "/note"}]
+      }
+    },
+    {
+      "name": "never-written",
+      "covers": "a service that never wrote its file never became ready, with no diagnostic",
+      "input": {"json": {"known": ["fake-secret-value"], "checks": [null, null]}},
+      "expected": {"ready": null, "at_check": null, "diagnostics": []}
+    }
+  ]
+}

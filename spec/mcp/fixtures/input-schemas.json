@@ -1,0 +1,468 @@
+{
+  "tool_surface": 1,
+  "cases": [
+    {
+      "name": "root-list-input",
+      "covers": "params that are a reference, reaching a definition: the page definition is carried into the tool's own $defs",
+      "input": {
+        "json": {
+          "tool": "root_list"
+        }
+      },
+      "expected": {
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "page": {
+              "$ref": "#/$defs/page"
+            }
+          },
+          "additionalProperties": false,
+          "$defs": {
+            "page": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 200,
+                  "default": 50
+                },
+                "cursor": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "example-remove-input",
+      "covers": "a deduplicated operation: request_id is added as a required member with the envelope's definition",
+      "input": {
+        "json": {
+          "tool": "example_remove"
+        }
+      },
+      "expected": {
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "command",
+            "case",
+            "expected_examples_revision",
+            "request_id"
+          ],
+          "properties": {
+            "command": {
+              "$ref": "#/$defs/command_ref"
+            },
+            "case": {
+              "$ref": "#/$defs/case_name"
+            },
+            "expected_examples_revision": {
+              "$ref": "#/$defs/revision"
+            },
+            "request_id": {
+              "$ref": "#/$defs/request_id"
+            }
+          },
+          "additionalProperties": false,
+          "$defs": {
+            "case_name": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+            },
+            "command_ref": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "request_id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+            },
+            "revision": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "client-enroll-status-input",
+      "covers": "a member the adapter supplies is removed from properties and from required",
+      "input": {
+        "json": {
+          "tool": "client_enroll_status"
+        }
+      },
+      "expected": {
+        "inputSchema": {
+          "type": "object",
+          "required": [],
+          "properties": {
+            "wait_ms": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 30000,
+              "default": 0
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "name": "example-remove-output",
+      "covers": "outputSchema is the tool result body with result replaced by the operation's result",
+      "input": {
+        "json": {
+          "tool": "example_remove"
+        }
+      },
+      "expected": {
+        "outputSchema": {
+          "type": "object",
+          "required": [
+            "ok",
+            "result",
+            "error",
+            "request_id",
+            "deduplicated"
+          ],
+          "properties": {
+            "ok": {
+              "type": "boolean"
+            },
+            "result": {
+              "type": "object",
+              "required": [
+                "command_id",
+                "case",
+                "examples_revision"
+              ],
+              "properties": {
+                "command_id": {
+                  "$ref": "#/$defs/command_id"
+                },
+                "case": {
+                  "$ref": "#/$defs/case_name"
+                },
+                "examples_revision": {
+                  "$ref": "#/$defs/nullable_revision"
+                }
+              },
+              "additionalProperties": false
+            },
+            "error": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/error"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "request_id": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/request_id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "deduplicated": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "ok": {
+                    "const": true
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "error": {
+                    "type": "null"
+                  },
+                  "result": {
+                    "type": "object"
+                  }
+                }
+              },
+              "else": {
+                "properties": {
+                  "error": {
+                    "type": "object"
+                  },
+                  "result": {
+                    "type": "null"
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "request_id": {
+                    "type": "null"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "deduplicated": {
+                    "type": "null"
+                  }
+                }
+              },
+              "else": {
+                "properties": {
+                  "deduplicated": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          ],
+          "$defs": {
+            "case_name": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+            },
+            "command_id": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "diagnostic": {
+              "type": "object",
+              "required": [
+                "code",
+                "severity",
+                "message",
+                "field",
+                "spans"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "severity": {
+                  "enum": [
+                    "error",
+                    "warning",
+                    "note"
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "field": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^(/.*)?$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "spans": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/span"
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "error": {
+              "type": "object",
+              "required": [
+                "code",
+                "message",
+                "field",
+                "spans",
+                "diagnostics",
+                "retryable",
+                "next_step",
+                "details"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "field": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^(/.*)?$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "spans": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/span"
+                  }
+                },
+                "diagnostics": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/diagnostic"
+                  }
+                },
+                "retryable": {
+                  "type": "boolean"
+                },
+                "next_step": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/next_step"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "details": {
+                  "type": "object"
+                }
+              },
+              "additionalProperties": false
+            },
+            "next_step": {
+              "type": "object",
+              "required": [
+                "action",
+                "text",
+                "command"
+              ],
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z_]*$"
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "command": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "nullable_revision": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/revision"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "position": {
+              "type": "object",
+              "required": [
+                "line",
+                "column",
+                "offset"
+              ],
+              "properties": {
+                "line": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "column": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "offset": {
+                  "$ref": "#/$defs/count"
+                }
+              },
+              "additionalProperties": false
+            },
+            "request_id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+            },
+            "revision": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$"
+            },
+            "span": {
+              "type": "object",
+              "required": [
+                "source",
+                "start",
+                "end"
+              ],
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "start": {
+                  "$ref": "#/$defs/position"
+                },
+                "end": {
+                  "$ref": "#/$defs/position"
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      }
+    }
+  ]
+}

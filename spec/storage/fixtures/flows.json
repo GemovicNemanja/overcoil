@@ -1,0 +1,240 @@
+{
+  "user_version": 22,
+  "description": "Rows of the flow tables written to a fresh store at version 22, against the rules their constraints hold (transactions.md, flows). Every case first writes the document's base rows, then its own rows in order, each as one insert, or as one update when it has set and where in place of values; expected.refused_at is the index of the first of its rows the store refuses, every row before it accepted, or null when every row is accepted, and expected.constraint the kind of constraint that refuses it: check, unique, primary_key or trigger. A value whose column ends in _hex is the column without the suffix, as bytes written in hexadecimal.",
+  "base": [
+    {"table": "principals", "values": {"principal_id": "prn_01j8x3n1b3c5d7e9f1g3h5j7k9", "name": "local", "kind": "cli", "display_name": "Local", "client_version": "test", "claimed_info_json": "{}", "key_hex": "0000000000000000000000000000000000000000000000000000000000000000", "created_at": 1000000000000}},
+    {"table": "command_revisions", "values": {"command_id": "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d", "full_file_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "origin": "external", "written_by": null, "first_observed_at": 1000000000000, "source_bytes": 0, "source": null, "source_expired_at": 1000000000000}},
+    {"table": "policy_chains", "values": {"chain_id": 1, "started_at": 1000000000000, "replaced_at": null, "replaced_cause": null}},
+    {"table": "policy_records", "values": {"chain_id": 1, "seq": 1, "record_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "record_json": "{\"payload\":{\"kind\":\"admission\"}}"}},
+    {"table": "runs", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "command_id": "9d3c1e2a-4b5f-4c6d-8e7f-0a1b2c3d4e5f", "root_id": "root_01j8x3n1b3c5d7e9f1g3h5j7k9", "path": "one.md", "name": "one", "requested_by": "principal", "principal_id": "prn_01j8x3n1b3c5d7e9f1g3h5j7k9", "state": "running", "requested_at": 1000000000000, "full_file_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "executable_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "schema_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "inputs_json": "{}", "last_output_seq": 0, "request_id": "req-1"}},
+    {"table": "flow_runs", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "deadline_boot": "boot-1", "deadline_continuous_ms": 60000, "deadline_at": 1000000060000, "deadline_stopped_at": null, "continued_past_failure": null}},
+    {"table": "flow_captures", "values": {"flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "command_id": "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d", "full_file_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}},
+    {"table": "runs", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m1", "command_id": "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d", "root_id": "root_01j8x3n1b3c5d7e9f1g3h5j7k9", "path": "one.md", "name": "one", "requested_by": "flow", "principal_id": null, "state": "running", "requested_at": 1000000000000, "full_file_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "executable_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "schema_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "inputs_json": "{}", "last_output_seq": 0}},
+    {"table": "flow_steps", "values": {"flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "scan", "items_json": "[]", "lane": "pending", "began_at": null}},
+    {"table": "flow_step_runs", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m1", "flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "scan", "items_json": "[]", "attempt": 1, "claim": 1, "detached": 0}},
+    {"table": "flow_steps", "set": {"lane": "active", "began_at": 1000000000000, "active_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m1"}, "where": {"flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "scan", "items_json": "[]"}},
+    {"table": "runs", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m4", "command_id": "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d", "root_id": "root_01j8x3n1b3c5d7e9f1g3h5j7k9", "path": "one.md", "name": "one", "requested_by": "flow", "principal_id": null, "state": "running", "requested_at": 1000000000000, "full_file_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "executable_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "schema_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "inputs_json": "{}", "last_output_seq": 0}},
+    {"table": "flow_steps", "values": {"flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "watch", "items_json": "[]", "lane": "pending", "began_at": null}},
+    {"table": "flow_step_runs", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m4", "flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "watch", "items_json": "[]", "attempt": 1, "claim": 1, "detached": 0}},
+    {"table": "flow_steps", "set": {"lane": "active", "began_at": 1000000000000, "active_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m4"}, "where": {"flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "watch", "items_json": "[]"}},
+    {"table": "poll_attempts", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m4", "attempt": 1, "claim": 1, "dispatch": 1, "state": "succeeded", "claimed_at": 1000000000000, "started_at": 1000000000000, "ended_at": 1000000000000, "until_held": 0}},
+    {"table": "flow_steps", "values": {"flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "fan", "items_json": "[0]", "lane": "pending", "began_at": null}},
+    {"table": "flow_steps", "values": {"flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "fan", "items_json": "[1]", "lane": "pending", "began_at": null}},
+    {"table": "flow_steps", "values": {"flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "remove", "items_json": "[]", "lane": "settled", "began_at": 1000000000000, "settled": "offered", "reason": "person_offer", "failed": 0, "settled_at": 1000000000000}},
+    {"table": "offers", "values": {"offer_id": "ofr_01j8x3n1b3c5d7e9f1g3h5j7m1", "flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "remove", "items_json": "[]", "command_id": "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d", "generation": 2, "inputs_json": "{}", "state": "open", "made_at": 1000000000000, "expires_boot": "boot-1", "expires_continuous_ms": 5000, "expires_at": 1000086400000}}
+  ],
+  "cases": [
+    {
+      "name": "a-claim-is-made-once",
+      "covers": "a claim's identity, its flow run, step, items, attempt and claim, is unique, so no claim is made twice",
+      "input": {"json": {"rows": [
+        {"table": "runs", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m2", "command_id": "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d", "root_id": "root_01j8x3n1b3c5d7e9f1g3h5j7k9", "path": "one.md", "name": "one", "requested_by": "flow", "principal_id": null, "state": "queued", "requested_at": 1000000000000, "full_file_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "executable_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "schema_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "inputs_json": "{}", "last_output_seq": 0}},
+        {"table": "flow_step_runs", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m2", "flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "fan", "items_json": "[0]", "attempt": 1, "claim": 1, "detached": 0}},
+        {"table": "runs", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m3", "command_id": "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d", "root_id": "root_01j8x3n1b3c5d7e9f1g3h5j7k9", "path": "one.md", "name": "one", "requested_by": "flow", "principal_id": null, "state": "queued", "requested_at": 1000000000000, "full_file_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "executable_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "schema_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "inputs_json": "{}", "last_output_seq": 0}},
+        {"table": "flow_step_runs", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m3", "flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "fan", "items_json": "[0]", "attempt": 1, "claim": 1, "detached": 0}}
+      ]}},
+      "expected": {"refused_at": 3, "constraint": "unique"}
+    },
+    {
+      "name": "the-next-claim-is-a-new-identity",
+      "covers": "an instance whose run ended before its boundary without settling it is claimed again under the next claim",
+      "input": {"json": {"rows": [
+        {"table": "runs", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m2", "command_id": "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d", "root_id": "root_01j8x3n1b3c5d7e9f1g3h5j7k9", "path": "one.md", "name": "one", "requested_by": "flow", "principal_id": null, "state": "cancelled", "requested_at": 1000000000000, "full_file_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "executable_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "schema_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "inputs_json": "{}", "last_output_seq": 0, "cancel_requested_at": 1000000000000, "cancel_before_dispatch": 1, "ended_at": 1000000000000}},
+        {"table": "flow_step_runs", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m2", "flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "fan", "items_json": "[0]", "attempt": 1, "claim": 1, "detached": 0}},
+        {"table": "runs", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m3", "command_id": "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d", "root_id": "root_01j8x3n1b3c5d7e9f1g3h5j7k9", "path": "one.md", "name": "one", "requested_by": "flow", "principal_id": null, "state": "queued", "requested_at": 1000000000000, "full_file_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "executable_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "schema_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "inputs_json": "{}", "last_output_seq": 0}},
+        {"table": "flow_step_runs", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m3", "flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "fan", "items_json": "[0]", "attempt": 1, "claim": 2, "detached": 0}}
+      ]}},
+      "expected": {"refused_at": null, "constraint": null}
+    },
+    {
+      "name": "a-waiting-step-opened-again-repeats-no-claim",
+      "covers": "a waiting step parked again after its opened run's confirmation ended takes the next claim when it is opened again, since its first claim's identity is refused",
+      "input": {"json": {"rows": [
+        {"table": "flow_steps", "values": {"flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "approve", "items_json": "[]", "lane": "parked", "began_at": 1000000000000, "parked_on": "person", "parked_at": 1000000000000, "until_boot": "boot-1", "until_continuous_ms": 9000, "until_at": 1000000009000}},
+        {"table": "runs", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m2", "command_id": "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d", "root_id": "root_01j8x3n1b3c5d7e9f1g3h5j7k9", "path": "one.md", "name": "one", "requested_by": "flow", "principal_id": null, "state": "rejected", "requested_at": 1000000000000, "full_file_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "executable_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "schema_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "inputs_json": "{}", "last_output_seq": 0, "rejection_json": "{}", "ended_at": 1000000000000}},
+        {"table": "flow_step_runs", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m2", "flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "approve", "items_json": "[]", "attempt": 1, "claim": 1, "detached": 0}},
+        {"table": "runs", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m3", "command_id": "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d", "root_id": "root_01j8x3n1b3c5d7e9f1g3h5j7k9", "path": "one.md", "name": "one", "requested_by": "flow", "principal_id": null, "state": "awaiting_confirmation", "requested_at": 1000000000000, "full_file_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "executable_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "schema_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "inputs_json": "{}", "last_output_seq": 0}},
+        {"table": "flow_step_runs", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m3", "flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "approve", "items_json": "[]", "attempt": 1, "claim": 1, "detached": 0}}
+      ]}},
+      "expected": {"refused_at": 4, "constraint": "unique"}
+    },
+    {
+      "name": "a-retry-is-the-next-attempt",
+      "covers": "a retry is the next attempt, claim 1, and an attempt past the four a step can have is refused",
+      "input": {"json": {"rows": [
+        {"table": "runs", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m2", "command_id": "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d", "root_id": "root_01j8x3n1b3c5d7e9f1g3h5j7k9", "path": "one.md", "name": "one", "requested_by": "flow", "principal_id": null, "state": "queued", "requested_at": 1000000000000, "full_file_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "executable_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "schema_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "inputs_json": "{}", "last_output_seq": 0}},
+        {"table": "flow_step_runs", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m2", "flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "fan", "items_json": "[1]", "attempt": 2, "claim": 1, "detached": 0}},
+        {"table": "runs", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m3", "command_id": "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d", "root_id": "root_01j8x3n1b3c5d7e9f1g3h5j7k9", "path": "one.md", "name": "one", "requested_by": "flow", "principal_id": null, "state": "queued", "requested_at": 1000000000000, "full_file_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "executable_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "schema_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "inputs_json": "{}", "last_output_seq": 0}},
+        {"table": "flow_step_runs", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m3", "flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "fan", "items_json": "[1]", "attempt": 5, "claim": 1, "detached": 0}}
+      ]}},
+      "expected": {"refused_at": 3, "constraint": "check"}
+    },
+    {
+      "name": "an-instance-in-flight-takes-no-second-claim",
+      "covers": "no step run is recorded for an instance while it holds a run in flight, a retry's included",
+      "input": {"json": {"rows": [
+        {"table": "runs", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m2", "command_id": "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d", "root_id": "root_01j8x3n1b3c5d7e9f1g3h5j7k9", "path": "one.md", "name": "one", "requested_by": "flow", "principal_id": null, "state": "queued", "requested_at": 1000000000000, "full_file_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "executable_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "schema_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "inputs_json": "{}", "last_output_seq": 0}},
+        {"table": "flow_step_runs", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m2", "flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "scan", "items_json": "[]", "attempt": 2, "claim": 1, "detached": 0}}
+      ]}},
+      "expected": {"refused_at": 1, "constraint": "trigger"}
+    },
+    {
+      "name": "a-run-in-flight-is-not-replaced",
+      "covers": "an instance's run in flight can be cleared when it ends, never replaced by another",
+      "input": {"json": {"rows": [
+        {"table": "runs", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m2", "command_id": "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d", "root_id": "root_01j8x3n1b3c5d7e9f1g3h5j7k9", "path": "one.md", "name": "one", "requested_by": "flow", "principal_id": null, "state": "queued", "requested_at": 1000000000000, "full_file_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "executable_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "schema_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "inputs_json": "{}", "last_output_seq": 0}},
+        {"table": "flow_steps", "set": {"active_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m2"}, "where": {"flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "scan", "items_json": "[]"}}
+      ]}},
+      "expected": {"refused_at": 1, "constraint": "trigger"}
+    },
+    {
+      "name": "an-active-instance-names-its-run-in-flight",
+      "covers": "an instance is active exactly while it holds a run in flight",
+      "input": {"json": {"rows": [
+        {"table": "flow_steps", "values": {"flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "report", "items_json": "[]", "lane": "active", "began_at": 1000000000000}}
+      ]}},
+      "expected": {"refused_at": 0, "constraint": "check"}
+    },
+    {
+      "name": "one-run-in-flight-is-one-instances",
+      "covers": "a run in flight belongs to one instance",
+      "input": {"json": {"rows": [
+        {"table": "flow_steps", "values": {"flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "fan_more", "items_json": "[]", "lane": "active", "began_at": 1000000000000, "active_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m1"}}
+      ]}},
+      "expected": {"refused_at": 0, "constraint": "unique"}
+    },
+    {
+      "name": "a-poll-has-one-attempt-in-flight",
+      "covers": "a poll's run holds at most one attempt record in flight: a second one queued beside a running one is refused",
+      "input": {"json": {"rows": [
+        {"table": "poll_attempts", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m4", "attempt": 2, "claim": 1, "state": "running", "dispatch": 2, "claimed_at": 1000000000000}},
+        {"table": "poll_attempts", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m4", "attempt": 3, "claim": 1, "state": "queued", "claimed_at": 1000000000000}}
+      ]}},
+      "expected": {"refused_at": 1, "constraint": "unique"}
+    },
+    {
+      "name": "a-poll-attempt-is-claimed-again-after-a-restart",
+      "covers": "an attempt record a restart cancelled is claimed again under the next claim of the same attempt",
+      "input": {"json": {"rows": [
+        {"table": "poll_attempts", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m4", "attempt": 2, "claim": 1, "state": "cancelled", "claimed_at": 1000000000000, "ended_at": 1000000000000}},
+        {"table": "poll_attempts", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m4", "attempt": 2, "claim": 2, "state": "queued", "claimed_at": 1000000000000}}
+      ]}},
+      "expected": {"refused_at": null, "constraint": null}
+    },
+    {
+      "name": "a-later-poll-dispatch-rests-on-the-scope",
+      "covers": "a poll's later attempt has its own dispatch record, and a scope, never a confirmation, lets it through",
+      "input": {"json": {"rows": [
+        {"table": "dispatch_records", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m4", "dispatch": 1, "fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "decided_at": 1000000000000, "basis_json": "{}", "confirmation_id": null, "scope_used": 1, "chain_id": 1, "chain_head_seq": 1, "chain_head_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "invocation_json": "{}"}},
+        {"table": "dispatch_records", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m4", "dispatch": 2, "fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "decided_at": 1000000000000, "basis_json": "{}", "confirmation_id": null, "scope_used": 1, "chain_id": 1, "chain_head_seq": 1, "chain_head_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "invocation_json": "{}"}},
+        {"table": "dispatch_records", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m4", "dispatch": 3, "fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "decided_at": 1000000000000, "basis_json": "{}", "confirmation_id": "cfm_01j8x3n1b3c5d7e9f1g3h5j7m1", "scope_used": 0, "chain_id": 1, "chain_head_seq": 1, "chain_head_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "invocation_json": "{}"}}
+      ]}},
+      "expected": {"refused_at": 2, "constraint": "check"}
+    },
+    {
+      "name": "an-instance-offers-once",
+      "covers": "an instance makes at most one offer",
+      "input": {"json": {"rows": [
+        {"table": "offers", "values": {"offer_id": "ofr_01j8x3n1b3c5d7e9f1g3h5j7m2", "flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "remove", "items_json": "[]", "command_id": "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d", "generation": 2, "inputs_json": "{}", "state": "open", "made_at": 1000000000000, "expires_boot": "boot-1", "expires_continuous_ms": 5000, "expires_at": 1000086400000}}
+      ]}},
+      "expected": {"refused_at": 0, "constraint": "unique"}
+    },
+    {
+      "name": "a-taken-offer-names-its-run",
+      "covers": "an offer is taken in the commit that records its run, and names it",
+      "input": {"json": {"rows": [
+        {"table": "offers", "values": {"offer_id": "ofr_01j8x3n1b3c5d7e9f1g3h5j7m2", "flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "fan", "items_json": "[0]", "command_id": "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d", "generation": 2, "inputs_json": "{}", "state": "taken", "made_at": 1000000000000, "expires_boot": "boot-1", "expires_continuous_ms": 5000, "expires_at": 1000086400000, "closed_at": 1000000000000}}
+      ]}},
+      "expected": {"refused_at": 0, "constraint": "check"}
+    },
+    {
+      "name": "an-open-offer-is-not-closed",
+      "covers": "only a closed offer has closed_at",
+      "input": {"json": {"rows": [
+        {"table": "offers", "values": {"offer_id": "ofr_01j8x3n1b3c5d7e9f1g3h5j7m2", "flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "fan", "items_json": "[0]", "command_id": "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d", "generation": 2, "inputs_json": "{}", "state": "open", "made_at": 1000000000000, "expires_boot": "boot-1", "expires_continuous_ms": 5000, "expires_at": 1000086400000, "closed_at": 1000000000000}}
+      ]}},
+      "expected": {"refused_at": 0, "constraint": "check"}
+    },
+    {
+      "name": "a-lease-integer-has-one-holder",
+      "covers": "an integer is held by one live item under one lease name, across every flow, and the same integer under another name is free",
+      "input": {"json": {"rows": [
+        {"table": "flow_leases", "values": {"name": "port", "value": 8080, "flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "scope": "fan", "items_json": "[0]", "taken_at": 1000000000000}},
+        {"table": "flow_leases", "values": {"name": "slot", "value": 8080, "flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "scope": "fan", "items_json": "[1]", "taken_at": 1000000000000}},
+        {"table": "flow_leases", "values": {"name": "port", "value": 8080, "flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "scope": "fan", "items_json": "[1]", "taken_at": 1000000000000}}
+      ]}},
+      "expected": {"refused_at": 2, "constraint": "primary_key"}
+    },
+    {
+      "name": "a-deduplicated-hand-off-names-the-key-holder",
+      "covers": "an instance skipped as deduplicated names the run or the offer that holds its key, and only one of them",
+      "input": {"json": {"rows": [
+        {"table": "flow_steps", "values": {"flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "handoff", "items_json": "[0]", "lane": "settled", "began_at": 1000000000000, "settled": "skipped", "reason": "deduplicated", "failed": 0, "settled_at": 1000000000000, "duplicate_of_offer_id": "ofr_01j8x3n1b3c5d7e9f1g3h5j7m1"}},
+        {"table": "flow_steps", "values": {"flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "handoff", "items_json": "[1]", "lane": "settled", "began_at": 1000000000000, "settled": "skipped", "reason": "deduplicated", "failed": 0, "settled_at": 1000000000000}}
+      ]}},
+      "expected": {"refused_at": 1, "constraint": "check"}
+    },
+    {
+      "name": "a-deduplicated-hand-off-names-one-holder",
+      "covers": "naming both a run and an offer as the holder is refused",
+      "input": {"json": {"rows": [
+        {"table": "flow_steps", "values": {"flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "handoff", "items_json": "[]", "lane": "settled", "began_at": 1000000000000, "settled": "skipped", "reason": "deduplicated", "failed": 0, "settled_at": 1000000000000, "duplicate_of_offer_id": "ofr_01j8x3n1b3c5d7e9f1g3h5j7m1", "duplicate_of_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m1"}}
+      ]}},
+      "expected": {"refused_at": 0, "constraint": "check"}
+    },
+    {
+      "name": "a-parked-instance-has-its-end",
+      "covers": "a park is written with its end as clock readings, and a park with none is refused",
+      "input": {"json": {"rows": [
+        {"table": "flow_steps", "values": {"flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "approve", "items_json": "[]", "lane": "parked", "began_at": 1000000000000, "parked_on": "person", "parked_at": 1000000000000, "until_boot": "boot-1", "until_continuous_ms": 9000, "until_at": 1000000009000}},
+        {"table": "flow_steps", "values": {"flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "later", "items_json": "[]", "lane": "parked", "began_at": 1000000000000, "parked_on": "next_attempt"}}
+      ]}},
+      "expected": {"refused_at": 1, "constraint": "check"}
+    },
+    {
+      "name": "a-step-run-has-no-request-id",
+      "covers": "the flow-run caller requests a step run with no request ID",
+      "input": {"json": {"rows": [
+        {"table": "runs", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m2", "command_id": "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d", "root_id": "root_01j8x3n1b3c5d7e9f1g3h5j7k9", "path": "one.md", "name": "one", "requested_by": "flow", "principal_id": null, "state": "queued", "requested_at": 1000000000000, "full_file_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "executable_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "schema_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "inputs_json": "{}", "last_output_seq": 0, "request_id": "req-2"}}
+      ]}},
+      "expected": {"refused_at": 0, "constraint": "check"}
+    },
+    {
+      "name": "a-detached-run-carries-its-key",
+      "covers": "a detached run keeps its hand-off's key, and only a detached run has one",
+      "input": {"json": {"rows": [
+        {"table": "runs", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m2", "command_id": "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d", "root_id": "root_01j8x3n1b3c5d7e9f1g3h5j7k9", "path": "one.md", "name": "one", "requested_by": "flow", "principal_id": null, "state": "queued", "requested_at": 1000000000000, "full_file_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "executable_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "schema_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "inputs_json": "{}", "last_output_seq": 0}},
+        {"table": "flow_step_runs", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m2", "flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "fan", "items_json": "[0]", "attempt": 1, "claim": 1, "detached": 1, "dedupe_key": "412"}},
+        {"table": "runs", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m3", "command_id": "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d", "root_id": "root_01j8x3n1b3c5d7e9f1g3h5j7k9", "path": "one.md", "name": "one", "requested_by": "flow", "principal_id": null, "state": "queued", "requested_at": 1000000000000, "full_file_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "executable_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "schema_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "inputs_json": "{}", "last_output_seq": 0}},
+        {"table": "flow_step_runs", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m3", "flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "fan", "items_json": "[1]", "attempt": 1, "claim": 1, "detached": 1}}
+      ]}},
+      "expected": {"refused_at": 3, "constraint": "check"}
+    },
+    {
+      "name": "an-instance-begins-when-it-leaves-pending",
+      "covers": "a pending instance may not have begun, and one that left pending has its began_at",
+      "input": {"json": {"rows": [
+        {"table": "flow_steps", "values": {"flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "report", "items_json": "[]", "lane": "pending", "began_at": null}},
+        {"table": "flow_steps", "values": {"flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "later", "items_json": "[]", "lane": "settled", "began_at": null, "settled": "skipped", "reason": "condition", "failed": 0, "settled_at": 1000000000000}}
+      ]}},
+      "expected": {"refused_at": 1, "constraint": "check"}
+    },
+    {
+      "name": "an-items-path-is-an-array",
+      "covers": "an instance's items path is a JSON array",
+      "input": {"json": {"rows": [
+        {"table": "flow_steps", "values": {"flow_run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m0", "step": "report", "items_json": "0", "lane": "pending", "began_at": 1000000000000}}
+      ]}},
+      "expected": {"refused_at": 0, "constraint": "check"}
+    },
+    {
+      "name": "a-flow-adds-its-values-to-the-older-constraints",
+      "covers": "a flow's run ends with a composed result, and its step run's unkept artifact is removed with flow_ended",
+      "input": {"json": {"rows": [
+        {"table": "runs", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m2", "command_id": "9d3c1e2a-4b5f-4c6d-8e7f-0a1b2c3d4e5f", "root_id": "root_01j8x3n1b3c5d7e9f1g3h5j7k9", "path": "one.md", "name": "one", "requested_by": "principal", "principal_id": "prn_01j8x3n1b3c5d7e9f1g3h5j7k9", "state": "succeeded", "requested_at": 1000000000000, "full_file_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "executable_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "schema_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "inputs_json": "{}", "last_output_seq": 0, "result_file": "composed", "result_status": "complete", "ended_at": 1000000000000}},
+        {"table": "artifacts", "values": {"run_id": "run_01j8x3n1b3c5d7e9f1g3h5j7m1", "path": "notes.txt", "size_bytes": 1, "media_type": null, "admitted_at": 1000000000000, "expires_at": null, "removed_at": 1000000000000, "removal_reason": "flow_ended"}}
+      ]}},
+      "expected": {"refused_at": null, "constraint": null}
+    }
+  ]
+}

@@ -1,0 +1,187 @@
+{
+  "user_version": 27,
+  "cases": [
+    {
+      "name": "run-at-the-age-limit-keeps-its-payloads",
+      "covers": "the age limit is inclusive: a run exactly max_age old is kept",
+      "input": {
+        "json": {
+          "now": 1000000000000,
+          "limits": {"run_max_age_ms": 86400000, "run_max_count": 10, "run_max_output_bytes": 1000000, "dedup_window_ms": 86400000},
+          "command_settings": {},
+          "runs": [
+            {"run_id": "run_01j8x3m0a2b4c6d8e0f2g4h6j8", "command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "state": "succeeded", "ended_at": 999913600000, "output_bytes": 10, "has_payloads": true, "artifacts": []}
+          ],
+          "dedup": []
+        }
+      },
+      "expected": {"payloads_removed": [], "artifacts_removed": [], "dedup_removed": [], "rows_deleted": []}
+    },
+    {
+      "name": "run-one-millisecond-past-the-age-limit-loses-its-payloads",
+      "covers": "the age limit: a run older than max_age loses output and result, and keeps its row",
+      "input": {
+        "json": {
+          "now": 1000000000000,
+          "limits": {"run_max_age_ms": 86400000, "run_max_count": 10, "run_max_output_bytes": 1000000, "dedup_window_ms": 86400000},
+          "command_settings": {},
+          "runs": [
+            {"run_id": "run_01j8x3m0a2b4c6d8e0f2g4h6j8", "command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "state": "succeeded", "ended_at": 999913599999, "output_bytes": 10, "has_payloads": true, "artifacts": []}
+          ],
+          "dedup": []
+        }
+      },
+      "expected": {"payloads_removed": ["run_01j8x3m0a2b4c6d8e0f2g4h6j8"], "artifacts_removed": [], "dedup_removed": [], "rows_deleted": ["output_chunks"]}
+    },
+    {
+      "name": "newest-runs-within-the-count-keep-their-payloads",
+      "covers": "the count limit: the newest max_count terminal runs keep payloads and the next loses them",
+      "input": {
+        "json": {
+          "now": 1000000000000,
+          "limits": {"run_max_age_ms": 86400000, "run_max_count": 2, "run_max_output_bytes": 1000000, "dedup_window_ms": 86400000},
+          "command_settings": {},
+          "runs": [
+            {"run_id": "run_01j8x3m0a2b4c6d8e0f2g4h6j8", "command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "state": "succeeded", "ended_at": 999999000000, "output_bytes": 10, "has_payloads": true, "artifacts": []},
+            {"run_id": "run_01j8x3m0a2b4c6d8e0f2g4h6j9", "command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "state": "failed", "ended_at": 999998000000, "output_bytes": 10, "has_payloads": true, "artifacts": []},
+            {"run_id": "run_01j8x3m0a2b4c6d8e0f2g4h6ja", "command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "state": "succeeded", "ended_at": 999997000000, "output_bytes": 10, "has_payloads": true, "artifacts": []}
+          ],
+          "dedup": []
+        }
+      },
+      "expected": {"payloads_removed": ["run_01j8x3m0a2b4c6d8e0f2g4h6ja"], "artifacts_removed": [], "dedup_removed": [], "rows_deleted": ["output_chunks"]}
+    },
+    {
+      "name": "output-budget-at-the-limit-keeps-and-over-it-loses",
+      "covers": "the output budget: the run whose bytes push the kept total past the budget loses, and every older run with it",
+      "input": {
+        "json": {
+          "now": 1000000000000,
+          "limits": {"run_max_age_ms": 86400000, "run_max_count": 10, "run_max_output_bytes": 100, "dedup_window_ms": 86400000},
+          "command_settings": {},
+          "runs": [
+            {"run_id": "run_01j8x3m0a2b4c6d8e0f2g4h6j8", "command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "state": "succeeded", "ended_at": 999999000000, "output_bytes": 60, "has_payloads": true, "artifacts": []},
+            {"run_id": "run_01j8x3m0a2b4c6d8e0f2g4h6j9", "command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "state": "succeeded", "ended_at": 999998000000, "output_bytes": 40, "has_payloads": true, "artifacts": []},
+            {"run_id": "run_01j8x3m0a2b4c6d8e0f2g4h6ja", "command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "state": "succeeded", "ended_at": 999997000000, "output_bytes": 1, "has_payloads": true, "artifacts": []},
+            {"run_id": "run_01j8x3m0a2b4c6d8e0f2g4h6jb", "command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "state": "succeeded", "ended_at": 999996000000, "output_bytes": 0, "has_payloads": true, "artifacts": []}
+          ],
+          "dedup": []
+        }
+      },
+      "expected": {"payloads_removed": ["run_01j8x3m0a2b4c6d8e0f2g4h6ja", "run_01j8x3m0a2b4c6d8e0f2g4h6jb"], "artifacts_removed": [], "dedup_removed": [], "rows_deleted": ["output_chunks"]}
+    },
+    {
+      "name": "tighter-command-limit-wins",
+      "covers": "a per-command reduction applies to that command's runs and to no other",
+      "input": {
+        "json": {
+          "now": 1000000000000,
+          "limits": {"run_max_age_ms": 86400000, "run_max_count": 10, "run_max_output_bytes": 1000000, "dedup_window_ms": 86400000},
+          "command_settings": {"8730cfc7-f70a-4e48-b37f-bff7d321c5e0": {"run_max_age_ms": 3600000}},
+          "runs": [
+            {"run_id": "run_01j8x3m0a2b4c6d8e0f2g4h6j8", "command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "state": "succeeded", "ended_at": 999996000000, "output_bytes": 10, "has_payloads": true, "artifacts": []},
+            {"run_id": "run_01j8x3m0a2b4c6d8e0f2g4h6j9", "command_id": "2d5b4c68-1f7e-4a2b-9c3d-4e5f6a7b8c9d", "state": "succeeded", "ended_at": 999996000000, "output_bytes": 10, "has_payloads": true, "artifacts": []}
+          ],
+          "dedup": []
+        }
+      },
+      "expected": {"payloads_removed": ["run_01j8x3m0a2b4c6d8e0f2g4h6j8"], "artifacts_removed": [], "dedup_removed": [], "rows_deleted": ["output_chunks"]}
+    },
+    {
+      "name": "looser-command-limit-has-no-effect",
+      "covers": "a per-command value above the global one is ignored: the global limit still applies",
+      "input": {
+        "json": {
+          "now": 1000000000000,
+          "limits": {"run_max_age_ms": 3600000, "run_max_count": 10, "run_max_output_bytes": 1000000, "dedup_window_ms": 86400000},
+          "command_settings": {"8730cfc7-f70a-4e48-b37f-bff7d321c5e0": {"run_max_age_ms": 86400000}},
+          "runs": [
+            {"run_id": "run_01j8x3m0a2b4c6d8e0f2g4h6j8", "command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "state": "succeeded", "ended_at": 999996000000, "output_bytes": 10, "has_payloads": true, "artifacts": []}
+          ],
+          "dedup": []
+        }
+      },
+      "expected": {"payloads_removed": ["run_01j8x3m0a2b4c6d8e0f2g4h6j8"], "artifacts_removed": [], "dedup_removed": [], "rows_deleted": ["output_chunks"]}
+    },
+    {
+      "name": "run-that-has-not-ended-is-never-pruned",
+      "covers": "only terminal runs are walked: a running run older than every limit keeps everything",
+      "input": {
+        "json": {
+          "now": 1000000000000,
+          "limits": {"run_max_age_ms": 1000, "run_max_count": 1, "run_max_output_bytes": 1, "dedup_window_ms": 86400000},
+          "command_settings": {},
+          "runs": [
+            {"run_id": "run_01j8x3m0a2b4c6d8e0f2g4h6j8", "command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "state": "running", "ended_at": null, "output_bytes": 500, "has_payloads": true, "artifacts": []}
+          ],
+          "dedup": []
+        }
+      },
+      "expected": {"payloads_removed": [], "artifacts_removed": [], "dedup_removed": [], "rows_deleted": []}
+    },
+    {
+      "name": "expired-artifact-is-removed-and-protected-one-stays",
+      "covers": "artifact expiry: a passed expires_at removes the bytes, a null expires_at is protected whatever the run's age",
+      "input": {
+        "json": {
+          "now": 1000000000000,
+          "limits": {"run_max_age_ms": 1000, "run_max_count": 10, "run_max_output_bytes": 1000000, "dedup_window_ms": 86400000},
+          "command_settings": {},
+          "runs": [
+            {"run_id": "run_01j8x3m0a2b4c6d8e0f2g4h6j8", "command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "state": "succeeded", "ended_at": 900000000000, "output_bytes": 10, "has_payloads": true, "artifacts": [
+              {"path": "report.md", "expires_at": 999999999999},
+              {"path": "kept.csv", "expires_at": null},
+              {"path": "later.json", "expires_at": 1000000000000}
+            ]}
+          ],
+          "dedup": []
+        }
+      },
+      "expected": {
+        "payloads_removed": ["run_01j8x3m0a2b4c6d8e0f2g4h6j8"],
+        "artifacts_removed": [{"run_id": "run_01j8x3m0a2b4c6d8e0f2g4h6j8", "path": "report.md"}],
+        "dedup_removed": [],
+        "rows_deleted": ["output_chunks"]
+      }
+    },
+    {
+      "name": "deduplication-record-at-the-window-stays-and-past-it-goes",
+      "covers": "the deduplication window is inclusive: a record exactly one window old is kept",
+      "input": {
+        "json": {
+          "now": 1000000000000,
+          "limits": {"run_max_age_ms": 86400000, "run_max_count": 10, "run_max_output_bytes": 1000000, "dedup_window_ms": 86400000},
+          "command_settings": {},
+          "runs": [],
+          "dedup": [
+            {"request_id": "at-the-window", "submitted_at": 999913600000},
+            {"request_id": "past-the-window", "submitted_at": 999913599999}
+          ]
+        }
+      },
+      "expected": {"payloads_removed": [], "artifacts_removed": [], "dedup_removed": ["past-the-window"], "rows_deleted": ["request_dedup"]}
+    },
+    {
+      "name": "everything-expired-deletes-no-evidence-row",
+      "covers": "the job removes payloads and transient rows only: runs, dispatch records and occurrences stay when every limit is exceeded",
+      "input": {
+        "json": {
+          "now": 1000000000000,
+          "limits": {"run_max_age_ms": 1000, "run_max_count": 1, "run_max_output_bytes": 1, "dedup_window_ms": 1000},
+          "command_settings": {},
+          "runs": [
+            {"run_id": "run_01j8x3m0a2b4c6d8e0f2g4h6j8", "command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "state": "succeeded", "ended_at": 900000000000, "output_bytes": 500, "has_payloads": true, "artifacts": [{"path": "old.txt", "expires_at": 900000000001}]},
+            {"run_id": "run_01j8x3m0a2b4c6d8e0f2g4h6j9", "command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "state": "cancelled", "ended_at": 800000000000, "output_bytes": 0, "has_payloads": true, "artifacts": []}
+          ],
+          "dedup": [{"request_id": "old", "submitted_at": 900000000000}]
+        }
+      },
+      "expected": {
+        "payloads_removed": ["run_01j8x3m0a2b4c6d8e0f2g4h6j8", "run_01j8x3m0a2b4c6d8e0f2g4h6j9"],
+        "artifacts_removed": [{"run_id": "run_01j8x3m0a2b4c6d8e0f2g4h6j8", "path": "old.txt"}],
+        "dedup_removed": ["old"],
+        "rows_deleted": ["output_chunks", "request_dedup"]
+      }
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "overcoil_result": 1,
+  "status": "incomplete",
+  "summary": "2 new errors; production source missing",
+  "deliverables": [{ "path": "report.md", "label": "Error report" }],
+  "checks": [
+    { "name": "all sources fetched", "ok": false, "evidence": "prod API returned 403" }
+  ],
+  "findings": []
+}

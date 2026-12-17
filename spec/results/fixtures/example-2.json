@@ -1,0 +1,364 @@
+{
+  "description": "Saved example cases read against version 2 commands: version 2 cases with json values and stubs, and the rules that relate a case to its command's kind, its flow's steps and its effects (examples.md). The catalogue holds every command the cases name and every child a flow names.",
+  "catalogue": [
+    {"file": "files/tidy-downloads.md"},
+    {"file": "files/list-old-files.md"},
+    {"file": "files/archive-files.md"},
+    {"file": "files/remove-files.md"},
+    {"file": "files/write-report.md"},
+    {"file": "files/post-note.md"},
+    {"file": "files/check-pages.md"},
+    {"file": "files/serve-site.md"},
+    {"file": "files/check-page.md"},
+    {"file": "files/summarize-checks.md"}
+  ],
+  "cases": [
+    {
+      "name": "flow-case",
+      "covers": "a flow case with a stub for every step that can run, each stub's defaults materialized",
+      "command": "tidy-downloads",
+      "folder": ["example.json"],
+      "input": {
+        "text": "{\"overcoil_example\":2,\"params\":{\"area\":\"downloads\"},\"steps\":{\"scan\":{\"outputs\":{\"files\":[\"a.log\"],\"count\":1,\"label\":\"old logs\"}},\"archive\":{\"outputs\":{\"archived\":1}},\"report\":{},\"note\":{}},\"expect\":[{\"check\":\"equals\",\"path\":\"/state\",\"value\":\"succeeded\"}]}"
+      },
+      "expected": {
+        "case": {
+          "overcoil_example": 2,
+          "params": {"area": "downloads"},
+          "steps": {
+            "scan": {
+              "run_state": "succeeded",
+              "task_status": "complete",
+              "summary": "",
+              "links": [],
+              "deliverables": [],
+              "outputs": {"files": ["a.log"], "count": 1, "label": "old logs"},
+              "ready": null
+            },
+            "archive": {
+              "run_state": "succeeded",
+              "task_status": "complete",
+              "summary": "",
+              "links": [],
+              "deliverables": [],
+              "outputs": {"archived": 1},
+              "ready": null
+            },
+            "report": {
+              "run_state": "succeeded",
+              "task_status": "complete",
+              "summary": "",
+              "links": [],
+              "deliverables": [],
+              "outputs": null,
+              "ready": null
+            },
+            "note": {
+              "run_state": "succeeded",
+              "task_status": "complete",
+              "summary": "",
+              "links": [],
+              "deliverables": [],
+              "outputs": null,
+              "ready": null
+            }
+          },
+          "expect": [{"check": "equals", "path": "/state", "value": "succeeded"}],
+          "verifier": null,
+          "repeat": 1
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "flow-case-with-item-stubs",
+      "covers": "a list of stubs for a step that fans out, and a readiness value on a service's stub",
+      "command": "check-pages",
+      "folder": ["example.json"],
+      "input": {
+        "text": "{\"overcoil_example\":2,\"params\":{\"pages\":[\"/\"]},\"steps\":{\"server\":{\"ready\":{\"port\":5181}},\"check\":{\"items\":[{\"outputs\":{\"ok\":true,\"page\":\"/\"}}]},\"summary\":{\"outputs\":{\"failed\":0}}},\"expect\":[{\"check\":\"equals\",\"path\":\"/outputs/failed\",\"value\":0}]}"
+      },
+      "expected": {
+        "case": {
+          "overcoil_example": 2,
+          "params": {"pages": ["/"]},
+          "steps": {
+            "server": {
+              "run_state": "succeeded",
+              "task_status": "complete",
+              "summary": "",
+              "links": [],
+              "deliverables": [],
+              "outputs": null,
+              "ready": {"port": 5181}
+            },
+            "check": {
+              "items": [
+                {
+                  "run_state": "succeeded",
+                  "task_status": "complete",
+                  "summary": "",
+                  "links": [],
+                  "deliverables": [],
+                  "outputs": {"ok": true, "page": "/"},
+                  "ready": null
+                }
+              ]
+            },
+            "summary": {
+              "run_state": "succeeded",
+              "task_status": "complete",
+              "summary": "",
+              "links": [],
+              "deliverables": [],
+              "outputs": {"failed": 0},
+              "ready": null
+            }
+          },
+          "expect": [{"check": "equals", "path": "/outputs/failed", "value": 0}],
+          "verifier": null,
+          "repeat": 1
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "json-value",
+      "covers": "a version 2 case gives a json parameter its value as itself",
+      "command": "archive-files",
+      "folder": ["example.json"],
+      "input": {
+        "text": "{\"overcoil_example\":2,\"params\":{\"files\":[\"a.log\",\"b.log\"],\"label\":\"logs\"},\"expect\":[{\"check\":\"equals\",\"path\":\"/outputs/archived\",\"value\":2}]}"
+      },
+      "expected": {
+        "case": {
+          "overcoil_example": 2,
+          "params": {"files": ["a.log", "b.log"], "label": "logs"},
+          "steps": {},
+          "expect": [{"check": "equals", "path": "/outputs/archived", "value": 2}],
+          "verifier": null,
+          "repeat": 1
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "external-with-dry-run",
+      "covers": "a version 1 case for a version 2 command declaring external effects and dry_run, which verification binds to true",
+      "command": "write-report",
+      "folder": ["example.json"],
+      "input": {
+        "text": "{\"overcoil_example\":1,\"params\":{\"archived\":2},\"expect\":[{\"check\":\"equals\",\"path\":\"/status\",\"value\":\"complete\"}]}"
+      },
+      "expected": {
+        "case": {
+          "overcoil_example": 1,
+          "params": {"archived": 2},
+          "expect": [{"check": "equals", "path": "/status", "value": "complete"}],
+          "verifier": null,
+          "repeat": 1
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "version-1-case-for-a-flow",
+      "covers": "example_kind_mismatch: a flow's case is version 2",
+      "command": "tidy-downloads",
+      "folder": ["example.json"],
+      "input": {
+        "text": "{\"overcoil_example\":1,\"params\":{\"area\":\"downloads\"},\"expect\":[{\"check\":\"equals\",\"path\":\"/state\",\"value\":\"succeeded\"}]}"
+      },
+      "expected": {
+        "case": null,
+        "diagnostics": [{"code": "example_kind_mismatch", "severity": "error", "field": null}]
+      }
+    },
+    {
+      "name": "steps-for-a-work-command",
+      "covers": "example_kind_mismatch: a command that runs a process takes no stubs",
+      "command": "list-old-files",
+      "folder": ["example.json"],
+      "input": {
+        "text": "{\"overcoil_example\":2,\"params\":{\"area\":\"downloads\",\"min_age_days\":30},\"steps\":{\"scan\":{}},\"expect\":[{\"check\":\"equals\",\"path\":\"/state\",\"value\":\"succeeded\"}]}"
+      },
+      "expected": {
+        "case": null,
+        "diagnostics": [{"code": "example_kind_mismatch", "severity": "error", "field": "/steps"}]
+      }
+    },
+    {
+      "name": "verifier-in-a-flow-case",
+      "covers": "example_kind_mismatch: a flow case names no verifier",
+      "command": "tidy-downloads",
+      "folder": ["example.json"],
+      "input": {
+        "text": "{\"overcoil_example\":2,\"params\":{\"area\":\"downloads\"},\"steps\":{\"scan\":{\"outputs\":{\"files\":[\"a.log\"],\"count\":1,\"label\":\"old logs\"}},\"archive\":{\"outputs\":{\"archived\":1}},\"report\":{},\"note\":{}},\"expect\":[{\"check\":\"equals\",\"path\":\"/state\",\"value\":\"succeeded\"}],\"verifier\":\"6a0f3c1e-2b4d-4e8a-9c5f-7d1e2a3b4ca5\"}"
+      },
+      "expected": {
+        "case": null,
+        "diagnostics": [{"code": "example_kind_mismatch", "severity": "error", "field": "/verifier"}]
+      }
+    },
+    {
+      "name": "repeat-in-a-flow-case",
+      "covers": "example_kind_mismatch: a flow case runs once",
+      "command": "tidy-downloads",
+      "folder": ["example.json"],
+      "input": {
+        "text": "{\"overcoil_example\":2,\"params\":{\"area\":\"downloads\"},\"steps\":{\"scan\":{\"outputs\":{\"files\":[\"a.log\"],\"count\":1,\"label\":\"old logs\"}},\"archive\":{\"outputs\":{\"archived\":1}},\"report\":{},\"note\":{}},\"expect\":[{\"check\":\"equals\",\"path\":\"/state\",\"value\":\"succeeded\"}],\"repeat\":3}"
+      },
+      "expected": {
+        "case": null,
+        "diagnostics": [{"code": "example_kind_mismatch", "severity": "error", "field": "/repeat"}]
+      }
+    },
+    {
+      "name": "artifact-in-a-flow-case",
+      "covers": "example_kind_mismatch: a flow's run has no artifact directory to read",
+      "command": "tidy-downloads",
+      "folder": ["example.json"],
+      "input": {
+        "text": "{\"overcoil_example\":2,\"params\":{\"area\":\"downloads\"},\"steps\":{\"scan\":{\"outputs\":{\"files\":[\"a.log\"],\"count\":1,\"label\":\"old logs\"}},\"archive\":{\"outputs\":{\"archived\":1}},\"report\":{},\"note\":{}},\"expect\":[{\"check\":\"exists\",\"path\":\"\",\"artifact\":\"report.json\"}]}"
+      },
+      "expected": {
+        "case": null,
+        "diagnostics": [{"code": "example_kind_mismatch", "severity": "error", "field": "/expect/0/artifact"}]
+      }
+    },
+    {
+      "name": "stub-for-no-step",
+      "covers": "example_stub_unknown: a name the flow block doesn't declare",
+      "command": "tidy-downloads",
+      "folder": ["example.json"],
+      "input": {
+        "text": "{\"overcoil_example\":2,\"params\":{\"area\":\"downloads\"},\"steps\":{\"scan\":{\"outputs\":{\"files\":[\"a.log\"],\"count\":1,\"label\":\"old logs\"}},\"archive\":{\"outputs\":{\"archived\":1}},\"report\":{},\"note\":{},\"nosuch\":{}},\"expect\":[{\"check\":\"equals\",\"path\":\"/state\",\"value\":\"succeeded\"}]}"
+      },
+      "expected": {
+        "case": null,
+        "diagnostics": [{"code": "example_stub_unknown", "severity": "error", "field": "/steps/nosuch"}]
+      }
+    },
+    {
+      "name": "stub-for-an-offer",
+      "covers": "example_stub_unknown: an offering step never runs its child in the flow",
+      "command": "tidy-downloads",
+      "folder": ["example.json"],
+      "input": {
+        "text": "{\"overcoil_example\":2,\"params\":{\"area\":\"downloads\"},\"steps\":{\"scan\":{\"outputs\":{\"files\":[\"a.log\"],\"count\":1,\"label\":\"old logs\"}},\"archive\":{\"outputs\":{\"archived\":1}},\"report\":{},\"note\":{},\"remove\":{}},\"expect\":[{\"check\":\"equals\",\"path\":\"/state\",\"value\":\"succeeded\"}]}"
+      },
+      "expected": {
+        "case": null,
+        "diagnostics": [{"code": "example_stub_unknown", "severity": "error", "field": "/steps/remove"}]
+      }
+    },
+    {
+      "name": "stub-for-a-scope",
+      "covers": "example_stub_unknown: a scope runs no child of its own",
+      "command": "check-pages",
+      "folder": ["example.json"],
+      "input": {
+        "text": "{\"overcoil_example\":2,\"params\":{\"pages\":[\"/\"]},\"steps\":{\"site\":{},\"server\":{\"ready\":{\"port\":5181}},\"check\":{},\"summary\":{\"outputs\":{\"failed\":0}}},\"expect\":[{\"check\":\"equals\",\"path\":\"/state\",\"value\":\"succeeded\"}]}"
+      },
+      "expected": {
+        "case": null,
+        "diagnostics": [{"code": "example_stub_unknown", "severity": "error", "field": "/steps/site"}]
+      }
+    },
+    {
+      "name": "stub-missing",
+      "covers": "example_stub_missing: every step that can run has a stub",
+      "command": "tidy-downloads",
+      "folder": ["example.json"],
+      "input": {
+        "text": "{\"overcoil_example\":2,\"params\":{\"area\":\"downloads\"},\"steps\":{\"scan\":{\"outputs\":{\"files\":[\"a.log\"],\"count\":1,\"label\":\"old logs\"}},\"archive\":{\"outputs\":{\"archived\":1}},\"note\":{}},\"expect\":[{\"check\":\"equals\",\"path\":\"/state\",\"value\":\"succeeded\"}]}"
+      },
+      "expected": {
+        "case": null,
+        "diagnostics": [{"code": "example_stub_missing", "severity": "error", "field": "/steps/report"}]
+      }
+    },
+    {
+      "name": "stub-outputs-invalid",
+      "covers": "example_stub_invalid: stubbed outputs the child's declaration rejects, at the first value that breaks it",
+      "command": "tidy-downloads",
+      "folder": ["example.json"],
+      "input": {
+        "text": "{\"overcoil_example\":2,\"params\":{\"area\":\"downloads\"},\"steps\":{\"scan\":{\"outputs\":{\"files\":[\"a.log\"],\"count\":\"one\",\"label\":\"old logs\"}},\"archive\":{\"outputs\":{\"archived\":1}},\"report\":{},\"note\":{}},\"expect\":[{\"check\":\"equals\",\"path\":\"/state\",\"value\":\"succeeded\"}]}"
+      },
+      "expected": {
+        "case": null,
+        "diagnostics": [
+          {"code": "example_stub_invalid", "severity": "error", "field": "/steps/scan/outputs/count"}
+        ]
+      }
+    },
+    {
+      "name": "stub-ready-on-a-step",
+      "covers": "example_stub_invalid: only a service's stub has a readiness value",
+      "command": "tidy-downloads",
+      "folder": ["example.json"],
+      "input": {
+        "text": "{\"overcoil_example\":2,\"params\":{\"area\":\"downloads\"},\"steps\":{\"scan\":{\"outputs\":{\"files\":[\"a.log\"],\"count\":1,\"label\":\"old logs\"}},\"archive\":{\"outputs\":{\"archived\":1}},\"report\":{},\"note\":{\"ready\":{\"port\":5181}}},\"expect\":[{\"check\":\"equals\",\"path\":\"/state\",\"value\":\"succeeded\"}]}"
+      },
+      "expected": {
+        "case": null,
+        "diagnostics": [{"code": "example_stub_invalid", "severity": "error", "field": "/steps/note/ready"}]
+      }
+    },
+    {
+      "name": "stub-run-state-not-allowed",
+      "covers": "example_value_not_allowed: a stub's run ends in a state a process reaches by itself or by its timeout",
+      "command": "tidy-downloads",
+      "folder": ["example.json"],
+      "input": {
+        "text": "{\"overcoil_example\":2,\"params\":{\"area\":\"downloads\"},\"steps\":{\"scan\":{\"outputs\":{\"files\":[\"a.log\"],\"count\":1,\"label\":\"old logs\"}},\"archive\":{\"outputs\":{\"archived\":1}},\"report\":{},\"note\":{\"run_state\":\"cancelled\"}},\"expect\":[{\"check\":\"equals\",\"path\":\"/state\",\"value\":\"succeeded\"}]}"
+      },
+      "expected": {
+        "case": null,
+        "diagnostics": [
+          {"code": "example_value_not_allowed", "severity": "error", "field": "/steps/note/run_state"}
+        ]
+      }
+    },
+    {
+      "name": "external-without-dry-run",
+      "covers": "verification_has_effects: external effects with no dry_run to bind",
+      "command": "post-note",
+      "folder": ["example.json"],
+      "input": {
+        "text": "{\"overcoil_example\":2,\"params\":{\"word\":\"hi\"},\"expect\":[{\"check\":\"equals\",\"path\":\"/status\",\"value\":\"complete\"}]}"
+      },
+      "expected": {
+        "case": null,
+        "diagnostics": [{"code": "verification_has_effects", "severity": "error", "field": null}]
+      }
+    },
+    {
+      "name": "dry-run-false",
+      "covers": "verification_has_effects: a case gives dry_run no value but true",
+      "command": "write-report",
+      "folder": ["example.json"],
+      "input": {
+        "text": "{\"overcoil_example\":1,\"params\":{\"archived\":2,\"dry_run\":false},\"expect\":[{\"check\":\"equals\",\"path\":\"/status\",\"value\":\"complete\"}]}"
+      },
+      "expected": {
+        "case": null,
+        "diagnostics": [{"code": "verification_has_effects", "severity": "error", "field": "/params/dry_run"}]
+      }
+    },
+    {
+      "name": "json-value-invalid",
+      "covers": "example_param_invalid: a json value its schema rejects",
+      "command": "archive-files",
+      "folder": ["example.json"],
+      "input": {
+        "text": "{\"overcoil_example\":2,\"params\":{\"files\":\"a.log\",\"label\":\"logs\"},\"expect\":[{\"check\":\"exists\",\"path\":\"/outputs\"}]}"
+      },
+      "expected": {
+        "case": null,
+        "diagnostics": [{"code": "example_param_invalid", "severity": "error", "field": "/params/files"}]
+      }
+    }
+  ]
+}

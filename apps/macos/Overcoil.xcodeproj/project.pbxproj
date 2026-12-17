@@ -1,0 +1,298 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 60;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A1000001000000000000000A /* OvercoilApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000001000000000000000B /* OvercoilApp.swift */; };
+		A1000001000000000000000C /* OvercoilShell in Frameworks */ = {isa = PBXBuildFile; productRef = A1000001000000000000000D /* OvercoilShell */; };
+		A10000010000000000000021 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = A10000010000000000000022 /* AppIcon.icon */; };
+		A10000010000000000000024 /* Fonts in Resources */ = {isa = PBXBuildFile; fileRef = A10000010000000000000025 /* Fonts */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		A1000001000000000000000B /* OvercoilApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OvercoilApp.swift; sourceTree = "<group>"; };
+		A1000001000000000000000E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A10000010000000000000022 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
+		A10000010000000000000023 /* AppIcon.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = AppIcon.svg; sourceTree = "<group>"; };
+		A10000010000000000000026 /* AppIconSlate.svg */ = {isa = PBXFileReference; lastKnownFileType = text; path = AppIconSlate.svg; sourceTree = "<group>"; };
+		A10000010000000000000025 /* Fonts */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Fonts; sourceTree = "<group>"; };
+		A1000001000000000000000F /* Overcoil.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Overcoil.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A10000010000000000000010 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1000001000000000000000C /* OvercoilShell in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A10000010000000000000011 = {
+			isa = PBXGroup;
+			children = (
+				A10000010000000000000012 /* Overcoil */,
+				A10000010000000000000013 /* OvercoilShell */,
+				A10000010000000000000014 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A10000010000000000000012 /* Overcoil */ = {
+			isa = PBXGroup;
+			children = (
+				A1000001000000000000000B /* OvercoilApp.swift */,
+				A1000001000000000000000E /* Info.plist */,
+				A10000010000000000000022 /* AppIcon.icon */,
+				A10000010000000000000023 /* AppIcon.svg */,
+				A10000010000000000000026 /* AppIconSlate.svg */,
+				A10000010000000000000025 /* Fonts */,
+			);
+			path = Overcoil;
+			sourceTree = "<group>";
+		};
+		A10000010000000000000014 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A1000001000000000000000F /* Overcoil.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A10000010000000000000015 /* Overcoil */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000010000000000000016 /* Build configuration list for PBXNativeTarget "Overcoil" */;
+			buildPhases = (
+				A10000010000000000000017 /* Sources */,
+				A10000010000000000000010 /* Frameworks */,
+				A10000010000000000000018 /* Resources */,
+				A10000010000000000000019 /* Embed the runtime helper and the CLI */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Overcoil;
+			packageProductDependencies = (
+				A1000001000000000000000D /* OvercoilShell */,
+			);
+			productName = Overcoil;
+			productReference = A1000001000000000000000F /* Overcoil.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A1000001000000000000001A /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					A10000010000000000000015 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+				};
+			};
+			buildConfigurationList = A1000001000000000000001B /* Build configuration list for PBXProject "Overcoil" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = A10000010000000000000011;
+			packageReferences = (
+				A1000001000000000000001C /* XCLocalSwiftPackageReference "OvercoilShell" */,
+			);
+			productRefGroup = A10000010000000000000014 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A10000010000000000000015 /* Overcoil */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A10000010000000000000018 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000010000000000000021 /* AppIcon.icon in Resources */,
+				A10000010000000000000024 /* Fonts in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		A10000010000000000000019 /* Embed the runtime helper and the CLI */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Embed the runtime helper and the CLI";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SRCROOT/../../scripts/embed-executables.sh\" \"$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A10000010000000000000017 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1000001000000000000000A /* OvercoilApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		A1000001000000000000001D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = arm64;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGN_IDENTITY = "";
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_DEBUG_DYLIB = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_PREVIEWS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		A1000001000000000000001E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = arm64;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGN_IDENTITY = "";
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_DEBUG_DYLIB = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_PREVIEWS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		A1000001000000000000001F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_STANDALONE_ICON_BEHAVIOR = all;
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Overcoil/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.overcoil.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		A10000010000000000000020 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_STANDALONE_ICON_BEHAVIOR = all;
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Overcoil/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.overcoil.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A1000001000000000000001B /* Build configuration list for PBXProject "Overcoil" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1000001000000000000001D /* Debug */,
+				A1000001000000000000001E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A10000010000000000000016 /* Build configuration list for PBXNativeTarget "Overcoil" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1000001000000000000001F /* Debug */,
+				A10000010000000000000020 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		A1000001000000000000001C /* XCLocalSwiftPackageReference "OvercoilShell" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = OvercoilShell;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A1000001000000000000000D /* OvercoilShell */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = OvercoilShell;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = A1000001000000000000001A /* Project object */;
+}

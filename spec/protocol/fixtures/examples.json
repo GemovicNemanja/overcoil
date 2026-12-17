@@ -1,0 +1,2587 @@
+{
+  "cases": [
+    {
+      "name": "session-hello",
+      "covers": "session.hello",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "1",
+          "op": "session.hello",
+          "params": {
+            "versions": [1],
+            "client": {"kind": "cli", "name": "cli", "version": "0.1.0"},
+            "caller": {"run_context": null}
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "1",
+          "ok": true,
+          "result": {
+            "selected_version": 1,
+            "session_id": "ses_01j8x3k9m2p4q6r8s0t2v4w6y8",
+            "runtime_version": "0.1.0",
+            "state": "ready",
+            "challenge": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8",
+            "principal": null,
+            "operations": ["session.authenticate", "client.enroll.begin", "client.enroll.status"],
+            "limits": {"max_frame_bytes": 8388608, "max_in_flight": 32, "max_subscriptions": 16, "max_page_limit": 200}
+          }
+        }
+      }
+    },
+    {
+      "name": "session-authenticate",
+      "covers": "session.authenticate",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "2",
+          "op": "session.authenticate",
+          "params": {
+            "principal_id": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+            "proof": "FiuiSye91X5fGyO29V2ADf79mR-G3RCkyc4PuPeecWE"
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "2",
+          "ok": true,
+          "result": {
+            "principal": {
+              "principal_id": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+              "name": "cli",
+              "kind": "cli",
+              "display_name": "Terminal",
+              "capabilities": ["catalogue.read", "runs.request", "runs.observe_all"],
+              "writable_roots": ["root_01j8x2z0a2b4c6d8e0f2g4h6j8"]
+            },
+            "operations": ["runtime.status", "command.list", "command.show", "run.request", "run.status"]
+          }
+        }
+      }
+    },
+    {
+      "name": "runtime-status",
+      "covers": "runtime.status",
+      "input": {"json": {"protocol": 1, "type": "request", "id": "3", "op": "runtime.status", "params": {}}},
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "3",
+          "ok": true,
+          "result": {
+            "runtime_version": "0.1.0",
+            "protocol_versions": [1],
+            "state": "ready",
+            "started_at": "2026-09-15T07:58:12.004Z",
+            "integrity": "verified",
+            "lockdown": null,
+            "full_disk_access": "granted",
+            "notifications": "authorized",
+            "runs": {"running": 1, "serving": 0, "queued": 0, "running_limit": 4, "queue_limit": 64},
+            "keep_awake": {"on": false, "holding": false},
+            "settings": {
+              "notifications": {"when_a_run_finishes": "failures", "when_something_needs_you": true},
+              "menu_bar": {"show": true, "open_at_login": true, "shortcut": "option+command+o"},
+              "app": {"decision_window_opens_itself": false},
+              "appearance": "system",
+              "agent": {"use": "claude-code", "open_in": "terminal", "terminal": "default"},
+              "fix_failed_runs": {"ask_each_time": false},
+              "connections": {"install_missing_hosts": true},
+              "problems": [{"member": "runs.at_the_same_time", "line": 10, "reason": "invalid_value", "nearest": null, "other": null}],
+              "read": {"number": 3, "at": "2026-09-15T08:01:40.512Z"},
+              "in_force": {"number": 3, "at": "2026-09-15T08:01:40.512Z"},
+              "presence": {
+                "asks_for": ["approve_version", "secrets", "connect_client", "add_folder", "profile_in_use", "enable_or_restore", "button_on", "observe_scheduled", "take_offer"],
+                "allow_password": false
+              }
+            },
+            "attention_items": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "client-enroll-begin",
+      "covers": "client.enroll.begin",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "4",
+          "op": "client.enroll.begin",
+          "params": {
+            "name": "claude-code",
+            "kind": "mcp",
+            "display_name": "Claude Code",
+            "client_version": "0.1.0",
+            "claimed_info": {"clientInfo": {"name": "claude-code", "version": "2.1.0"}},
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "4",
+          "ok": true,
+          "result": {
+            "enrollment_id": "enr_01j8x3m0a2b4c6d8e0f2g4h6j8",
+            "principal_id": "prn_01j8x3p0a2b4c6d8e0f2g4h6j8",
+            "pairing_code": "K7F3-QX9M",
+            "expires_at": "2026-09-15T08:40:00.000Z",
+            "state": "awaiting_person",
+            "proposed_capabilities": [
+              "catalogue.read", "proposals.write", "runs.request", "runs.observe_own", "runs.cancel_own",
+              "repair.read_shared", "diagnostics.read"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "client-enroll-status",
+      "covers": "client.enroll.status",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "5",
+          "op": "client.enroll.status",
+          "params": {
+            "enrollment_id": "enr_01j8x3m0a2b4c6d8e0f2g4h6j8",
+            "principal_id": "prn_01j8x3p0a2b4c6d8e0f2g4h6j8",
+            "proof": "l3v9cT0mQ2kR8yW1pA5sD7fG9hJ2kL4nB6vC8xZ0qE4",
+            "wait_ms": 30000
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "5",
+          "ok": true,
+          "result": {
+            "state": "approved",
+            "expires_at": "2026-09-15T08:40:00.000Z",
+            "principal": {
+              "principal_id": "prn_01j8x3p0a2b4c6d8e0f2g4h6j8",
+              "name": "claude-code",
+              "kind": "mcp",
+              "display_name": "Claude Code",
+              "capabilities": [
+                "catalogue.read", "proposals.write", "runs.request", "runs.observe_own", "runs.cancel_own",
+                "repair.read_shared", "diagnostics.read"
+              ],
+              "writable_roots": ["root_01j8x2z0a2b4c6d8e0f2g4h6j8"]
+            },
+            "note": null
+          }
+        }
+      }
+    },
+    {
+      "name": "client-list",
+      "covers": "client.list",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "6",
+          "op": "client.list",
+          "params": {"states": ["enrolled"], "page": {"limit": 50, "cursor": null}}
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "6",
+          "ok": true,
+          "result": {
+            "items": [
+              {
+                "principal_id": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+                "name": "cli",
+                "kind": "cli",
+                "display_name": "Terminal",
+                "capabilities": ["catalogue.read", "runs.request", "runs.observe_all"],
+                "capability_grants": [],
+                "writable_roots": ["root_01j8x2z0a2b4c6d8e0f2g4h6j8"],
+                "state": "enrolled",
+                "created_at": "2026-09-14T18:02:00.000Z",
+                "last_seen_at": "2026-09-15T08:30:00.000Z",
+                "claimed_info": {}
+              },
+              {
+                "principal_id": "prn_01j8x3p4a2b4c6d8e0f2g4h6j8",
+                "name": "inbox-agent",
+                "kind": "mcp",
+                "display_name": "Inbox agent",
+                "capabilities": ["catalogue.read", "runs.request", "runs.observe_own", "runs.observe_scheduled"],
+                "capability_grants": [
+                  {"capability": "runs.observe_scheduled", "recorded_at": "2026-10-14T09:12:00.000Z"}
+                ],
+                "writable_roots": [],
+                "state": "enrolled",
+                "created_at": "2026-09-15T09:00:00.000Z",
+                "last_seen_at": null,
+                "claimed_info": {}
+              }
+            ],
+            "next_cursor": null
+          }
+        }
+      }
+    },
+    {
+      "name": "request-create",
+      "covers": "request.create",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "61",
+          "op": "request.create",
+          "request_id": "ask-scheduled-runs-1",
+          "params": {
+            "kind": "grant_capability",
+            "decision": {
+              "principal_id": "prn_01j8x3p0a2b4c6d8e0f2g4h6j8",
+              "capability": "runs.observe_scheduled"
+            }
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "61",
+          "ok": true,
+          "request_id": "ask-scheduled-runs-1",
+          "deduplicated": false,
+          "result": {
+            "request_id": "req_01j8x7r0a2b4c6d8e0f2g4h6j8",
+            "state": "pending"
+          }
+        }
+      }
+    },
+    {
+      "name": "secret-add",
+      "covers": "secret.add",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "632",
+          "op": "secret.add",
+          "params": {
+            "slot": "fake_typed_token",
+            "value": "fake-value-not-a-secret"
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "632",
+          "ok": true,
+          "result": {
+            "request_id": "req_01j8x7r0a2b4c6d8e0f2g4h6ja",
+            "state": "pending"
+          }
+        }
+      }
+    },
+    {
+      "name": "secret-import",
+      "covers": "secret.import",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "631",
+          "op": "secret.import",
+          "request_id": "import-fake-keys-1",
+          "params": {
+            "file": "~/Documents/fake-keys/tracing.env",
+            "entries": [
+              {"slot": "fake_tracing_secret", "key": "FAKE_TRACING_SECRET"},
+              {"slot": "fake_tracing_public", "key": "FAKE_TRACING_PUBLIC"}
+            ]
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "631",
+          "ok": true,
+          "request_id": "import-fake-keys-1",
+          "deduplicated": false,
+          "result": {
+            "request_id": "req_01j8x7r0a2b4c6d8e0f2g4h6j9",
+            "state": "pending"
+          }
+        }
+      }
+    },
+    {
+      "name": "request-status",
+      "covers": "request.status",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "62",
+          "op": "request.status",
+          "params": {
+            "request_id": "req_01j8x7r0a2b4c6d8e0f2g4h6j8"
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "62",
+          "ok": true,
+          "result": {
+            "request_id": "req_01j8x7r0a2b4c6d8e0f2g4h6j8",
+            "kind": "grant_capability",
+            "decision": {
+              "principal_id": "prn_01j8x3p0a2b4c6d8e0f2g4h6j8",
+              "capability": "runs.observe_scheduled"
+            },
+            "state": "declined",
+            "created_at": "2026-09-15T08:30:00.000Z",
+            "expires_at": "2026-09-22T08:30:00.000Z",
+            "ended_at": "2026-09-15T09:02:00.000Z",
+            "note": "Not this week; ask again after the release."
+          }
+        }
+      }
+    },
+    {
+      "name": "subscription-cancel",
+      "covers": "subscription.cancel",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "7",
+          "op": "subscription.cancel",
+          "params": {"subscription_id": "sub_01j8x4c0d2e4f6g8h0j2k4m6n8"}
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "7",
+          "ok": true,
+          "result": {"subscription_id": "sub_01j8x4c0d2e4f6g8h0j2k4m6n8", "ended": true}
+        },
+        "events": [
+          {
+            "protocol": 1,
+            "type": "event",
+            "subscription": "sub_01j8x4c0d2e4f6g8h0j2k4m6n8",
+            "seq": 4,
+            "event": "subscription.ended",
+            "data": {"reason": "cancelled"}
+          }
+        ]
+      }
+    },
+    {
+      "name": "command-list",
+      "covers": "command.list",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "8",
+          "op": "command.list",
+          "params": {
+            "root": null,
+            "catalogue_states": ["valid", "invalid"],
+            "tags": [],
+            "query": "print",
+            "page": {"limit": 50, "cursor": null}
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "8",
+          "ok": true,
+          "result": {
+            "items": [
+              {
+                "id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+                "root": "personal",
+                "name": "print-message",
+                "source": {"root": "personal", "path": "print-message.md"},
+                "catalogue_state": "valid",
+                "review_state": "approved",
+                "disabled": false,
+                "allow_parallel_runs": false,
+                "notify_when_finished": false,
+                "state": null,
+                "effective_policy": "confirm",
+                "full_file_revision": "sha256:0f3b7c2e9a4d6b1c8e5f2a7d4c9b6e3f1a8d5c2b7e4f9a6d3c0b8e5f2a7d4c91",
+                "executable_digest": "sha256:c2b7e4f9a6d3c0b81a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c",
+                "schema_digest": "sha256:e5f2a7d4c9b6e3f10f3b7c2e9a4d6b1c8d5c2b7e4f9a6d3c0b8e5f2a7d4c91a8",
+                "approval": {
+                  "generation": 1,
+                  "recorded_at": "2026-09-14T18:12:00.000Z",
+                  "full_file_revision": "sha256:0f3b7c2e9a4d6b1c8e5f2a7d4c9b6e3f1a8d5c2b7e4f9a6d3c0b8e5f2a7d4c91",
+                  "executable_digest": "sha256:c2b7e4f9a6d3c0b81a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c",
+                  "scope": null,
+                  "target": null,
+                  "secret_grants": [],
+                  "profiles": [],
+                  "examples": null
+                },
+                "disabled_at": null,
+                "archived_at": null,
+                "buttons": [],
+                "current_revision": {"origin": "managed_write", "principal_id": "prn_01j8x3p0a2b4c6d8e0f2g4h6j8", "observed_at": "2026-09-14T18:10:00.000Z"},
+                "raycast_refusal": null,
+                "key_refusal": {"reason": "button", "parameters": []},
+                "needs_approval": false,
+                "retention": {"artifact_budget_bytes": null, "artifact_max_age_ms": null, "command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "metadata_only": false, "run_max_age_ms": 86400000, "run_max_count": null, "run_max_output_bytes": null},
+                "authored": {"title": "Print a message", "risk": "low"},
+                "last_run": {
+                  "run_id": "run_01j8x4a0b2c4d6e8f0g2h4j6k8",
+                  "state": "succeeded",
+                  "ended_at": "2026-09-15T08:31:02.140Z",
+                  "findings": false,
+                  "task_outcome": {"status": null, "result_file": "missing"},
+                  "rejection_code": null
+                }
+              }
+            ],
+            "next_cursor": null
+          }
+        }
+      }
+    },
+    {
+      "name": "command-show",
+      "covers": "command.show",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "9",
+          "op": "command.show",
+          "params": {"command": "personal/print-message"}
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "9",
+          "ok": true,
+          "result": {
+            "id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+            "root": "personal",
+            "name": "print-message",
+            "source": {"root": "personal", "path": "print-message.md"},
+            "catalogue_state": "valid",
+            "review_state": "approved",
+            "disabled": false,
+            "allow_parallel_runs": false,
+            "notify_when_finished": false,
+            "state": null,
+            "effective_policy": "confirm",
+            "full_file_revision": "sha256:0f3b7c2e9a4d6b1c8e5f2a7d4c9b6e3f1a8d5c2b7e4f9a6d3c0b8e5f2a7d4c91",
+            "executable_digest": "sha256:c2b7e4f9a6d3c0b81a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c",
+            "schema_digest": "sha256:e5f2a7d4c9b6e3f10f3b7c2e9a4d6b1c8d5c2b7e4f9a6d3c0b8e5f2a7d4c91a8",
+            "approval": {
+              "generation": 1,
+              "recorded_at": "2026-09-14T18:12:00.000Z",
+              "full_file_revision": "sha256:0f3b7c2e9a4d6b1c8e5f2a7d4c9b6e3f1a8d5c2b7e4f9a6d3c0b8e5f2a7d4c91",
+              "executable_digest": "sha256:c2b7e4f9a6d3c0b81a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c",
+              "scope": null,
+              "target": null,
+              "secret_grants": [],
+              "profiles": [],
+              "examples": null
+            },
+            "disabled_at": null,
+            "archived_at": null,
+            "buttons": [],
+            "current_revision": {"origin": "managed_write", "principal_id": "prn_01j8x3p0a2b4c6d8e0f2g4h6j8", "observed_at": "2026-09-14T18:10:00.000Z"},
+            "raycast_refusal": null,
+            "key_refusal": {"reason": "button", "parameters": []},
+            "needs_approval": false,
+            "retention": {"artifact_budget_bytes": null, "artifact_max_age_ms": null, "command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "metadata_only": false, "run_max_age_ms": 86400000, "run_max_count": null, "run_max_output_bytes": null},
+            "last_run": {
+              "run_id": "run_01j8x4a0b2c4d6e8f0g2h4j6k8",
+              "state": "succeeded",
+              "ended_at": "2026-09-15T08:31:02.140Z",
+              "findings": false,
+              "task_outcome": {"status": null, "result_file": "missing"},
+              "rejection_code": null
+            },
+            "examples_revision": null,
+            "changed_since_review": {"behavior": false, "prose": false},
+            "diagnostics": [],
+            "advisories": [],
+            "authored": {
+              "title": "Print a message",
+              "description": "Prints the supplied message to captured output.",
+              "tags": ["example"],
+              "risk": "low",
+              "runner": "argv",
+              "cwd": {"workspace": "home", "path": "."},
+              "profiles": [],
+              "env": [],
+              "timeout_seconds": 10,
+              "success_exit_codes": [0],
+              "params": [{"name": "message", "type": "text", "default": "Hello from Overcoil", "max_length": 200}]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "command-source",
+      "covers": "command.source",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "10",
+          "op": "command.source",
+          "params": {"command": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "revision": null}
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "10",
+          "ok": true,
+          "result": {
+            "command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+            "source": {"root": "personal", "path": "print-message.md"},
+            "full_file_revision": "sha256:0f3b7c2e9a4d6b1c8e5f2a7d4c9b6e3f1a8d5c2b7e4f9a6d3c0b8e5f2a7d4c91",
+            "size": 493,
+            "encoding": "utf8",
+            "content": "---\novercoil: 1\nid: \"8730cfc7-f70a-4e48-b37f-bff7d321c5e0\"\nname: print-message\ntitle: Print a message\ndescription: Prints the supplied message to captured output.\ntags: [example]\nrisk: low\ncwd:\n  workspace: home\n  path: \".\"\ntimeout_seconds: 10\nparams:\n  - name: message\n    type: text\n    default: \"Hello from Overcoil\"\n    max_length: 200\n---\n\n# Print a message\n\nPrints the supplied text using the system printf program.\n\n## Run\n\n```argv\n[\"/usr/bin/printf\", \"%s\\n\", {\"param\": \"message\"}]\n```\n"
+          }
+        }
+      }
+    },
+    {
+      "name": "command-revisions",
+      "covers": "command.revisions",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "11",
+          "op": "command.revisions",
+          "params": {"command": "personal/print-message", "page": {"limit": 20, "cursor": null}}
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "11",
+          "ok": true,
+          "result": {
+            "items": [
+              {
+                "full_file_revision": "sha256:0f3b7c2e9a4d6b1c8e5f2a7d4c9b6e3f1a8d5c2b7e4f9a6d3c0b8e5f2a7d4c91",
+                "observed_at": "2026-09-14T18:10:00.000Z",
+                "origin": "managed_write",
+                "principal_id": "prn_01j8x3p0a2b4c6d8e0f2g4h6j8",
+                "executable_digest": "sha256:c2b7e4f9a6d3c0b81a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c",
+                "approved": true,
+                "approved_at": "2026-09-14T18:12:00.000Z",
+                "source_retained": true
+              }
+            ],
+            "next_cursor": null
+          }
+        }
+      }
+    },
+    {
+      "name": "proposal-create",
+      "covers": "proposal.create",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "12",
+          "op": "proposal.create",
+          "request_id": "3f0d9f0c-6a1e-4c5b-9f8e-2b7d1a4c6e90",
+          "params": {
+            "root": "personal",
+            "path": "reports/log-report.md",
+            "content": "---\novercoil: 1\nname: log-report\ntitle: Summarize new log errors\nrisk: confirm\ncwd: /Users/example/logs\n---\n\n## Run\n\n```bash\nset -euo pipefail\ngrep -c ERROR app.log\n```\n"
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "12",
+          "ok": true,
+          "request_id": "3f0d9f0c-6a1e-4c5b-9f8e-2b7d1a4c6e90",
+          "deduplicated": false,
+          "result": {
+            "command": {
+              "id": "5b0f3c7e-2d4a-4e6b-8f1c-9a7d3e5b1c20",
+              "root": "personal",
+              "name": "log-report",
+              "source": {"root": "personal", "path": "reports/log-report.md"},
+              "full_file_revision": "sha256:7e4f9a6d3c0b8e5f2a7d4c911a8d5c2b9a4d6b1c8e5f2a7d0f3b7c2e4c9b6e3f",
+              "review_state": "proposed"
+            },
+            "diagnostics": [],
+            "advisories": []
+          }
+        }
+      }
+    },
+    {
+      "name": "proposal-update",
+      "covers": "proposal.update",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "13",
+          "op": "proposal.update",
+          "request_id": "6d2b8e1f-0c3a-4f5d-a7b9-1e4c2d8f6a30",
+          "params": {
+            "command": "5b0f3c7e-2d4a-4e6b-8f1c-9a7d3e5b1c20",
+            "expected_revision": "sha256:7e4f9a6d3c0b8e5f2a7d4c911a8d5c2b9a4d6b1c8e5f2a7d0f3b7c2e4c9b6e3f",
+            "content": "---\novercoil: 1\nid: \"5b0f3c7e-2d4a-4e6b-8f1c-9a7d3e5b1c20\"\nname: log-report\ntitle: Summarize new log errors\nrisk: confirm\ncwd: /Users/example/logs\n---\n\n## Run\n\n```bash\nset -euo pipefail\ngrep -c ERROR app.log || true\n```\n"
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "13",
+          "ok": true,
+          "request_id": "6d2b8e1f-0c3a-4f5d-a7b9-1e4c2d8f6a30",
+          "deduplicated": false,
+          "result": {
+            "command": {
+              "id": "5b0f3c7e-2d4a-4e6b-8f1c-9a7d3e5b1c20",
+              "root": "personal",
+              "name": "log-report",
+              "source": {"root": "personal", "path": "reports/log-report.md"},
+              "full_file_revision": "sha256:9a4d6b1c8e5f2a7d0f3b7c2e4c9b6e3f7e4f9a6d3c0b8e5f2a7d4c911a8d5c2b",
+              "review_state": "proposed"
+            },
+            "previous_revision": "sha256:7e4f9a6d3c0b8e5f2a7d4c911a8d5c2b9a4d6b1c8e5f2a7d0f3b7c2e4c9b6e3f",
+            "diagnostics": [],
+            "advisories": []
+          }
+        }
+      }
+    },
+    {
+      "name": "proposal-adopt",
+      "covers": "proposal.adopt",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "14",
+          "op": "proposal.adopt",
+          "request_id": "a1c4e7f0-3b6d-4e9a-8c2f-5d7b0e3a6c10",
+          "params": {
+            "root": "personal",
+            "path": "backup-notes.md",
+            "expected_revision": "sha256:4c9b6e3f1a8d5c2b0f3b7c2e9a4d6b1c8e5f2a7d7e4f9a6d3c0b8e5f2a7d4c91"
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "14",
+          "ok": true,
+          "request_id": "a1c4e7f0-3b6d-4e9a-8c2f-5d7b0e3a6c10",
+          "deduplicated": false,
+          "result": {
+            "command": {
+              "id": "9c1e5a3d-7b2f-4d8e-a6c0-3f5b7d9e1a40",
+              "root": "personal",
+              "name": "backup-notes",
+              "source": {"root": "personal", "path": "backup-notes.md"},
+              "full_file_revision": "sha256:1a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c8e5f2a7d4c9b6e3f",
+              "review_state": "proposed"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "proposal-archive",
+      "covers": "proposal.archive",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "15",
+          "op": "proposal.archive",
+          "request_id": "c7e0a3d6-9f2b-4c5e-8a1d-4b6f8e0c2a50",
+          "params": {
+            "command": "5b0f3c7e-2d4a-4e6b-8f1c-9a7d3e5b1c20",
+            "expected_revision": "sha256:9a4d6b1c8e5f2a7d0f3b7c2e4c9b6e3f7e4f9a6d3c0b8e5f2a7d4c911a8d5c2b"
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "15",
+          "ok": true,
+          "request_id": "c7e0a3d6-9f2b-4c5e-8a1d-4b6f8e0c2a50",
+          "deduplicated": false,
+          "result": {
+            "command_id": "5b0f3c7e-2d4a-4e6b-8f1c-9a7d3e5b1c20",
+            "archived": true,
+            "tombstone_revision": "sha256:9a4d6b1c8e5f2a7d0f3b7c2e4c9b6e3f7e4f9a6d3c0b8e5f2a7d4c911a8d5c2b"
+          }
+        }
+      }
+    },
+    {
+      "name": "example-list",
+      "covers": "example.list",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "16",
+          "op": "example.list",
+          "params": {"command": "personal/log-report", "include_content": false}
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "16",
+          "ok": true,
+          "result": {
+            "command_id": "5b0f3c7e-2d4a-4e6b-8f1c-9a7d3e5b1c20",
+            "examples_revision": "sha256:4c9b6e3f1a8d5c2b0f3b7c2e9a4d6b1c8e5f2a7d7e4f9a6d3c0b8e5f2a7d4c91",
+            "cases": [{"name": "staging-known-error"}],
+            "verification": [
+              {
+                "executable_digest": "sha256:c2b7e4f9a6d3c0b81a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c",
+                "examples_revision": "sha256:4c9b6e3f1a8d5c2b0f3b7c2e9a4d6b1c8e5f2a7d7e4f9a6d3c0b8e5f2a7d4c91",
+                "status": "unverified",
+                "verification_id": null
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "example-put",
+      "covers": "example.put",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "17",
+          "op": "example.put",
+          "request_id": "e2a5c8f1-4d7b-4a0e-9c3f-6e8b1d4a7c60",
+          "params": {
+            "command": "personal/log-report",
+            "case": "staging-known-error",
+            "expected_examples_revision": null,
+            "files": [
+              {"path": "example.json", "encoding": "utf8", "content": "{\"params\": {}, \"expect\": []}\n"},
+              {"path": "input/app.log", "encoding": "utf8", "content": "ERROR disk quota exceeded\n"}
+            ]
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "17",
+          "ok": true,
+          "request_id": "e2a5c8f1-4d7b-4a0e-9c3f-6e8b1d4a7c60",
+          "deduplicated": false,
+          "result": {
+            "command_id": "5b0f3c7e-2d4a-4e6b-8f1c-9a7d3e5b1c20",
+            "case": "staging-known-error",
+            "examples_revision": "sha256:4c9b6e3f1a8d5c2b0f3b7c2e9a4d6b1c8e5f2a7d7e4f9a6d3c0b8e5f2a7d4c91",
+            "previous_examples_revision": null
+          }
+        }
+      }
+    },
+    {
+      "name": "example-remove",
+      "covers": "example.remove",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "18",
+          "op": "example.remove",
+          "request_id": "f5b8d1a4-7e0c-4b3f-8d6a-9c1e4f7b0d70",
+          "params": {
+            "command": "personal/log-report",
+            "case": "staging-known-error",
+            "expected_examples_revision": "sha256:4c9b6e3f1a8d5c2b0f3b7c2e9a4d6b1c8e5f2a7d7e4f9a6d3c0b8e5f2a7d4c91"
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "18",
+          "ok": true,
+          "request_id": "f5b8d1a4-7e0c-4b3f-8d6a-9c1e4f7b0d70",
+          "deduplicated": false,
+          "result": {
+            "command_id": "5b0f3c7e-2d4a-4e6b-8f1c-9a7d3e5b1c20",
+            "case": "staging-known-error",
+            "examples_revision": null
+          }
+        }
+      }
+    },
+    {
+      "name": "run-preview",
+      "covers": "run.preview",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "19",
+          "op": "run.preview",
+          "params": {
+            "command": "personal/print-message",
+            "inputs": {"message": "Hi"},
+            "expected_schema_digest": "sha256:e5f2a7d4c9b6e3f10f3b7c2e9a4d6b1c8d5c2b7e4f9a6d3c0b8e5f2a7d4c91a8"
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "19",
+          "ok": true,
+          "result": {
+            "simulated": false,
+            "command": {
+              "id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+              "root": "personal",
+              "name": "print-message",
+              "full_file_revision": "sha256:0f3b7c2e9a4d6b1c8e5f2a7d4c9b6e3f1a8d5c2b7e4f9a6d3c0b8e5f2a7d4c91",
+              "executable_digest": "sha256:c2b7e4f9a6d3c0b81a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c",
+              "schema_digest": "sha256:e5f2a7d4c9b6e3f10f3b7c2e9a4d6b1c8d5c2b7e4f9a6d3c0b8e5f2a7d4c91a8"
+            },
+            "authored": {"title": "Print a message", "risk": "low"},
+            "inputs": {"message": "Hi"},
+            "resolved": {
+              "runner": "argv",
+              "cwd": "/Users/example",
+              "executable": "/usr/bin/printf",
+              "argv": ["/usr/bin/printf", "%s\n", "Hi"],
+              "environment": [
+                {"name": "HOME", "source": "baseline", "value": "/Users/example"},
+                {"name": "OC_MESSAGE", "source": "param"}
+              ],
+              "profiles": [],
+              "timeout_seconds": 10
+            },
+            "unresolved": [],
+            "gates": [
+              {"gate": "valid_definition", "status": "pass", "code": null, "details": null},
+              {"gate": "integrity", "status": "pass", "code": null, "details": null},
+              {"gate": "admission", "status": "pass", "code": null, "details": null},
+              {"gate": "enabled", "status": "pass", "code": null, "details": null},
+              {"gate": "caller", "status": "pass", "code": null, "details": null},
+              {"gate": "invocation", "status": "unknown", "code": null, "details": null}
+            ],
+            "invocation_fingerprint": "4c1e8a7d2f9b6e3c0a5d8f1b4e7c2a9d6f3b0e8c5a2d9f6b3e0c7a4d1f8b5e2c",
+            "confirmation": "touch_id"
+          }
+        }
+      }
+    },
+    {
+      "name": "run-request",
+      "covers": "run.request",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "20",
+          "op": "run.request",
+          "request_id": "0b7f6c1e-8a2d-4f7e-9d61-3c2f5a9e4b10",
+          "params": {
+            "command": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+            "inputs": {"message": "Hi"},
+            "expected_schema_digest": null
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "20",
+          "ok": true,
+          "request_id": "0b7f6c1e-8a2d-4f7e-9d61-3c2f5a9e4b10",
+          "deduplicated": false,
+          "result": {
+            "run_id": "run_01j8x4a0b2c4d6e8f0g2h4j6k8",
+            "state": "awaiting_confirmation",
+            "command": {"id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "root": "personal", "name": "print-message", "title": "Print a message"},
+            "requested_at": "2026-09-15T08:31:00.000Z",
+            "confirmation_expires_at": "2026-09-15T08:36:00.000Z"
+          }
+        }
+      }
+    },
+    {
+      "name": "run-status",
+      "covers": "run.status",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "21",
+          "op": "run.status",
+          "params": {"run_id": "run_01j8x4a0b2c4d6e8f0g2h4j6k8"}
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "21",
+          "ok": true,
+          "result": {
+            "run": {
+              "run_id": "run_01j8x4a0b2c4d6e8f0g2h4j6k8",
+              "command": {"id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "root": "personal", "name": "print-message", "title": "Print a message"},
+              "requested_by": {
+                "kind": "principal",
+                "principal_id": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+                "principal_name": "cli",
+                "principal_kind": "cli",
+                "schedule_id": null,
+                "verification_id": null
+              },
+              "request_id": "0b7f6c1e-8a2d-4f7e-9d61-3c2f5a9e4b10",
+              "state": "succeeded",
+              "requested_at": "2026-09-15T08:31:00.000Z",
+              "started_at": "2026-09-15T08:31:02.114Z",
+              "ended_at": "2026-09-15T08:31:02.140Z",
+              "full_file_revision": "sha256:0f3b7c2e9a4d6b1c8e5f2a7d4c9b6e3f1a8d5c2b7e4f9a6d3c0b8e5f2a7d4c91",
+              "executable_digest": "sha256:c2b7e4f9a6d3c0b81a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c",
+              "inputs": {"message": "Hi"},
+              "process_outcome": {
+                "exit_code": 0,
+                "signal": null,
+                "spawn_error": null,
+                "duration_ms": 26,
+                "stdout": {"captured_bytes": 3, "total_bytes": 3, "truncated": false},
+                "stderr": {"captured_bytes": 0, "total_bytes": 0, "truncated": false}
+              },
+              "task_outcome": {"status": null, "result_file": "missing"},
+              "rejection": null,
+              "cancellation": null,
+              "last_output_seq": 1,
+              "bash_version": null,
+              "state_started_empty": null,
+              "environment": [
+                {"name": "HOME", "source": "baseline"},
+                {"name": "OC_MESSAGE", "source": "param"}
+              ],
+              "policy": "confirm",
+              "working_directory": "/Users/example",
+              "accepted_exit_codes": [0],
+              "timeout_seconds": 10,
+              "admission": {"generation": 1, "recorded_at": "2026-09-15T08:20:00.000Z"},
+              "scope_kind": null,
+              "confirmation": {
+                "policy": "confirm",
+                "state": "used",
+                "created_at": "2026-09-15T08:31:00.000Z",
+                "expires_at": "2026-09-15T08:36:00.000Z",
+                "answered_at": "2026-09-15T08:31:02.050Z"
+              },
+              "payloads": {"removed_at": null, "kept_until": "2026-10-15T08:31:02.140Z"}
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "run-output",
+      "covers": "run.output",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "22",
+          "op": "run.output",
+          "params": {
+            "run_id": "run_01j8x4a0b2c4d6e8f0g2h4j6k8",
+            "after_seq": 0,
+            "limit": 200,
+            "streams": ["stdout", "stderr"]
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "22",
+          "ok": true,
+          "result": {
+            "chunks": [
+              {
+                "kind": "data",
+                "stream": "stdout",
+                "seq": 1,
+                "offset": 0,
+                "length": 3,
+                "encoding": "utf8",
+                "data": "Hi\n",
+                "redacted": false
+              }
+            ],
+            "next_seq": 1,
+            "complete": true
+          }
+        }
+      }
+    },
+    {
+      "name": "run-watch",
+      "covers": "run.watch",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "23",
+          "op": "run.watch",
+          "params": {"run_id": "run_01j8x4a0b2c4d6e8f0g2h4j6k8", "after_seq": 0, "include_output": true}
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "23",
+          "ok": true,
+          "result": {"subscription_id": "sub_01j8x4c0d2e4f6g8h0j2k4m6n8", "state": "queued"}
+        },
+        "events": [
+          {
+            "protocol": 1,
+            "type": "event",
+            "subscription": "sub_01j8x4c0d2e4f6g8h0j2k4m6n8",
+            "seq": 1,
+            "event": "run.state",
+            "data": {
+              "run_id": "run_01j8x4a0b2c4d6e8f0g2h4j6k8",
+              "command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+              "state": "running",
+              "at": "2026-09-15T08:31:02.114Z",
+              "rejection": null
+            }
+          },
+          {
+            "protocol": 1,
+            "type": "event",
+            "subscription": "sub_01j8x4c0d2e4f6g8h0j2k4m6n8",
+            "seq": 2,
+            "event": "run.output",
+            "data": {
+              "run_id": "run_01j8x4a0b2c4d6e8f0g2h4j6k8",
+              "chunk": {
+                "kind": "data",
+                "stream": "stdout",
+                "seq": 1,
+                "offset": 0,
+                "length": 3,
+                "encoding": "utf8",
+                "data": "Hi\n",
+                "redacted": false
+              }
+            }
+          },
+          {
+            "protocol": 1,
+            "type": "event",
+            "subscription": "sub_01j8x4c0d2e4f6g8h0j2k4m6n8",
+            "seq": 3,
+            "event": "run.state",
+            "data": {
+              "run_id": "run_01j8x4a0b2c4d6e8f0g2h4j6k8",
+              "command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+              "state": "succeeded",
+              "at": "2026-09-15T08:31:02.140Z",
+              "rejection": null
+            }
+          },
+          {
+            "protocol": 1,
+            "type": "event",
+            "subscription": "sub_01j8x4c0d2e4f6g8h0j2k4m6n8",
+            "seq": 4,
+            "event": "run.ended",
+            "data": {
+              "run_id": "run_01j8x4a0b2c4d6e8f0g2h4j6k8",
+              "state": "succeeded",
+              "process_outcome": {
+                "exit_code": 0,
+                "signal": null,
+                "spawn_error": null,
+                "duration_ms": 26,
+                "stdout": {"captured_bytes": 3, "total_bytes": 3, "truncated": false},
+                "stderr": {"captured_bytes": 0, "total_bytes": 0, "truncated": false}
+              },
+              "task_outcome": {"status": null, "result_file": "missing"}
+            }
+          },
+          {
+            "protocol": 1,
+            "type": "event",
+            "subscription": "sub_01j8x4c0d2e4f6g8h0j2k4m6n8",
+            "seq": 5,
+            "event": "subscription.ended",
+            "data": {"reason": "completed"}
+          }
+        ]
+      }
+    },
+    {
+      "name": "run-cancel",
+      "covers": "run.cancel",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "24",
+          "op": "run.cancel",
+          "params": {"run_id": "run_01j8x4a0b2c4d6e8f0g2h4j6k8"}
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "24",
+          "ok": true,
+          "result": {
+            "run_id": "run_01j8x4a0b2c4d6e8f0g2h4j6k8",
+            "state": "running",
+            "cancel": "requested",
+            "before_dispatch": false
+          }
+        }
+      }
+    },
+    {
+      "name": "result-get",
+      "covers": "result.get",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "25",
+          "op": "result.get",
+          "params": {"run_id": "run_01j8x5b0c2d4e6f8g0h2j4k6m8"}
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "25",
+          "ok": true,
+          "result": {
+            "run_id": "run_01j8x5b0c2d4e6f8g0h2j4k6m8",
+            "state": "succeeded",
+            "process_outcome": {
+              "exit_code": 0,
+              "signal": null,
+              "spawn_error": null,
+              "duration_ms": 48211,
+              "stdout": {"captured_bytes": 812, "total_bytes": 812, "truncated": false},
+              "stderr": {"captured_bytes": 0, "total_bytes": 0, "truncated": false}
+            },
+            "task_outcome": {"status": "incomplete", "result_file": "valid"},
+            "result": {
+              "overcoil_result": 1,
+              "status": "incomplete",
+              "summary": "2 new errors; production source missing",
+              "deliverables": [{"path": "report.md", "label": "Error report"}],
+              "checks": [{"name": "all sources fetched", "ok": false, "evidence": "prod API returned 403"}],
+              "findings": []
+            },
+            "result_diagnostics": []
+          }
+        }
+      }
+    },
+    {
+      "name": "artifact-list",
+      "covers": "artifact.list",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "26",
+          "op": "artifact.list",
+          "params": {"run_id": "run_01j8x5b0c2d4e6f8g0h2j4k6m8", "page": {"limit": 50, "cursor": null}}
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "26",
+          "ok": true,
+          "result": {
+            "items": [
+              {
+                "name": "report.md",
+                "size": 15,
+                "media_type": "text/markdown",
+                "created_at": "2026-09-15T09:00:47.000Z",
+                "expires_at": "2026-10-15T09:00:47.000Z",
+                "removed_at": null,
+                "removal_reason": null
+              }
+            ],
+            "next_cursor": null
+          }
+        }
+      }
+    },
+    {
+      "name": "artifact-read",
+      "covers": "artifact.read",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "27",
+          "op": "artifact.read",
+          "params": {"run_id": "run_01j8x5b0c2d4e6f8g0h2j4k6m8", "name": "report.md", "offset": 0, "length": 1048576}
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "27",
+          "ok": true,
+          "result": {
+            "name": "report.md",
+            "size": 15,
+            "offset": 0,
+            "length": 15,
+            "encoding": "utf8",
+            "data": "# Error report\n",
+            "eof": true
+          }
+        }
+      }
+    },
+    {
+      "name": "state-list",
+      "covers": "state.list",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "63",
+          "op": "state.list",
+          "params": {
+            "command": "personal/inbox-triage"
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "63",
+          "ok": true,
+          "result": {
+            "command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+            "items": [
+              {
+                "path": "seen.json",
+                "size": 46
+              }
+            ],
+            "next_cursor": null,
+            "routine_state": {
+              "size_bytes": 46,
+              "files": 1,
+              "over_limit": false,
+              "measured_at": "2026-09-15T08:30:00.000Z"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "state-read",
+      "covers": "state.read",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "64",
+          "op": "state.read",
+          "params": {
+            "command": "personal/inbox-triage",
+            "path": "seen.json",
+            "offset": 0,
+            "length": 1048576
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "64",
+          "ok": true,
+          "result": {
+            "path": "seen.json",
+            "size": 46,
+            "offset": 0,
+            "length": 46,
+            "encoding": "utf8",
+            "data": "{\"last_seen\":\"2026-09-15T08:00:00Z\",\"count\":7}",
+            "eof": true
+          }
+        }
+      }
+    },
+    {
+      "name": "verify-request",
+      "covers": "verify.request",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "28",
+          "op": "verify.request",
+          "request_id": "b3d6f9a2-5c8e-4b1d-a4f7-0e3c6b9d2f80",
+          "params": {"command": "personal/log-report", "cases": [], "expected_revision": null}
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "28",
+          "ok": true,
+          "request_id": "b3d6f9a2-5c8e-4b1d-a4f7-0e3c6b9d2f80",
+          "deduplicated": false,
+          "result": {
+            "verification_id": "ver_01j8x5a0b2c4d6e8f0g2h4j6k8",
+            "command_id": "5b0f3c7e-2d4a-4e6b-8f1c-9a7d3e5b1c20",
+            "full_file_revision": "sha256:7e4f9a6d3c0b8e5f2a7d4c911a8d5c2b9a4d6b1c8e5f2a7d0f3b7c2e4c9b6e3f",
+            "examples_revision": "sha256:4c9b6e3f1a8d5c2b0f3b7c2e9a4d6b1c8e5f2a7d7e4f9a6d3c0b8e5f2a7d4c91",
+            "state": "in_progress",
+            "runs": [
+              {
+                "case": "staging-known-error",
+                "repetition": 1,
+                "run_id": "run_01j8x5c0d2e4f6g8h0j2k4m6n8",
+                "state": "awaiting_confirmation"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "verify-status",
+      "covers": "verify.status",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "29",
+          "op": "verify.status",
+          "params": {"verification_id": "ver_01j8x5a0b2c4d6e8f0g2h4j6k8"}
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "29",
+          "ok": true,
+          "result": {
+            "verification_id": "ver_01j8x5a0b2c4d6e8f0g2h4j6k8",
+            "command_id": "5b0f3c7e-2d4a-4e6b-8f1c-9a7d3e5b1c20",
+            "executable_digest": "sha256:c2b7e4f9a6d3c0b81a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c",
+            "examples_revision": "sha256:4c9b6e3f1a8d5c2b0f3b7c2e9a4d6b1c8e5f2a7d7e4f9a6d3c0b8e5f2a7d4c91",
+            "state": "in_progress",
+            "cases": [
+              {
+                "case": "staging-known-error",
+                "passed": null,
+                "repetitions": [{"run_id": "run_01j8x5c0d2e4f6g8h0j2k4m6n8", "state": "running", "passed": null}]
+              }
+            ],
+            "record": null,
+            "rejection": null
+          }
+        }
+      }
+    },
+    {
+      "name": "history-list",
+      "covers": "history.list",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "30",
+          "op": "history.list",
+          "params": {
+            "kinds": ["run", "proposal"],
+            "command": null,
+            "since": null,
+            "until": null,
+            "page": {"limit": 20, "cursor": null}
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "30",
+          "ok": true,
+          "result": {
+            "items": [
+              {
+                "entry_id": "h_9b31e07a",
+                "kind": "run",
+                "at": "2026-09-15T09:02:00.000Z",
+                "command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+                "run_id": "run_01j8x5c0b2c4d6e8f0g2h4j6k8",
+                "verification_id": null,
+                "schedule_id": null,
+                "principal_id": "prn_01j8x3p0a2b4c6d8e0f2g4h6j8",
+                "principal_name": "claude-code",
+                "principal_kind": "mcp",
+                "state": "succeeded",
+                "summary": "Run of print-message finished.",
+                "note": null,
+                "task_outcome": {"status": "incomplete", "result_file": "valid"},
+                "rejection_code": null
+              },
+              {
+                "entry_id": "h_4f2a9c",
+                "kind": "proposal",
+                "at": "2026-09-15T08:12:00.000Z",
+                "command_id": "5b0f3c7e-2d4a-4e6b-8f1c-9a7d3e5b1c20",
+                "run_id": null,
+                "verification_id": null,
+                "schedule_id": null,
+                "principal_id": "prn_01j8x3p0a2b4c6d8e0f2g4h6j8",
+                "principal_name": "claude-code",
+                "principal_kind": "mcp",
+                "state": "rejected",
+                "summary": "Proposal log-report was rejected.",
+                "note": "Read the log folder from a parameter instead of a fixed path.",
+                "task_outcome": null,
+                "rejection_code": null
+              }
+            ],
+            "next_cursor": null
+          }
+        }
+      }
+    },
+    {
+      "name": "problem-list",
+      "covers": "problem.list",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "67",
+          "op": "problem.list",
+          "params": {
+            "kinds": ["decision_refused", "run_failed", "occurrence_blocked"],
+            "command": null,
+            "state": "all",
+            "page": {"limit": 20, "cursor": null}
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "67",
+          "ok": true,
+          "result": {
+            "items": [
+              {
+                "problem_id": "prb_01j8x7a0b2c4d6e8f0g2h4j6k8",
+                "kind": "decision_refused",
+                "recorded_at": "2026-09-15T10:04:00.000Z",
+                "command": {"id": "5b0f3c7e-2d4a-4e6b-8f1c-9a7d3e5b1c20", "root": "personal", "name": "log-report", "title": "Summarize new log errors"},
+                "run_id": null,
+                "flow_step": null,
+                "occurrence": null,
+                "decision": {"operation": "decision.admit", "stage": "decision"},
+                "code": "presence_required",
+                "reason": "decision_mismatch",
+                "message": "log-report changed after you looked at it, so your Touch ID doesn’t cover it.",
+                "field": "/params/presence",
+                "details": {"reason": "decision_mismatch"},
+                "next_step": {"action": "none", "text": "See the message.", "command": null},
+                "failure": null,
+                "resolved_at": null,
+                "resolved_by": null
+              },
+              {
+                "problem_id": "prb_01j8x6f0b2c4d6e8f0g2h4j6k8",
+                "kind": "occurrence_blocked",
+                "recorded_at": "2026-09-15T09:30:00.000Z",
+                "command": {"id": "5b0f3c7e-2d4a-4e6b-8f1c-9a7d3e5b1c20", "root": "personal", "name": "log-report", "title": "Summarize new log errors"},
+                "run_id": "run_01j8x6e0b2c4d6e8f0g2h4j6k8",
+                "flow_step": null,
+                "occurrence": {"schedule_id": "sch_01j8x3k9m2p4q6r8s0t2v4w6y8", "revision": 1, "due_at": "2026-09-15T09:30:00.000Z"},
+                "decision": null,
+                "code": null,
+                "reason": "needs_review",
+                "message": "Occurrence of log-report was blocked: needs review.",
+                "field": null,
+                "details": null,
+                "next_step": null,
+                "failure": null,
+                "resolved_at": null,
+                "resolved_by": null
+              },
+              {
+                "problem_id": "prb_01j8x5d0b2c4d6e8f0g2h4j6k8",
+                "kind": "run_failed",
+                "recorded_at": "2026-09-15T09:03:00.000Z",
+                "command": {"id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "root": "personal", "name": "print-message", "title": "Print a message"},
+                "run_id": "run_01j8x5d0b2c4d6e8f0g2h4j6k8",
+                "flow_step": null,
+                "occurrence": null,
+                "decision": null,
+                "code": null,
+                "reason": "failed",
+                "message": "Run of print-message failed with exit code 2.",
+                "field": null,
+                "details": null,
+                "next_step": {"action": "fix_file", "text": "Fix the command file.", "command": null},
+                "failure": {"exit_code": 2, "signal": null, "spawn_error": null},
+                "resolved_at": "2026-09-15T09:20:00.000Z",
+                "resolved_by": "later_success"
+              }
+            ],
+            "next_cursor": null
+          }
+        }
+      }
+    },
+    {
+      "name": "problem-show",
+      "covers": "problem.show",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "68",
+          "op": "problem.show",
+          "params": {"problem_id": "prb_01j8x4c0b2c4d6e8f0g2h4j6k8"}
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "68",
+          "ok": true,
+          "result": {
+            "problem": {
+              "problem_id": "prb_01j8x4c0b2c4d6e8f0g2h4j6k8",
+              "kind": "run_rejected",
+              "recorded_at": "2026-09-15T08:40:00.000Z",
+              "command": {"id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "root": "personal", "name": "print-message", "title": "Print a message"},
+              "run_id": "run_01j8x4b0c2d4e6f8g0h2j4k6m8",
+              "flow_step": null,
+              "occurrence": null,
+              "decision": null,
+              "code": "not_approved",
+              "reason": "changed_since_approval",
+              "message": "This version of print-message hasn’t been approved.",
+              "field": null,
+              "details": {"reason": "changed_since_approval", "run_id": "run_01j8x4b0c2d4e6f8g0h2j4k6m8"},
+              "next_step": {"action": "review_command", "text": "Review the command in Overcoil.", "command": "overcoil review personal/print-message"},
+              "failure": null,
+              "resolved_at": null,
+              "resolved_by": null
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "problem-show-not-visible",
+      "covers": "problem.show",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "69",
+          "op": "problem.show",
+          "params": {"problem_id": "prb_01j8x6f0b2c4d6e8f0g2h4j6k8"}
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "69",
+          "ok": false,
+          "error": {
+            "code": "not_found",
+            "message": "No problem with that ID.",
+            "field": "/params/problem_id",
+            "spans": [],
+            "diagnostics": [],
+            "retryable": false,
+            "next_step": null,
+            "details": {"resource": "problem"}
+          }
+        }
+      }
+    },
+    {
+      "name": "log-read",
+      "covers": "log.read",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "633",
+          "op": "log.read",
+          "params": {"lines": 3, "min_level": "warning"}
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "633",
+          "ok": true,
+          "result": {
+            "entries": [
+              {
+                "at": "2026-09-15T08:40:00.000Z",
+                "level": "warning",
+                "event": "problem_recorded",
+                "message": "A run_rejected problem was recorded.",
+                "code": "not_approved",
+                "ids": {"problem_id": "prb_01j8x4c0b2c4d6e8f0g2h4j6k8"}
+              },
+              {
+                "at": "2026-09-15T09:00:02.000Z",
+                "level": "warning",
+                "event": "schedule_missed",
+                "message": "2 occurrences of the schedule due from 2026-09-15T07:00:00Z to 2026-09-15T08:00:00Z were missed.",
+                "code": "asleep",
+                "ids": {"schedule_id": "sch_01j8x3k9m2p4q6r8s0t2v4w6y8"}
+              },
+              {
+                "at": "2026-09-15T09:30:00.000Z",
+                "level": "error",
+                "event": "panic",
+                "message": "The thread runtime panicked at crates/runtime/src/executor.rs:120:9: its message isn’t kept.",
+                "code": null,
+                "ids": {}
+              }
+            ],
+            "truncated": true
+          }
+        }
+      }
+    },
+    {
+      "name": "repair-build",
+      "covers": "repair.build",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "31",
+          "op": "repair.build",
+          "request_id": "d8f1b4e7-0a3c-4d6f-9b2e-5a8c1f4d7b90",
+          "params": {
+            "run_id": "run_01j8x5b0c2d4e6f8g0h2j4k6m8",
+            "note": "Production source should be skipped when the API returns 403."
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "31",
+          "ok": true,
+          "request_id": "d8f1b4e7-0a3c-4d6f-9b2e-5a8c1f4d7b90",
+          "deduplicated": false,
+          "result": {
+            "repair_package_id": "rpk_01j8x6a0b2c4d6e8f0g2h4j6k8",
+            "run_id": "run_01j8x5b0c2d4e6f8g0h2j4k6m8",
+            "command_id": "5b0f3c7e-2d4a-4e6b-8f1c-9a7d3e5b1c20",
+            "full_file_revision": "sha256:7e4f9a6d3c0b8e5f2a7d4c911a8d5c2b9a4d6b1c8e5f2a7d0f3b7c2e4c9b6e3f",
+            "created_at": "2026-09-15T09:05:00.000Z",
+            "package": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "repair-get",
+      "covers": "repair.get",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "32",
+          "op": "repair.get",
+          "params": {"repair_package_id": "rpk_01j8x6a0b2c4d6e8f0g2h4j6k8"}
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "32",
+          "ok": true,
+          "result": {
+            "repair_package_id": "rpk_01j8x6a0b2c4d6e8f0g2h4j6k8",
+            "run_id": "run_01j8x5b0c2d4e6f8g0h2j4k6m8",
+            "command_id": "5b0f3c7e-2d4a-4e6b-8f1c-9a7d3e5b1c20",
+            "full_file_revision": "sha256:7e4f9a6d3c0b8e5f2a7d4c911a8d5c2b9a4d6b1c8e5f2a7d0f3b7c2e4c9b6e3f",
+            "created_at": "2026-09-15T09:05:00.000Z",
+            "package": {},
+            "created_by": null,
+            "shared_with": null
+          }
+        }
+      }
+    },
+    {
+      "name": "schedule-list",
+      "covers": "schedule.list",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "33",
+          "op": "schedule.list",
+          "params": {"command": "personal/log-report", "page": {"limit": 50, "cursor": null}}
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "33",
+          "ok": true,
+          "result": {
+            "items": [
+              {
+                "schedule_id": "sch_01j8x3k9m2p4q6r8s0t2v4w6y8",
+                "command_id": "5b0f3c7e-2d4a-4e6b-8f1c-9a7d3e5b1c20",
+                "revision": 1,
+                "state": "paused",
+                "enabled": false,
+                "next_due_at": null,
+                "last_occurrence": null,
+                "proposed_by": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+                "proposed_at": "2026-09-15T06:30:00.000Z",
+                "enablement_recorded_at": "2026-09-15T06:45:00.000Z",
+                "due_if_enabled_at": "2026-09-15T07:00:00.000Z"
+              }
+            ],
+            "next_cursor": null
+          }
+        }
+      }
+    },
+    {
+      "name": "schedule-show",
+      "covers": "schedule.show",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "34",
+          "op": "schedule.show",
+          "params": {"schedule_id": "sch_01j8x3k9m2p4q6r8s0t2v4w6y8"}
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "34",
+          "ok": true,
+          "result": {
+            "schedule_id": "sch_01j8x3k9m2p4q6r8s0t2v4w6y8",
+            "command_id": "5b0f3c7e-2d4a-4e6b-8f1c-9a7d3e5b1c20",
+            "revision": 1,
+            "state": "paused",
+            "enabled": false,
+            "next_due_at": null,
+            "last_occurrence": null,
+            "proposed_by": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+            "proposed_at": "2026-09-15T06:30:00.000Z",
+            "enablement_recorded_at": "2026-09-15T06:45:00.000Z",
+            "due_if_enabled_at": "2026-09-15T07:00:00.000Z",
+            "schedule": {"overcoil_schedule": 1, "schedule_id": "sch_01j8x3k9m2p4q6r8s0t2v4w6y8", "command_id": "5b0f3c7e-2d4a-4e6b-8f1c-9a7d3e5b1c20", "revision": 1, "state": "paused", "cause": "person", "generation": 1, "timing": {"kind": "daily", "times": ["09:00"], "time_zone": "Europe/Belgrade"}, "inputs": {"folder": "reports"}, "missed": {"policy": "skip"}},
+            "recent_occurrences": [],
+            "admission_generation": 1,
+            "enable_refusal": null
+          }
+        }
+      }
+    },
+    {
+      "name": "app-open",
+      "covers": "app.open",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "36",
+          "op": "app.open",
+          "params": {"view": "review", "target": {"command": "personal/log-report"}}
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "36",
+          "ok": true,
+          "result": {"view": "review", "opened": true}
+        }
+      }
+    },
+    {
+      "name": "root-list",
+      "covers": "root.list",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "37",
+          "op": "root.list",
+          "params": {"page": {"limit": 50, "cursor": null}}
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "37",
+          "ok": true,
+          "result": {
+            "items": [
+              {
+                "root_id": "root_01j8x2z0a2b4c6d8e0f2g4h6j8",
+                "name": "personal",
+                "path": "/Users/example/Overcoil",
+                "state": "available",
+                "registered_at": "2026-09-14T18:00:00.000Z",
+                "writable": true
+              }
+            ],
+            "next_cursor": null
+          }
+        }
+      }
+    },
+    {
+      "name": "profile-list",
+      "covers": "profile.list",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "38",
+          "op": "profile.list",
+          "params": {"page": {"limit": 50, "cursor": null}}
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "38",
+          "ok": true,
+          "result": {
+            "items": [
+              {"name": "homebrew", "revision": 1, "preset": "homebrew", "stored": true, "used_by": 2},
+              {"name": "local-bin", "revision": 1, "preset": "local-bin", "stored": false, "used_by": 0}
+            ],
+            "next_cursor": null
+          }
+        }
+      }
+    },
+    {
+      "name": "profile-show",
+      "covers": "profile.show",
+      "input": {
+        "json": {"protocol": 1, "type": "request", "id": "39", "op": "profile.show", "params": {"name": "homebrew"}}
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "39",
+          "ok": true,
+          "result": {
+            "name": "homebrew",
+            "revision": 1,
+            "preset": "homebrew",
+            "stored": true,
+            "profile": {"overcoil_profile": 1, "path_prepend": ["/opt/homebrew/bin", "/opt/homebrew/sbin"], "pass": [], "set": {}},
+            "used_by": ["8730cfc7-f70a-4e48-b37f-bff7d321c5e0"]
+          }
+        }
+      }
+    },
+    {
+      "name": "profile-show-preset",
+      "covers": "profile.show on a shipped preset no grant has stored",
+      "input": {
+        "json": {"protocol": 1, "type": "request", "id": "39", "op": "profile.show", "params": {"name": "ssh"}}
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "39",
+          "ok": true,
+          "result": {
+            "name": "ssh",
+            "revision": 1,
+            "preset": "ssh",
+            "stored": false,
+            "profile": {"overcoil_profile": 1, "path_prepend": [], "pass": ["SSH_AUTH_SOCK"], "set": {}},
+            "used_by": []
+          }
+        }
+      }
+    },
+    {
+      "name": "profile-save",
+      "covers": "profile.save",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "65",
+          "op": "profile.save",
+          "request_id": "save-report-tools-1",
+          "params": {
+            "name": "report-tools",
+            "base_revision": null,
+            "profile": {
+              "overcoil_profile": 1,
+              "path_prepend": [
+                "/opt/tools/bin"
+              ],
+              "pass": [],
+              "set": {
+                "REPORT_FORMAT": "markdown"
+              }
+            }
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "65",
+          "ok": true,
+          "request_id": "save-report-tools-1",
+          "deduplicated": false,
+          "result": {
+            "seq": 14,
+            "recorded_at": "2026-09-15T08:30:00.000Z",
+            "name": "report-tools",
+            "revision": 1,
+            "decision_fingerprint": "9d4c1e7a3b6f2d8c5a1e9b7d3f6c2a8e4b1d7f3c9a6e2b8d5f1c7a3e9b6d2f84",
+            "needs_acknowledgment": []
+          }
+        }
+      }
+    },
+    {
+      "name": "profile-delete",
+      "covers": "profile.delete",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "66",
+          "op": "profile.delete",
+          "request_id": "delete-report-tools-1",
+          "params": {
+            "name": "report-tools",
+            "revision": 1
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "66",
+          "ok": true,
+          "request_id": "delete-report-tools-1",
+          "deduplicated": false,
+          "result": {
+            "seq": 15,
+            "recorded_at": "2026-09-15T08:31:00.000Z",
+            "name": "report-tools",
+            "revision": 1,
+            "decision_fingerprint": "2b7e5d1c9a4f8e3b6d2c7a1f5e9b4d8c3a6f2e7b1d5c9a4e8f3b7d2c6a1e5f90",
+            "needs_acknowledgment": []
+          }
+        }
+      }
+    },
+    {
+      "name": "secret-list",
+      "covers": "secret.list",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "40",
+          "op": "secret.list",
+          "params": {"page": {"limit": 50, "cursor": null}}
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "40",
+          "ok": true,
+          "result": {
+            "items": [
+              {
+                "slot": "service_token",
+                "created_at": "2026-09-14T18:20:00.000Z",
+                "value_set_at": "2026-09-20T09:00:00.000Z",
+                "grants": [
+                  {
+                    "command_id": "5b0f3c7e-2d4a-4e6b-8f1c-9a7d3e5b1c20",
+                    "variable": "SERVICE_TOKEN",
+                    "executable_digest": "sha256:c2b7e4f9a6d3c0b81a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c"
+                  }
+                ],
+                "referenced_by": [
+                  {"command_id": "5b0f3c7e-2d4a-4e6b-8f1c-9a7d3e5b1c20", "variable": "SERVICE_TOKEN"}
+                ]
+              }
+            ],
+            "next_cursor": null
+          }
+        }
+      }
+    },
+    {
+      "name": "export-status",
+      "covers": "export.status",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "41",
+          "op": "export.status",
+          "params": {"target": "raycast", "page": {"limit": 50, "cursor": null}}
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "41",
+          "ok": true,
+          "result": {
+            "folder": "/Users/example/Library/Application Support/Overcoil/exports/raycast",
+            "items": [
+              {
+                "command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+                "path": "overcoil-print-message-8730cfc7.sh",
+                "schema_revision": "e5f2a7d4c9b6e3f10f3b7c2e9a4d6b1c8d5c2b7e4f9a6d3c0b8e5f2a7d4c91a8",
+                "metadata_revision": "9a4d6b1c8e5f2a7d0f3b7c2e4c9b6e3f7e4f9a6d3c0b8e5f2a7d4c911a8d5c2b",
+                "generated_file_hash": "1a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c8e5f2a7d4c9b6e3f",
+                "generated_at": "2026-09-15T09:00:00.000Z",
+                "state": "current"
+              }
+            ],
+            "next_cursor": null
+          }
+        }
+      }
+    },
+    {
+      "name": "export-raycast",
+      "covers": "export.raycast",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "49",
+          "op": "export.raycast",
+          "request_id": "5b1f0c2e-7a3d-4e9b-8c6f-2d4a1e0b9c73",
+          "params": {}
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "49",
+          "ok": true,
+          "request_id": "5b1f0c2e-7a3d-4e9b-8c6f-2d4a1e0b9c73",
+          "deduplicated": false,
+          "result": {
+            "folder": "/Users/example/Library/Application Support/Overcoil/exports/raycast",
+            "written": [
+              {"command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "path": "overcoil-print-message-8730cfc7.sh", "change": "added"}
+            ],
+            "unchanged": [],
+            "removed": [],
+            "conflicts": []
+          }
+        }
+      }
+    },
+    {
+      "name": "key-record",
+      "covers": "key.record",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "50",
+          "op": "key.record",
+          "params": {"command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0"}
+        }
+      },
+      "expected": {
+        "response": {"protocol": 1, "type": "response", "id": "50", "ok": true, "result": {}}
+      }
+    },
+    {
+      "name": "retention-show",
+      "covers": "retention.show",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "48",
+          "op": "retention.show",
+          "params": {"command": "personal/print-message"}
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "48",
+          "ok": true,
+          "result": {
+            "global": {
+              "artifact_budget_bytes": 1073741824,
+              "artifact_max_age_ms": 604800000,
+              "command_id": null,
+              "metadata_only": false,
+              "run_max_age_ms": 2592000000,
+              "run_max_count": 10000,
+              "run_max_output_bytes": 268435456
+            },
+            "command": {
+              "artifact_budget_bytes": null,
+              "artifact_max_age_ms": null,
+              "command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+              "metadata_only": false,
+              "run_max_age_ms": 86400000,
+              "run_max_count": null,
+              "run_max_output_bytes": null
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "retention-show-usage-and-preview",
+      "covers": "retention.show",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "50",
+          "op": "retention.show",
+          "params": {
+            "command": "personal/print-message",
+            "usage": true,
+            "preview": {
+              "artifact_budget_bytes": null,
+              "artifact_max_age_ms": null,
+              "command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+              "metadata_only": false,
+              "run_max_age_ms": 86400000,
+              "run_max_count": 100,
+              "run_max_output_bytes": null
+            }
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "50",
+          "ok": true,
+          "result": {
+            "global": {
+              "artifact_budget_bytes": 1073741824,
+              "artifact_max_age_ms": 604800000,
+              "command_id": null,
+              "metadata_only": false,
+              "run_max_age_ms": 2592000000,
+              "run_max_count": 10000,
+              "run_max_output_bytes": 268435456
+            },
+            "command": {
+              "artifact_budget_bytes": null,
+              "artifact_max_age_ms": null,
+              "command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+              "metadata_only": false,
+              "run_max_age_ms": 86400000,
+              "run_max_count": null,
+              "run_max_output_bytes": null
+            },
+            "usage": {
+              "runs": 161,
+              "runs_with_payloads": 161,
+              "output_bytes": 58000000,
+              "artifacts": 4,
+              "artifact_bytes": 1200000,
+              "state_bytes": 0,
+              "state_files": 0
+            },
+            "preview": {"runs": 61, "output_bytes": 22000000, "repair_packages": 0, "source_revisions": 0, "source_bytes": 0}
+          }
+        }
+      }
+    },
+    {
+      "name": "doctor-report",
+      "covers": "doctor.report",
+      "input": {
+        "json": {"protocol": 1, "type": "request", "id": "42", "op": "doctor.report", "params": {"checks": null}}
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "42",
+          "ok": true,
+          "result": {
+            "generated_at": "2026-09-15T09:10:00.000Z",
+            "findings": [
+              {
+                "check": "runtime.integrity",
+                "severity": "ok",
+                "summary": "Policy records verified.",
+                "details": {},
+                "next_step": null
+              },
+              {
+                "check": "runtime.full_disk_access",
+                "severity": "error",
+                "summary": "Overcoil doesn't have Full Disk Access.",
+                "details": {"state": "missing"},
+                "next_step": {
+                  "action": "grant_full_disk_access",
+                  "text": "Open Overcoil to grant Full Disk Access.",
+                  "command": null
+                }
+              }
+            ],
+            "probes_available": ["example.probe"]
+          }
+        }
+      }
+    },
+    {
+      "name": "doctor-probe",
+      "covers": "doctor.probe",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "43",
+          "op": "doctor.probe",
+          "params": {"checks": ["example.probe"]}
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "43",
+          "ok": true,
+          "result": {
+            "findings": [
+              {
+                "check": "example.probe",
+                "severity": "ok",
+                "summary": "The probe ran.",
+                "details": {},
+                "next_step": null
+              }
+            ],
+            "probes": [{"check": "example.probe", "ran": true, "disclosure": "Runs /usr/bin/true once."}]
+          }
+        }
+      }
+    },
+    {
+      "name": "events-watch",
+      "covers": "events.watch",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "44",
+          "op": "events.watch",
+          "params": {"topics": ["runs", "runtime"]}
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "44",
+          "ok": true,
+          "result": {"subscription_id": "sub_01j8x7a0b2c4d6e8f0g2h4j6k8"}
+        },
+        "events": [
+          {
+            "protocol": 1,
+            "type": "event",
+            "subscription": "sub_01j8x7a0b2c4d6e8f0g2h4j6k8",
+            "seq": 1,
+            "event": "runtime.changed",
+            "data": {"state": "ready", "integrity": "verified", "lockdown": null, "full_disk_access": "missing"}
+          }
+        ]
+      }
+    },
+    {
+      "name": "run-request-not-approved",
+      "covers": "run.request",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "45",
+          "op": "run.request",
+          "request_id": "5e9a2c7f-1b4d-4e8a-9f3c-7d2b6a0e8c41",
+          "params": {
+            "command": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+            "inputs": {"message": "Hi"},
+            "expected_schema_digest": null
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "45",
+          "ok": false,
+          "request_id": "5e9a2c7f-1b4d-4e8a-9f3c-7d2b6a0e8c41",
+          "deduplicated": false,
+          "error": {
+            "code": "not_approved",
+            "message": "This version of print-message hasn’t been approved.",
+            "field": null,
+            "spans": [],
+            "diagnostics": [],
+            "retryable": false,
+            "next_step": {
+              "action": "review_command",
+              "text": "Review the command in Overcoil.",
+              "command": "overcoil review personal/print-message"
+            },
+            "details": {"reason": "changed_since_approval", "run_id": "run_01j8x4b0c2d4e6f8g0h2j4k6m8"}
+          }
+        }
+      }
+    },
+    {
+      "name": "proposal-update-stale-revision",
+      "covers": "proposal.update",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "46",
+          "op": "proposal.update",
+          "request_id": "7a3c9e1f-2b5d-4f8a-8c1e-3d6b9f2a5c71",
+          "params": {
+            "command": "5b0f3c7e-2d4a-4e6b-8f1c-9a7d3e5b1c20",
+            "expected_revision": "sha256:0f3b7c2e9a4d6b1c8e5f2a7d4c9b6e3f1a8d5c2b7e4f9a6d3c0b8e5f2a7d4c91",
+            "content": "---\novercoil: 1\nid: \"5b0f3c7e-2d4a-4e6b-8f1c-9a7d3e5b1c20\"\nname: log-report\ntitle: Summarize new log errors\nrisk: confirm\ncwd: /Users/example/logs\n---\n\n## Run\n\n```bash\nset -euo pipefail\ngrep -c ERROR app.log || true\n```\n"
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "46",
+          "ok": false,
+          "request_id": "7a3c9e1f-2b5d-4f8a-8c1e-3d6b9f2a5c71",
+          "deduplicated": false,
+          "error": {
+            "code": "revision_conflict",
+            "message": "The file changed since the revision this update is based on.",
+            "field": "/params/expected_revision",
+            "spans": [],
+            "diagnostics": [],
+            "retryable": false,
+            "next_step": {
+              "action": "refresh",
+              "text": "Read the current source and base the update on it.",
+              "command": "overcoil show personal/log-report --source"
+            },
+            "details": {"current_revision": "sha256:7e4f9a6d3c0b8e5f2a7d4c911a8d5c2b9a4d6b1c8e5f2a7d0f3b7c2e4c9b6e3f"}
+          }
+        }
+      }
+    },
+    {
+      "name": "proposal-create-invalid-content",
+      "covers": "proposal.create",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "47",
+          "op": "proposal.create",
+          "request_id": "8b4d0f2a-3c6e-4a9b-9d2f-4e7c0a3b6d82",
+          "params": {"root": "personal", "path": "reports/broken.md", "content": "---\novercoil: 1\n---\n"}
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "47",
+          "ok": false,
+          "request_id": "8b4d0f2a-3c6e-4a9b-9d2f-4e7c0a3b6d82",
+          "deduplicated": false,
+          "error": {
+            "code": "validation_failed",
+            "message": "The proposed file isn’t a valid command; nothing was written.",
+            "field": "/params/content",
+            "spans": [],
+            "diagnostics": [
+              {
+                "code": "example-missing-field",
+                "severity": "error",
+                "message": "The frontmatter has no name.",
+                "field": "/params/content",
+                "spans": [
+                  {
+                    "source": "request",
+                    "start": {"line": 1, "column": 1, "offset": 0},
+                    "end": {"line": 3, "column": 4, "offset": 19}
+                  }
+                ]
+              }
+            ],
+            "retryable": false,
+            "next_step": {"action": "fix_file", "text": "Fix the listed problems and submit again.", "command": null},
+            "details": {}
+          }
+        }
+      }
+    }
+  ]
+}

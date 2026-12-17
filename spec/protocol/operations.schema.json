@@ -1,0 +1,3527 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:overcoil:spec:protocol:operations:1",
+  "title": "Overcoil local protocol operations, version 1",
+  "description": "The single source for the parameters and result of every operation, at $defs/operations/<op>/params and $defs/operations/<op>/result, and for the data of every event, at $defs/events/<event>. Payloads another area owns are plain objects here.",
+  "$defs": {
+    "absolute_path": {"type": "string", "pattern": "^/"},
+    "capabilities": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/capability"}},
+    "client_kind": {"enum": ["app", "cli", "mcp", "raycast", "stream_deck"]},
+    "count": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+    "display_name": {"type": "string", "minLength": 1, "maxLength": 80},
+    "encoding": {"enum": ["utf8", "base64"]},
+    "enrollment_state": {"enum": ["enrolled", "pending", "revoked"]},
+    "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}},
+    "int53": {"type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991},
+    "subject_kind": {"enum": ["run", "proposal", "verification", "schedule_occurrence"]},
+    "time": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,3})?Z$"},
+    "nullable_time": {"oneOf": [{"$ref": "#/$defs/time"}, {"type": "null"}]},
+    "rejection_code": {
+      "description": "The code of a run's rejection, as its run.status rejection carries it; null for a run that was not rejected.",
+      "oneOf": [{"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}, {"type": "null"}]
+    },
+    "lockdown": {
+      "description": "Null when the policy chain verified; in integrity lockdown, the cause and when the runtime observed it.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["cause", "since"],
+          "properties": {
+            "cause": {"$ref": "urn:overcoil:spec:policy:record:1#/$defs/lockdown_cause"},
+            "since": {"$ref": "#/$defs/time"}
+          },
+          "additionalProperties": false
+        },
+        {"type": "null"}
+      ]
+    },
+    "revision": {"type": "string", "pattern": "^[!-~]{1,128}$"},
+    "nullable_revision": {"oneOf": [{"$ref": "#/$defs/revision"}, {"type": "null"}]},
+    "command_id": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},
+    "command_ref": {"type": "string", "minLength": 1, "maxLength": 512},
+    "session_id": {"type": "string", "pattern": "^ses_[0-9a-hjkmnp-tv-z]{26}$"},
+    "subscription_id": {"type": "string", "pattern": "^sub_[0-9a-hjkmnp-tv-z]{26}$"},
+    "principal_id": {"type": "string", "pattern": "^prn_[0-9a-hjkmnp-tv-z]{26}$"},
+    "enrollment_id": {"type": "string", "pattern": "^enr_[0-9a-hjkmnp-tv-z]{26}$"},
+    "pairing_code": {"type": "string", "pattern": "^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$"},
+    "run_id": {"type": "string", "pattern": "^run_[0-9a-hjkmnp-tv-z]{26}$"},
+    "verification_id": {"type": "string", "pattern": "^ver_[0-9a-hjkmnp-tv-z]{26}$"},
+    "repair_package_id": {"type": "string", "pattern": "^rpk_[0-9a-hjkmnp-tv-z]{26}$"},
+    "root_id": {"type": "string", "pattern": "^root_[0-9a-hjkmnp-tv-z]{26}$"},
+    "schedule_id": {"$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/schedule_id"},
+    "key": {"type": "string", "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"},
+    "principal_name": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$"},
+    "requester_name": {
+      "description": "The name a principal's enrollment gave it, as operations.md says under run.status; null where no principal is named.",
+      "oneOf": [{"$ref": "#/$defs/principal_name"}, {"type": "null"}]
+    },
+    "requester_kind": {
+      "description": "The client kind a principal's enrollment names, app for the app principal; null where no principal is named.",
+      "oneOf": [{"$ref": "#/$defs/client_kind"}, {"type": "null"}]
+    },
+    "root_name": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[^/]+$"},
+    "root_entry": {
+      "type": "object",
+      "required": ["root_id", "name", "path", "state", "registered_at", "writable"],
+      "properties": {
+        "root_id": {"$ref": "#/$defs/root_id"},
+        "name": {"$ref": "#/$defs/root_name"},
+        "path": {"$ref": "#/$defs/absolute_path"},
+        "state": {"enum": ["available", "unavailable"]},
+        "registered_at": {"$ref": "#/$defs/time"},
+        "writable": {"type": "boolean"}
+      },
+      "additionalProperties": false
+    },
+    "notifications": {"enum": ["authorized", "not_asked", "asking", "off", "unavailable"]},
+    "keep_awake": {
+      "description": "Whether the runtime keeps the Mac out of idle sleep while something runs: the settings file's runs.keep_mac_awake in force, and whether the runtime holds the power assertion now.",
+      "type": "object",
+      "required": ["on", "holding"],
+      "properties": {
+        "on": {"type": "boolean"},
+        "holding": {"type": "boolean"}
+      },
+      "additionalProperties": false
+    },
+    "presence_decision": {
+      "description": "A decision whose presence the settings file's safety values decide: the eight a presence key names, which take Touch ID by default, then the nine presence.also_ask_for may add (spec/policy/presence.md, what the settings file changes).",
+      "enum": ["approve_version", "secrets", "connect_client", "add_folder", "profile_in_use", "enable_or_restore", "button_on", "observe_scheduled", "disable", "archive", "pause_schedules", "disconnect", "withdraw_capability", "skip_cleanup", "take_offer", "open_waiting_step", "remove_folder"]
+    },
+    "settings_status": {
+      "description": "The settings file as the runtime holds it (spec/storage/settings-file.md): each member runtime.status reports nowhere else, as the value in force, the file's problems, and which reads these are. The running cap is runs.running_limit and keeping the Mac awake is keep_awake.on.",
+      "type": "object",
+      "required": ["notifications", "menu_bar", "app", "appearance", "agent", "fix_failed_runs", "connections", "problems", "read", "in_force", "presence"],
+      "properties": {
+        "notifications": {
+          "type": "object",
+          "required": ["when_a_run_finishes", "when_something_needs_you"],
+          "properties": {
+            "when_a_run_finishes": {"$ref": "urn:overcoil:spec:storage:settings-file:1#/$defs/notifications.when_a_run_finishes"},
+            "when_something_needs_you": {"type": "boolean"}
+          },
+          "additionalProperties": false
+        },
+        "menu_bar": {
+          "type": "object",
+          "required": ["show", "open_at_login", "shortcut"],
+          "properties": {
+            "show": {"type": "boolean"},
+            "open_at_login": {"type": "boolean"},
+            "shortcut": {"$ref": "urn:overcoil:spec:storage:settings-file:1#/$defs/menu_bar.shortcut"}
+          },
+          "additionalProperties": false
+        },
+        "app": {
+          "type": "object",
+          "required": ["decision_window_opens_itself"],
+          "properties": {
+            "decision_window_opens_itself": {"$ref": "urn:overcoil:spec:storage:settings-file:1#/$defs/app.decision_window_opens_itself"}
+          },
+          "additionalProperties": false
+        },
+        "appearance": {"$ref": "urn:overcoil:spec:storage:settings-file:1#/$defs/appearance"},
+        "agent": {
+          "type": "object",
+          "required": ["use", "open_in", "terminal"],
+          "properties": {
+            "use": {
+              "description": "Null while the file names no valid agent, when a hand-off asks.",
+              "oneOf": [{"$ref": "urn:overcoil:spec:storage:settings-file:1#/$defs/agent.use"}, {"type": "null"}]
+            },
+            "open_in": {"$ref": "urn:overcoil:spec:storage:settings-file:1#/$defs/agent.open_in"},
+            "terminal": {"$ref": "urn:overcoil:spec:storage:settings-file:1#/$defs/agent.terminal"}
+          },
+          "additionalProperties": false
+        },
+        "fix_failed_runs": {
+          "type": "object",
+          "required": ["ask_each_time"],
+          "properties": {
+            "ask_each_time": {"type": "boolean"}
+          },
+          "additionalProperties": false
+        },
+        "connections": {
+          "description": "The connections safety values the app acts on, as the signed chain holds them in force (storage/settings-file.md, safety values): install_missing_hosts is connections.install_missing_hosts, false whenever the chain can't be read or is in lockdown, so the app offers no install it can't verify.",
+          "type": "object",
+          "required": ["install_missing_hosts"],
+          "properties": {
+            "install_missing_hosts": {"type": "boolean"}
+          },
+          "additionalProperties": false
+        },
+        "problems": {
+          "description": "What the latest read found wrong, in the file's order: one problem of the whole file when it couldn't be read as settings, otherwise every problem of its lines; empty when nothing was, an absent file included.",
+          "type": "array",
+          "items": {"$ref": "#/$defs/settings_problem"}
+        },
+        "read": {
+          "description": "The latest read of the file; null for a runtime that reads none.",
+          "oneOf": [{"$ref": "#/$defs/settings_read"}, {"type": "null"}]
+        },
+        "in_force": {
+          "description": "The read whose preferences are in force: the latest one unless it found a problem of the whole file, when the last good read's stay; null while no read since the runtime started was good, when every preference is at its default.",
+          "oneOf": [{"$ref": "#/$defs/settings_read"}, {"type": "null"}]
+        },
+        "presence": {
+          "description": "What the settings file's safety values in force, the signed chain's, ask of presence (spec/policy/presence.md, what the settings file changes): each decision that takes Touch ID now, and whether the account password may stand in for it. The app asks for Touch ID as this says; the runtime checks every decision against the values in force when it arrives.",
+          "type": "object",
+          "required": ["asks_for", "allow_password"],
+          "properties": {
+            "asks_for": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/presence_decision"}},
+            "allow_password": {"type": "boolean"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "settings_read": {
+      "description": "One read of the settings file: its number, one more than the read before since the runtime started, from 1, and when the runtime made it.",
+      "type": "object",
+      "required": ["number", "at"],
+      "properties": {
+        "number": {"type": "integer", "minimum": 1},
+        "at": {"$ref": "#/$defs/time"}
+      },
+      "additionalProperties": false
+    },
+    "settings_problem": {
+      "description": "One problem of the settings file (spec/storage/settings-file.md, validation and a broken file). member is the dotted name as the file writes it, a scope entry's prefix included, such as clients.claude-code.runs.at_the_same_time, and null for a problem of the whole file; line counts from 1, and is null when no line is at fault. nearest is, for unknown_member, the catalogue name nearest the member that may stand where it was written, and null otherwise or when none is near; other is, for breaks_rule, the key whose value in force the line must agree with, and null otherwise.",
+      "type": "object",
+      "required": ["member", "line", "reason", "nearest", "other"],
+      "properties": {
+        "member": {"type": ["string", "null"], "minLength": 1},
+        "line": {"oneOf": [{"type": "integer", "minimum": 1}, {"type": "null"}]},
+        "reason": {
+          "description": "unreadable: the file isn't a regular file owned by the account, or can't be read. too_large: it is larger than 256 KiB. not_yaml: it isn't YAML in the format's subset. not_a_mapping: its top level, a section, a group or a scope's entry isn't a mapping. invalid_value: the line's value is not one its key's type allows, so a preference takes its default and a safety key proposes nothing. unknown_member: the catalogue names no such key there, so the line is ignored. out_of_scope: the key can't be set in this scope. unknown_entry: the entry names a command, folder, client or schedule the runtime doesn't know. too_many_entries: the scope's section holds more than 256 entries, and those after the 256th are ignored. looser_than_global: a safety line in a folder's, client's or schedule's entry is looser than the global value in force. no_effect: a cap in a scope's entry is above the top level's value. breaks_rule: the value breaks a rule between keys, so the key keeps the value it had. needs_the_app: a folder's or client's line asks for what only the app does (storage/settings-file.md, folders and clients): a registered folder's path changed, a client not connected marked connected, or a capability added or removed that no decision grants or withdraws on its own. not_written_back: a decision the person made in the app couldn't be written into this line (storage/settings-file.md, writes), so the line may differ from the value in force; the decision holds, and the next write-back that succeeds writes the line. Every line with any other problem is not applied.",
+          "enum": ["unreadable", "too_large", "not_yaml", "not_a_mapping", "invalid_value", "unknown_member", "out_of_scope", "unknown_entry", "too_many_entries", "looser_than_global", "no_effect", "breaks_rule", "needs_the_app", "not_written_back"]
+        },
+        "nearest": {"type": ["string", "null"], "minLength": 1},
+        "other": {"type": ["string", "null"], "minLength": 1}
+      },
+      "additionalProperties": false
+    },
+    "profile_name": {"type": "string", "minLength": 1, "maxLength": 128},
+    "run_counts": {
+      "description": "How many runs run and wait, and the bound on each.",
+      "type": "object",
+      "required": ["running", "serving", "queued", "running_limit", "queue_limit"],
+      "properties": {
+        "running": {"$ref": "#/$defs/count"},
+        "serving": {"$ref": "#/$defs/count"},
+        "queued": {"$ref": "#/$defs/count"},
+        "running_limit": {"$ref": "#/$defs/running_limit"},
+        "queue_limit": {"$ref": "#/$defs/count"}
+      },
+      "additionalProperties": false
+    },
+    "running_limit": {
+      "description": "How many runs run at once: the settings file's runs.at_the_same_time, or the default while it gives no valid one.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 8
+    },
+    "slot_name": {"type": "string", "minLength": 1, "maxLength": 128},
+    "secret_grant_use": {
+      "description": "A command whose approval in force grants a slot to one variable, at the executable digest that approval covers.",
+      "type": "object",
+      "required": ["command_id", "variable", "executable_digest"],
+      "properties": {
+        "command_id": {"$ref": "#/$defs/command_id"},
+        "variable": {"type": "string", "minLength": 1},
+        "executable_digest": {"$ref": "#/$defs/revision"}
+      },
+      "additionalProperties": false
+    },
+    "secret_reference_use": {
+      "description": "A command whose current file names a slot for one variable, whether or not an approval grants it.",
+      "type": "object",
+      "required": ["command_id", "variable"],
+      "properties": {
+        "command_id": {"$ref": "#/$defs/command_id"},
+        "variable": {"type": "string", "minLength": 1}
+      },
+      "additionalProperties": false
+    },
+    "relative_path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "pattern": "^(?!/)(?!(.*/)?\\.{1,2}(/|$))[^\\u0000]+$"
+    },
+    "command_path": {"allOf": [{"$ref": "#/$defs/relative_path"}, {"pattern": "\\.md$"}]},
+    "export_file": {
+      "type": "object",
+      "required": ["command_id", "path"],
+      "properties": {"command_id": {"$ref": "#/$defs/command_id"}, "path": {"$ref": "#/$defs/relative_path"}},
+      "additionalProperties": false
+    },
+    "case_name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"},
+    "check_id": {"type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,63}$"},
+    "op_name": {"type": "string", "pattern": "^[a-z][a-z_]*(\\.[a-z][a-z_]*)+$"},
+    "content": {"type": "string", "maxLength": 1048576},
+    "capability": {
+      "enum": [
+        "catalogue.read", "proposals.write", "runs.request", "runs.without_approval", "runs.observe_own", "runs.observe_scheduled",
+        "runs.observe_all", "runs.cancel_own", "runs.cancel_all", "schedules.propose", "repair.build",
+        "repair.read_shared", "repair.read_own", "repair.read_all", "app.open", "diagnostics.read", "diagnostics.probe", "exports.write",
+        "keys.record"
+      ]
+    },
+    "risk": {"enum": ["low", "confirm", "destructive"]},
+    "catalogue_state": {
+      "enum": ["valid", "invalid", "missing", "unavailable", "unsupported_version", "identity_conflict"]
+    },
+    "review_state": {"enum": ["proposed", "approved", "needs_review", "rejected", "archived"]},
+    "effective_policy": {"enum": ["confirm", "allow_scoped", "confirm_target", null]},
+    "run_state": {
+      "enum": [
+        "requested", "awaiting_confirmation", "queued", "starting", "running", "succeeded", "failed", "cancelled",
+        "timed_out", "interrupted_unknown", "rejected"
+      ]
+    },
+    "cancel_outcome": {"enum": ["requested", "already_requested", "not_needed"]},
+    "page": {
+      "type": "object",
+      "properties": {
+        "limit": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50},
+        "cursor": {"oneOf": [{"type": "string", "minLength": 1, "maxLength": 512}, {"type": "null"}], "default": null}
+      },
+      "additionalProperties": false
+    },
+    "next_cursor": {"oneOf": [{"type": "string", "minLength": 1, "maxLength": 512}, {"type": "null"}]},
+    "value": {
+      "description": "One input's value: a string, an integer or a boolean, or for a json parameter a JSON value whose every number is an integer, as value-schemas.md's string form requires. The value itself is never null.",
+      "oneOf": [
+        {"type": "string"},
+        {"$ref": "#/$defs/int53"},
+        {"type": "boolean"},
+        {"type": "array", "items": {"$ref": "#/$defs/nested_value"}},
+        {"type": "object", "additionalProperties": {"$ref": "#/$defs/nested_value"}}
+      ]
+    },
+    "nested_value": {
+      "description": "An element or member within a json parameter's value: a value, or null, which value-schemas.md admits only in a member the parameter's schema doesn't declare, as binding checks.",
+      "oneOf": [{"type": "null"}, {"$ref": "#/$defs/value"}]
+    },
+    "inputs": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[a-z][a-z0-9_]{0,47}$"},
+      "additionalProperties": {"$ref": "#/$defs/value"}
+    },
+    "masked": {
+      "type": "object",
+      "required": ["masked"],
+      "properties": {"masked": {"const": true}, "param": {"type": "string"}},
+      "additionalProperties": false
+    },
+    "bound_inputs": {
+      "description": "Inputs as a run bound them, each sensitive one masked. A json parameter is never sensitive, so its value is never a mask, whatever it holds.",
+      "type": "object",
+      "additionalProperties": {"anyOf": [{"$ref": "#/$defs/value"}, {"$ref": "#/$defs/masked"}]}
+    },
+    "offer_id": {"type": "string", "pattern": "^ofr_[0-9a-hjkmnp-tv-z]{26}$"},
+    "offer_state": {
+      "description": "Whether an offer is open, or how it closed (policy flows.md, offers).",
+      "oneOf": [{"const": "open"}, {"$ref": "#/$defs/closed_offer_state"}]
+    },
+    "closed_offer_state": {
+      "description": "How an offer closed: taken, dismissed, its lifetime passed, or its child changed (policy flows.md, offers).",
+      "enum": ["taken", "dismissed", "expired", "child_changed"]
+    },
+    "items_path": {
+      "description": "Which fan-out item an instance of a step is, as indexes from 0, outermost first: the item of the fan-out scope around the step, then the step's own item. Empty for an instance of no fan-out.",
+      "type": "array",
+      "maxItems": 2,
+      "items": {"type": "integer", "minimum": 0, "maximum": 999}
+    },
+    "step_kind": {
+      "description": "A call step, a service or a scope of a flow block (flows.md in the format area).",
+      "enum": ["call", "service", "scope"]
+    },
+    "skip_reason": {
+      "description": "Why a step settled as skipped (operations.md, step reasons).",
+      "enum": [
+        "condition", "input_unavailable", "stopped_by_failure", "flow_stopped", "flow_deadline", "flow_interrupted",
+        "wait_expired", "person_skipped", "unattended", "deduplicated", "service_not_ready"
+      ]
+    },
+    "offer_reason": {
+      "description": "Why a step made an offer, and why the offer needs the person (operations.md, step reasons).",
+      "enum": ["person_offer", "live_cap", "daily_cap"]
+    },
+    "refusal_reason": {
+      "description": "Why a step settled as refused (operations.md, step reasons).",
+      "enum": ["invalid_binding", "too_many_items"]
+    },
+    "pin": {
+      "description": "What the approval of a flow in force pins of one child: the generation and executable digest it names, and whether the pin holds now (policy flows.md, at the flow's boundary).",
+      "type": "object",
+      "required": ["generation", "executable_digest", "holds"],
+      "properties": {
+        "generation": {"$ref": "urn:overcoil:spec:policy:record:1#/$defs/generation"},
+        "executable_digest": {"$ref": "#/$defs/revision"},
+        "holds": {"type": "boolean"}
+      },
+      "additionalProperties": false
+    },
+    "step_attempt": {
+      "description": "One dispatch of a step instance: a run for its first dispatch, for each retry and for each claim taken again after a restart; for a poll, one attempt record of its one run.",
+      "type": "object",
+      "required": ["attempt", "claim", "run_id", "state", "started_at", "ended_at", "until_held"],
+      "properties": {
+        "attempt": {"type": "integer", "minimum": 1, "maximum": 8640},
+        "claim": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "run_id": {"$ref": "#/$defs/run_id"},
+        "state": {"$ref": "#/$defs/run_state"},
+        "started_at": {"$ref": "#/$defs/nullable_time"},
+        "ended_at": {"$ref": "#/$defs/nullable_time"},
+        "until_held": {
+          "description": "For a poll's attempt that ended with accepted outputs, whether its until assertion held; null for every other attempt.",
+          "type": ["boolean", "null"]
+        }
+      },
+      "additionalProperties": false
+    },
+    "step_row": {
+      "description": "One instance of a step, service or scope of a flow's run, as run.steps lists it and the run.step event carries it (operations.md, run.steps).",
+      "type": "object",
+      "required": [
+        "step", "kind", "items", "item_label", "fans_out", "lane", "waiting", "settled", "reason", "failed", "run_id",
+        "run_state", "task_status", "attempts", "offer_id", "offer_state", "handed_off_run_id", "duplicate_of", "began_at",
+        "settled_at"
+      ],
+      "properties": {
+        "step": {"$ref": "urn:overcoil:spec:format:flow:2#/$defs/step_id"},
+        "kind": {"$ref": "#/$defs/step_kind"},
+        "items": {"$ref": "#/$defs/items_path"},
+        "item_label": {
+          "description": "The label of the item the last index of items counts, read from the item's value when the row is read; null when there is none (operations.md, step rows).",
+          "oneOf": [{"type": "string", "minLength": 1, "maxLength": 80}, {"type": "null"}]
+        },
+        "fans_out": {
+          "description": "Whether this is the row of a step with for_each as a whole, whose items have rows of their own.",
+          "type": "boolean"
+        },
+        "lane": {"enum": ["pending", "parked", "active", "settled"]},
+        "waiting": {
+          "description": "What a pending, parked or active instance waits on, until when, and behind which runs; null when it waits on nothing.",
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["on", "until", "run_ids"],
+              "properties": {
+                "on": {
+                  "enum": [
+                    "steps", "readiness", "max_parallel", "lease", "person", "next_attempt", "confirmation",
+                    "run_ahead", "running_limit"
+                  ]
+                },
+                "until": {"$ref": "#/$defs/nullable_time"},
+                "run_ids": {"type": "array", "items": {"$ref": "#/$defs/run_id"}}
+              },
+              "additionalProperties": false
+            },
+            {"type": "null"}
+          ]
+        },
+        "settled": {"oneOf": [{"$ref": "urn:overcoil:spec:results:flow-result:1#/$defs/settled"}, {"type": "null"}]},
+        "reason": {
+          "oneOf": [
+            {"$ref": "#/$defs/skip_reason"},
+            {"$ref": "#/$defs/offer_reason"},
+            {"$ref": "#/$defs/refusal_reason"},
+            {"type": "null"}
+          ]
+        },
+        "failed": {"type": ["boolean", "null"]},
+        "run_id": {"oneOf": [{"$ref": "#/$defs/run_id"}, {"type": "null"}]},
+        "run_state": {"oneOf": [{"$ref": "#/$defs/run_state"}, {"type": "null"}]},
+        "task_status": {"enum": ["complete", "incomplete", "failed", null]},
+        "attempts": {"type": "array", "items": {"$ref": "#/$defs/step_attempt"}},
+        "offer_id": {"oneOf": [{"$ref": "#/$defs/offer_id"}, {"type": "null"}]},
+        "offer_state": {"oneOf": [{"$ref": "#/$defs/offer_state"}, {"type": "null"}]},
+        "handed_off_run_id": {"oneOf": [{"$ref": "#/$defs/run_id"}, {"type": "null"}]},
+        "duplicate_of": {
+          "description": "For a hand-off skipped as deduplicated, the run or the open offer that holds its key; null for every other row.",
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["run_id", "offer_id"],
+              "properties": {
+                "run_id": {"oneOf": [{"$ref": "#/$defs/run_id"}, {"type": "null"}]},
+                "offer_id": {"oneOf": [{"$ref": "#/$defs/offer_id"}, {"type": "null"}]}
+              },
+              "additionalProperties": false
+            },
+            {"type": "null"}
+          ]
+        },
+        "began_at": {"$ref": "#/$defs/nullable_time"},
+        "settled_at": {"$ref": "#/$defs/nullable_time"}
+      },
+      "additionalProperties": false
+    },
+    "preview_input": {
+      "description": "How a flow's preview shows one input a step binds: bound now, from a literal, a default or the flow's own inputs, with its value; or decided at run time, with where it comes from and a value schema of its type, the format area's value_schema, as composition.md's type checks give it.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["bound", "value"],
+          "properties": {
+            "bound": {"const": "now"},
+            "value": {"anyOf": [{"$ref": "#/$defs/value"}, {"$ref": "#/$defs/masked"}]}
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["bound", "from", "schema"],
+          "properties": {
+            "bound": {"const": "run_time"},
+            "from": {"enum": ["output", "collect", "deliverable", "each", "ready", "lease"]},
+            "schema": {"type": "object"}
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "preview_step": {
+      "description": "One step, service or scope of a flow's own block in its preview (operations.md, run.preview).",
+      "type": "object",
+      "required": [
+        "step", "kind", "scope", "child", "follows", "conditional", "always", "person", "for_each", "poll", "retry",
+        "detach", "offer_seconds", "inputs"
+      ],
+      "properties": {
+        "step": {"$ref": "urn:overcoil:spec:format:flow:2#/$defs/step_id"},
+        "kind": {"$ref": "#/$defs/step_kind"},
+        "scope": {"oneOf": [{"$ref": "urn:overcoil:spec:format:flow:2#/$defs/step_id"}, {"type": "null"}]},
+        "child": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["command_id", "kind", "name"],
+              "properties": {
+                "command_id": {"$ref": "#/$defs/command_id"},
+                "kind": {"enum": ["command", "flow"]},
+                "name": {"type": ["string", "null"], "minLength": 1}
+              },
+              "additionalProperties": false
+            },
+            {"type": "null"}
+          ]
+        },
+        "follows": {"type": "array", "items": {"$ref": "urn:overcoil:spec:format:flow:2#/$defs/step_id"}},
+        "conditional": {"type": "boolean"},
+        "always": {"type": "boolean"},
+        "person": {"enum": ["wait", "offer", "skip", null]},
+        "for_each": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["over", "max_items", "max_parallel"],
+              "properties": {
+                "over": {"$ref": "#/$defs/preview_input"},
+                "max_items": {"type": "integer", "minimum": 1, "maximum": 1000},
+                "max_parallel": {"type": "integer", "minimum": 1, "maximum": 8}
+              },
+              "additionalProperties": false
+            },
+            {"type": "null"}
+          ]
+        },
+        "poll": {"type": "boolean"},
+        "retry": {"type": "boolean"},
+        "detach": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["max_live", "max_per_day"],
+              "properties": {
+                "max_live": {"type": "integer", "minimum": 1, "maximum": 8},
+                "max_per_day": {"type": "integer", "minimum": 1, "maximum": 50}
+              },
+              "additionalProperties": false
+            },
+            {"type": "null"}
+          ]
+        },
+        "offer_seconds": {"oneOf": [{"type": "integer", "minimum": 1, "maximum": 604800}, {"type": "null"}]},
+        "inputs": {
+          "type": "object",
+          "propertyNames": {"pattern": "^[a-z][a-z0-9_]{0,47}$"},
+          "additionalProperties": {"$ref": "#/$defs/preview_input"}
+        }
+      },
+      "additionalProperties": false
+    },
+    "pending_person": {
+      "description": "An open offer, or a waiting step parked on the person, as offer.list lists it.",
+      "type": "object",
+      "required": ["kind", "offer_id", "run_id", "flow", "step", "items", "child", "inputs", "reason", "made_at", "expires_at"],
+      "properties": {
+        "kind": {"enum": ["offer", "waiting_step"]},
+        "offer_id": {"oneOf": [{"$ref": "#/$defs/offer_id"}, {"type": "null"}]},
+        "run_id": {"$ref": "#/$defs/run_id"},
+        "flow": {"$ref": "#/$defs/command_summary"},
+        "step": {"$ref": "urn:overcoil:spec:format:flow:2#/$defs/step_id"},
+        "items": {"$ref": "#/$defs/items_path"},
+        "child": {"$ref": "#/$defs/command_summary"},
+        "inputs": {"oneOf": [{"$ref": "#/$defs/bound_inputs"}, {"type": "null"}]},
+        "reason": {"oneOf": [{"$ref": "#/$defs/offer_reason"}, {"type": "null"}]},
+        "made_at": {"$ref": "#/$defs/time"},
+        "expires_at": {"$ref": "#/$defs/time"}
+      },
+      "additionalProperties": false,
+      "if": {"properties": {"kind": {"const": "offer"}}},
+      "then": {"properties": {"offer_id": {"type": "string"}, "inputs": {"type": "object"}, "reason": {"type": "string"}}},
+      "else": {"properties": {"offer_id": {"type": "null"}, "inputs": {"type": "null"}, "reason": {"type": "null"}}}
+    },
+    "file_entry": {
+      "type": "object",
+      "required": ["path", "encoding", "content"],
+      "properties": {
+        "path": {"$ref": "#/$defs/relative_path"},
+        "encoding": {"$ref": "#/$defs/encoding"},
+        "content": {"type": "string"}
+      },
+      "additionalProperties": false
+    },
+    "error": {"$ref": "urn:overcoil:spec:protocol:envelope:1#/$defs/error"},
+    "diagnostics": {"type": "array", "items": {"$ref": "urn:overcoil:spec:protocol:envelope:1#/$defs/diagnostic"}},
+    "next_step": {"oneOf": [{"$ref": "urn:overcoil:spec:protocol:envelope:1#/$defs/next_step"}, {"type": "null"}]},
+    "chunk": {"$ref": "urn:overcoil:spec:protocol:envelope:1#/$defs/chunk"},
+    "principal": {
+      "type": "object",
+      "required": ["principal_id", "name", "kind", "display_name", "capabilities", "writable_roots"],
+      "properties": {
+        "principal_id": {"$ref": "#/$defs/principal_id"},
+        "name": {"$ref": "#/$defs/principal_name"},
+        "kind": {"$ref": "#/$defs/client_kind"},
+        "display_name": {"$ref": "#/$defs/display_name"},
+        "capabilities": {"$ref": "#/$defs/capabilities"},
+        "writable_roots": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/root_id"}}
+      },
+      "additionalProperties": false
+    },
+    "operation_list": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/op_name"}},
+    "command_summary": {
+      "description": "A command named by its ID, its root and its name, with the title operations.md says each summary carries under command summaries.",
+      "type": "object",
+      "required": ["id", "root", "name", "title"],
+      "properties": {
+        "id": {"$ref": "#/$defs/command_id"},
+        "root": {"$ref": "#/$defs/root_name"},
+        "name": {"type": "string", "minLength": 1},
+        "title": {"type": ["string", "null"], "minLength": 1}
+      },
+      "additionalProperties": false
+    },
+    "source": {
+      "type": "object",
+      "required": ["root", "path"],
+      "properties": {"root": {"$ref": "#/$defs/root_name"}, "path": {"$ref": "#/$defs/relative_path"}},
+      "additionalProperties": false
+    },
+    "last_run": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["run_id", "state", "ended_at", "findings", "task_outcome", "rejection_code"],
+          "properties": {
+            "run_id": {"$ref": "#/$defs/run_id"},
+            "state": {"$ref": "#/$defs/run_state"},
+            "ended_at": {"$ref": "#/$defs/nullable_time"},
+            "findings": {"type": "boolean"},
+            "task_outcome": {"$ref": "#/$defs/task_outcome"},
+            "rejection_code": {"$ref": "#/$defs/rejection_code"}
+          },
+          "additionalProperties": false
+        },
+        {"type": "null"}
+      ]
+    },
+    "command_core": {
+      "type": "object",
+      "required": [
+        "id", "root", "name", "source", "catalogue_state", "review_state", "disabled", "allow_parallel_runs", "notify_when_finished", "effective_policy",
+        "full_file_revision", "executable_digest", "schema_digest", "last_run", "state", "approval", "disabled_at",
+        "archived_at", "buttons", "current_revision", "raycast_refusal", "key_refusal", "needs_approval",
+        "retention"
+      ],
+      "properties": {
+        "id": {"oneOf": [{"$ref": "#/$defs/command_id"}, {"type": "null"}]},
+        "root": {"$ref": "#/$defs/root_name"},
+        "name": {"type": ["string", "null"], "minLength": 1},
+        "source": {"$ref": "#/$defs/source"},
+        "catalogue_state": {"$ref": "#/$defs/catalogue_state"},
+        "review_state": {"oneOf": [{"$ref": "#/$defs/review_state"}, {"type": "null"}]},
+        "disabled": {"type": "boolean"},
+        "allow_parallel_runs": {"type": "boolean"},
+        "notify_when_finished": {
+          "description": "What the command's latest finish_notification record, which an earlier release appended, says; false when none was recorded. Nothing posts because of it.",
+          "type": "boolean"
+        },
+        "state": {"$ref": "#/$defs/routine_state"},
+        "effective_policy": {"$ref": "#/$defs/effective_policy"},
+        "full_file_revision": {"$ref": "#/$defs/nullable_revision"},
+        "executable_digest": {"$ref": "#/$defs/nullable_revision"},
+        "schema_digest": {"$ref": "#/$defs/nullable_revision"},
+        "last_run": {"$ref": "#/$defs/last_run"},
+        "prior_approval": {"$ref": "#/$defs/prior_approval"},
+        "approval": {"$ref": "#/$defs/approval"},
+        "disabled_at": {
+          "description": "When the chain recorded the command_disable record that disables the command; null while it is not disabled.",
+          "$ref": "#/$defs/nullable_time"
+        },
+        "archived_at": {
+          "description": "When the command's latest tombstone was made, while its review_state is archived; null otherwise.",
+          "$ref": "#/$defs/nullable_time"
+        },
+        "buttons": {
+          "description": "The buttons the entry's current, valid file lists, in the order raycast, stream_deck; empty for a file that lists none or isn't valid (spec/format/parsing.md, the buttons).",
+          "type": "array",
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": {"$ref": "urn:overcoil:spec:format:frontmatter:1#/$defs/button"}
+        },
+        "current_revision": {
+          "description": "How the entry's current full-file revision came to be, with its origin as command.revisions names origins; null for a file that declares no ID.",
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["origin", "principal_id", "observed_at"],
+              "properties": {
+                "origin": {"enum": ["managed_write", "external_edit", "adoption"]},
+                "principal_id": {"oneOf": [{"$ref": "#/$defs/principal_id"}, {"type": "null"}]},
+                "observed_at": {"$ref": "#/$defs/time"}
+              },
+              "additionalProperties": false
+            },
+            {"type": "null"}
+          ]
+        },
+        "raycast_refusal": {
+          "description": "Why the Raycast export would leave the command out now, by the rules of export/raycast.md; null when it can be exported.",
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["reason", "parameters"],
+              "properties": {
+                "reason": {"enum": ["inputs", "sensitive", "unavailable", "service"]},
+                "parameters": {"type": "array", "items": {"$ref": "urn:overcoil:spec:policy:record:1#/$defs/param_name"}}
+              },
+              "additionalProperties": false
+            },
+            {"type": "null"}
+          ]
+        },
+        "key_refusal": {
+          "description": "Why a Stream Deck key can't be given the command now, by the rules of export/stream-deck.md (what a key is), the first that applies: unavailable, service, button, then inputs with every parameter that has no default, in declaration order; null when a key can be given it. It decides nothing.",
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["reason", "parameters"],
+              "properties": {
+                "reason": {"enum": ["unavailable", "service", "button", "inputs"]},
+                "parameters": {"type": "array", "items": {"$ref": "urn:overcoil:spec:policy:record:1#/$defs/param_name"}}
+              },
+              "additionalProperties": false
+            },
+            {"type": "null"}
+          ]
+        },
+        "needs_approval": {
+          "description": "Whether the command needs approval: false exactly when its current file meets conditions 1 to 4 and 7 of the no-approval rule as the runtime's records read them, for a requester that is no button's, condition 6 as far as the file fixes it, and for a flow condition 5 as its children's files settle it (spec/policy/approval.md, commands that need no approval); null for a file that isn't present and valid. The gate still decides each run.",
+          "type": ["boolean", "null"]
+        },
+        "retention": {
+          "description": "The command's own retention values, as retention.show reports them for it; null when it has none.",
+          "oneOf": [{"$ref": "urn:overcoil:spec:policy:decisions:1#/$defs/retention_choice"}, {"type": "null"}]
+        }
+      }
+    },
+    "prior_approval": {
+      "description": "After a re-trust, what the replaced chain recorded for a command whose file is unchanged since (spec/policy/chain.md, unchanged commands after a re-trust). Reported to the app principal alone, and absent for every command without one. An offer for the person to approve again, never a grant.",
+      "type": "object",
+      "required": ["generation", "recorded_at", "policy", "target", "scope", "profiles", "secret_grants"],
+      "properties": {
+        "generation": {"$ref": "urn:overcoil:spec:policy:record:1#/$defs/generation"},
+        "recorded_at": {"$ref": "#/$defs/time"},
+        "policy": {"$ref": "urn:overcoil:spec:policy:record:1#/$defs/policy"},
+        "target": {"$ref": "urn:overcoil:spec:policy:record:1#/$defs/target"},
+        "scope": {"$ref": "urn:overcoil:spec:policy:invocation:1#/$defs/scope"},
+        "profiles": {"type": "array", "items": {"$ref": "urn:overcoil:spec:policy:record:1#/$defs/profile_use"}},
+        "secret_grants": {"type": "array", "items": {"$ref": "urn:overcoil:spec:policy:record:1#/$defs/secret_grant"}}
+      },
+      "additionalProperties": false
+    },
+    "approval": {
+      "description": "A command's approval in force, as operations.md states under command.show; null when it has none.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "generation", "recorded_at", "full_file_revision", "executable_digest", "scope", "target", "secret_grants",
+            "profiles", "examples"
+          ],
+          "properties": {
+            "generation": {"$ref": "urn:overcoil:spec:policy:record:1#/$defs/generation"},
+            "recorded_at": {"$ref": "#/$defs/time"},
+            "full_file_revision": {"$ref": "#/$defs/revision"},
+            "executable_digest": {"$ref": "#/$defs/revision"},
+            "scope": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "required": ["kind"],
+                  "properties": {"kind": {"const": "any_valid"}},
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "required": ["kind", "inputs"],
+                  "properties": {"kind": {"const": "exact"}, "inputs": {"$ref": "#/$defs/bound_inputs"}},
+                  "additionalProperties": false
+                },
+                {"type": "null"}
+              ]
+            },
+            "target": {"$ref": "#/$defs/approval_target"},
+            "secret_grants": {"type": "array", "items": {"$ref": "urn:overcoil:spec:policy:record:1#/$defs/secret_grant"}},
+            "profiles": {"type": "array", "items": {"$ref": "urn:overcoil:spec:policy:record:1#/$defs/profile_use"}},
+            "examples": {
+              "oneOf": [{"$ref": "urn:overcoil:spec:policy:record:1#/$defs/examples_basis"}, {"type": "null"}]
+            },
+            "flow": {
+              "description": "Present only for a flow's approval: its step grants and the verdict it recorded, as operations.md states under command.show.",
+              "type": "object",
+              "required": ["step_grants", "verdict"],
+              "properties": {
+                "step_grants": {"type": "array", "items": {"$ref": "#/$defs/approved_step_grant"}},
+                "verdict": {"$ref": "urn:overcoil:spec:policy:record:1#/$defs/flow_verdict"}
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {"type": "null"}
+      ]
+    },
+    "approval_target": {
+      "description": "An approval's target as a client reads it: a label target carries its kind and never its text.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind", "params"],
+          "properties": {
+            "kind": {"const": "inputs"},
+            "params": {
+              "type": "array",
+              "minItems": 1,
+              "items": {"$ref": "urn:overcoil:spec:policy:record:1#/$defs/param_name"}
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["kind"],
+          "properties": {"kind": {"const": "label"}},
+          "additionalProperties": false
+        },
+        {"type": "null"}
+      ]
+    },
+    "approved_step_grant": {
+      "description": "One step grant of a flow's approval in force, as operations.md states under command.show: an exact member carries a sensitive input as a mask, never its commitment.",
+      "type": "object",
+      "required": ["step", "command_id", "policy", "target", "scope", "lies_within"],
+      "properties": {
+        "step": {"$ref": "urn:overcoil:spec:format:flow:2#/$defs/step_id"},
+        "command_id": {"$ref": "#/$defs/command_id"},
+        "policy": {"$ref": "urn:overcoil:spec:policy:record:1#/$defs/policy"},
+        "target": {"$ref": "#/$defs/approval_target"},
+        "scope": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["kind", "exact", "any_valid"],
+              "properties": {
+                "kind": {"const": "mixed"},
+                "exact": {"$ref": "#/$defs/bound_inputs"},
+                "any_valid": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": {"$ref": "urn:overcoil:spec:policy:record:1#/$defs/param_name"}
+                }
+              },
+              "additionalProperties": false
+            },
+            {"type": "null"}
+          ]
+        },
+        "lies_within": {"type": "boolean"}
+      },
+      "additionalProperties": false
+    },
+    "command_entry": {
+      "allOf": [{"$ref": "#/$defs/command_core"}],
+      "required": ["authored"],
+      "properties": {
+        "authored": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["title", "risk"],
+              "properties": {"title": {"type": "string"}, "risk": {"$ref": "#/$defs/risk"}},
+              "additionalProperties": false
+            },
+            {"type": "null"}
+          ]
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "omitted": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {"type": "integer", "minimum": 1}
+    },
+    "advisory_kind": {"enum": ["remote_host", "file_move", "file_delete", "credential_literal", "secret_print"]},
+    "advisory": {
+      "type": "object",
+      "required": ["kind", "detail", "subject", "span"],
+      "properties": {
+        "kind": {"$ref": "#/$defs/advisory_kind"},
+        "detail": {"type": "string", "minLength": 1},
+        "subject": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
+        "subject_truncated": {"const": true},
+        "span": {"$ref": "urn:overcoil:spec:protocol:envelope:1#/$defs/span"}
+      },
+      "additionalProperties": false
+    },
+    "authored_command": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "title", "description", "tags", "risk", "runner", "cwd", "params", "profiles", "env", "timeout_seconds",
+            "success_exit_codes"
+          ],
+          "properties": {
+            "title": {"type": "string"},
+            "description": {"type": ["string", "null"]},
+            "tags": {"type": "array", "items": {"type": "string"}},
+            "risk": {"$ref": "#/$defs/risk"},
+            "runner": {"enum": ["argv", "bash", "flow"]},
+            "cwd": {"type": ["string", "object", "null"]},
+            "params": {"type": "array", "items": {"type": "object"}},
+            "profiles": {"type": "array", "items": {"$ref": "#/$defs/profile_name"}},
+            "env": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["name", "kind"],
+                "properties": {
+                  "name": {"type": "string"},
+                  "kind": {"enum": ["literal", "secret"]},
+                  "slot": {"$ref": "#/$defs/slot_name"}
+                },
+                "additionalProperties": false
+              }
+            },
+            "timeout_seconds": {"type": "integer", "minimum": 1},
+            "success_exit_codes": {"type": "array", "items": {"$ref": "#/$defs/int53"}}
+          },
+          "additionalProperties": false,
+          "if": {"properties": {"runner": {"const": "flow"}}},
+          "then": {
+            "properties": {
+              "cwd": {"type": "null"},
+              "profiles": {"maxItems": 0},
+              "env": {"maxItems": 0},
+              "success_exit_codes": {"maxItems": 0}
+            }
+          },
+          "else": {
+            "properties": {
+              "cwd": {"type": ["string", "object"]},
+              "success_exit_codes": {"minItems": 1}
+            }
+          }
+        },
+        {"type": "null"}
+      ]
+    },
+    "version_string": {"type": "string", "minLength": 1, "maxLength": 64},
+    "written_command": {
+      "type": "object",
+      "required": ["id", "root", "name", "source", "full_file_revision", "review_state"],
+      "properties": {
+        "id": {"$ref": "#/$defs/command_id"},
+        "root": {"$ref": "#/$defs/root_name"},
+        "name": {"type": "string", "minLength": 1},
+        "source": {"$ref": "#/$defs/source"},
+        "full_file_revision": {"$ref": "#/$defs/revision"},
+        "review_state": {"$ref": "#/$defs/review_state"}
+      },
+      "additionalProperties": false
+    },
+    "stream_capture": {
+      "type": "object",
+      "required": ["captured_bytes", "total_bytes", "truncated"],
+      "properties": {
+        "captured_bytes": {"$ref": "#/$defs/count"},
+        "total_bytes": {"$ref": "#/$defs/count"},
+        "truncated": {"type": "boolean"}
+      },
+      "additionalProperties": false
+    },
+    "process_outcome": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["exit_code", "signal", "spawn_error", "duration_ms", "stdout", "stderr"],
+          "properties": {
+            "exit_code": {"oneOf": [{"$ref": "#/$defs/int53"}, {"type": "null"}]},
+            "signal": {"type": ["string", "null"]},
+            "spawn_error": {"type": ["string", "null"]},
+            "duration_ms": {"$ref": "#/$defs/count"},
+            "stdout": {"$ref": "#/$defs/stream_capture"},
+            "stderr": {"$ref": "#/$defs/stream_capture"}
+          },
+          "additionalProperties": false
+        },
+        {"type": "null"}
+      ]
+    },
+    "task_outcome": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["status", "result_file"],
+          "properties": {
+            "status": {"enum": ["complete", "incomplete", "failed", null]},
+            "result_file": {"enum": ["valid", "invalid", "missing", "composed"]},
+            "outputs_accepted": {
+              "description": "Present only for a run of a command or a flow that declares outputs: whether the engine accepted the outputs its result file reported, or for a flow whether its outputs are available (result-file.md, outputs; results flows.md).",
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        {"type": "null"}
+      ]
+    },
+    "environment_variable": {
+      "type": "object",
+      "required": ["name", "source"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "source": {"enum": ["baseline", "profile", "param", "literal", "secret"]},
+        "profile": {"$ref": "#/$defs/profile_name"},
+        "slot": {"$ref": "#/$defs/slot_name"},
+        "value": {"type": "string"}
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {"properties": {"source": {"enum": ["param", "secret"]}}},
+          "then": {"not": {"required": ["value"]}}
+        },
+        {
+          "if": {"properties": {"source": {"const": "profile"}}},
+          "then": {"required": ["profile"]},
+          "else": {"not": {"required": ["profile"]}}
+        },
+        {
+          "if": {"properties": {"source": {"const": "secret"}}},
+          "then": {"required": ["slot"]},
+          "else": {"not": {"required": ["slot"]}}
+        }
+      ]
+    },
+    "run": {
+      "type": "object",
+      "required": [
+        "run_id", "command", "requested_by", "request_id", "state", "requested_at", "started_at", "ended_at",
+        "full_file_revision", "executable_digest", "inputs", "process_outcome", "task_outcome", "rejection",
+        "cancellation", "last_output_seq", "bash_version", "state_started_empty", "environment",
+        "policy", "working_directory", "accepted_exit_codes", "timeout_seconds", "admission", "scope_kind",
+        "confirmation", "payloads"
+      ],
+      "properties": {
+        "run_id": {"$ref": "#/$defs/run_id"},
+        "command": {"$ref": "#/$defs/command_summary"},
+        "requested_by": {
+          "type": "object",
+          "required": ["kind", "principal_id", "principal_name", "principal_kind", "schedule_id", "verification_id"],
+          "properties": {
+            "kind": {"enum": ["principal", "schedule", "verification", "flow"]},
+            "principal_id": {"oneOf": [{"$ref": "#/$defs/principal_id"}, {"type": "null"}]},
+            "principal_name": {"$ref": "#/$defs/requester_name"},
+            "principal_kind": {"$ref": "#/$defs/requester_kind"},
+            "schedule_id": {"oneOf": [{"$ref": "#/$defs/schedule_id"}, {"type": "null"}]},
+            "verification_id": {"oneOf": [{"$ref": "#/$defs/verification_id"}, {"type": "null"}]}
+          },
+          "additionalProperties": false
+        },
+        "request_id": {"oneOf": [{"$ref": "urn:overcoil:spec:protocol:envelope:1#/$defs/request_id"}, {"type": "null"}]},
+        "state": {"$ref": "#/$defs/run_state"},
+        "requested_at": {"$ref": "#/$defs/time"},
+        "started_at": {"$ref": "#/$defs/nullable_time"},
+        "ended_at": {"$ref": "#/$defs/nullable_time"},
+        "full_file_revision": {"$ref": "#/$defs/revision"},
+        "executable_digest": {"$ref": "#/$defs/revision"},
+        "inputs": {"$ref": "#/$defs/bound_inputs"},
+        "process_outcome": {"$ref": "#/$defs/process_outcome"},
+        "task_outcome": {"$ref": "#/$defs/task_outcome"},
+        "rejection": {"oneOf": [{"$ref": "#/$defs/error"}, {"type": "null"}]},
+        "cancellation": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["requested_at", "principal_id", "before_dispatch"],
+              "properties": {
+                "requested_at": {"$ref": "#/$defs/time"},
+                "principal_id": {"oneOf": [{"$ref": "#/$defs/principal_id"}, {"type": "null"}]},
+                "before_dispatch": {"type": "boolean"}
+              },
+              "additionalProperties": false
+            },
+            {"type": "null"}
+          ]
+        },
+        "last_output_seq": {"$ref": "#/$defs/count"},
+        "bash_version": {"type": ["string", "null"]},
+        "state_started_empty": {
+          "description": "For an ordinary run that reached its spawn, whether it found its command's routine state directory absent and started from an empty one; null for any other run.",
+          "type": ["boolean", "null"]
+        },
+        "environment": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {"allOf": [{"$ref": "#/$defs/environment_variable"}, {"not": {"required": ["value"]}}]}
+            },
+            {"type": "null"}
+          ]
+        }
+     ,
+        "policy": {
+          "description": "The run policy the dispatch record's prepared invocation recorded; null before the dispatch boundary.",
+          "oneOf": [{"enum": ["allow_scoped", "confirm", "confirm_target"]}, {"type": "null"}]
+        },
+        "working_directory": {
+          "description": "The working directory the dispatch record's prepared invocation recorded; null before the dispatch boundary.",
+          "oneOf": [{"$ref": "#/$defs/absolute_path"}, {"type": "null"}]
+        },
+        "accepted_exit_codes": {
+          "description": "The exit codes the command accepts as its process succeeding, recorded when the process started, ascending; null for a run whose process never started.",
+          "oneOf": [
+            {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "integer", "minimum": 0, "maximum": 255}},
+            {"type": "null"}
+          ]
+        },
+        "timeout_seconds": {
+          "description": "The timeout the dispatch record's prepared invocation recorded, which for a flow's run is its deadline; null before the dispatch boundary.",
+          "oneOf": [{"type": "integer", "minimum": 1, "maximum": 86400}, {"type": "null"}]
+        },
+        "admission": {
+          "description": "The admission generation the dispatch record's prepared invocation rested on, with the time the chain recorded its admission; null before the dispatch boundary, for a case run of a proposal verification and for a run without approval.",
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["generation", "recorded_at"],
+              "properties": {
+                "generation": {"$ref": "urn:overcoil:spec:policy:record:1#/$defs/generation"},
+                "recorded_at": {"$ref": "#/$defs/time"}
+              },
+              "additionalProperties": false
+            },
+            {"type": "null"}
+          ]
+        },
+        "scope_kind": {
+          "description": "The kind of the scope, as invocation.schema.json names scopes, that let the run through its dispatch boundary without a confirmation, any_valid for a run without approval whose run setting is automatic; null when a confirmation did, and before the boundary.",
+          "oneOf": [{"enum": ["exact", "any_valid", "mixed"]}, {"type": "null"}]
+        },
+        "confirmation": {
+          "description": "The confirmation the run waited for, with its policy and state as invocation.schema.json's confirmation names them; null for a run that never needed one.",
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["policy", "state", "created_at", "expires_at", "answered_at"],
+              "properties": {
+                "policy": {"enum": ["confirm", "confirm_target"]},
+                "state": {"enum": ["pending", "used", "declined", "expired", "invalidated"]},
+                "created_at": {"$ref": "#/$defs/time"},
+                "expires_at": {"$ref": "#/$defs/time"},
+                "answered_at": {"$ref": "#/$defs/nullable_time"}
+              },
+              "additionalProperties": false
+            },
+            {"type": "null"}
+          ]
+        },
+        "payloads": {
+          "description": "What retention holds for the run's captured output and result document.",
+          "type": "object",
+          "required": ["removed_at", "kept_until"],
+          "properties": {
+            "removed_at": {"$ref": "#/$defs/nullable_time"},
+            "kept_until": {"$ref": "#/$defs/nullable_time"}
+          },
+          "additionalProperties": false
+        },
+        "parent": {
+          "description": "Present only for a step run of a flow, a detached run included: the flow run it belongs to, or that handed it off, and its place in that flow (operations.md, flows).",
+          "type": "object",
+          "required": ["run_id", "step", "items", "attempt", "claim", "detached", "stopped_by"],
+          "properties": {
+            "run_id": {"$ref": "#/$defs/run_id"},
+            "step": {"$ref": "urn:overcoil:spec:format:flow:2#/$defs/step_id"},
+            "items": {"$ref": "#/$defs/items_path"},
+            "attempt": {"type": "integer", "minimum": 1, "maximum": 4},
+            "claim": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+            "detached": {"type": "boolean"},
+            "stopped_by": {
+              "description": "What stopped the step run, or kept it from its boundary; null when nothing did and it ended by itself.",
+              "enum": [
+                "cancellation", "timeout", "readiness_timeout", "flow_deadline", "scope_end", "flow_stopped", "restart",
+                null
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "offer": {
+          "description": "Present only for a run taken from an offer: the offer, and the flow run and step that made it.",
+          "type": "object",
+          "required": ["offer_id", "run_id", "step", "items"],
+          "properties": {
+            "offer_id": {"$ref": "#/$defs/offer_id"},
+            "run_id": {"$ref": "#/$defs/run_id"},
+            "step": {"$ref": "urn:overcoil:spec:format:flow:2#/$defs/step_id"},
+            "items": {"$ref": "#/$defs/items_path"}
+          },
+          "additionalProperties": false
+        },
+        "flow": {
+          "description": "Present only for a flow's run: the wall-clock instant of its deadline, null before its boundary; whether it went on past a failed step, null until it ends; when the chain recorded the decision that stopped it by withdrawing its requester, null when none did; and its first stop, null while nothing has stopped it (operations.md, where a run came from).",
+          "type": "object",
+          "required": ["deadline_at", "continued_past_failure", "requester_withdrawn_at", "stop"],
+          "properties": {
+            "deadline_at": {"$ref": "#/$defs/nullable_time"},
+            "continued_past_failure": {"type": ["boolean", "null"]},
+            "requester_withdrawn_at": {"$ref": "#/$defs/nullable_time"},
+            "stop": {
+              "description": "What stopped the flow's run first, and when; command_id names the flow or the child it pins for new_generation, revocation and disable, and is null for every other cause (operations.md, a flow's first stop).",
+              "oneOf": [
+                {
+                  "type": "object",
+                  "required": ["cause", "at", "command_id"],
+                  "properties": {
+                    "cause": {
+                      "enum": [
+                        "cancellation", "requester_withdrawn", "deadline", "interrupted", "new_generation", "revocation",
+                        "disable", "lockdown"
+                      ]
+                    },
+                    "at": {"$ref": "#/$defs/time"},
+                    "command_id": {"oneOf": [{"$ref": "#/$defs/command_id"}, {"type": "null"}]}
+                  },
+                  "additionalProperties": false
+                },
+                {"type": "null"}
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "finding": {
+      "type": "object",
+      "required": ["check", "severity", "summary", "details", "next_step"],
+      "properties": {
+        "check": {"$ref": "#/$defs/check_id"},
+        "severity": {"enum": ["ok", "warning", "error"]},
+        "summary": {"type": "string", "minLength": 1},
+        "details": {"type": "object"},
+        "next_step": {"$ref": "#/$defs/next_step"}
+      },
+      "additionalProperties": false
+    },
+    "run_params": {
+      "type": "object",
+      "required": ["run_id"],
+      "properties": {"run_id": {"$ref": "#/$defs/run_id"}},
+      "additionalProperties": false
+    },
+    "invocation_params": {
+      "type": "object",
+      "required": ["command", "inputs", "expected_schema_digest"],
+      "properties": {
+        "command": {"$ref": "#/$defs/command_ref"},
+        "inputs": {"$ref": "#/$defs/inputs"},
+        "expected_schema_digest": {"$ref": "#/$defs/nullable_revision"}
+      },
+      "additionalProperties": false
+    },
+    "repair_package_core": {
+      "type": "object",
+      "required": ["repair_package_id", "run_id", "command_id", "full_file_revision", "created_at", "package"],
+      "properties": {
+        "repair_package_id": {"$ref": "#/$defs/repair_package_id"},
+        "run_id": {"$ref": "#/$defs/run_id"},
+        "command_id": {"$ref": "#/$defs/command_id"},
+        "full_file_revision": {"$ref": "#/$defs/revision"},
+        "created_at": {"$ref": "#/$defs/time"},
+        "package": {"type": "object"}
+      }
+    },
+    "repair_package": {"allOf": [{"$ref": "#/$defs/repair_package_core"}], "unevaluatedProperties": false},
+    "page_params": {"type": "object", "properties": {"page": {"$ref": "#/$defs/page"}}, "additionalProperties": false},
+    "client_request_id": {
+      "description": "A client's request for a decision only the person makes (operations.md, request.create). Not the envelope's request_id, which deduplicates a submission.",
+      "type": "string",
+      "pattern": "^req_[0-9a-hjkmnp-tv-z]{26}$"
+    },
+    "profile_change": {
+      "description": "A profile created or edited, as decision.profile_save takes it (policy/decisions.schema.json, profile_save_decision): the name, the revision it starts from, null to create one, and the whole profile object, the environment area's.",
+      "type": "object",
+      "required": ["name", "base_revision", "profile"],
+      "properties": {
+        "name": {"$ref": "urn:overcoil:spec:environment:profile:1#/$defs/profile_name"},
+        "base_revision": {"oneOf": [{"$ref": "#/$defs/count"}, {"type": "null"}]},
+        "profile": {"type": "object"}
+      },
+      "additionalProperties": false
+    },
+    "client_request_kind": {"enum": ["profile_save", "profile_delete", "grant_capability", "artifact", "state_reset", "register_root", "retention", "secret_import", "secret_add"]},
+    "client_request_state": {"enum": ["pending", "decided", "declined", "expired"]},
+    "client_request_decision": {
+      "description": "The decision a request holds, in the form the operation that answers its kind takes it, without presence (policy/decisions.md, requests). Applied to an object with kind and decision members.",
+      "allOf": [
+        {
+          "if": {"required": ["kind"], "properties": {"kind": {"const": "profile_save"}}},
+          "then": {"properties": {"decision": {"$ref": "#/$defs/profile_change"}}}
+        },
+        {
+          "if": {"required": ["kind"], "properties": {"kind": {"const": "profile_delete"}}},
+          "then": {"properties": {"decision": {"$ref": "urn:overcoil:spec:policy:decisions:1#/$defs/profile_delete_decision"}}}
+        },
+        {
+          "if": {"required": ["kind"], "properties": {"kind": {"const": "grant_capability"}}},
+          "then": {"properties": {"decision": {"$ref": "urn:overcoil:spec:policy:decisions:1#/$defs/capability_decision"}}}
+        },
+        {
+          "if": {"required": ["kind"], "properties": {"kind": {"const": "artifact"}}},
+          "then": {"properties": {"decision": {"$ref": "urn:overcoil:spec:policy:decisions:1#/$defs/artifact_decision"}}}
+        },
+        {
+          "if": {"required": ["kind"], "properties": {"kind": {"const": "state_reset"}}},
+          "then": {"properties": {"decision": {"$ref": "urn:overcoil:spec:policy:decisions:1#/$defs/state_reset_decision"}}}
+        },
+        {
+          "if": {"required": ["kind"], "properties": {"kind": {"const": "register_root"}}},
+          "then": {"properties": {"decision": {"$ref": "urn:overcoil:spec:policy:decisions:1#/$defs/root_decision"}}}
+        },
+        {
+          "if": {"required": ["kind"], "properties": {"kind": {"const": "retention"}}},
+          "then": {"properties": {"decision": {"$ref": "urn:overcoil:spec:policy:decisions:1#/$defs/retention_choice"}}}
+        },
+        {
+          "if": {"required": ["kind"], "properties": {"kind": {"const": "secret_import"}}},
+          "then": {"properties": {"decision": {"$ref": "urn:overcoil:spec:policy:decisions:1#/$defs/secret_import_decision"}}}
+        },
+        {
+          "if": {"required": ["kind"], "properties": {"kind": {"const": "secret_add"}}},
+          "then": {"properties": {"decision": {"$ref": "urn:overcoil:spec:policy:decisions:1#/$defs/secret_decision"}}}
+        }
+      ]
+    },
+    "client_request_created": {
+      "description": "The request a client made, by its own ID, and where it stands (operations.md, request.create).",
+      "type": "object",
+      "required": ["request_id", "state"],
+      "properties": {
+        "request_id": {"$ref": "#/$defs/client_request_id"},
+        "state": {"$ref": "#/$defs/client_request_state"}
+      },
+      "additionalProperties": false
+    },
+    "client_request": {
+      "description": "One client's request, as request.status reports it: ended_at is null while it is pending, and note is the person's note on a declined one, or null.",
+      "type": "object",
+      "required": ["request_id", "kind", "decision", "state", "created_at", "expires_at", "ended_at", "note"],
+      "properties": {
+        "request_id": {"$ref": "#/$defs/client_request_id"},
+        "kind": {"$ref": "#/$defs/client_request_kind"},
+        "decision": {"type": "object"},
+        "state": {"$ref": "#/$defs/client_request_state"},
+        "created_at": {"$ref": "#/$defs/time"},
+        "expires_at": {"$ref": "#/$defs/time"},
+        "ended_at": {"$ref": "#/$defs/nullable_time"},
+        "note": {"type": ["string", "null"]},
+        "failures": {
+          "description": "For a decided secret_import request, each entry that gave no value, in entry order, empty when every entry was saved; absent for every other request.",
+          "type": "array",
+          "items": {"$ref": "urn:overcoil:spec:policy:decisions:1#/$defs/secret_import_failure"}
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [{"$ref": "#/$defs/client_request_decision"}]
+    },
+    "app_view": {
+      "enum": ["review", "run", "schedule", "root_registration", "profile", "secrets", "clients", "export", "attention"]
+    },
+    "schedule_core": {
+      "type": "object",
+      "required": [
+        "schedule_id", "command_id", "revision", "state", "enabled", "next_due_at", "last_occurrence", "proposed_by",
+        "proposed_at", "enablement_recorded_at", "due_if_enabled_at"
+      ],
+      "properties": {
+        "schedule_id": {"$ref": "#/$defs/schedule_id"},
+        "command_id": {"$ref": "#/$defs/command_id"},
+        "revision": {"$ref": "#/$defs/count"},
+        "state": {"$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/state"},
+        "enabled": {"type": "boolean"},
+        "next_due_at": {"$ref": "#/$defs/nullable_time"},
+        "last_occurrence": {"oneOf": [{"$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/occurrence"}, {"type": "null"}]},
+        "proposed_by": {"oneOf": [{"$ref": "#/$defs/principal_id"}, {"type": "null"}]},
+        "proposed_at": {"$ref": "#/$defs/time"},
+        "enablement_recorded_at": {"$ref": "#/$defs/nullable_time"},
+        "due_if_enabled_at": {"$ref": "#/$defs/nullable_time"}
+      }
+    },
+    "subscription_result": {
+      "type": "object",
+      "required": ["subscription_id"],
+      "properties": {"subscription_id": {"$ref": "#/$defs/subscription_id"}},
+      "additionalProperties": false
+    },
+    "events": {
+      "session.closing": {
+        "type": "object",
+        "required": ["reason"],
+        "properties": {"reason": {"enum": ["shutdown", "update", "logout", "client_revoked"]}},
+        "additionalProperties": false
+      },
+      "subscription.ended": {
+        "type": "object",
+        "required": ["reason"],
+        "properties": {
+          "reason": {"enum": ["completed", "cancelled", "client_too_slow", "event_too_large", "access_lost", "shutting_down"]}
+        },
+        "additionalProperties": false
+      },
+      "run.state": {
+        "type": "object",
+        "required": ["run_id", "command_id", "state", "at", "rejection"],
+        "properties": {
+          "run_id": {"$ref": "#/$defs/run_id"},
+          "command_id": {"$ref": "#/$defs/command_id"},
+          "state": {"$ref": "#/$defs/run_state"},
+          "at": {"$ref": "#/$defs/time"},
+          "rejection": {"oneOf": [{"$ref": "#/$defs/error"}, {"type": "null"}]}
+        },
+        "additionalProperties": false
+      },
+      "run.output": {
+        "type": "object",
+        "required": ["run_id", "chunk"],
+        "properties": {"run_id": {"$ref": "#/$defs/run_id"}, "chunk": {"$ref": "#/$defs/chunk"}},
+        "additionalProperties": false
+      },
+      "run.ended": {
+        "type": "object",
+        "required": ["run_id", "state", "process_outcome", "task_outcome"],
+        "properties": {
+          "run_id": {"$ref": "#/$defs/run_id"},
+          "state": {"$ref": "#/$defs/run_state"},
+          "process_outcome": {"$ref": "#/$defs/process_outcome"},
+          "task_outcome": {"$ref": "#/$defs/task_outcome"}
+        },
+        "additionalProperties": false
+      },
+      "run.step": {
+        "description": "A step row of a flow's run as it changed, which run.watch on that run sends (operations.md, run.watch).",
+        "type": "object",
+        "required": ["run_id", "row"],
+        "properties": {
+          "run_id": {"$ref": "#/$defs/run_id"},
+          "row": {"$ref": "#/$defs/step_row"}
+        },
+        "additionalProperties": false
+      },
+      "catalogue.changed": {
+        "type": "object",
+        "required": ["command_id", "root_id", "change", "catalogue_state", "review_state"],
+        "properties": {
+          "command_id": {"oneOf": [{"$ref": "#/$defs/command_id"}, {"type": "null"}]},
+          "root_id": {"$ref": "#/$defs/root_id"},
+          "change": {"enum": ["added", "changed", "removed", "state_changed"]},
+          "catalogue_state": {"$ref": "#/$defs/catalogue_state"},
+          "review_state": {"oneOf": [{"$ref": "#/$defs/review_state"}, {"type": "null"}]}
+        },
+        "additionalProperties": false
+      },
+      "schedule.changed": {
+        "type": "object",
+        "required": ["schedule_id", "command_id", "state", "next_due_at"],
+        "properties": {
+          "schedule_id": {"$ref": "#/$defs/schedule_id"},
+          "command_id": {"$ref": "#/$defs/command_id"},
+          "state": {"$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/state"},
+          "next_due_at": {"$ref": "#/$defs/nullable_time"}
+        },
+        "additionalProperties": false
+      },
+      "attention.changed": {
+        "type": "object",
+        "required": ["open_items"],
+        "properties": {"open_items": {"$ref": "#/$defs/count"}},
+        "additionalProperties": false
+      },
+      "runtime.changed": {
+        "type": "object",
+        "required": ["state", "integrity", "lockdown", "full_disk_access"],
+        "properties": {
+          "state": {"enum": ["starting", "ready", "shutting_down"]},
+          "integrity": {"enum": ["verified", "lockdown"]},
+          "lockdown": {"$ref": "#/$defs/lockdown"},
+          "full_disk_access": {"enum": ["granted", "missing", "unknown"]}
+        },
+        "additionalProperties": false
+      }
+    },
+    "routine_state": {
+      "description": "The last measurement of a command's routine state directory, null before the first; counted up to the bound, so a directory over it reports at least the bound's size or count.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["size_bytes", "files", "over_limit", "measured_at"],
+          "properties": {
+            "size_bytes": {"$ref": "#/$defs/count"},
+            "files": {"$ref": "#/$defs/count"},
+            "over_limit": {"type": "boolean"},
+            "measured_at": {"$ref": "#/$defs/time"}
+          },
+          "additionalProperties": false
+        },
+        {"type": "null"}
+      ]
+    },
+    "retention_usage": {
+      "description": "What the store keeps for a retention scope when retention.show is served, as operations.md states.",
+      "type": "object",
+      "required": [
+        "runs", "runs_with_payloads", "output_bytes", "artifacts", "artifact_bytes", "state_bytes", "state_files"
+      ],
+      "properties": {
+        "runs": {"$ref": "#/$defs/count"},
+        "runs_with_payloads": {"$ref": "#/$defs/count"},
+        "output_bytes": {"$ref": "#/$defs/count"},
+        "artifacts": {"$ref": "#/$defs/count"},
+        "artifact_bytes": {"$ref": "#/$defs/count"},
+        "state_bytes": {"$ref": "#/$defs/count"},
+        "state_files": {"$ref": "#/$defs/count"}
+      },
+      "additionalProperties": false
+    },
+    "retention_preview": {
+      "description": "What the retention job would remove at once under the limits a preview names, as operations.md states.",
+      "type": "object",
+      "required": ["runs", "output_bytes", "repair_packages", "source_revisions", "source_bytes"],
+      "properties": {
+        "runs": {"$ref": "#/$defs/count"},
+        "output_bytes": {"$ref": "#/$defs/count"},
+        "repair_packages": {"$ref": "#/$defs/count"},
+        "source_revisions": {"$ref": "#/$defs/count"},
+        "source_bytes": {"$ref": "#/$defs/count"}
+      },
+      "additionalProperties": false
+    },
+    "artifact_entry": {
+      "description": "One artifact a run admitted, as artifact.list lists it: its content is kept while removed_at is null.",
+      "type": "object",
+      "required": ["name", "size", "media_type", "created_at", "expires_at", "removed_at", "removal_reason"],
+      "properties": {
+        "name": {"$ref": "#/$defs/relative_path"},
+        "size": {"$ref": "#/$defs/count"},
+        "media_type": {"type": ["string", "null"]},
+        "created_at": {"$ref": "#/$defs/time"},
+        "expires_at": {"$ref": "#/$defs/nullable_time"},
+        "removed_at": {"$ref": "#/$defs/nullable_time"},
+        "removal_reason": {"enum": ["expired", "person", "missing", "metadata_only", "flow_ended", null]}
+      },
+      "additionalProperties": false,
+      "if": {"properties": {"removed_at": {"type": "null"}}},
+      "then": {"properties": {"removal_reason": {"type": "null"}}},
+      "else": {"properties": {"removal_reason": {"type": "string"}}}
+    },
+    "problem_id": {"type": "string", "pattern": "^prb_[0-9a-hjkmnp-tv-z]{26}$"},
+    "problem_kind": {"enum": ["decision_refused", "run_rejected", "run_failed", "occurrence_blocked"]},
+    "problem_state": {"enum": ["open", "resolved", "all"]},
+    "problem": {
+      "description": "One entry of the problem log: what went wrong, why, about what, the next step, and whether the runtime resolved it (operations.md, problems). For a problem an error object stands behind, code, message, field, details and next_step are that error's own members; operations.md says what they are for the others.",
+      "type": "object",
+      "required": ["problem_id", "kind", "recorded_at", "command", "run_id", "flow_step", "occurrence", "decision", "code", "reason", "message", "field", "details", "next_step", "failure", "resolved_at", "resolved_by"],
+      "properties": {
+        "problem_id": {"$ref": "#/$defs/problem_id"},
+        "kind": {"$ref": "#/$defs/problem_kind"},
+        "recorded_at": {"$ref": "#/$defs/time"},
+        "command": {"oneOf": [{"$ref": "#/$defs/command_summary"}, {"type": "null"}]},
+        "run_id": {"description": "The run a run's problem is about, or the run an occurrence's claim created; null otherwise.", "oneOf": [{"$ref": "#/$defs/run_id"}, {"type": "null"}]},
+        "flow_step": {
+          "description": "For a step run's problem, the flow run and the step the run belongs to, read from its parent; null otherwise.",
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["flow_run_id", "step"],
+              "properties": {
+                "flow_run_id": {"$ref": "#/$defs/run_id"},
+                "step": {"$ref": "urn:overcoil:spec:format:flow:2#/$defs/step_id"}
+              },
+              "additionalProperties": false
+            },
+            {"type": "null"}
+          ]
+        },
+        "occurrence": {
+          "description": "For an occurrence's problem, the occurrence's identity; null otherwise.",
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["schedule_id", "revision", "due_at"],
+              "properties": {
+                "schedule_id": {"$ref": "#/$defs/schedule_id"},
+                "revision": {"$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/revision"},
+                "due_at": {"$ref": "#/$defs/time"}
+              },
+              "additionalProperties": false
+            },
+            {"type": "null"}
+          ]
+        },
+        "decision": {
+          "description": "For a refused decision, the decision's own operation and whether its challenge or the decision itself was refused; null otherwise.",
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["operation", "stage"],
+              "properties": {
+                "operation": {"$ref": "#/$defs/op_name"},
+                "stage": {"enum": ["challenge", "decision"]}
+              },
+              "additionalProperties": false
+            },
+            {"type": "null"}
+          ]
+        },
+        "code": {"description": "The error code; null for a failed run and for an occurrence blocked with a reason the scheduling area owns.", "oneOf": [{"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}, {"type": "null"}]},
+        "reason": {"type": ["string", "null"], "pattern": "^[a-z][a-z0-9_]*$"},
+        "message": {"type": "string", "minLength": 1},
+        "field": {"oneOf": [{"type": "string", "pattern": "^(/.*)?$"}, {"type": "null"}]},
+        "details": {"description": "The error's details, as the registry states them for its code; null when code is null.", "type": ["object", "null"]},
+        "next_step": {"$ref": "#/$defs/next_step"},
+        "failure": {
+          "description": "For a failed run, how its process ended, read from the run; null otherwise.",
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["exit_code", "signal", "spawn_error"],
+              "properties": {
+                "exit_code": {"oneOf": [{"$ref": "#/$defs/int53"}, {"type": "null"}]},
+                "signal": {"type": ["string", "null"]},
+                "spawn_error": {"type": ["string", "null"]}
+              },
+              "additionalProperties": false
+            },
+            {"type": "null"}
+          ]
+        },
+        "resolved_at": {"$ref": "#/$defs/nullable_time"},
+        "resolved_by": {"enum": ["later_success", "approved", "archived", "decided", null]}
+      },
+      "additionalProperties": false,
+      "if": {"properties": {"resolved_at": {"type": "null"}}},
+      "then": {"properties": {"resolved_by": {"type": "null"}}},
+      "else": {"properties": {"resolved_by": {"type": "string"}}}
+    },
+    "log_level": {"enum": ["info", "warning", "error"]},
+    "log_event": {
+      "enum": [
+        "runtime_started", "runtime_start_failed", "store_created", "store_migrated", "integrity_lockdown", "runtime_draining",
+        "runtime_stopping", "runtime_stopped", "session_failed", "peer_refused", "problem_recorded", "panic", "schedule_missed",
+        "schedule_unreadable", "scheduler_failed", "schedules_held", "power_state_stuck", "processes_left_running", "run_record_failed", "dispatch_failed",
+        "store_read_failed", "housekeeping_failed", "problem_not_recorded", "catalogue_scan_failed", "watch_failed",
+        "keychain_item_left", "keychain_restore_failed", "file_move_failed", "raycast_export_failed",
+        "unapproved_bundle_failed", "keep_awake_failed",
+        "update_checked", "update_installed", "update_rolled_back"
+      ]
+    },
+    "log_entry": {
+      "description": "One line of the runtime log, as the file holds it and log.read returns it (spec/storage/runtime-log.md). It is built only from typed facts and never holds a secret, an invocation, a run's output, a path, a command or a run.",
+      "type": "object",
+      "required": ["at", "level", "event", "message", "code", "ids"],
+      "properties": {
+        "at": {"$ref": "#/$defs/time"},
+        "level": {"$ref": "#/$defs/log_level"},
+        "event": {"$ref": "#/$defs/log_event"},
+        "message": {"type": "string", "maxLength": 1024},
+        "code": {"description": "A registered error code, reason or cause, as runtime-log.md names it for the event; null otherwise.", "oneOf": [{"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}, {"type": "null"}]},
+        "ids": {
+          "description": "The problem or schedule the entry is about, each present only when it applies.",
+          "type": "object",
+          "properties": {
+            "problem_id": {"$ref": "#/$defs/problem_id"},
+            "schedule_id": {"$ref": "#/$defs/schedule_id"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "operations": {
+      "session.hello": {
+        "params": {
+          "type": "object",
+          "required": ["versions", "client", "caller"],
+          "properties": {
+            "versions": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {"type": "integer", "minimum": 1, "maximum": 9007199254740991}
+            },
+            "client": {
+              "type": "object",
+              "required": ["kind", "name", "version"],
+              "properties": {
+                "kind": {"$ref": "#/$defs/client_kind"},
+                "name": {"oneOf": [{"$ref": "#/$defs/principal_name"}, {"type": "null"}]},
+                "version": {"$ref": "#/$defs/version_string"}
+              },
+              "additionalProperties": false
+            },
+            "caller": {
+              "type": "object",
+              "required": ["run_context"],
+              "properties": {"run_context": {"type": ["string", "null"]}},
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": [
+            "selected_version", "session_id", "runtime_version", "state", "challenge", "principal", "operations",
+            "limits"
+          ],
+          "properties": {
+            "selected_version": {"type": "integer", "minimum": 1},
+            "session_id": {"$ref": "#/$defs/session_id"},
+            "runtime_version": {"$ref": "#/$defs/version_string"},
+            "state": {"enum": ["starting", "ready"]},
+            "challenge": {"oneOf": [{"$ref": "#/$defs/key"}, {"type": "null"}]},
+            "principal": {"oneOf": [{"$ref": "#/$defs/principal"}, {"type": "null"}]},
+            "operations": {"$ref": "#/$defs/operation_list"},
+            "limits": {
+              "type": "object",
+              "required": ["max_frame_bytes", "max_in_flight", "max_subscriptions", "max_page_limit"],
+              "properties": {
+                "max_frame_bytes": {"type": "integer", "minimum": 1},
+                "max_in_flight": {"type": "integer", "minimum": 1},
+                "max_subscriptions": {"type": "integer", "minimum": 1},
+                "max_page_limit": {"type": "integer", "minimum": 1}
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "session.authenticate": {
+        "params": {
+          "type": "object",
+          "required": ["principal_id", "proof"],
+          "properties": {"principal_id": {"$ref": "#/$defs/principal_id"}, "proof": {"$ref": "#/$defs/key"}},
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["principal", "operations"],
+          "properties": {"principal": {"$ref": "#/$defs/principal"}, "operations": {"$ref": "#/$defs/operation_list"}},
+          "additionalProperties": false
+        }
+      },
+      "runtime.status": {
+        "params": {
+          "type": "object",
+          "properties": {"notifications": {"enum": ["read", "last_read"], "default": "read"}},
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": [
+            "runtime_version", "protocol_versions", "state", "started_at", "integrity", "lockdown", "full_disk_access",
+            "notifications", "runs", "keep_awake", "settings", "attention_items"
+          ],
+          "properties": {
+            "runtime_version": {"$ref": "#/$defs/version_string"},
+            "protocol_versions": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {"type": "integer", "minimum": 1}
+            },
+            "state": {"enum": ["starting", "ready", "shutting_down"]},
+            "started_at": {"$ref": "#/$defs/time"},
+            "integrity": {"enum": ["verified", "lockdown"]},
+            "lockdown": {"$ref": "#/$defs/lockdown"},
+            "full_disk_access": {"enum": ["granted", "missing", "unknown"]},
+            "notifications": {"$ref": "#/$defs/notifications"},
+            "runs": {"$ref": "#/$defs/run_counts"},
+            "keep_awake": {"$ref": "#/$defs/keep_awake"},
+            "settings": {"$ref": "#/$defs/settings_status"},
+            "attention_items": {"$ref": "#/$defs/count"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "client.enroll.begin": {
+        "params": {
+          "type": "object",
+          "required": ["name", "kind", "display_name", "client_version", "claimed_info", "key"],
+          "properties": {
+            "name": {"$ref": "#/$defs/principal_name"},
+            "kind": {"enum": ["cli", "mcp", "raycast", "stream_deck"]},
+            "display_name": {"$ref": "#/$defs/display_name"},
+            "client_version": {"$ref": "#/$defs/version_string"},
+            "claimed_info": {"type": "object"},
+            "key": {"$ref": "#/$defs/key"}
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["enrollment_id", "principal_id", "pairing_code", "expires_at", "state", "proposed_capabilities"],
+          "properties": {
+            "enrollment_id": {"$ref": "#/$defs/enrollment_id"},
+            "principal_id": {"$ref": "#/$defs/principal_id"},
+            "pairing_code": {"$ref": "#/$defs/pairing_code"},
+            "expires_at": {"$ref": "#/$defs/time"},
+            "state": {"const": "awaiting_person"},
+            "proposed_capabilities": {"$ref": "#/$defs/capabilities"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "client.enroll.status": {
+        "params": {
+          "type": "object",
+          "required": ["enrollment_id", "principal_id", "proof"],
+          "properties": {
+            "enrollment_id": {"$ref": "#/$defs/enrollment_id"},
+            "principal_id": {"$ref": "#/$defs/principal_id"},
+            "proof": {"$ref": "#/$defs/key"},
+            "wait_ms": {"type": "integer", "minimum": 0, "maximum": 30000, "default": 0}
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["state", "expires_at", "principal", "note"],
+          "properties": {
+            "state": {"enum": ["awaiting_person", "approved", "rejected", "expired"]},
+            "expires_at": {"$ref": "#/$defs/time"},
+            "principal": {"oneOf": [{"$ref": "#/$defs/principal"}, {"type": "null"}]},
+            "note": {"type": ["string", "null"]}
+          },
+          "additionalProperties": false
+        }
+      },
+      "client.list": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "states": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/enrollment_state"}},
+            "page": {"$ref": "#/$defs/page"}
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["items", "next_cursor"],
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "principal_id", "name", "kind", "display_name", "state", "capabilities", "capability_grants",
+                  "writable_roots", "created_at", "last_seen_at", "claimed_info"
+                ],
+                "properties": {
+                  "principal_id": {"$ref": "#/$defs/principal_id"},
+                  "name": {"$ref": "#/$defs/principal_name"},
+                  "kind": {"$ref": "#/$defs/client_kind"},
+                  "display_name": {"$ref": "#/$defs/display_name"},
+                  "state": {"$ref": "#/$defs/enrollment_state"},
+                  "capabilities": {"$ref": "#/$defs/capabilities"},
+                  "capability_grants": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["capability", "recorded_at"],
+                      "properties": {
+                        "capability": {"$ref": "#/$defs/capability"},
+                        "recorded_at": {"$ref": "#/$defs/time"}
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "writable_roots": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/root_id"}},
+                  "created_at": {"$ref": "#/$defs/time"},
+                  "last_seen_at": {"$ref": "#/$defs/nullable_time"},
+                  "claimed_info": {"type": "object"}
+                },
+                "additionalProperties": false
+              }
+            },
+            "next_cursor": {"$ref": "#/$defs/next_cursor"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "request.create": {
+        "params": {
+          "type": "object",
+          "required": ["kind", "decision"],
+          "properties": {
+            "kind": {"$ref": "#/$defs/client_request_kind"},
+            "decision": {"type": "object"}
+          },
+          "additionalProperties": false,
+          "allOf": [{"$ref": "#/$defs/client_request_decision"}]
+        },
+        "result": {"$ref": "#/$defs/client_request_created"}
+      },
+      "request.status": {
+        "params": {
+          "type": "object",
+          "required": ["request_id"],
+          "properties": {"request_id": {"$ref": "#/$defs/client_request_id"}},
+          "additionalProperties": false
+        },
+        "result": {"$ref": "#/$defs/client_request"}
+      },
+      "subscription.cancel": {
+        "params": {
+          "type": "object",
+          "required": ["subscription_id"],
+          "properties": {"subscription_id": {"$ref": "#/$defs/subscription_id"}},
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["subscription_id", "ended"],
+          "properties": {"subscription_id": {"$ref": "#/$defs/subscription_id"}, "ended": {"const": true}},
+          "additionalProperties": false
+        }
+      },
+      "command.list": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "root": {"oneOf": [{"$ref": "#/$defs/root_name"}, {"type": "null"}], "default": null},
+            "catalogue_states": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/catalogue_state"}},
+            "review_states": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/review_state"}},
+            "tags": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}, "default": []},
+            "query": {
+              "oneOf": [{"type": "string", "minLength": 1, "maxLength": 200}, {"type": "null"}],
+              "default": null
+            },
+            "archived": {
+              "type": "boolean",
+              "default": false,
+              "description": "Whether archived commands are listed too. They are also listed when review_states names archived."
+            },
+            "page": {"$ref": "#/$defs/page"}
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["items", "next_cursor"],
+          "properties": {
+            "items": {"type": "array", "items": {"$ref": "#/$defs/command_entry"}},
+            "next_cursor": {"$ref": "#/$defs/next_cursor"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "command.show": {
+        "params": {
+          "type": "object",
+          "required": ["command"],
+          "properties": {"command": {"$ref": "#/$defs/command_ref"}},
+          "additionalProperties": false
+        },
+        "result": {
+          "allOf": [{"$ref": "#/$defs/command_core"}],
+          "required": ["authored", "examples_revision", "changed_since_review", "diagnostics", "advisories"],
+          "properties": {
+            "authored": {"$ref": "#/$defs/authored_command"},
+            "examples_revision": {"$ref": "#/$defs/nullable_revision"},
+            "changed_since_review": {
+              "type": "object",
+              "required": ["behavior", "prose"],
+              "properties": {"behavior": {"type": "boolean"}, "prose": {"type": "boolean"}},
+              "additionalProperties": false
+            },
+            "diagnostics": {"$ref": "#/$defs/diagnostics"},
+            "advisories": {"type": "array", "items": {"$ref": "#/$defs/advisory"}},
+            "diagnostics_omitted": {"$ref": "#/$defs/omitted"},
+            "advisories_omitted": {"$ref": "#/$defs/omitted", "propertyNames": {"$ref": "#/$defs/advisory_kind"}}
+          },
+          "unevaluatedProperties": false
+        }
+      },
+      "command.source": {
+        "params": {
+          "type": "object",
+          "required": ["command"],
+          "properties": {
+            "command": {"$ref": "#/$defs/command_ref"},
+            "revision": {"$ref": "#/$defs/nullable_revision", "default": null}
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["command_id", "source", "full_file_revision", "size", "encoding", "content"],
+          "properties": {
+            "command_id": {"oneOf": [{"$ref": "#/$defs/command_id"}, {"type": "null"}]},
+            "source": {"$ref": "#/$defs/source"},
+            "full_file_revision": {"$ref": "#/$defs/revision"},
+            "size": {"$ref": "#/$defs/count"},
+            "encoding": {"$ref": "#/$defs/encoding"},
+            "content": {"type": "string"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "command.revisions": {
+        "params": {
+          "type": "object",
+          "required": ["command"],
+          "properties": {"command": {"$ref": "#/$defs/command_ref"}, "page": {"$ref": "#/$defs/page"}},
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["items", "next_cursor"],
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "full_file_revision", "observed_at", "origin", "principal_id", "executable_digest", "approved",
+                  "approved_at", "source_retained"
+                ],
+                "properties": {
+                  "full_file_revision": {"$ref": "#/$defs/revision"},
+                  "observed_at": {"$ref": "#/$defs/time"},
+                  "origin": {"enum": ["managed_write", "external_edit", "adoption"]},
+                  "principal_id": {"oneOf": [{"$ref": "#/$defs/principal_id"}, {"type": "null"}]},
+                  "executable_digest": {"$ref": "#/$defs/nullable_revision"},
+                  "approved": {"type": "boolean"},
+                  "approved_at": {"$ref": "#/$defs/nullable_time"},
+                  "source_retained": {"type": "boolean"}
+                },
+                "additionalProperties": false
+              }
+            },
+            "next_cursor": {"$ref": "#/$defs/next_cursor"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "command.graph": {
+        "params": {
+          "type": "object",
+          "required": ["command"],
+          "properties": {"command": {"$ref": "#/$defs/command_ref"}},
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["command", "full_file_revision", "executable_digest", "flow", "steps", "children", "edges", "scratch"],
+          "properties": {
+            "command": {"$ref": "#/$defs/command_summary"},
+            "full_file_revision": {"$ref": "#/$defs/revision"},
+            "executable_digest": {"$ref": "#/$defs/revision"},
+            "flow": {
+              "description": "The flow block as the file holds it, the format area's flow.schema.json.",
+              "type": "object"
+            },
+            "steps": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["step", "kind", "scope", "child", "follows", "always", "detached"],
+                "properties": {
+                  "step": {"$ref": "urn:overcoil:spec:format:flow:2#/$defs/step_id"},
+                  "kind": {"$ref": "#/$defs/step_kind"},
+                  "scope": {"oneOf": [{"$ref": "urn:overcoil:spec:format:flow:2#/$defs/step_id"}, {"type": "null"}]},
+                  "child": {"oneOf": [{"$ref": "#/$defs/command_id"}, {"type": "null"}]},
+                  "follows": {"type": "array", "items": {"$ref": "urn:overcoil:spec:format:flow:2#/$defs/step_id"}},
+                  "always": {"type": "boolean"},
+                  "detached": {"type": "boolean"}
+                },
+                "additionalProperties": false
+              }
+            },
+            "children": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["command_id", "kind", "resolved", "name", "title", "risk", "review_state", "agent_routine", "pin"],
+                "properties": {
+                  "command_id": {"$ref": "#/$defs/command_id"},
+                  "kind": {"enum": ["command", "flow", "service"]},
+                  "resolved": {"type": "boolean"},
+                  "name": {"type": ["string", "null"], "minLength": 1},
+                  "title": {"type": ["string", "null"]},
+                  "risk": {"oneOf": [{"$ref": "#/$defs/risk"}, {"type": "null"}]},
+                  "review_state": {"oneOf": [{"$ref": "#/$defs/review_state"}, {"type": "null"}]},
+                  "agent_routine": {"type": ["boolean", "null"]},
+                  "pin": {"oneOf": [{"$ref": "#/$defs/pin"}, {"type": "null"}]}
+                },
+                "additionalProperties": false
+              }
+            },
+            "edges": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["from", "to", "via", "field", "agent_fed"],
+                "properties": {
+                  "from": {"$ref": "urn:overcoil:spec:format:flow:2#/$defs/step_id"},
+                  "to": {"oneOf": [{"$ref": "urn:overcoil:spec:format:flow:2#/$defs/step_id"}, {"type": "null"}]},
+                  "via": {"enum": ["binding", "condition", "for_each", "dedupe_key", "output"]},
+                  "field": {"type": "string", "pattern": "^/"},
+                  "agent_fed": {"type": "boolean"}
+                },
+                "additionalProperties": false
+              }
+            },
+            "scratch": {
+              "description": "The call steps and services whose runs receive the flow's scratch folder, in written order.",
+              "type": "array",
+              "items": {"$ref": "urn:overcoil:spec:format:flow:2#/$defs/step_id"}
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "command.dependents": {
+        "params": {
+          "type": "object",
+          "required": ["command"],
+          "properties": {"command": {"$ref": "#/$defs/command_ref"}, "page": {"$ref": "#/$defs/page"}},
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["command_id", "items", "next_cursor"],
+          "properties": {
+            "command_id": {"$ref": "#/$defs/command_id"},
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["flow", "review_state", "steps", "pin", "schedules"],
+                "properties": {
+                  "flow": {"$ref": "#/$defs/command_summary"},
+                  "review_state": {"oneOf": [{"$ref": "#/$defs/review_state"}, {"type": "null"}]},
+                  "steps": {"type": "array", "items": {"$ref": "urn:overcoil:spec:format:flow:2#/$defs/step_id"}},
+                  "pin": {"oneOf": [{"$ref": "#/$defs/pin"}, {"type": "null"}]},
+                  "schedules": {"type": "array", "items": {"$ref": "#/$defs/schedule_id"}}
+                },
+                "additionalProperties": false
+              }
+            },
+            "next_cursor": {"$ref": "#/$defs/next_cursor"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "proposal.create": {
+        "params": {
+          "type": "object",
+          "required": ["root", "path", "content"],
+          "properties": {
+            "root": {"$ref": "#/$defs/root_name"},
+            "path": {"$ref": "#/$defs/command_path"},
+            "content": {"$ref": "#/$defs/content"}
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["command", "diagnostics", "advisories"],
+          "properties": {
+            "command": {"$ref": "#/$defs/written_command"},
+            "diagnostics": {"$ref": "#/$defs/diagnostics"},
+            "advisories": {"type": "array", "items": {"$ref": "#/$defs/advisory"}},
+            "diagnostics_omitted": {"$ref": "#/$defs/omitted"},
+            "advisories_omitted": {"$ref": "#/$defs/omitted", "propertyNames": {"$ref": "#/$defs/advisory_kind"}}
+          },
+          "additionalProperties": false
+        }
+      },
+      "proposal.update": {
+        "params": {
+          "type": "object",
+          "required": ["command", "expected_revision"],
+          "properties": {
+            "command": {"$ref": "#/$defs/command_ref"},
+            "expected_revision": {"$ref": "#/$defs/revision"},
+            "content": {"$ref": "#/$defs/content"},
+            "edits": {
+              "description": "Replacements made in the file at expected_revision, in order, in place of the whole content: each old occurs exactly once in the text the edits before it leave, and is replaced by new.",
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 64,
+              "items": {
+                "type": "object",
+                "required": ["old", "new"],
+                "properties": {
+                  "old": {"type": "string", "minLength": 1, "maxLength": 1048576},
+                  "new": {"type": "string", "maxLength": 1048576}
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false,
+          "oneOf": [{"required": ["content"]}, {"required": ["edits"]}]
+        },
+        "result": {
+          "type": "object",
+          "required": ["command", "previous_revision", "diagnostics", "advisories"],
+          "properties": {
+            "command": {"$ref": "#/$defs/written_command"},
+            "previous_revision": {"$ref": "#/$defs/revision"},
+            "diagnostics": {"$ref": "#/$defs/diagnostics"},
+            "advisories": {"type": "array", "items": {"$ref": "#/$defs/advisory"}},
+            "diagnostics_omitted": {"$ref": "#/$defs/omitted"},
+            "advisories_omitted": {"$ref": "#/$defs/omitted", "propertyNames": {"$ref": "#/$defs/advisory_kind"}}
+          },
+          "additionalProperties": false
+        }
+      },
+      "proposal.adopt": {
+        "params": {
+          "type": "object",
+          "required": ["root", "path", "expected_revision"],
+          "properties": {
+            "root": {"$ref": "#/$defs/root_name"},
+            "path": {"$ref": "#/$defs/command_path"},
+            "expected_revision": {"$ref": "#/$defs/revision"}
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["command"],
+          "properties": {"command": {"$ref": "#/$defs/written_command"}},
+          "additionalProperties": false
+        }
+      },
+      "proposal.archive": {
+        "params": {
+          "type": "object",
+          "required": ["command", "expected_revision"],
+          "properties": {"command": {"$ref": "#/$defs/command_ref"}, "expected_revision": {"$ref": "#/$defs/revision"}},
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["command_id", "archived", "tombstone_revision"],
+          "properties": {
+            "command_id": {"$ref": "#/$defs/command_id"},
+            "archived": {"const": true},
+            "tombstone_revision": {"$ref": "#/$defs/revision"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "example.list": {
+        "params": {
+          "type": "object",
+          "required": ["command"],
+          "properties": {
+            "command": {"$ref": "#/$defs/command_ref"},
+            "include_content": {"type": "boolean", "default": false}
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["command_id", "examples_revision", "cases", "verification"],
+          "properties": {
+            "command_id": {"$ref": "#/$defs/command_id"},
+            "examples_revision": {"$ref": "#/$defs/nullable_revision"},
+            "cases": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                  "name": {"$ref": "#/$defs/case_name"},
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["path", "size", "encoding", "content"],
+                      "properties": {
+                        "path": {"$ref": "#/$defs/relative_path"},
+                        "size": {"$ref": "#/$defs/count"},
+                        "encoding": {"$ref": "#/$defs/encoding"},
+                        "content": {"type": "string"}
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "verification": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["executable_digest", "examples_revision", "status", "verification_id"],
+                "properties": {
+                  "executable_digest": {"$ref": "#/$defs/revision"},
+                  "examples_revision": {"$ref": "#/$defs/revision"},
+                  "status": {"enum": ["passed", "failed", "unverified"]},
+                  "verification_id": {"oneOf": [{"$ref": "#/$defs/verification_id"}, {"type": "null"}]}
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "example.put": {
+        "params": {
+          "type": "object",
+          "required": ["command", "case", "expected_examples_revision", "files"],
+          "properties": {
+            "command": {"$ref": "#/$defs/command_ref"},
+            "case": {"$ref": "#/$defs/case_name"},
+            "expected_examples_revision": {"$ref": "#/$defs/nullable_revision"},
+            "files": {
+              "type": "array",
+              "minItems": 1,
+              "items": {"$ref": "#/$defs/file_entry"},
+              "contains": {"type": "object", "required": ["path"], "properties": {"path": {"const": "example.json"}}}
+            }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["command_id", "case", "examples_revision", "previous_examples_revision"],
+          "properties": {
+            "command_id": {"$ref": "#/$defs/command_id"},
+            "case": {"$ref": "#/$defs/case_name"},
+            "examples_revision": {"$ref": "#/$defs/revision"},
+            "previous_examples_revision": {"$ref": "#/$defs/nullable_revision"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "example.remove": {
+        "params": {
+          "type": "object",
+          "required": ["command", "case", "expected_examples_revision"],
+          "properties": {
+            "command": {"$ref": "#/$defs/command_ref"},
+            "case": {"$ref": "#/$defs/case_name"},
+            "expected_examples_revision": {"$ref": "#/$defs/revision"}
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["command_id", "case", "examples_revision"],
+          "properties": {
+            "command_id": {"$ref": "#/$defs/command_id"},
+            "case": {"$ref": "#/$defs/case_name"},
+            "examples_revision": {"$ref": "#/$defs/nullable_revision"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "run.preview": {
+        "params": {"$ref": "#/$defs/invocation_params"},
+        "result": {
+          "type": "object",
+          "required": ["simulated", "command", "authored", "inputs", "resolved", "unresolved", "gates", "invocation_fingerprint", "confirmation"],
+          "properties": {
+            "simulated": {"const": false},
+            "command": {
+              "type": "object",
+              "required": ["id", "root", "name", "full_file_revision", "executable_digest", "schema_digest"],
+              "properties": {
+                "id": {"$ref": "#/$defs/command_id"},
+                "root": {"$ref": "#/$defs/root_name"},
+                "name": {"type": "string", "minLength": 1},
+                "full_file_revision": {"$ref": "#/$defs/revision"},
+                "executable_digest": {"$ref": "#/$defs/revision"},
+                "schema_digest": {"$ref": "#/$defs/revision"}
+              },
+              "additionalProperties": false
+            },
+            "authored": {
+              "type": "object",
+              "required": ["title", "risk"],
+              "properties": {
+                "title": {"type": "string"},
+                "risk": {"$ref": "#/$defs/risk"},
+                "effects": {
+                  "description": "Present only for a version 2 work command: its effects, local when it declares none. The author's statement, never checked.",
+                  "enum": ["none", "local", "external"]
+                },
+                "outputs": {
+                  "description": "Present only for a version 2 work command that declares outputs: the format area's value_schema it declares.",
+                  "type": "object"
+                }
+              },
+              "additionalProperties": false
+            },
+            "inputs": {"$ref": "#/$defs/bound_inputs"},
+            "resolved": {
+              "type": "object",
+              "required": ["runner", "cwd", "executable", "argv", "environment", "profiles", "timeout_seconds"],
+              "properties": {
+                "runner": {"enum": ["argv", "bash", "flow"]},
+                "cwd": {"type": ["string", "null"]},
+                "executable": {"type": ["string", "null"]},
+                "argv": {"type": "array", "items": {"oneOf": [{"type": "string"}, {"$ref": "#/$defs/masked"}]}},
+                "environment": {"type": "array", "items": {"$ref": "#/$defs/environment_variable"}},
+                "profiles": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["name", "revision"],
+                    "properties": {"name": {"$ref": "#/$defs/profile_name"}, "revision": {"$ref": "#/$defs/count"}},
+                    "additionalProperties": false
+                  }
+                },
+                "timeout_seconds": {"type": "integer", "minimum": 1}
+              },
+              "additionalProperties": false
+            },
+            "unresolved": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["fact", "field", "reason"],
+                "properties": {
+                  "fact": {"enum": ["cwd", "executable", "path_input", "secret", "profile", "input_file"]},
+                  "field": {"type": ["string", "null"]},
+                  "reason": {"type": "string", "minLength": 1}
+                },
+                "additionalProperties": false
+              }
+            },
+            "gates": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["gate", "status", "code", "details"],
+                "properties": {
+                  "gate": {"enum": ["valid_definition", "integrity", "admission", "enabled", "caller", "invocation"]},
+                  "status": {"enum": ["pass", "fail", "unknown"]},
+                  "code": {"type": ["string", "null"]},
+                  "details": {"type": ["object", "null"]}
+                },
+                "additionalProperties": false
+              }
+            },
+            "invocation_fingerprint": {"oneOf": [{"type": "string", "pattern": "^[0-9a-f]{64}$"}, {"type": "null"}]},
+            "confirmation": {
+              "description": "Whether the run waits for the person's Touch ID before it starts, read from gates (operations.md, run.preview); null when no run is known to start.",
+              "enum": ["touch_id", "none", null]
+            },
+            "flow": {
+              "description": "Present only for a flow: each step, service and scope of its own block in written order, a scope's services and inner steps after it, up to the size bound operations.md gives, with whether it was cut and how many entries it left out.",
+              "type": "object",
+              "required": ["steps", "truncated", "omitted"],
+              "properties": {
+                "steps": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/preview_step"}},
+                "truncated": {"type": "boolean"},
+                "omitted": {"type": "integer", "minimum": 0, "maximum": 64}
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "run.request": {
+        "params": {"$ref": "#/$defs/invocation_params"},
+        "result": {
+          "type": "object",
+          "required": ["run_id", "state", "command", "requested_at", "confirmation_expires_at"],
+          "properties": {
+            "run_id": {"$ref": "#/$defs/run_id"},
+            "state": {"enum": ["awaiting_confirmation", "queued"]},
+            "command": {"$ref": "#/$defs/command_summary"},
+            "requested_at": {"$ref": "#/$defs/time"},
+            "confirmation_expires_at": {"$ref": "#/$defs/nullable_time"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "run.status": {
+        "params": {"$ref": "#/$defs/run_params"},
+        "result": {
+          "type": "object",
+          "required": ["run"],
+          "properties": {"run": {"$ref": "#/$defs/run"}},
+          "additionalProperties": false
+        }
+      },
+      "run.output": {
+        "params": {
+          "type": "object",
+          "required": ["run_id"],
+          "properties": {
+            "run_id": {"$ref": "#/$defs/run_id"},
+            "after_seq": {"$ref": "#/$defs/count", "default": 0},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 200},
+            "streams": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {"enum": ["stdout", "stderr"]},
+              "default": ["stdout", "stderr"]
+            }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["chunks", "next_seq", "complete"],
+          "properties": {
+            "chunks": {"type": "array", "items": {"$ref": "#/$defs/chunk"}},
+            "next_seq": {"$ref": "#/$defs/count"},
+            "complete": {"type": "boolean"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "run.watch": {
+        "params": {
+          "type": "object",
+          "required": ["run_id"],
+          "properties": {
+            "run_id": {"$ref": "#/$defs/run_id"},
+            "after_seq": {"$ref": "#/$defs/count", "default": 0},
+            "include_output": {"type": "boolean", "default": true}
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["subscription_id", "state"],
+          "properties": {"subscription_id": {"$ref": "#/$defs/subscription_id"}, "state": {"$ref": "#/$defs/run_state"}},
+          "additionalProperties": false
+        }
+      },
+      "run.cancel": {
+        "params": {
+          "type": "object",
+          "required": ["run_id"],
+          "properties": {
+            "run_id": {"$ref": "#/$defs/run_id"},
+            "step": {
+              "description": "A step of the flow run to cancel the runs of, instead of the run itself.",
+              "oneOf": [{"$ref": "urn:overcoil:spec:format:flow:2#/$defs/step_id"}, {"type": "null"}],
+              "default": null
+            },
+            "items": {
+              "description": "With step, the one instance of the step whose runs to cancel; null for every instance.",
+              "oneOf": [{"$ref": "#/$defs/items_path"}, {"type": "null"}],
+              "default": null
+            }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["run_id", "state", "cancel", "before_dispatch"],
+          "properties": {
+            "run_id": {"$ref": "#/$defs/run_id"},
+            "state": {"$ref": "#/$defs/run_state"},
+            "cancel": {"$ref": "#/$defs/cancel_outcome"},
+            "before_dispatch": {"type": ["boolean", "null"]},
+            "step_runs": {
+              "description": "Present only when the request named a step: each run of the step in flight, in the order its instances are listed, with what this request did to it.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["run_id", "state", "cancel", "before_dispatch"],
+                "properties": {
+                  "run_id": {"$ref": "#/$defs/run_id"},
+                  "state": {"$ref": "#/$defs/run_state"},
+                  "cancel": {"$ref": "#/$defs/cancel_outcome"},
+                  "before_dispatch": {"type": ["boolean", "null"]}
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "run.steps": {
+        "params": {
+          "type": "object",
+          "required": ["run_id"],
+          "properties": {"run_id": {"$ref": "#/$defs/run_id"}, "page": {"$ref": "#/$defs/page"}},
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["run_id", "state", "items", "next_cursor"],
+          "properties": {
+            "run_id": {"$ref": "#/$defs/run_id"},
+            "state": {"$ref": "#/$defs/run_state"},
+            "items": {"type": "array", "items": {"$ref": "#/$defs/step_row"}},
+            "next_cursor": {"$ref": "#/$defs/next_cursor"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "result.get": {
+        "params": {"$ref": "#/$defs/run_params"},
+        "result": {
+          "type": "object",
+          "required": ["run_id", "state", "process_outcome", "task_outcome", "result", "result_diagnostics"],
+          "properties": {
+            "run_id": {"$ref": "#/$defs/run_id"},
+            "state": {"$ref": "#/$defs/run_state"},
+            "process_outcome": {"$ref": "#/$defs/process_outcome"},
+            "task_outcome": {"$ref": "#/$defs/task_outcome"},
+            "result": {"type": ["object", "null"]},
+            "result_diagnostics": {"$ref": "#/$defs/diagnostics"},
+            "flow_result": {
+              "description": "Present only for a flow's run: its flow result, the results area's flow-result.schema.json, once the run ends, and null until then.",
+              "type": ["object", "null"]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "artifact.list": {
+        "params": {
+          "type": "object",
+          "required": ["run_id"],
+          "properties": {"run_id": {"$ref": "#/$defs/run_id"}, "page": {"$ref": "#/$defs/page"}},
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["items", "next_cursor"],
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {"$ref": "#/$defs/artifact_entry"}
+            },
+            "next_cursor": {"$ref": "#/$defs/next_cursor"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "artifact.read": {
+        "params": {
+          "type": "object",
+          "required": ["run_id", "name"],
+          "properties": {
+            "run_id": {"$ref": "#/$defs/run_id"},
+            "name": {"$ref": "#/$defs/relative_path"},
+            "offset": {"$ref": "#/$defs/count", "default": 0},
+            "length": {"type": "integer", "minimum": 1, "maximum": 1048576, "default": 1048576}
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["name", "size", "offset", "length", "encoding", "data", "eof"],
+          "properties": {
+            "name": {"$ref": "#/$defs/relative_path"},
+            "size": {"$ref": "#/$defs/count"},
+            "offset": {"$ref": "#/$defs/count"},
+            "length": {"$ref": "#/$defs/count"},
+            "encoding": {"$ref": "#/$defs/encoding"},
+            "data": {"type": "string"},
+            "eof": {"type": "boolean"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "state.list": {
+        "params": {
+          "type": "object",
+          "required": ["command"],
+          "properties": {"command": {"$ref": "#/$defs/command_ref"}, "page": {"$ref": "#/$defs/page"}},
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["command_id", "items", "next_cursor", "routine_state"],
+          "properties": {
+            "command_id": {"$ref": "#/$defs/command_id"},
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["path", "size"],
+                "properties": {"path": {"$ref": "#/$defs/relative_path"}, "size": {"$ref": "#/$defs/count"}},
+                "additionalProperties": false
+              }
+            },
+            "next_cursor": {"$ref": "#/$defs/next_cursor"},
+            "routine_state": {"$ref": "#/$defs/routine_state"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "state.read": {
+        "params": {
+          "type": "object",
+          "required": ["command", "path"],
+          "properties": {
+            "command": {"$ref": "#/$defs/command_ref"},
+            "path": {"$ref": "#/$defs/relative_path"},
+            "offset": {"$ref": "#/$defs/count", "default": 0},
+            "length": {"type": "integer", "minimum": 1, "maximum": 1048576, "default": 1048576}
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["path", "size", "offset", "length", "encoding", "data", "eof"],
+          "properties": {
+            "path": {"$ref": "#/$defs/relative_path"},
+            "size": {"$ref": "#/$defs/count"},
+            "offset": {"$ref": "#/$defs/count"},
+            "length": {"$ref": "#/$defs/count"},
+            "encoding": {"$ref": "#/$defs/encoding"},
+            "data": {"type": "string"},
+            "eof": {"type": "boolean"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "offer.list": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "run_id": {
+              "description": "A flow's run, to list only what it left for the person; null for every flow run the principal observes.",
+              "oneOf": [{"$ref": "#/$defs/run_id"}, {"type": "null"}],
+              "default": null
+            },
+            "page": {"$ref": "#/$defs/page"}
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["items", "next_cursor"],
+          "properties": {
+            "items": {"type": "array", "items": {"$ref": "#/$defs/pending_person"}},
+            "next_cursor": {"$ref": "#/$defs/next_cursor"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "verify.request": {
+        "params": {
+          "type": "object",
+          "required": ["command", "cases", "expected_revision"],
+          "properties": {
+            "command": {"$ref": "#/$defs/command_ref"},
+            "cases": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/case_name"}},
+            "expected_revision": {"$ref": "#/$defs/nullable_revision"}
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["verification_id", "command_id", "full_file_revision", "examples_revision", "state", "runs"],
+          "properties": {
+            "verification_id": {"$ref": "#/$defs/verification_id"},
+            "command_id": {"$ref": "#/$defs/command_id"},
+            "full_file_revision": {"$ref": "#/$defs/revision"},
+            "examples_revision": {"$ref": "#/$defs/revision"},
+            "state": {"const": "in_progress"},
+            "runs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["case", "repetition", "run_id", "state"],
+                "properties": {
+                  "case": {"$ref": "#/$defs/case_name"},
+                  "repetition": {"type": "integer", "minimum": 1},
+                  "run_id": {"$ref": "#/$defs/run_id"},
+                  "state": {"$ref": "#/$defs/run_state"}
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "verify.status": {
+        "params": {
+          "type": "object",
+          "required": ["verification_id"],
+          "properties": {"verification_id": {"$ref": "#/$defs/verification_id"}},
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": [
+            "verification_id", "command_id", "executable_digest", "examples_revision", "state", "cases", "record",
+            "rejection"
+          ],
+          "properties": {
+            "verification_id": {"$ref": "#/$defs/verification_id"},
+            "command_id": {"$ref": "#/$defs/command_id"},
+            "executable_digest": {"$ref": "#/$defs/revision"},
+            "examples_revision": {"$ref": "#/$defs/revision"},
+            "state": {"enum": ["in_progress", "passed", "failed", "incomplete", "rejected"]},
+            "cases": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["case", "passed", "repetitions"],
+                "properties": {
+                  "case": {"$ref": "#/$defs/case_name"},
+                  "passed": {"type": ["boolean", "null"]},
+                  "repetitions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["run_id", "state", "passed"],
+                      "properties": {
+                        "run_id": {"$ref": "#/$defs/run_id"},
+                        "state": {"$ref": "#/$defs/run_state"},
+                        "passed": {"type": ["boolean", "null"]}
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "record": {"type": ["object", "null"]},
+            "rejection": {"oneOf": [{"$ref": "#/$defs/error"}, {"type": "null"}]}
+          },
+          "additionalProperties": false
+        }
+      },
+      "history.list": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "kinds": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {"$ref": "#/$defs/subject_kind"},
+              "default": ["run", "proposal", "verification", "schedule_occurrence"]
+            },
+            "command": {"oneOf": [{"$ref": "#/$defs/command_ref"}, {"type": "null"}], "default": null},
+            "since": {"$ref": "#/$defs/nullable_time", "default": null},
+            "until": {"$ref": "#/$defs/nullable_time", "default": null},
+            "page": {"$ref": "#/$defs/page"}
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["items", "next_cursor"],
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "entry_id", "kind", "at", "command_id", "run_id", "verification_id", "schedule_id", "principal_id",
+                  "principal_name", "principal_kind", "state", "summary", "note", "task_outcome", "rejection_code"
+                ],
+                "properties": {
+                  "entry_id": {"type": "string", "minLength": 1, "maxLength": 128},
+                  "kind": {"$ref": "#/$defs/subject_kind"},
+                  "at": {"$ref": "#/$defs/time"},
+                  "command_id": {"oneOf": [{"$ref": "#/$defs/command_id"}, {"type": "null"}]},
+                  "run_id": {"oneOf": [{"$ref": "#/$defs/run_id"}, {"type": "null"}]},
+                  "verification_id": {"oneOf": [{"$ref": "#/$defs/verification_id"}, {"type": "null"}]},
+                  "schedule_id": {"oneOf": [{"$ref": "#/$defs/schedule_id"}, {"type": "null"}]},
+                  "principal_id": {"oneOf": [{"$ref": "#/$defs/principal_id"}, {"type": "null"}]},
+                  "principal_name": {"$ref": "#/$defs/requester_name"},
+                  "principal_kind": {"$ref": "#/$defs/requester_kind"},
+                  "state": {"type": "string", "minLength": 1},
+                  "summary": {"type": "string", "minLength": 1},
+                  "note": {"type": ["string", "null"]},
+                  "task_outcome": {"$ref": "#/$defs/task_outcome"},
+                  "rejection_code": {"$ref": "#/$defs/rejection_code"}
+                },
+                "additionalProperties": false
+              }
+            },
+            "next_cursor": {"$ref": "#/$defs/next_cursor"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "problem.list": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "kinds": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {"$ref": "#/$defs/problem_kind"},
+              "default": ["decision_refused", "run_rejected", "run_failed", "occurrence_blocked"]
+            },
+            "command": {"oneOf": [{"$ref": "#/$defs/command_ref"}, {"type": "null"}], "default": null},
+            "state": {"$ref": "#/$defs/problem_state", "default": "open"},
+            "page": {"$ref": "#/$defs/page"}
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["items", "next_cursor"],
+          "properties": {
+            "items": {"type": "array", "items": {"$ref": "#/$defs/problem"}},
+            "next_cursor": {"$ref": "#/$defs/next_cursor"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "problem.show": {
+        "params": {
+          "type": "object",
+          "required": ["problem_id"],
+          "properties": {
+            "problem_id": {"$ref": "#/$defs/problem_id"}
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["problem"],
+          "properties": {
+            "problem": {"$ref": "#/$defs/problem"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "repair.build": {
+        "params": {
+          "type": "object",
+          "required": ["run_id", "note"],
+          "properties": {
+            "run_id": {"$ref": "#/$defs/run_id"},
+            "note": {"oneOf": [{"type": "string", "minLength": 1, "maxLength": 16384}, {"type": "null"}]}
+          },
+          "additionalProperties": false
+        },
+        "result": {"$ref": "#/$defs/repair_package"}
+      },
+      "repair.get": {
+        "params": {
+          "type": "object",
+          "required": ["repair_package_id"],
+          "properties": {"repair_package_id": {"$ref": "#/$defs/repair_package_id"}},
+          "additionalProperties": false
+        },
+        "result": {
+          "allOf": [{"$ref": "#/$defs/repair_package_core"}],
+          "required": ["created_by", "shared_with"],
+          "properties": {
+            "created_by": {"oneOf": [{"$ref": "#/$defs/principal_id"}, {"type": "null"}]},
+            "shared_with": {"oneOf": [{"type": "array", "items": {"$ref": "#/$defs/principal_id"}}, {"type": "null"}]}
+          },
+          "unevaluatedProperties": false
+        }
+      },
+      "schedule.list": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "command": {"oneOf": [{"$ref": "#/$defs/command_ref"}, {"type": "null"}], "default": null},
+            "page": {"$ref": "#/$defs/page"}
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["items", "next_cursor"],
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {"allOf": [{"$ref": "#/$defs/schedule_core"}], "unevaluatedProperties": false}
+            },
+            "next_cursor": {"$ref": "#/$defs/next_cursor"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "schedule.show": {
+        "params": {
+          "type": "object",
+          "required": ["schedule_id"],
+          "properties": {"schedule_id": {"$ref": "#/$defs/schedule_id"}},
+          "additionalProperties": false
+        },
+        "result": {
+          "allOf": [{"$ref": "#/$defs/schedule_core"}],
+          "required": ["schedule", "recent_occurrences", "admission_generation", "enable_refusal"],
+          "properties": {
+            "schedule": {"$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/schedule"},
+            "recent_occurrences": {
+              "type": "array",
+              "maxItems": 20,
+              "items": {"$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/occurrence"}
+            },
+            "admission_generation": {
+              "description": "The command's approval in force: its current admission generation when no revocation covers it, null otherwise. A resume of the schedule names it.",
+              "oneOf": [{"$ref": "urn:overcoil:spec:policy:record:1#/$defs/generation"}, {"type": "null"}]
+            },
+            "enable_refusal": {
+              "description": "The schedule_refused reason a resume naming admission_generation would get now from the requirements other than the schedule's state, or null when none would refuse it, as operations.md states.",
+              "oneOf": [
+                {
+                  "enum": [
+                    "generation_not_current", "service_only", "policy_not_allow_scoped", "scope_does_not_cover",
+                    "flow_waits_for_person", "flow_not_unattended"
+                  ]
+                },
+                {"type": "null"}
+              ]
+            },
+            "step_forecasts": {
+              "description": "Present only for a schedule of a flow: what each call step and service does when the schedule requests the flow, in written order, each the scheduling area's step_forecast (schedules.md, flows).",
+              "type": "array",
+              "maxItems": 64,
+              "items": {"type": "object"}
+            }
+          },
+          "unevaluatedProperties": false
+        }
+      },
+      "app.open": {
+        "params": {
+          "type": "object",
+          "required": ["view", "target"],
+          "properties": {"view": {"$ref": "#/$defs/app_view"}, "target": {"type": "object"}},
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "if": {"properties": {"view": {"const": "review"}}},
+              "then": {
+                "properties": {
+                  "target": {
+                    "type": "object",
+                    "required": ["command"],
+                    "properties": {"command": {"$ref": "#/$defs/command_ref"}},
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            {
+              "if": {"properties": {"view": {"const": "run"}}},
+              "then": {
+                "properties": {
+                  "target": {
+                    "type": "object",
+                    "required": ["run_id"],
+                    "properties": {"run_id": {"$ref": "#/$defs/run_id"}},
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            {
+              "if": {"properties": {"view": {"const": "schedule"}}},
+              "then": {
+                "properties": {
+                  "target": {
+                    "type": "object",
+                    "required": ["schedule_id"],
+                    "properties": {"schedule_id": {"$ref": "#/$defs/schedule_id"}},
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            {
+              "if": {"properties": {"view": {"const": "root_registration"}}},
+              "then": {
+                "properties": {
+                  "target": {
+                    "type": "object",
+                    "required": ["path"],
+                    "properties": {"path": {"oneOf": [{"$ref": "#/$defs/absolute_path"}, {"type": "null"}]}},
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            {
+              "if": {"properties": {"view": {"const": "profile"}}},
+              "then": {
+                "properties": {
+                  "target": {
+                    "type": "object",
+                    "required": ["name"],
+                    "properties": {"name": {"oneOf": [{"$ref": "#/$defs/profile_name"}, {"type": "null"}]}},
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            {
+              "if": {"properties": {"view": {"const": "secrets"}}},
+              "then": {
+                "properties": {
+                  "target": {
+                    "type": "object",
+                    "required": ["slot"],
+                    "properties": {"slot": {"oneOf": [{"$ref": "#/$defs/slot_name"}, {"type": "null"}]}},
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            {
+              "if": {"properties": {"view": {"const": "clients"}}},
+              "then": {
+                "properties": {
+                  "target": {
+                    "type": "object",
+                    "required": ["principal_id"],
+                    "properties": {"principal_id": {"oneOf": [{"$ref": "#/$defs/principal_id"}, {"type": "null"}]}},
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            {
+              "if": {"properties": {"view": {"const": "export"}}},
+              "then": {
+                "properties": {
+                  "target": {
+                    "type": "object",
+                    "required": ["target"],
+                    "properties": {"target": {"const": "raycast"}},
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            {
+              "if": {"properties": {"view": {"const": "attention"}}},
+              "then": {"properties": {"target": {"type": "object", "maxProperties": 0}}}
+            }
+          ]
+        },
+        "result": {
+          "type": "object",
+          "required": ["view", "opened"],
+          "properties": {"view": {"$ref": "#/$defs/app_view"}, "opened": {"const": true}},
+          "additionalProperties": false
+        }
+      },
+      "root.list": {
+        "params": {"$ref": "#/$defs/page_params"},
+        "result": {
+          "type": "object",
+          "required": ["items", "next_cursor"],
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {"$ref": "#/$defs/root_entry"}
+            },
+            "next_cursor": {"$ref": "#/$defs/next_cursor"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "profile.list": {
+        "params": {"$ref": "#/$defs/page_params"},
+        "result": {
+          "type": "object",
+          "required": ["items", "next_cursor"],
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["name", "revision", "preset", "stored", "used_by"],
+                "properties": {
+                  "name": {"$ref": "#/$defs/profile_name"},
+                  "revision": {"$ref": "#/$defs/count"},
+                  "preset": {"type": ["string", "null"]},
+                  "stored": {"type": "boolean"},
+                  "used_by": {"$ref": "#/$defs/count"}
+                },
+                "additionalProperties": false,
+                "if": {"properties": {"stored": {"const": false}}},
+                "then": {"properties": {"preset": {"$ref": "#/$defs/profile_name"}}}
+              }
+            },
+            "next_cursor": {"$ref": "#/$defs/next_cursor"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "profile.show": {
+        "params": {
+          "type": "object",
+          "required": ["name"],
+          "properties": {"name": {"$ref": "#/$defs/profile_name"}},
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["name", "revision", "preset", "stored", "profile", "used_by"],
+          "properties": {
+            "name": {"$ref": "#/$defs/profile_name"},
+            "revision": {"$ref": "#/$defs/count"},
+            "preset": {"type": ["string", "null"]},
+            "stored": {"type": "boolean"},
+            "profile": {"type": "object"},
+            "used_by": {"type": "array", "items": {"$ref": "#/$defs/command_id"}}
+          },
+          "additionalProperties": false,
+          "if": {"properties": {"stored": {"const": false}}},
+          "then": {"properties": {"preset": {"$ref": "#/$defs/profile_name"}}}
+        }
+      },
+      "profile.save": {
+        "params": {"$ref": "#/$defs/profile_change"},
+        "result": {"$ref": "urn:overcoil:spec:policy:decisions:1#/$defs/profile_result"}
+      },
+      "profile.delete": {
+        "params": {"$ref": "urn:overcoil:spec:policy:decisions:1#/$defs/profile_delete_decision"},
+        "result": {"$ref": "urn:overcoil:spec:policy:decisions:1#/$defs/profile_result"}
+      },
+      "secret.list": {
+        "params": {"$ref": "#/$defs/page_params"},
+        "result": {
+          "type": "object",
+          "required": ["items", "next_cursor"],
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["slot", "created_at", "value_set_at", "grants", "referenced_by"],
+                "properties": {
+                  "slot": {"$ref": "#/$defs/slot_name"},
+                  "created_at": {"$ref": "#/$defs/time"},
+                  "value_set_at": {"$ref": "#/$defs/time"},
+                  "grants": {
+                    "type": "array",
+                    "items": {"$ref": "#/$defs/secret_grant_use"}
+                  },
+                  "referenced_by": {
+                    "type": "array",
+                    "items": {"$ref": "#/$defs/secret_reference_use"}
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "next_cursor": {"$ref": "#/$defs/next_cursor"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "secret.add": {
+        "params": {
+          "type": "object",
+          "required": ["slot", "value"],
+          "properties": {
+            "slot": {"$ref": "#/$defs/slot_name"},
+            "value": {
+              "description": "The value typed into the command line. policy/decisions.md bounds it in bytes; only the runtime's memory holds it until the person decides, and it never appears in a result, an error, a log line, the store or the request.",
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[^\\u0000]*$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "result": {"$ref": "#/$defs/client_request_created"}
+      },
+      "secret.import": {
+        "params": {"$ref": "urn:overcoil:spec:policy:decisions:1#/$defs/secret_import_decision"},
+        "result": {"$ref": "#/$defs/client_request_created"}
+      },
+      "export.status": {
+        "params": {
+          "type": "object",
+          "required": ["target"],
+          "properties": {"target": {"const": "raycast"}, "page": {"$ref": "#/$defs/page"}},
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["folder", "items", "next_cursor"],
+          "properties": {
+            "folder": {"$ref": "#/$defs/absolute_path"},
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "command_id", "path", "schema_revision", "metadata_revision", "generated_file_hash", "generated_at",
+                  "state"
+                ],
+                "properties": {
+                  "command_id": {"$ref": "#/$defs/command_id"},
+                  "path": {"$ref": "#/$defs/relative_path"},
+                  "schema_revision": {"$ref": "#/$defs/revision"},
+                  "metadata_revision": {"$ref": "#/$defs/revision"},
+                  "generated_file_hash": {"$ref": "#/$defs/revision"},
+                  "generated_at": {"$ref": "#/$defs/time"},
+                  "state": {"enum": ["current", "stale", "user_edited", "missing"]}
+                },
+                "additionalProperties": false
+              }
+            },
+            "next_cursor": {"$ref": "#/$defs/next_cursor"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "key.record": {
+        "params": {
+          "type": "object",
+          "description": "The command a Stream Deck key names, recorded without being looked up (export/stream-deck.md, key records).",
+          "required": ["command_id"],
+          "properties": {"command_id": {"$ref": "#/$defs/command_id"}},
+          "additionalProperties": false
+        },
+        "result": {"type": "object", "properties": {}, "additionalProperties": false}
+      },
+      "export.raycast": {
+        "params": {
+          "type": "object",
+          "description": "Names no commands: the export holds the commands whose files list raycast.",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["folder", "written", "unchanged", "removed", "conflicts"],
+          "properties": {
+            "folder": {"$ref": "#/$defs/absolute_path"},
+            "written": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["command_id", "path", "change"],
+                "properties": {
+                  "command_id": {"$ref": "#/$defs/command_id"},
+                  "path": {"$ref": "#/$defs/relative_path"},
+                  "change": {"enum": ["added", "changed"]}
+                },
+                "additionalProperties": false
+              }
+            },
+            "unchanged": {"type": "array", "items": {"$ref": "#/$defs/export_file"}},
+            "removed": {"type": "array", "items": {"$ref": "#/$defs/export_file"}},
+            "conflicts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["command_id", "path", "reason"],
+                "properties": {
+                  "command_id": {"$ref": "#/$defs/command_id"},
+                  "path": {"$ref": "#/$defs/relative_path"},
+                  "reason": {"enum": ["user_edited", "not_owned"]}
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "retention.show": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "command": {"oneOf": [{"$ref": "#/$defs/command_ref"}, {"type": "null"}], "default": null},
+            "usage": {"type": "boolean", "default": false},
+            "preview": {
+              "oneOf": [{"$ref": "urn:overcoil:spec:policy:decisions:1#/$defs/retention_choice"}, {"type": "null"}],
+              "default": null
+            }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["global", "command"],
+          "properties": {
+            "global": {"$ref": "urn:overcoil:spec:policy:decisions:1#/$defs/retention_choice"},
+            "command": {
+              "oneOf": [
+                {"$ref": "urn:overcoil:spec:policy:decisions:1#/$defs/retention_choice"},
+                {"type": "null"}
+              ]
+            },
+            "usage": {"$ref": "#/$defs/retention_usage"},
+            "preview": {"$ref": "#/$defs/retention_preview"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "doctor.report": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "checks": {
+              "oneOf": [
+                {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/check_id"}},
+                {"type": "null"}
+              ],
+              "default": null
+            }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["generated_at", "findings", "probes_available"],
+          "properties": {
+            "generated_at": {"$ref": "#/$defs/time"},
+            "findings": {"$ref": "#/$defs/findings"},
+            "probes_available": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/check_id"}}
+          },
+          "additionalProperties": false
+        }
+      },
+      "log.read": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "lines": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 100},
+            "min_level": {"$ref": "#/$defs/log_level", "default": "info"},
+            "events": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/log_event"}},
+            "since": {"$ref": "#/$defs/nullable_time", "default": null}
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["entries", "truncated"],
+          "properties": {
+            "entries": {"type": "array", "maxItems": 1000, "items": {"$ref": "#/$defs/log_entry"}},
+            "truncated": {"type": "boolean"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "doctor.probe": {
+        "params": {
+          "type": "object",
+          "required": ["checks"],
+          "properties": {
+            "checks": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 16,
+              "uniqueItems": true,
+              "items": {"$ref": "#/$defs/check_id"}
+            }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["findings", "probes"],
+          "properties": {
+            "findings": {"$ref": "#/$defs/findings"},
+            "probes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["check", "ran", "disclosure"],
+                "properties": {
+                  "check": {"$ref": "#/$defs/check_id"},
+                  "ran": {"type": "boolean"},
+                  "disclosure": {"type": "string", "minLength": 1}
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "events.watch": {
+        "params": {
+          "type": "object",
+          "required": ["topics"],
+          "properties": {
+            "topics": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 5,
+              "uniqueItems": true,
+              "items": {"enum": ["runs", "catalogue", "schedules", "attention", "runtime"]}
+            }
+          },
+          "additionalProperties": false
+        },
+        "result": {"$ref": "#/$defs/subscription_result"}
+      }
+    }
+  }
+}

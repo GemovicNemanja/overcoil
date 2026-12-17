@@ -1,0 +1,289 @@
+{
+  "admissions": {
+    "confirmed": {
+      "generation": 2,
+      "full_file_revision": "1111111111111111111111111111111111111111111111111111111111111111",
+      "executable_digest": "2222222222222222222222222222222222222222222222222222222222222222",
+      "policy": "confirm",
+      "scope": null,
+      "profiles": [
+        {
+          "name": "local-bin",
+          "revision": 1
+        }
+      ],
+      "secret_grants": [],
+      "root_current": true
+    },
+    "scoped": {
+      "generation": 2,
+      "full_file_revision": "1111111111111111111111111111111111111111111111111111111111111111",
+      "executable_digest": "2222222222222222222222222222222222222222222222222222222222222222",
+      "policy": "allow_scoped",
+      "scope": {
+        "kind": "exact",
+        "inputs": {
+          "target": "acme",
+          "count": 7
+        }
+      },
+      "profiles": [
+        {
+          "name": "local-bin",
+          "revision": 1
+        }
+      ],
+      "secret_grants": [],
+      "root_current": true
+    }
+  },
+  "cases": [
+    {
+      "name": "executable-content-changed",
+      "covers": "a changed canonical form is a changed behavior",
+      "input": {
+        "json": {
+          "admission": "confirmed",
+          "proposed": {
+            "base": "confirmed",
+            "edits": [
+              {
+                "set": "/executable_digest",
+                "value": "7777777777777777777777777777777777777777777777777777777777777777"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "needs_new_generation": true,
+        "code": "not_approved"
+      }
+    },
+    {
+      "name": "only-the-description-changed",
+      "covers": "a change outside the canonical form leaves the admission standing",
+      "input": {
+        "json": {
+          "admission": "confirmed",
+          "proposed": {
+            "base": "confirmed",
+            "edits": [
+              {
+                "set": "/full_file_revision",
+                "value": "9999999999999999999999999999999999999999999999999999999999999999"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "needs_new_generation": false,
+        "code": null
+      }
+    },
+    {
+      "name": "policy-made-stricter",
+      "covers": "a person may always choose a stricter policy without a new approval",
+      "input": {
+        "json": {
+          "admission": "confirmed",
+          "proposed": {
+            "base": "confirmed",
+            "edits": [
+              {
+                "set": "/policy",
+                "value": "confirm_target"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "needs_new_generation": false,
+        "code": null
+      }
+    },
+    {
+      "name": "policy-widened-to-allow-scoped",
+      "covers": "letting a command run unprompted is a widening",
+      "input": {
+        "json": {
+          "admission": "confirmed",
+          "proposed": {
+            "base": "confirmed",
+            "edits": [
+              {
+                "set": "/policy",
+                "value": "allow_scoped"
+              },
+              {
+                "set": "/scope",
+                "value": {
+                  "kind": "any_valid"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "needs_new_generation": true,
+        "code": "not_approved"
+      }
+    },
+    {
+      "name": "exact-scope-widened-to-any-valid",
+      "covers": "a scope that covers an invocation the current one does not is a widening",
+      "input": {
+        "json": {
+          "admission": "scoped",
+          "proposed": {
+            "base": "scoped",
+            "edits": [
+              {
+                "set": "/scope",
+                "value": {
+                  "kind": "any_valid"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "needs_new_generation": true,
+        "code": "not_approved"
+      }
+    },
+    {
+      "name": "exact-scope-narrowed",
+      "covers": "narrowing a scope stays inside the generation",
+      "input": {
+        "json": {
+          "admission": "scoped",
+          "proposed": {
+            "base": "scoped",
+            "edits": [
+              {
+                "set": "/scope",
+                "value": {
+                  "kind": "exact",
+                  "inputs": {
+                    "target": "acme"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "needs_new_generation": false,
+        "code": null
+      }
+    },
+    {
+      "name": "scoped-command-moved-to-confirm",
+      "covers": "giving up an unprompted run is a tightening",
+      "input": {
+        "json": {
+          "admission": "scoped",
+          "proposed": {
+            "base": "scoped",
+            "edits": [
+              {
+                "set": "/policy",
+                "value": "confirm"
+              },
+              {
+                "set": "/scope",
+                "value": null
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "needs_new_generation": false,
+        "code": null
+      }
+    },
+    {
+      "name": "profile-definition-revised",
+      "covers": "an admission names the profile revision the person saw",
+      "input": {
+        "json": {
+          "admission": "confirmed",
+          "proposed": {
+            "base": "confirmed",
+            "edits": [
+              {
+                "set": "/profiles",
+                "value": [
+                  {
+                    "name": "local-bin",
+                    "revision": 2
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "needs_new_generation": true,
+        "code": "not_approved"
+      }
+    },
+    {
+      "name": "secret-grant-added",
+      "covers": "handing a command a secret it did not have needs a new approval",
+      "input": {
+        "json": {
+          "admission": "confirmed",
+          "proposed": {
+            "base": "confirmed",
+            "edits": [
+              {
+                "set": "/secret_grants",
+                "value": [
+                  {
+                    "slot": "fake_service_token",
+                    "variable": "SERVICE_TOKEN"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "needs_new_generation": true,
+        "code": "not_approved"
+      }
+    },
+    {
+      "name": "root-registration-superseded",
+      "covers": "an admission names the root registration it relied on",
+      "input": {
+        "json": {
+          "admission": "confirmed",
+          "proposed": {
+            "base": "confirmed",
+            "edits": [
+              {
+                "set": "/root_current",
+                "value": false
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "needs_new_generation": true,
+        "code": "not_approved"
+      }
+    }
+  ]
+}

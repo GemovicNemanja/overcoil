@@ -1,0 +1,275 @@
+{
+  "cases": [
+    {
+      "name": "request",
+      "covers": "a request envelope",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "1",
+          "op": "session.hello",
+          "params": {
+            "versions": [1],
+            "client": {"kind": "cli", "name": "cli", "version": "0.1.0"},
+            "caller": {"run_context": null}
+          }
+        }
+      },
+      "expected": {"valid": true, "kind": "request"}
+    },
+    {
+      "name": "request-with-request-id",
+      "covers": "a deduplicated operation carries request_id",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "1",
+          "op": "run.request",
+          "request_id": "0b7f6c1e-8a2d-4f7e-9d61-3c2f5a9e4b10",
+          "params": {
+            "command": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+            "inputs": {"message": "Hi"},
+            "expected_schema_digest": null
+          }
+        }
+      },
+      "expected": {"valid": true, "kind": "request"}
+    },
+    {
+      "name": "response-without-id",
+      "covers": "a response whose request couldn't be read has a null id",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "response",
+          "id": null,
+          "ok": false,
+          "error": {
+            "code": "invalid_frame",
+            "message": "The frame isn’t a single JSON object.",
+            "field": null,
+            "spans": [],
+            "diagnostics": [],
+            "retryable": false,
+            "next_step": null,
+            "details": {}
+          }
+        }
+      },
+      "expected": {"valid": true, "kind": "response"}
+    },
+    {
+      "name": "session-event",
+      "covers": "a session event has a null subscription",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "event",
+          "subscription": null,
+          "seq": 1,
+          "event": "session.closing",
+          "data": {"reason": "update"}
+        }
+      },
+      "expected": {"valid": true, "kind": "event"}
+    },
+    {
+      "name": "surrounding-whitespace",
+      "covers": "JSON whitespace around the object is allowed",
+      "input": {"text": " {\"protocol\":1,\"type\":\"request\",\"id\":\"1\",\"op\":\"runtime.status\",\"params\":{}}\n"},
+      "expected": {"valid": true, "kind": "request"}
+    },
+    {
+      "name": "request-unknown-member",
+      "covers": "unknown members are refused",
+      "input": {
+        "json": {"protocol": 1, "type": "request", "id": "1", "op": "runtime.status", "params": {}, "priority": "high"}
+      },
+      "expected": {"valid": false, "code": "invalid_envelope", "field": "/priority"}
+    },
+    {
+      "name": "response-unknown-member",
+      "covers": "unknown members are refused in every envelope kind",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "response",
+          "id": "3",
+          "ok": true,
+          "result": {"subscription_id": "sub_01j8x4c0d2e4f6g8h0j2k4m6n8", "ended": true},
+          "trace": "x"
+        }
+      },
+      "expected": {"valid": false, "code": "invalid_envelope", "field": "/trace"}
+    },
+    {
+      "name": "request-missing-params",
+      "covers": "required members are required",
+      "input": {"json": {"protocol": 1, "type": "request", "id": "1", "op": "runtime.status"}},
+      "expected": {"valid": false, "code": "invalid_envelope", "field": "/params"}
+    },
+    {
+      "name": "event-missing-data",
+      "covers": "required members are required in every envelope kind",
+      "input": {"json": {"protocol": 1, "type": "event", "subscription": null, "seq": 1, "event": "session.closing"}},
+      "expected": {"valid": false, "code": "invalid_envelope", "field": "/data"}
+    },
+    {
+      "name": "protocol-as-string",
+      "covers": "member types are checked",
+      "input": {"json": {"protocol": "1", "type": "request", "id": "1", "op": "runtime.status", "params": {}}},
+      "expected": {"valid": false, "code": "invalid_envelope", "field": "/protocol"}
+    },
+    {
+      "name": "operation-without-noun",
+      "covers": "member patterns are checked",
+      "input": {"json": {"protocol": 1, "type": "request", "id": "1", "op": "status", "params": {}}},
+      "expected": {"valid": false, "code": "invalid_envelope", "field": "/op"}
+    },
+    {
+      "name": "sequence-zero",
+      "covers": "member bounds are checked",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "event",
+          "subscription": null,
+          "seq": 0,
+          "event": "session.closing",
+          "data": {"reason": "shutdown"}
+        }
+      },
+      "expected": {"valid": false, "code": "invalid_envelope", "field": "/seq"}
+    },
+    {
+      "name": "unnegotiated-protocol-version",
+      "covers": "every frame carries the negotiated version",
+      "input": {"json": {"protocol": 2, "type": "request", "id": "1", "op": "runtime.status", "params": {}}},
+      "expected": {"valid": false, "code": "invalid_envelope", "field": "/protocol"}
+    },
+    {
+      "name": "result-and-error",
+      "covers": "a response has result or error, never both",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "response",
+          "id": "3",
+          "ok": true,
+          "result": {"subscription_id": "sub_01j8x4c0d2e4f6g8h0j2k4m6n8", "ended": true},
+          "error": {
+            "code": "invalid_frame",
+            "message": "The frame isn’t a single JSON object.",
+            "field": null,
+            "spans": [],
+            "diagnostics": [],
+            "retryable": false,
+            "next_step": null,
+            "details": {}
+          }
+        }
+      },
+      "expected": {"valid": false, "code": "invalid_envelope", "field": "/error"}
+    },
+    {
+      "name": "failure-without-error",
+      "covers": "a failed response has an error",
+      "input": {"json": {"protocol": 1, "type": "response", "id": "3", "ok": false}},
+      "expected": {"valid": false, "code": "invalid_envelope", "field": "/error"}
+    },
+    {
+      "name": "request-id-on-other-operation",
+      "covers": "only deduplicated operations carry request_id",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "1",
+          "op": "runtime.status",
+          "params": {},
+          "request_id": "0b7f6c1e-8a2d-4f7e-9d61-3c2f5a9e4b10"
+        }
+      },
+      "expected": {"valid": false, "code": "invalid_envelope", "field": "/request_id"}
+    },
+    {
+      "name": "request-id-missing",
+      "covers": "deduplicated operations require request_id",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "1",
+          "op": "run.request",
+          "params": {
+            "command": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+            "inputs": {"message": "Hi"},
+            "expected_schema_digest": null
+          }
+        }
+      },
+      "expected": {"valid": false, "code": "invalid_envelope", "field": "/request_id"}
+    },
+    {
+      "name": "deduplicated-without-request-id",
+      "covers": "deduplicated appears exactly when request_id does",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "response",
+          "id": "3",
+          "ok": true,
+          "result": {"subscription_id": "sub_01j8x4c0d2e4f6g8h0j2k4m6n8", "ended": true},
+          "deduplicated": false
+        }
+      },
+      "expected": {"valid": false, "code": "invalid_envelope", "field": "/deduplicated"}
+    },
+    {
+      "name": "duplicate-member",
+      "covers": "duplicate member names break the JSON rules",
+      "input": {
+        "text": "{\"protocol\":1,\"type\":\"request\",\"id\":\"1\",\"id\":\"2\",\"op\":\"runtime.status\",\"params\":{}}"
+      },
+      "expected": {"valid": false, "code": "invalid_frame", "field": null}
+    },
+    {
+      "name": "fractional-number",
+      "covers": "fractional numbers break the JSON rules",
+      "input": {
+        "text": "{\"protocol\":1,\"type\":\"request\",\"id\":\"1\",\"op\":\"run.output\",\"params\":{\"run_id\":\"run_01j8x4a0b2c4d6e8f0g2h4j6k8\",\"after_seq\":1.5}}"
+      },
+      "expected": {"valid": false, "code": "invalid_frame", "field": null}
+    },
+    {
+      "name": "integer-beyond-safe-range",
+      "covers": "integers beyond 2^53-1 break the JSON rules",
+      "input": {
+        "text": "{\"protocol\":1,\"type\":\"request\",\"id\":\"1\",\"op\":\"run.output\",\"params\":{\"run_id\":\"run_01j8x4a0b2c4d6e8f0g2h4j6k8\",\"after_seq\":9007199254740992}}"
+      },
+      "expected": {"valid": false, "code": "invalid_frame", "field": null}
+    },
+    {
+      "name": "not-an-object",
+      "covers": "the payload is a single JSON object",
+      "input": {"text": "[1, 2]"},
+      "expected": {"valid": false, "code": "invalid_frame", "field": null}
+    },
+    {
+      "name": "trailing-content",
+      "covers": "nothing follows the object but whitespace",
+      "input": {"text": "{\"protocol\":1,\"type\":\"request\",\"id\":\"1\",\"op\":\"runtime.status\",\"params\":{}} {}"},
+      "expected": {"valid": false, "code": "invalid_frame", "field": null}
+    },
+    {
+      "name": "byte-order-mark",
+      "covers": "the payload has no byte-order mark",
+      "input": {
+        "text": "\ufeff{\"protocol\":1,\"type\":\"request\",\"id\":\"1\",\"op\":\"runtime.status\",\"params\":{}}"
+      },
+      "expected": {"valid": false, "code": "invalid_frame", "field": null}
+    }
+  ]
+}

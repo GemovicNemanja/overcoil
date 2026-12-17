@@ -1,0 +1,396 @@
+{
+  "worlds": {
+    "after-a-re-trust": {
+      "prior_approvals": {
+        "00000000-0000-4000-8000-000000000001": {
+          "generation": 2,
+          "recorded_at": "2026-09-12T08:00:00Z",
+          "policy": "allow_scoped",
+          "target": null,
+          "scope": {
+            "kind": "exact",
+            "inputs": {
+              "folder": "reports"
+            }
+          },
+          "profiles": [
+            {
+              "name": "local-bin",
+              "revision": 1
+            }
+          ],
+          "secret_grants": [
+            {
+              "slot": "report-token",
+              "variable": "REPORT_TOKEN"
+            }
+          ]
+        },
+        "00000000-0000-4000-8000-000000000002": {
+          "generation": 1,
+          "recorded_at": "2026-09-14T09:30:00Z",
+          "policy": "confirm",
+          "target": null,
+          "scope": null,
+          "profiles": [],
+          "secret_grants": []
+        },
+        "00000000-0000-4000-8000-000000000004": {
+          "generation": 3,
+          "recorded_at": "2026-09-15T10:00:00Z",
+          "policy": "confirm",
+          "target": null,
+          "scope": null,
+          "profiles": [],
+          "secret_grants": []
+        }
+      },
+      "files": {
+        "00000000-0000-4000-8000-000000000001": {
+          "executable_digest": "1111111111111111111111111111111111111111111111111111111111111111",
+          "schema_digest": "2222222222222222222222222222222222222222222222222222222222222222"
+        },
+        "00000000-0000-4000-8000-000000000002": {
+          "executable_digest": "4444444444444444444444444444444444444444444444444444444444444444",
+          "schema_digest": "5555555555555555555555555555555555555555555555555555555555555555"
+        },
+        "00000000-0000-4000-8000-000000000003": {
+          "executable_digest": "6666666666666666666666666666666666666666666666666666666666666666",
+          "schema_digest": "7777777777777777777777777777777777777777777777777777777777777777"
+        },
+        "00000000-0000-4000-8000-000000000004": {
+          "executable_digest": "8888888888888888888888888888888888888888888888888888888888888888",
+          "schema_digest": "9999999999999999999999999999999999999999999999999999999999999999"
+        }
+      },
+      "step": {
+        "decision": {
+          "command_id": "00000000-0000-4000-8000-000000000001",
+          "executable_digest": "1111111111111111111111111111111111111111111111111111111111111111",
+          "schema_digest": "2222222222222222222222222222222222222222222222222222222222222222",
+          "policy": "allow_scoped",
+          "scope": {
+            "kind": "exact",
+            "inputs": {
+              "folder": "reports"
+            }
+          },
+          "target": null,
+          "profiles": [
+            {
+              "name": "local-bin",
+              "revision": 1
+            }
+          ],
+          "secret_grants": [
+            {
+              "slot": "report-token",
+              "variable": "REPORT_TOKEN"
+            }
+          ]
+        },
+        "readmit": [
+          {
+            "command_id": "00000000-0000-4000-8000-000000000002",
+            "executable_digest": "4444444444444444444444444444444444444444444444444444444444444444",
+            "schema_digest": "5555555555555555555555555555555555555555555555555555555555555555",
+            "policy": "confirm",
+            "scope": null,
+            "target": null,
+            "profiles": [],
+            "secret_grants": []
+          }
+        ],
+        "presence": "valid"
+      }
+    }
+  },
+  "cases": [
+    {
+      "name": "two-unchanged-commands",
+      "covers": "one assertion re-approves several unchanged commands, each its own admission, in the order named",
+      "input": {
+        "json": {
+          "world": {
+            "base": "after-a-re-trust",
+            "edits": []
+          }
+        }
+      },
+      "expected": {
+        "accepted": true,
+        "code": null,
+        "reason": null,
+        "command_id": null,
+        "field": null,
+        "appended": [
+          {
+            "kind": "admission",
+            "command_id": "00000000-0000-4000-8000-000000000001",
+            "policy": "allow_scoped"
+          },
+          {
+            "kind": "admission",
+            "command_id": "00000000-0000-4000-8000-000000000002",
+            "policy": "confirm"
+          }
+        ]
+      }
+    },
+    {
+      "name": "presence-even-when-no-command-needs-it",
+      "covers": "a step of several commands needs an assertion although none of its records would alone",
+      "input": {
+        "json": {
+          "world": {
+            "base": "after-a-re-trust",
+            "edits": [
+              {
+                "set": "/step/decision",
+                "value": {
+                  "command_id": "00000000-0000-4000-8000-000000000004",
+                  "executable_digest": "8888888888888888888888888888888888888888888888888888888888888888",
+                  "schema_digest": "9999999999999999999999999999999999999999999999999999999999999999",
+                  "policy": "confirm",
+                  "scope": null,
+                  "target": null,
+                  "profiles": [],
+                  "secret_grants": []
+                }
+              },
+              {
+                "set": "/step/presence",
+                "value": null
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "presence_required",
+        "reason": "missing",
+        "command_id": null,
+        "field": null,
+        "appended": []
+      }
+    },
+    {
+      "name": "a-command-without-a-prior-approval",
+      "covers": "every command in the step must carry a prior approval",
+      "input": {
+        "json": {
+          "world": {
+            "base": "after-a-re-trust",
+            "edits": [
+              {
+                "set": "/step/readmit/0",
+                "value": {
+                  "command_id": "00000000-0000-4000-8000-000000000003",
+                  "executable_digest": "6666666666666666666666666666666666666666666666666666666666666666",
+                  "schema_digest": "7777777777777777777777777777777777777777777777777777777777777777",
+                  "policy": "confirm",
+                  "scope": null,
+                  "target": null,
+                  "profiles": [],
+                  "secret_grants": []
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "readmission_refused",
+        "reason": "no_prior_approval",
+        "command_id": "00000000-0000-4000-8000-000000000003",
+        "field": null,
+        "appended": []
+      }
+    },
+    {
+      "name": "a-wider-scope",
+      "covers": "an admission that would cover more than its prior approval is refused, whatever else the step holds",
+      "input": {
+        "json": {
+          "world": {
+            "base": "after-a-re-trust",
+            "edits": [
+              {
+                "set": "/step/decision/scope",
+                "value": {
+                  "kind": "any_valid"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "readmission_refused",
+        "reason": "differs_from_prior_approval",
+        "command_id": "00000000-0000-4000-8000-000000000001",
+        "field": null,
+        "appended": []
+      }
+    },
+    {
+      "name": "a-narrower-policy",
+      "covers": "the step repeats prior approvals exactly; a narrower one is reviewed on its own",
+      "input": {
+        "json": {
+          "world": {
+            "base": "after-a-re-trust",
+            "edits": [
+              {
+                "set": "/step/decision/policy",
+                "value": "confirm"
+              },
+              {
+                "set": "/step/decision/scope",
+                "value": null
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "readmission_refused",
+        "reason": "differs_from_prior_approval",
+        "command_id": "00000000-0000-4000-8000-000000000001",
+        "field": null,
+        "appended": []
+      }
+    },
+    {
+      "name": "a-secret-grant-it-did-not-have",
+      "covers": "the step grants no secret its prior approval didn't",
+      "input": {
+        "json": {
+          "world": {
+            "base": "after-a-re-trust",
+            "edits": [
+              {
+                "set": "/step/readmit/0/secret_grants",
+                "value": [
+                  {
+                    "slot": "report-token",
+                    "variable": "REPORT_TOKEN"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "readmission_refused",
+        "reason": "differs_from_prior_approval",
+        "command_id": "00000000-0000-4000-8000-000000000002",
+        "field": null,
+        "appended": []
+      }
+    },
+    {
+      "name": "the-same-command-twice",
+      "covers": "a command named twice in one step is refused at the later one before anything else is checked",
+      "input": {
+        "json": {
+          "world": {
+            "base": "after-a-re-trust",
+            "edits": [
+              {
+                "set": "/step/readmit/0",
+                "value": {
+                  "command_id": "00000000-0000-4000-8000-000000000001",
+                  "executable_digest": "1111111111111111111111111111111111111111111111111111111111111111",
+                  "schema_digest": "2222222222222222222222222222222222222222222222222222222222222222",
+                  "policy": "allow_scoped",
+                  "scope": {
+                    "kind": "exact",
+                    "inputs": {
+                      "folder": "reports"
+                    }
+                  },
+                  "target": null,
+                  "profiles": [
+                    {
+                      "name": "local-bin",
+                      "revision": 1
+                    }
+                  ],
+                  "secret_grants": [
+                    {
+                      "slot": "report-token",
+                      "variable": "REPORT_TOKEN"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "invalid_params",
+        "reason": null,
+        "command_id": null,
+        "field": "/params/readmit/0",
+        "appended": []
+      }
+    },
+    {
+      "name": "one-command-is-an-ordinary-admission",
+      "covers": "a step with no readmit is the ordinary decision, so a command with no prior approval is approved under its own rules, presence included",
+      "input": {
+        "json": {
+          "world": {
+            "base": "after-a-re-trust",
+            "edits": [
+              {
+                "set": "/step/decision",
+                "value": {
+                  "command_id": "00000000-0000-4000-8000-000000000003",
+                  "executable_digest": "6666666666666666666666666666666666666666666666666666666666666666",
+                  "schema_digest": "7777777777777777777777777777777777777777777777777777777777777777",
+                  "policy": "confirm",
+                  "scope": null,
+                  "target": null,
+                  "profiles": [],
+                  "secret_grants": []
+                }
+              },
+              {
+                "set": "/step/readmit",
+                "value": []
+              },
+              {
+                "set": "/step/presence",
+                "value": "valid"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": true,
+        "code": null,
+        "reason": null,
+        "command_id": null,
+        "field": null,
+        "appended": [
+          {
+            "kind": "admission",
+            "command_id": "00000000-0000-4000-8000-000000000003",
+            "policy": "confirm"
+          }
+        ]
+      }
+    }
+  ]
+}

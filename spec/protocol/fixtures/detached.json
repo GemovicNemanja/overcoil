@@ -1,0 +1,659 @@
+{
+  "description": "Hand-offs of one detached step of one flow command, in order (operations.md, detached runs). events are the step's hand-offs with their dedupe_key values, the ends of the runs they started and what the person did with the offers they made, each at a wall-clock instant; of and held_by name a hand-off by its index among the case's hand-offs. The runtime's clock is set to time_zone. Every offer is made by the step's hand-off and lives 24 hours, since the step leaves offer_seconds out.",
+  "cases": [
+    {
+      "name": "first-hand-off",
+      "covers": "a key no hand-off of the step used is handed off",
+      "input": {
+        "json": {
+          "step": {
+            "max_live": 2,
+            "max_per_day": 5
+          },
+          "time_zone": "Europe/Belgrade",
+          "events": [
+            {
+              "at": "2026-10-15T07:00:00.000Z",
+              "hand_off": "issue-1"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "hand_offs": [
+          {
+            "outcome": "handed_off",
+            "reason": null,
+            "held_by": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "same-key-within-seven-days",
+      "covers": "a key a run of the step used is held for 7 days, whatever the run did",
+      "input": {
+        "json": {
+          "step": {
+            "max_live": 2,
+            "max_per_day": 5
+          },
+          "time_zone": "Europe/Belgrade",
+          "events": [
+            {
+              "at": "2026-10-15T07:00:00.000Z",
+              "hand_off": "issue-1"
+            },
+            {
+              "at": "2026-10-15T07:10:00.000Z",
+              "run_ends": 0
+            },
+            {
+              "at": "2026-10-22T06:59:59.999Z",
+              "hand_off": "issue-1"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "hand_offs": [
+          {
+            "outcome": "handed_off",
+            "reason": null,
+            "held_by": null
+          },
+          {
+            "outcome": "skipped",
+            "reason": "deduplicated",
+            "held_by": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "same-key-after-seven-days",
+      "covers": "the 7 days end at the instant 7 days after the hand-off",
+      "input": {
+        "json": {
+          "step": {
+            "max_live": 2,
+            "max_per_day": 5
+          },
+          "time_zone": "Europe/Belgrade",
+          "events": [
+            {
+              "at": "2026-10-15T07:00:00.000Z",
+              "hand_off": "issue-1"
+            },
+            {
+              "at": "2026-10-15T07:10:00.000Z",
+              "run_ends": 0
+            },
+            {
+              "at": "2026-10-22T07:00:00.000Z",
+              "hand_off": "issue-1"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "hand_offs": [
+          {
+            "outcome": "handed_off",
+            "reason": null,
+            "held_by": null
+          },
+          {
+            "outcome": "handed_off",
+            "reason": null,
+            "held_by": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "string-and-integer-keys",
+      "covers": "a key is the value's string form, so the integer 412 and the string 412 are two keys",
+      "input": {
+        "json": {
+          "step": {
+            "max_live": 2,
+            "max_per_day": 5
+          },
+          "time_zone": "Europe/Belgrade",
+          "events": [
+            {
+              "at": "2026-10-15T07:00:00.000Z",
+              "hand_off": 412
+            },
+            {
+              "at": "2026-10-15T07:01:00.000Z",
+              "hand_off": "412"
+            },
+            {
+              "at": "2026-10-15T07:02:00.000Z",
+              "hand_off": 412
+            }
+          ]
+        }
+      },
+      "expected": {
+        "hand_offs": [
+          {
+            "outcome": "handed_off",
+            "reason": null,
+            "held_by": null
+          },
+          {
+            "outcome": "handed_off",
+            "reason": null,
+            "held_by": null
+          },
+          {
+            "outcome": "skipped",
+            "reason": "deduplicated",
+            "held_by": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "over-the-live-cap",
+      "covers": "a hand-off while max_live runs of the step aren't terminal becomes an offer",
+      "input": {
+        "json": {
+          "step": {
+            "max_live": 1,
+            "max_per_day": 5
+          },
+          "time_zone": "Europe/Belgrade",
+          "events": [
+            {
+              "at": "2026-10-15T07:00:00.000Z",
+              "hand_off": "issue-1"
+            },
+            {
+              "at": "2026-10-15T07:01:00.000Z",
+              "hand_off": "issue-2"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "hand_offs": [
+          {
+            "outcome": "handed_off",
+            "reason": null,
+            "held_by": null
+          },
+          {
+            "outcome": "offered",
+            "reason": "live_cap",
+            "held_by": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "live-cap-freed",
+      "covers": "a run that ended no longer counts against max_live",
+      "input": {
+        "json": {
+          "step": {
+            "max_live": 1,
+            "max_per_day": 5
+          },
+          "time_zone": "Europe/Belgrade",
+          "events": [
+            {
+              "at": "2026-10-15T07:00:00.000Z",
+              "hand_off": "issue-1"
+            },
+            {
+              "at": "2026-10-15T07:05:00.000Z",
+              "run_ends": 0
+            },
+            {
+              "at": "2026-10-15T07:06:00.000Z",
+              "hand_off": "issue-2"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "hand_offs": [
+          {
+            "outcome": "handed_off",
+            "reason": null,
+            "held_by": null
+          },
+          {
+            "outcome": "handed_off",
+            "reason": null,
+            "held_by": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "deduplication-before-caps",
+      "covers": "a held key is deduplicated even at a cap, so the same item is never offered for it",
+      "input": {
+        "json": {
+          "step": {
+            "max_live": 1,
+            "max_per_day": 5
+          },
+          "time_zone": "Europe/Belgrade",
+          "events": [
+            {
+              "at": "2026-10-15T07:00:00.000Z",
+              "hand_off": "issue-1"
+            },
+            {
+              "at": "2026-10-15T07:01:00.000Z",
+              "hand_off": "issue-1"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "hand_offs": [
+          {
+            "outcome": "handed_off",
+            "reason": null,
+            "held_by": null
+          },
+          {
+            "outcome": "skipped",
+            "reason": "deduplicated",
+            "held_by": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "over-the-daily-cap",
+      "covers": "the max_per_day-th run of a local day is the last; the next hand-off that day is an offer, and the cap counts runs that ended too",
+      "input": {
+        "json": {
+          "step": {
+            "max_live": 8,
+            "max_per_day": 2
+          },
+          "time_zone": "Europe/Belgrade",
+          "events": [
+            {
+              "at": "2026-10-15T07:00:00.000Z",
+              "hand_off": "a"
+            },
+            {
+              "at": "2026-10-15T07:01:00.000Z",
+              "run_ends": 0
+            },
+            {
+              "at": "2026-10-15T08:00:00.000Z",
+              "hand_off": "b"
+            },
+            {
+              "at": "2026-10-15T21:59:59.999Z",
+              "hand_off": "c"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "hand_offs": [
+          {
+            "outcome": "handed_off",
+            "reason": null,
+            "held_by": null
+          },
+          {
+            "outcome": "handed_off",
+            "reason": null,
+            "held_by": null
+          },
+          {
+            "outcome": "offered",
+            "reason": "daily_cap",
+            "held_by": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "daily-cap-at-local-midnight",
+      "covers": "the day starts at midnight in the runtime's time zone, not in UTC",
+      "input": {
+        "json": {
+          "step": {
+            "max_live": 8,
+            "max_per_day": 2
+          },
+          "time_zone": "Europe/Belgrade",
+          "events": [
+            {
+              "at": "2026-10-15T07:00:00.000Z",
+              "hand_off": "a"
+            },
+            {
+              "at": "2026-10-15T08:00:00.000Z",
+              "hand_off": "b"
+            },
+            {
+              "at": "2026-10-15T22:00:00.000Z",
+              "hand_off": "c"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "hand_offs": [
+          {
+            "outcome": "handed_off",
+            "reason": null,
+            "held_by": null
+          },
+          {
+            "outcome": "handed_off",
+            "reason": null,
+            "held_by": null
+          },
+          {
+            "outcome": "handed_off",
+            "reason": null,
+            "held_by": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "offers-count-toward-no-cap",
+      "covers": "an offer is no run, so it counts against neither cap",
+      "input": {
+        "json": {
+          "step": {
+            "max_live": 1,
+            "max_per_day": 5
+          },
+          "time_zone": "Europe/Belgrade",
+          "events": [
+            {
+              "at": "2026-10-15T07:00:00.000Z",
+              "hand_off": "a"
+            },
+            {
+              "at": "2026-10-15T07:01:00.000Z",
+              "hand_off": "b"
+            },
+            {
+              "at": "2026-10-15T07:02:00.000Z",
+              "hand_off": "c"
+            },
+            {
+              "at": "2026-10-15T07:03:00.000Z",
+              "run_ends": 0
+            },
+            {
+              "at": "2026-10-15T07:04:00.000Z",
+              "hand_off": "d"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "hand_offs": [
+          {
+            "outcome": "handed_off",
+            "reason": null,
+            "held_by": null
+          },
+          {
+            "outcome": "offered",
+            "reason": "live_cap",
+            "held_by": null
+          },
+          {
+            "outcome": "offered",
+            "reason": "live_cap",
+            "held_by": null
+          },
+          {
+            "outcome": "handed_off",
+            "reason": null,
+            "held_by": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "open-offer-holds-its-key",
+      "covers": "an open offer holds its key, so the same item is not offered twice",
+      "input": {
+        "json": {
+          "step": {
+            "max_live": 1,
+            "max_per_day": 5
+          },
+          "time_zone": "Europe/Belgrade",
+          "events": [
+            {
+              "at": "2026-10-15T07:00:00.000Z",
+              "hand_off": "a"
+            },
+            {
+              "at": "2026-10-15T07:01:00.000Z",
+              "hand_off": "b"
+            },
+            {
+              "at": "2026-10-15T07:30:00.000Z",
+              "run_ends": 0
+            },
+            {
+              "at": "2026-10-15T08:00:00.000Z",
+              "hand_off": "b"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "hand_offs": [
+          {
+            "outcome": "handed_off",
+            "reason": null,
+            "held_by": null
+          },
+          {
+            "outcome": "offered",
+            "reason": "live_cap",
+            "held_by": null
+          },
+          {
+            "outcome": "skipped",
+            "reason": "deduplicated",
+            "held_by": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "dismissed-offer-frees-its-key",
+      "covers": "a dismissed offer holds its key no longer",
+      "input": {
+        "json": {
+          "step": {
+            "max_live": 1,
+            "max_per_day": 5
+          },
+          "time_zone": "Europe/Belgrade",
+          "events": [
+            {
+              "at": "2026-10-15T07:00:00.000Z",
+              "hand_off": "a"
+            },
+            {
+              "at": "2026-10-15T07:01:00.000Z",
+              "hand_off": "b"
+            },
+            {
+              "at": "2026-10-15T07:30:00.000Z",
+              "run_ends": 0
+            },
+            {
+              "at": "2026-10-15T07:40:00.000Z",
+              "offer": "dismissed",
+              "of": 1
+            },
+            {
+              "at": "2026-10-15T08:00:00.000Z",
+              "hand_off": "b"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "hand_offs": [
+          {
+            "outcome": "handed_off",
+            "reason": null,
+            "held_by": null
+          },
+          {
+            "outcome": "offered",
+            "reason": "live_cap",
+            "held_by": null
+          },
+          {
+            "outcome": "handed_off",
+            "reason": null,
+            "held_by": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "expired-offer-frees-its-key",
+      "covers": "an offer holds its key through the instant its 24 hours end",
+      "input": {
+        "json": {
+          "step": {
+            "max_live": 1,
+            "max_per_day": 5
+          },
+          "time_zone": "Europe/Belgrade",
+          "events": [
+            {
+              "at": "2026-10-15T07:00:00.000Z",
+              "hand_off": "a"
+            },
+            {
+              "at": "2026-10-15T07:01:00.000Z",
+              "hand_off": "b"
+            },
+            {
+              "at": "2026-10-15T07:30:00.000Z",
+              "run_ends": 0
+            },
+            {
+              "at": "2026-10-16T07:01:00.000Z",
+              "hand_off": "b"
+            },
+            {
+              "at": "2026-10-16T07:01:00.001Z",
+              "hand_off": "b"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "hand_offs": [
+          {
+            "outcome": "handed_off",
+            "reason": null,
+            "held_by": null
+          },
+          {
+            "outcome": "offered",
+            "reason": "live_cap",
+            "held_by": null
+          },
+          {
+            "outcome": "skipped",
+            "reason": "deduplicated",
+            "held_by": 1
+          },
+          {
+            "outcome": "handed_off",
+            "reason": null,
+            "held_by": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "taken-offer-holds-seven-days",
+      "covers": "a taken offer holds its key for 7 days from the taking, as a hand-off's run does",
+      "input": {
+        "json": {
+          "step": {
+            "max_live": 1,
+            "max_per_day": 5
+          },
+          "time_zone": "Europe/Belgrade",
+          "events": [
+            {
+              "at": "2026-10-15T07:00:00.000Z",
+              "hand_off": "a"
+            },
+            {
+              "at": "2026-10-15T07:01:00.000Z",
+              "hand_off": "b"
+            },
+            {
+              "at": "2026-10-15T07:30:00.000Z",
+              "run_ends": 0
+            },
+            {
+              "at": "2026-10-15T09:00:00.000Z",
+              "offer": "taken",
+              "of": 1
+            },
+            {
+              "at": "2026-10-22T08:59:59.999Z",
+              "hand_off": "b"
+            },
+            {
+              "at": "2026-10-22T09:00:00.000Z",
+              "hand_off": "b"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "hand_offs": [
+          {
+            "outcome": "handed_off",
+            "reason": null,
+            "held_by": null
+          },
+          {
+            "outcome": "offered",
+            "reason": "live_cap",
+            "held_by": null
+          },
+          {
+            "outcome": "skipped",
+            "reason": "deduplicated",
+            "held_by": 1
+          },
+          {
+            "outcome": "handed_off",
+            "reason": null,
+            "held_by": null
+          }
+        ]
+      }
+    }
+  ]
+}

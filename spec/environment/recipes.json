@@ -1,0 +1,314 @@
+{
+  "description": "The agent CLIs Overcoil ships recipes for. An entry with variant_of takes each member it leaves out from the entry that names, and each of its required_flags replaces, in order, that entry's groups of the same id. recipes.md states what a recipe promises, how it is delivered and what has been demonstrated; checks.md states how an invocation is detected and which finding each rule here produces.",
+  "recipes": [
+    {
+      "name": "claude-code",
+      "title": "Claude Code",
+      "executable": "claude",
+      "subcommand": null,
+      "profile": "claude-code",
+      "tested_versions": ["2.1.273", "2.1.301", "2.1.325", "2.1.326"],
+      "version": {
+        "argv": ["--version"],
+        "pattern": "^(?<version>[0-9]+\\.[0-9]+\\.[0-9]+) \\(Claude Code\\)$",
+        "stream": "stdout"
+      },
+      "sign_in": {
+        "methods": ["subscription", "api_key"],
+        "subscription": "The login user signs in once with `claude auth login` or `claude setup-token`; the credential is stored for that user and the run inherits nothing to reach it.",
+        "api_key": "A secret grant injects `ANTHROPIC_API_KEY`. A profile never carries it.",
+        "probe": {
+          "argv": ["auth", "status", "--json"],
+          "stream": "stdout",
+          "signed_in_pointer": "/loggedIn",
+          "method_pointer": "/authMethod"
+        }
+      },
+      "required_flags": [
+        {
+          "id": "non_interactive",
+          "why": "Without it the CLI starts an interactive session and never returns.",
+          "any_of": [{"flag": "--print"}, {"flag": "-p"}]
+        },
+        {
+          "id": "machine_output",
+          "why": "A check reads the run's output, so the output has to be parseable.",
+          "any_of": [{"flag": "--output-format", "values": ["json", "stream-json"]}]
+        },
+        {
+          "id": "never_waits",
+          "why": "Anything that would ask a person is denied instead of waited on.",
+          "any_of": [{"flag": "--permission-prompts", "values": ["none"]}]
+        },
+        {
+          "id": "read_only",
+          "why": "In any other mode the agent can change files, so what a run changes is the agent's choice rather than something the reviewed script states.",
+          "any_of": [{"flag": "--permission-mode", "values": ["plan"]}]
+        },
+        {
+          "id": "own_configuration",
+          "why": "Without it the CLI loads the user, project and local settings files, and the CLAUDE.md files that come with the project's settings, which can change what it does and which the approval doesn't pin.",
+          "any_of": [{"flag": "--setting-sources", "values": [""]}, {"flag": "--restricted"}]
+        },
+        {
+          "id": "own_configuration",
+          "why": "Without it the CLI connects every MCP server its configuration names besides those --mcp-config names, the claude.ai connectors of the account it is signed in to included, whatever its setting sources say. Those servers can act elsewhere, and the approval doesn't pin them.",
+          "any_of": [{"flag": "--strict-mcp-config"}]
+        }
+      ],
+      "prompting_flags": [
+        {
+          "flag": "--permission-prompts",
+          "values": ["host"],
+          "why": "Permission prompts go to a host that is not there, so the run waits."
+        },
+        {
+          "flag": "--permission-mode",
+          "values": ["manual"],
+          "why": "The mode asks before each tool use."
+        },
+        {
+          "flag": "--resume",
+          "values": null,
+          "why": "Without a session ID it opens an interactive picker."
+        },
+        {
+          "flag": "-r",
+          "values": null,
+          "why": "Without a session ID it opens an interactive picker."
+        }
+      ],
+      "unrestricted_flags": [
+        {
+          "flag": "--permission-mode",
+          "values": ["bypassPermissions"],
+          "why": "The mode skips every permission check, so nothing stands between the agent and any tool."
+        },
+        {
+          "flag": "--dangerously-skip-permissions",
+          "values": null,
+          "why": "It skips every permission check, so nothing stands between the agent and any tool."
+        },
+        {
+          "flag": "--allow-dangerously-skip-permissions",
+          "values": null,
+          "why": "It lets the session switch to skipping every permission check."
+        }
+      ],
+      "external_file_flags": [
+        {
+          "flag": "--system-prompt-file",
+          "values": null,
+          "why": "The CLI reads its system prompt from the named file when the run starts."
+        },
+        {
+          "flag": "--append-system-prompt-file",
+          "values": null,
+          "why": "The CLI reads instructions to add to its system prompt from the named file when the run starts."
+        },
+        {
+          "flag": "--agents",
+          "values": null,
+          "why": "With --print the CLI reads the custom agents it may hand work to, prompts included, from the named file; the value can also be the agents' JSON written inline."
+        },
+        {
+          "flag": "--settings",
+          "values": null,
+          "why": "The CLI loads additional settings, which can change what it does, from the named file; the value can also be the settings' JSON written inline."
+        },
+        {
+          "flag": "--plugin-dir",
+          "values": null,
+          "why": "The CLI loads a plugin, whose commands, skills and hooks can change what it does, from the named directory or archive."
+        },
+        {
+          "flag": "--plugin-url",
+          "values": null,
+          "why": "The CLI fetches a plugin, whose commands, skills and hooks can change what it does, from the named URL when the run starts."
+        }
+      ],
+      "slash_commands": {
+        "why": "The CLI reads a slash command's instructions from a commands file in the project or the user's configuration when the run starts."
+      },
+      "instruction_files": {
+        "name": "CLAUDE.md",
+        "where": "in its working folder and the folders above it",
+        "off": [{"flag": "--setting-sources", "values": ["", "user"]}, {"flag": "--restricted"}, {"flag": "--bare"}],
+        "why": "The CLI reads these files when the run starts, unless a flag in off leaves the project's settings out of its setting sources or turns that reading off."
+      },
+      "agent_shell": null,
+      "output": {
+        "stream": "stdout",
+        "flag": null,
+        "shape": "One JSON object, the CLI's result envelope.",
+        "routine_json_pointer": "/result",
+        "routine_json_is_string": true,
+        "process_outcome_pointer": "/is_error"
+      },
+      "limits": {
+        "turns": {
+          "flag": "--max-budget-usd",
+          "kind": "cost",
+          "note": "The tested versions offer no turn-count option; the budget flag is the bound the CLI provides."
+        },
+        "time": {
+          "flag": null,
+          "kind": "external",
+          "note": "The command's timeout_seconds, enforced by Overcoil."
+        }
+      }
+    },
+    {
+      "name": "claude-code-repo",
+      "title": "Claude Code in a repository",
+      "variant_of": "claude-code",
+      "profile": "claude-code-repo",
+      "tested_versions": ["2.1.325", "2.1.326"],
+      "required_flags": [
+        {
+          "id": "own_configuration",
+          "why": "Without it the CLI also loads the user and local settings files, which can change what it does and which the approval doesn't pin. With project it loads the repository's commands, CLAUDE.md files, hooks and permission rules, which the repository pins rather than the approval.",
+          "any_of": [{"flag": "--setting-sources", "values": ["project", ""]}, {"flag": "--restricted"}]
+        }
+      ],
+      "agent_shell": {
+        "variable": "CLAUDE_CODE_SHELL",
+        "why": "Without it the CLI runs the agent's commands in the login user's shell, which sources that user's rc file inside the run, with the run's secrets in its environment."
+      }
+    },
+    {
+      "name": "codex",
+      "title": "Codex",
+      "executable": "codex",
+      "subcommand": "exec",
+      "profile": "codex",
+      "tested_versions": ["0.154.0"],
+      "version": {
+        "argv": ["--version"],
+        "pattern": "^codex-cli (?<version>[0-9]+\\.[0-9]+\\.[0-9]+)$",
+        "stream": "stdout"
+      },
+      "sign_in": {
+        "methods": ["subscription", "api_key"],
+        "subscription": "The login user signs in once with `codex login`; the credential is stored under the Codex home directory for that user.",
+        "api_key": "A secret grant injects the CLI's API key variable. A profile never carries it.",
+        "probe": {
+          "argv": ["login", "status"],
+          "stream": "stdout",
+          "signed_in_pattern": "^Logged in",
+          "method_pattern": "^Logged in using (?<method>.+)$"
+        }
+      },
+      "required_flags": [
+        {
+          "id": "non_interactive",
+          "why": "Without the exec subcommand the CLI starts an interactive session and never returns.",
+          "any_of": [{"subcommand": "exec"}, {"subcommand": "e"}]
+        },
+        {
+          "id": "machine_output",
+          "why": "A check reads the run's output, so the output has to be parseable.",
+          "any_of": [{"flag": "--json"}]
+        },
+        {
+          "id": "never_waits",
+          "why": "Anything that would ask a person is refused instead of waited on.",
+          "any_of": [{"flag": "--config", "values": ["approval_policy=never"]}, {"flag": "-c", "values": ["approval_policy=never"]}]
+        },
+        {
+          "id": "declared_sandbox",
+          "why": "The sandbox the agent's own commands run under is part of the reviewed script, so it is written down rather than left to configuration.",
+          "any_of": [
+            {"flag": "--sandbox", "values": null},
+            {"flag": "-s", "values": null},
+            {"flag": "--config", "values": ["sandbox_mode=read-only", "sandbox_mode=workspace-write", "sandbox_mode=danger-full-access"]},
+            {"flag": "-c", "values": ["sandbox_mode=read-only", "sandbox_mode=workspace-write", "sandbox_mode=danger-full-access"]}
+          ]
+        },
+        {
+          "id": "read_only",
+          "why": "With any other sandbox the agent's own commands can change files, so what a run changes is the agent's choice rather than something the reviewed script states.",
+          "any_of": [
+            {"flag": "--sandbox", "values": ["read-only"]},
+            {"flag": "-s", "values": ["read-only"]},
+            {"flag": "--config", "values": ["sandbox_mode=read-only"]},
+            {"flag": "-c", "values": ["sandbox_mode=read-only"]}
+          ]
+        },
+        {
+          "id": "own_configuration",
+          "why": "Without it the CLI loads the user's config.toml, which can change what it does and name MCP servers, and which the approval doesn't pin. With it, the CLI still reads its instruction files.",
+          "any_of": [{"flag": "--ignore-user-config"}]
+        }
+      ],
+      "prompting_flags": [],
+      "unrestricted_flags": [
+        {
+          "flag": "--sandbox",
+          "values": ["danger-full-access"],
+          "why": "No sandbox confines the commands the agent runs."
+        },
+        {
+          "flag": "-s",
+          "values": ["danger-full-access"],
+          "why": "No sandbox confines the commands the agent runs."
+        },
+        {
+          "flag": "--config",
+          "values": ["sandbox_mode=danger-full-access"],
+          "why": "No sandbox confines the commands the agent runs."
+        },
+        {
+          "flag": "-c",
+          "values": ["sandbox_mode=danger-full-access"],
+          "why": "No sandbox confines the commands the agent runs."
+        },
+        {
+          "flag": "--dangerously-bypass-approvals-and-sandbox",
+          "values": null,
+          "why": "It skips every approval and runs the agent's commands without a sandbox."
+        }
+      ],
+      "external_file_flags": [
+        {
+          "flag": "--profile",
+          "values": null,
+          "why": "The CLI layers the named profile's configuration file from the Codex home directory over its configuration."
+        },
+        {
+          "flag": "-p",
+          "values": null,
+          "why": "The CLI layers the named profile's configuration file from the Codex home directory over its configuration."
+        }
+      ],
+      "slash_commands": null,
+      "instruction_files": {
+        "name": "AGENTS.md",
+        "where": "from the project's root folder down to its working folder",
+        "off": [{"flag": "--config", "values": ["project_doc_max_bytes=0"]}, {"flag": "-c", "values": ["project_doc_max_bytes=0"]}],
+        "why": "The CLI reads these files when the run starts, own_configuration included, unless a flag in off sets the size it reads from them to nothing. The project's root is the nearest folder holding .git; without one, only the working folder's file is read."
+      },
+      "agent_shell": null,
+      "output": {
+        "stream": "file",
+        "flag": "--output-last-message",
+        "shape": "The agent's last message, written to the path --output-last-message names. With --json the event stream is JSON Lines on stdout.",
+        "routine_json_pointer": null,
+        "routine_json_is_string": false,
+        "process_outcome_pointer": null
+      },
+      "limits": {
+        "turns": {
+          "flag": null,
+          "kind": "none",
+          "note": "The tested version offers no turn-count or budget option."
+        },
+        "time": {
+          "flag": null,
+          "kind": "external",
+          "note": "The command's timeout_seconds, enforced by Overcoil."
+        }
+      }
+    }
+  ]
+}

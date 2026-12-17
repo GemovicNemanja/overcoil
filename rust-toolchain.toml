@@ -1,0 +1,7 @@
+# Pinned so local builds, the git hooks and CI format and lint with the same rustfmt and clippy.
+[toolchain]
+channel = "1.98.0"
+components = ["rustfmt", "clippy"]
+# The minimal profile skips the documentation component, which CI would otherwise download on
+# every run.
+profile = "minimal"

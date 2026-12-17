@@ -1,0 +1,723 @@
+{
+  "worlds": {
+    "admitted": {
+      "definition": {
+        "state": "valid",
+        "executable_digest": "2222222222222222222222222222222222222222222222222222222222222222",
+        "enabled_in_file": true,
+        "risk": "confirm"
+      },
+      "integrity": "verified",
+      "admission": {
+        "generation": 2,
+        "executable_digest": "2222222222222222222222222222222222222222222222222222222222222222",
+        "revoked": false,
+        "profiles": [
+          {
+            "name": "local-bin",
+            "revision": 1
+          }
+        ],
+        "root_current": true
+      },
+      "profiles_now": [
+        {
+          "name": "local-bin",
+          "revision": 1
+        }
+      ],
+      "disabled": false,
+      "caller": {
+        "kind": "principal",
+        "enrolled": true,
+        "has_run_capability": true,
+        "nested": false
+      },
+      "invocation": {
+        "scope_covers": false,
+        "confirmation": {
+          "state": "pending",
+          "fingerprint_matches": true,
+          "run_matches": true
+        }
+      }
+    }
+  },
+  "cases": [
+    {
+      "name": "every-gate-passes",
+      "covers": "a run dispatches when every gate's fact holds",
+      "input": {
+        "json": {
+          "world": {
+            "base": "admitted",
+            "edits": []
+          }
+        }
+      },
+      "expected": {
+        "outcome": "dispatch",
+        "gate": null,
+        "code": null
+      }
+    },
+    {
+      "name": "source-fails-validation",
+      "covers": "the valid definition gate reads the current source, not the approved snapshot",
+      "input": {
+        "json": {
+          "world": {
+            "base": "admitted",
+            "edits": [
+              {
+                "set": "/definition/state",
+                "value": "invalid"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "valid_definition",
+        "code": "command_invalid"
+      }
+    },
+    {
+      "name": "format-version-unsupported",
+      "covers": "a file declaring another format version never runs",
+      "input": {
+        "json": {
+          "world": {
+            "base": "admitted",
+            "edits": [
+              {
+                "set": "/definition/state",
+                "value": "unsupported_version"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "valid_definition",
+        "code": "unsupported_format_version"
+      }
+    },
+    {
+      "name": "source-unreadable",
+      "covers": "a definition that cannot be read blocks rather than falling back to a cached one",
+      "input": {
+        "json": {
+          "world": {
+            "base": "admitted",
+            "edits": [
+              {
+                "set": "/definition/state",
+                "value": "missing"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "valid_definition",
+        "code": "command_unavailable"
+      }
+    },
+    {
+      "name": "two-files-claim-the-identity",
+      "covers": "an ambiguous identity blocks dispatch",
+      "input": {
+        "json": {
+          "world": {
+            "base": "admitted",
+            "edits": [
+              {
+                "set": "/definition/state",
+                "value": "identity_conflict"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "valid_definition",
+        "code": "identity_conflict"
+      }
+    },
+    {
+      "name": "valid-definition-decides-before-integrity",
+      "covers": "the first failing gate in the registry order decides the code",
+      "input": {
+        "json": {
+          "world": {
+            "base": "admitted",
+            "edits": [
+              {
+                "set": "/definition/state",
+                "value": "invalid"
+              },
+              {
+                "set": "/integrity",
+                "value": "lockdown"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "valid_definition",
+        "code": "command_invalid"
+      }
+    },
+    {
+      "name": "lockdown-blocks-a-run-whose-other-facts-hold",
+      "covers": "nothing dispatches in lockdown",
+      "input": {
+        "json": {
+          "world": {
+            "base": "admitted",
+            "edits": [
+              {
+                "set": "/integrity",
+                "value": "lockdown"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "integrity",
+        "code": "integrity_lockdown"
+      }
+    },
+    {
+      "name": "integrity-decides-before-admission",
+      "covers": "an unverifiable chain is reported as lockdown, not as a missing approval",
+      "input": {
+        "json": {
+          "world": {
+            "base": "admitted",
+            "edits": [
+              {
+                "set": "/integrity",
+                "value": "lockdown"
+              },
+              {
+                "set": "/admission",
+                "value": null
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "integrity",
+        "code": "integrity_lockdown"
+      }
+    },
+    {
+      "name": "never-approved",
+      "covers": "a command nobody approved cannot run, whatever its risk label says",
+      "input": {
+        "json": {
+          "world": {
+            "base": "admitted",
+            "edits": [
+              {
+                "set": "/admission",
+                "value": null
+              },
+              {
+                "set": "/definition/risk",
+                "value": "low"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "admission",
+        "code": "not_approved"
+      }
+    },
+    {
+      "name": "executable-content-changed-since-approval",
+      "covers": "an approval covers one executable digest",
+      "input": {
+        "json": {
+          "world": {
+            "base": "admitted",
+            "edits": [
+              {
+                "set": "/definition/executable_digest",
+                "value": "7777777777777777777777777777777777777777777777777777777777777777"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "admission",
+        "code": "not_approved"
+      }
+    },
+    {
+      "name": "restored-file-matches-a-superseded-generation",
+      "covers": "restoring an old file from a backup restores no approval",
+      "input": {
+        "json": {
+          "world": {
+            "base": "admitted",
+            "edits": [
+              {
+                "set": "/definition/executable_digest",
+                "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "admission",
+        "code": "not_approved"
+      }
+    },
+    {
+      "name": "admission-revoked",
+      "covers": "a revocation is not reversed by anything on disk",
+      "input": {
+        "json": {
+          "world": {
+            "base": "admitted",
+            "edits": [
+              {
+                "set": "/admission/revoked",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "admission",
+        "code": "not_approved"
+      }
+    },
+    {
+      "name": "profile-revised-since-approval",
+      "covers": "a profile revision the admission does not name needs the person's acknowledgment",
+      "input": {
+        "json": {
+          "world": {
+            "base": "admitted",
+            "edits": [
+              {
+                "set": "/profiles_now",
+                "value": [
+                  {
+                    "name": "local-bin",
+                    "revision": 2
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "admission",
+        "code": "not_approved"
+      }
+    },
+    {
+      "name": "root-registration-superseded",
+      "covers": "an admission names the root registration it relied on",
+      "input": {
+        "json": {
+          "world": {
+            "base": "admitted",
+            "edits": [
+              {
+                "set": "/admission/root_current",
+                "value": false
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "admission",
+        "code": "not_approved"
+      }
+    },
+    {
+      "name": "file-sets-enabled-false",
+      "covers": "enabled is read from the current file at every dispatch",
+      "input": {
+        "json": {
+          "world": {
+            "base": "admitted",
+            "edits": [
+              {
+                "set": "/definition/enabled_in_file",
+                "value": false
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "enabled",
+        "code": "command_disabled"
+      }
+    },
+    {
+      "name": "person-disabled-the-command",
+      "covers": "a human disable blocks dispatch",
+      "input": {
+        "json": {
+          "world": {
+            "base": "admitted",
+            "edits": [
+              {
+                "set": "/disabled",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "enabled",
+        "code": "command_disabled"
+      }
+    },
+    {
+      "name": "admission-decides-before-enabled",
+      "covers": "gate order holds when several facts fail at once",
+      "input": {
+        "json": {
+          "world": {
+            "base": "admitted",
+            "edits": [
+              {
+                "set": "/admission",
+                "value": null
+              },
+              {
+                "set": "/disabled",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "admission",
+        "code": "not_approved"
+      }
+    },
+    {
+      "name": "principal-enrollment-withdrawn",
+      "covers": "a revoked principal's run is cancelled rather than rejected",
+      "input": {
+        "json": {
+          "world": {
+            "base": "admitted",
+            "edits": [
+              {
+                "set": "/caller/enrolled",
+                "value": false
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "cancel",
+        "gate": "caller",
+        "code": null
+      }
+    },
+    {
+      "name": "capability-removed-since-the-request",
+      "covers": "the caller gate is checked again at the boundary",
+      "input": {
+        "json": {
+          "world": {
+            "base": "admitted",
+            "edits": [
+              {
+                "set": "/caller/has_run_capability",
+                "value": false
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "caller",
+        "code": "capability_denied"
+      }
+    },
+    {
+      "name": "caller-runs-inside-another-run",
+      "covers": "a nested run is refused",
+      "input": {
+        "json": {
+          "world": {
+            "base": "admitted",
+            "edits": [
+              {
+                "set": "/caller/nested",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "caller",
+        "code": "nested_runs_unsupported"
+      }
+    },
+    {
+      "name": "schedule-enablement-withdrawn",
+      "covers": "a paused schedule dispatches nothing",
+      "input": {
+        "json": {
+          "world": {
+            "base": "admitted",
+            "edits": [
+              {
+                "set": "/caller",
+                "value": {
+                  "kind": "schedule",
+                  "enabled": false,
+                  "generation": 2
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "cancel",
+        "gate": "caller",
+        "code": null
+      }
+    },
+    {
+      "name": "enabled-schedule-inside-a-scope-dispatches",
+      "covers": "an unattended run needs no person when a scope covers it",
+      "input": {
+        "json": {
+          "world": {
+            "base": "admitted",
+            "edits": [
+              {
+                "set": "/caller",
+                "value": {
+                  "kind": "schedule",
+                  "enabled": true,
+                  "generation": 2
+                }
+              },
+              {
+                "set": "/invocation",
+                "value": {
+                  "scope_covers": true,
+                  "confirmation": null
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "dispatch",
+        "gate": null,
+        "code": null
+      }
+    },
+    {
+      "name": "scope-covers-so-no-confirmation-is-needed",
+      "covers": "the invocation gate accepts a scope in place of a confirmation",
+      "input": {
+        "json": {
+          "world": {
+            "base": "admitted",
+            "edits": [
+              {
+                "set": "/invocation",
+                "value": {
+                  "scope_covers": true,
+                  "confirmation": null
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "dispatch",
+        "gate": null,
+        "code": null
+      }
+    },
+    {
+      "name": "no-scope-and-no-confirmation",
+      "covers": "an invocation with neither is refused rather than run",
+      "input": {
+        "json": {
+          "world": {
+            "base": "admitted",
+            "edits": [
+              {
+                "set": "/invocation",
+                "value": {
+                  "scope_covers": false,
+                  "confirmation": null
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "invocation",
+        "code": "confirmation_expired"
+      }
+    },
+    {
+      "name": "confirmation-expired",
+      "covers": "an expired confirmation authorizes nothing",
+      "input": {
+        "json": {
+          "world": {
+            "base": "admitted",
+            "edits": [
+              {
+                "set": "/invocation/confirmation/state",
+                "value": "expired"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "invocation",
+        "code": "confirmation_expired"
+      }
+    },
+    {
+      "name": "confirmation-declined",
+      "covers": "declining refuses the run",
+      "input": {
+        "json": {
+          "world": {
+            "base": "admitted",
+            "edits": [
+              {
+                "set": "/invocation/confirmation/state",
+                "value": "declined"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "invocation",
+        "code": "confirmation_declined"
+      }
+    },
+    {
+      "name": "confirmation-already-used",
+      "covers": "a confirmation is used once",
+      "input": {
+        "json": {
+          "world": {
+            "base": "admitted",
+            "edits": [
+              {
+                "set": "/invocation/confirmation/state",
+                "value": "used"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "invocation",
+        "code": "confirmation_expired"
+      }
+    },
+    {
+      "name": "confirmation-bound-to-another-invocation",
+      "covers": "a confirmation is bound to one invocation fingerprint",
+      "input": {
+        "json": {
+          "world": {
+            "base": "admitted",
+            "edits": [
+              {
+                "set": "/invocation/confirmation/fingerprint_matches",
+                "value": false
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "invocation",
+        "code": "confirmation_expired"
+      }
+    },
+    {
+      "name": "confirmation-bound-to-another-run",
+      "covers": "a confirmation is bound to one run",
+      "input": {
+        "json": {
+          "world": {
+            "base": "admitted",
+            "edits": [
+              {
+                "set": "/invocation/confirmation/run_matches",
+                "value": false
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "reject",
+        "gate": "invocation",
+        "code": "confirmation_expired"
+      }
+    }
+  ]
+}

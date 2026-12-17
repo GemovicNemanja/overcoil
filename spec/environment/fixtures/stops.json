@@ -1,0 +1,53 @@
+{
+  "description": "The run state of a service by what began first, a stop or its exit, and whether it had reported ready (baseline.md, stopping a run). exit_code is the code of a process that exited before any stop began, and null otherwise.",
+  "cases": [
+    {
+      "name": "stopped-at-its-scope-end",
+      "covers": "a ready service the scope's end stops ended as a service should",
+      "input": {"json": {"lifetime": "service", "ready": true, "first": "scope_end", "exit_code": null}},
+      "expected": {"state": "succeeded"}
+    },
+    {
+      "name": "stopped-at-its-scope-end-before-ready",
+      "covers": "a service its scope stops before it reported ready was given up on",
+      "input": {"json": {"lifetime": "service", "ready": false, "first": "scope_end", "exit_code": null}},
+      "expected": {"state": "cancelled"}
+    },
+    {
+      "name": "never-ready",
+      "covers": "the readiness timeout stops a service as a timeout does",
+      "input": {"json": {"lifetime": "service", "ready": false, "first": "readiness_timeout", "exit_code": null}},
+      "expected": {"state": "timed_out"}
+    },
+    {
+      "name": "its-own-timeout",
+      "covers": "a service's timeout_seconds still bounds it",
+      "input": {"json": {"lifetime": "service", "ready": true, "first": "timeout", "exit_code": null}},
+      "expected": {"state": "timed_out"}
+    },
+    {
+      "name": "its-flows-deadline",
+      "covers": "the flow's deadline stops a step run as a timeout does",
+      "input": {"json": {"lifetime": "service", "ready": true, "first": "deadline", "exit_code": null}},
+      "expected": {"state": "timed_out"}
+    },
+    {
+      "name": "cancelled-with-its-flow",
+      "covers": "a cancellation of the flow stops its services as a cancellation does",
+      "input": {"json": {"lifetime": "service", "ready": true, "first": "cancellation", "exit_code": null}},
+      "expected": {"state": "cancelled"}
+    },
+    {
+      "name": "exited-by-itself",
+      "covers": "a service that exits before any stop keeps the state its exit gives",
+      "input": {"json": {"lifetime": "service", "ready": true, "first": "exit", "exit_code": 1}},
+      "expected": {"state": "failed"}
+    },
+    {
+      "name": "exited-before-ready",
+      "covers": "an exit with an accepted code is succeeded, even before the service was ready",
+      "input": {"json": {"lifetime": "service", "ready": false, "first": "exit", "exit_code": 0}},
+      "expected": {"state": "succeeded"}
+    }
+  ]
+}

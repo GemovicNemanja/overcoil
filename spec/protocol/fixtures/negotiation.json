@@ -1,0 +1,130 @@
+{
+  "cases": [
+    {
+      "name": "single-common-version",
+      "covers": "the runtime selects a version both speak",
+      "input": {
+        "json": {
+          "hello": {
+            "protocol": 1,
+            "type": "request",
+            "id": "1",
+            "op": "session.hello",
+            "params": {
+              "versions": [1],
+              "client": {"kind": "cli", "name": "cli", "version": "0.1.0"},
+              "caller": {"run_context": null}
+            }
+          },
+          "runtime_versions": [1]
+        }
+      },
+      "expected": {"selected": 1}
+    },
+    {
+      "name": "highest-common-version",
+      "covers": "the runtime selects the highest common version; versions above 1 are hypothetical",
+      "input": {
+        "json": {
+          "hello": {
+            "protocol": 1,
+            "type": "request",
+            "id": "1",
+            "op": "session.hello",
+            "params": {
+              "versions": [1, 2, 3],
+              "client": {"kind": "cli", "name": "cli", "version": "0.1.0"},
+              "caller": {"run_context": null}
+            }
+          },
+          "runtime_versions": [1, 2]
+        }
+      },
+      "expected": {"selected": 2}
+    },
+    {
+      "name": "runtime-older-than-client",
+      "covers": "no common version, runtime older: update_runtime",
+      "input": {
+        "json": {
+          "hello": {
+            "protocol": 1,
+            "type": "request",
+            "id": "1",
+            "op": "session.hello",
+            "params": {
+              "versions": [2, 3],
+              "client": {"kind": "cli", "name": "cli", "version": "0.1.0"},
+              "caller": {"run_context": null}
+            }
+          },
+          "runtime_versions": [1]
+        }
+      },
+      "expected": {"code": "incompatible_runtime", "next_step": "update_runtime"}
+    },
+    {
+      "name": "runtime-newer-than-client",
+      "covers": "no common version otherwise: update_client",
+      "input": {
+        "json": {
+          "hello": {
+            "protocol": 1,
+            "type": "request",
+            "id": "1",
+            "op": "session.hello",
+            "params": {
+              "versions": [1],
+              "client": {"kind": "cli", "name": "cli", "version": "0.1.0"},
+              "caller": {"run_context": null}
+            }
+          },
+          "runtime_versions": [2, 3]
+        }
+      },
+      "expected": {"code": "incompatible_runtime", "next_step": "update_client"}
+    },
+    {
+      "name": "offer-out-of-order",
+      "covers": "the offer is ascending",
+      "input": {
+        "json": {
+          "hello": {
+            "protocol": 1,
+            "type": "request",
+            "id": "1",
+            "op": "session.hello",
+            "params": {
+              "versions": [2, 1],
+              "client": {"kind": "cli", "name": "cli", "version": "0.1.0"},
+              "caller": {"run_context": null}
+            }
+          },
+          "runtime_versions": [1, 2]
+        }
+      },
+      "expected": {"code": "invalid_params", "field": "/params/versions"}
+    },
+    {
+      "name": "offer-with-duplicates",
+      "covers": "the offer has distinct versions",
+      "input": {
+        "json": {
+          "hello": {
+            "protocol": 1,
+            "type": "request",
+            "id": "1",
+            "op": "session.hello",
+            "params": {
+              "versions": [1, 1],
+              "client": {"kind": "cli", "name": "cli", "version": "0.1.0"},
+              "caller": {"run_context": null}
+            }
+          },
+          "runtime_versions": [1]
+        }
+      },
+      "expected": {"code": "invalid_params", "field": "/params/versions"}
+    }
+  ]
+}

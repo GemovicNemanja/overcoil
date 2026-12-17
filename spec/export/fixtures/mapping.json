@@ -1,0 +1,97 @@
+{
+  "cases": [
+    {
+      "name": "no-parameters",
+      "covers": "a command without parameters maps to no argument",
+      "input": {"json": []},
+      "arguments": [],
+      "unmapped": []
+    },
+    {
+      "name": "required-before-defaulted",
+      "covers": "parameters without a default map first, in declaration order, then those with one; a default makes an argument optional",
+      "input": {"json": [
+        {"name": "greeting", "type": "text", "default": "hello"},
+        {"name": "count", "type": "integer"},
+        {"name": "folder", "type": "path"}
+      ]},
+      "arguments": [
+        {"parameter": "count", "json": "{\"type\":\"text\",\"placeholder\":\"count\",\"optional\":false}"},
+        {"parameter": "folder", "json": "{\"type\":\"text\",\"placeholder\":\"folder\",\"optional\":false}"},
+        {"parameter": "greeting", "json": "{\"type\":\"text\",\"placeholder\":\"greeting\",\"optional\":true}"}
+      ],
+      "unmapped": []
+    },
+    {
+      "name": "boolean-with-default",
+      "covers": "a boolean becomes a dropdown of true then false, optional when it has a default",
+      "input": {"json": [{"name": "loud", "type": "boolean", "default": false}]},
+      "arguments": [
+        {"parameter": "loud", "json": "{\"type\":\"dropdown\",\"placeholder\":\"loud\",\"optional\":true,\"data\":[{\"title\":\"true\",\"value\":\"true\"},{\"title\":\"false\",\"value\":\"false\"}]}"}
+      ],
+      "unmapped": []
+    },
+    {
+      "name": "defaulted-parameter-past-three",
+      "covers": "a parameter past the third that has a default stays unmapped, and runs use its default",
+      "input": {"json": [
+        {"name": "a", "type": "text"},
+        {"name": "b", "type": "text"},
+        {"name": "c", "type": "text"},
+        {"name": "d", "type": "text", "default": "x"}
+      ]},
+      "arguments": [
+        {"parameter": "a", "json": "{\"type\":\"text\",\"placeholder\":\"a\",\"optional\":false}"},
+        {"parameter": "b", "json": "{\"type\":\"text\",\"placeholder\":\"b\",\"optional\":false}"},
+        {"parameter": "c", "json": "{\"type\":\"text\",\"placeholder\":\"c\",\"optional\":false}"}
+      ],
+      "unmapped": ["d"]
+    },
+    {
+      "name": "fourth-required-parameter",
+      "covers": "a parameter without a default that no argument can carry makes the command impossible to export",
+      "input": {"json": [
+        {"name": "a", "type": "text"},
+        {"name": "b", "type": "text"},
+        {"name": "c", "type": "text", "default": "x"},
+        {"name": "d", "type": "text"},
+        {"name": "e", "type": "text"}
+      ]},
+      "raycast_refusal": {"reason": "inputs", "parameters": ["e"]}
+    },
+    {
+      "name": "sensitive-parameter",
+      "covers": "a sensitive parameter is never an argument, so one without a default makes the command impossible to export, and the reason says so",
+      "input": {"json": [
+        {"name": "user", "type": "text"},
+        {"name": "token", "type": "text", "sensitive": true}
+      ]},
+      "raycast_refusal": {"reason": "sensitive", "parameters": ["token"]}
+    },
+    {
+      "name": "sensitive-and-fourth-required-parameter",
+      "covers": "the reason is sensitive only when every parameter that stops the export is sensitive; with one left over past the third argument it is inputs, naming them all",
+      "input": {"json": [
+        {"name": "token", "type": "text", "sensitive": true},
+        {"name": "a", "type": "text"},
+        {"name": "b", "type": "text"},
+        {"name": "c", "type": "text"},
+        {"name": "d", "type": "text"}
+      ]},
+      "raycast_refusal": {"reason": "inputs", "parameters": ["token", "d"]}
+    },
+    {
+      "name": "json-parameter",
+      "covers": "a json parameter becomes a text argument the person types as JSON, optional when it has a default",
+      "input": {"json": [
+        {"name": "items", "type": "json", "schema": {"type": "array", "maxItems": 8, "items": {"type": "string"}}},
+        {"name": "filter", "type": "json", "default": {"open": true}, "schema": {"type": "object", "properties": {"open": {"type": "boolean"}}}}
+      ]},
+      "arguments": [
+        {"parameter": "items", "json": "{\"type\":\"text\",\"placeholder\":\"items\",\"optional\":false}"},
+        {"parameter": "filter", "json": "{\"type\":\"text\",\"placeholder\":\"filter\",\"optional\":true}"}
+      ],
+      "unmapped": []
+    }
+  ]
+}

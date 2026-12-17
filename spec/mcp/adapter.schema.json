@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:overcoil:spec:mcp:adapter:1",
+  "title": "Overcoil MCP adapter shapes, version 1",
+  "description": "The shapes the adapter owns: the body of every tool result, and the parameters and result of the two operations that have no protocol operation behind them, at $defs/operations/<op>/params and $defs/operations/<op>/result, laid out as operations.schema.json lays out the protocol's. Everything else a tool carries belongs to the protocol schemas and is referenced, never copied.",
+  "$defs": {
+    "tool_result": {
+      "description": "The structuredContent of every tool result. result is the operation's result, at $defs/operations/<op>/result in the schema the registry names.",
+      "type": "object",
+      "required": ["ok", "result", "error", "request_id", "deduplicated"],
+      "properties": {
+        "ok": {"type": "boolean"},
+        "result": {"type": ["object", "null"]},
+        "error": {
+          "oneOf": [{"$ref": "urn:overcoil:spec:protocol:envelope:1#/$defs/error"}, {"type": "null"}]
+        },
+        "request_id": {
+          "oneOf": [{"$ref": "urn:overcoil:spec:protocol:envelope:1#/$defs/request_id"}, {"type": "null"}]
+        },
+        "deduplicated": {"type": ["boolean", "null"]}
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {"properties": {"ok": {"const": true}}},
+          "then": {"properties": {"error": {"type": "null"}, "result": {"type": "object"}}},
+          "else": {"properties": {"error": {"type": "object"}, "result": {"type": "null"}}}
+        },
+        {
+          "if": {"properties": {"request_id": {"type": "null"}}},
+          "then": {"properties": {"deduplicated": {"type": "null"}}},
+          "else": {"properties": {"deduplicated": {"type": "boolean"}}}
+        }
+      ]
+    },
+    "guidance_document": {
+      "description": "What guidance_get returns: this client's own standing, the contents listing every section surface.json registers, and the sections the call asked for.",
+      "type": "object",
+      "required": ["overcoil_guidance", "tool_surface", "orientation", "session", "contents", "sections"],
+      "properties": {
+        "overcoil_guidance": {"const": 2},
+        "tool_surface": {"const": 1},
+        "orientation": {"type": "string", "minLength": 1},
+        "session": {
+          "type": "object",
+          "required": ["principal", "operations", "tools", "enrollment"],
+          "properties": {
+            "principal": {
+              "oneOf": [
+                {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/principal"},
+                {"type": "null"}
+              ]
+            },
+            "operations": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/operation_list"},
+            "tools": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {"$ref": "urn:overcoil:spec:mcp:surface:1#/$defs/tool_name"}
+            },
+            "enrollment": {
+              "description": "The enrollment this adapter began and the person hasn't decided yet: the pairing code to match in the app, and when the request expires. Null otherwise.",
+              "oneOf": [
+                {
+                  "type": "object",
+                  "required": ["pairing_code", "expires_at"],
+                  "properties": {
+                    "pairing_code": {
+                      "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/pairing_code"
+                    },
+                    "expires_at": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time"}
+                  },
+                  "additionalProperties": false
+                },
+                {"type": "null"}
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "contents": {
+          "description": "Every section surface.json registers, once each, in its order, whether or not this call returned it.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "title", "bytes"],
+            "properties": {
+              "id": {"$ref": "urn:overcoil:spec:mcp:surface:1#/$defs/section_id"},
+              "title": {"type": "string", "minLength": 1, "maxLength": 80},
+              "bytes": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "The length in bytes of the section's object, id, title, text and data, serialized as JSON as sections carries it."
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "sections": {
+          "description": "The sections the call asked for, in the registry's order: none for the contents alone, the ones named, or every one.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "title", "text", "data"],
+            "properties": {
+              "id": {"$ref": "urn:overcoil:spec:mcp:surface:1#/$defs/section_id"},
+              "title": {"type": "string", "minLength": 1, "maxLength": 80},
+              "text": {"type": "string", "minLength": 1},
+              "data": {
+                "type": ["object", "null"],
+                "description": "The owning area's payload, carried unchanged, or null when the section is prose alone."
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "operations": {
+      "guidance.get": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "sections": {
+              "description": "Which sections to return: absent for the contents alone, the ids of the sections to read, or all for every section (guidance.md).",
+              "oneOf": [
+                {"const": "all"},
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {"$ref": "urn:overcoil:spec:mcp:surface:1#/$defs/section_id"}
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "result": {"$ref": "#/$defs/guidance_document"}
+      },
+      "command.validate": {
+        "params": {
+          "type": "object",
+          "required": ["content"],
+          "properties": {
+            "content": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/content"},
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024,
+              "default": "request",
+              "description": "What the spans in the diagnostics name."
+            },
+            "mode": {
+              "enum": ["file", "create"],
+              "default": "file",
+              "description": "What the content is: a whole command file, or creation content, the file without its id that proposal_create takes (tools.md)."
+            }
+          },
+          "additionalProperties": false
+        },
+        "result": {"$ref": "urn:overcoil:spec:protocol:cli-output:1#/$defs/format_result"}
+      }
+    }
+  }
+}

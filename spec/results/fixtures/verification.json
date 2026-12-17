@@ -1,0 +1,568 @@
+{
+  "cases": [
+    {
+      "name": "all-pass",
+      "covers": "every assertion of every repetition held",
+      "input": {
+        "json": {
+          "agent_routine": false,
+          "repeat": 1,
+          "cases": [
+            {
+              "case": "known-error",
+              "repetitions": [
+                {
+                  "run_state": "succeeded",
+                  "assertions": [
+                    true,
+                    true
+                  ],
+                  "verifier": null,
+                  "diagnostics": []
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": {
+        "effective_repeat": 1,
+        "cases": [
+          {
+            "case": "known-error",
+            "passed": true
+          }
+        ],
+        "state": "passed"
+      }
+    },
+    {
+      "name": "failing-assertion",
+      "covers": "one assertion decides the repetition",
+      "input": {
+        "json": {
+          "agent_routine": false,
+          "repeat": 1,
+          "cases": [
+            {
+              "case": "known-error",
+              "repetitions": [
+                {
+                  "run_state": "succeeded",
+                  "assertions": [
+                    true,
+                    false
+                  ],
+                  "verifier": null,
+                  "diagnostics": []
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": {
+        "effective_repeat": 1,
+        "cases": [
+          {
+            "case": "known-error",
+            "passed": false
+          }
+        ],
+        "state": "failed"
+      }
+    },
+    {
+      "name": "expected-failure-passes",
+      "covers": "a case may expect a command to fail, and the exit code doesn't decide",
+      "input": {
+        "json": {
+          "agent_routine": false,
+          "repeat": 1,
+          "cases": [
+            {
+              "case": "bad-input",
+              "repetitions": [
+                {
+                  "run_state": "failed",
+                  "assertions": [
+                    true
+                  ],
+                  "verifier": null,
+                  "diagnostics": []
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": {
+        "effective_repeat": 1,
+        "cases": [
+          {
+            "case": "bad-input",
+            "passed": true
+          }
+        ],
+        "state": "passed"
+      }
+    },
+    {
+      "name": "one-repetition-fails",
+      "covers": "every repetition must pass, so this is not a majority",
+      "input": {
+        "json": {
+          "agent_routine": true,
+          "repeat": 1,
+          "cases": [
+            {
+              "case": "known-error",
+              "repetitions": [
+                {
+                  "run_state": "succeeded",
+                  "assertions": [
+                    true
+                  ],
+                  "verifier": null,
+                  "diagnostics": []
+                },
+                {
+                  "run_state": "succeeded",
+                  "assertions": [
+                    false
+                  ],
+                  "verifier": null,
+                  "diagnostics": []
+                },
+                {
+                  "run_state": "succeeded",
+                  "assertions": [
+                    true
+                  ],
+                  "verifier": null,
+                  "diagnostics": []
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": {
+        "effective_repeat": 3,
+        "cases": [
+          {
+            "case": "known-error",
+            "passed": false
+          }
+        ],
+        "state": "failed"
+      }
+    },
+    {
+      "name": "agent-routine-minimum",
+      "covers": "an agent routine repeats at least three times, whatever repeat says",
+      "input": {
+        "json": {
+          "agent_routine": true,
+          "repeat": 1,
+          "cases": [
+            {
+              "case": "known-error",
+              "repetitions": [
+                {
+                  "run_state": "succeeded",
+                  "assertions": [
+                    true
+                  ],
+                  "verifier": null,
+                  "diagnostics": []
+                },
+                {
+                  "run_state": "succeeded",
+                  "assertions": [
+                    true
+                  ],
+                  "verifier": null,
+                  "diagnostics": []
+                },
+                {
+                  "run_state": "succeeded",
+                  "assertions": [
+                    true
+                  ],
+                  "verifier": null,
+                  "diagnostics": []
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": {
+        "effective_repeat": 3,
+        "cases": [
+          {
+            "case": "known-error",
+            "passed": true
+          }
+        ],
+        "state": "passed"
+      }
+    },
+    {
+      "name": "timed-out-is-unevaluated",
+      "covers": "a run that didn't end on its own is never judged",
+      "input": {
+        "json": {
+          "agent_routine": false,
+          "repeat": 1,
+          "cases": [
+            {
+              "case": "known-error",
+              "repetitions": [
+                {
+                  "run_state": "timed_out",
+                  "assertions": [],
+                  "verifier": null,
+                  "diagnostics": []
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": {
+        "effective_repeat": 1,
+        "cases": [
+          {
+            "case": "known-error",
+            "passed": null
+          }
+        ],
+        "state": "incomplete"
+      }
+    },
+    {
+      "name": "cancelled-is-unevaluated",
+      "covers": "the same for a run a person stopped",
+      "input": {
+        "json": {
+          "agent_routine": false,
+          "repeat": 1,
+          "cases": [
+            {
+              "case": "known-error",
+              "repetitions": [
+                {
+                  "run_state": "succeeded",
+                  "assertions": [
+                    true
+                  ],
+                  "verifier": null,
+                  "diagnostics": []
+                },
+                {
+                  "run_state": "cancelled",
+                  "assertions": [],
+                  "verifier": null,
+                  "diagnostics": []
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": {
+        "effective_repeat": 1,
+        "cases": [
+          {
+            "case": "known-error",
+            "passed": null
+          }
+        ],
+        "state": "incomplete"
+      }
+    },
+    {
+      "name": "failure-outranks-unevaluated",
+      "covers": "a failed case is a failed verification even beside an unjudged one",
+      "input": {
+        "json": {
+          "agent_routine": false,
+          "repeat": 1,
+          "cases": [
+            {
+              "case": "a",
+              "repetitions": [
+                {
+                  "run_state": "succeeded",
+                  "assertions": [
+                    false
+                  ],
+                  "verifier": null,
+                  "diagnostics": []
+                }
+              ]
+            },
+            {
+              "case": "b",
+              "repetitions": [
+                {
+                  "run_state": "timed_out",
+                  "assertions": [],
+                  "verifier": null,
+                  "diagnostics": []
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": {
+        "effective_repeat": 1,
+        "cases": [
+          {
+            "case": "a",
+            "passed": false
+          },
+          {
+            "case": "b",
+            "passed": null
+          }
+        ],
+        "state": "failed"
+      }
+    },
+    {
+      "name": "verifier-passes",
+      "covers": "a verifier whose run succeeded and reported complete",
+      "input": {
+        "json": {
+          "agent_routine": false,
+          "repeat": 1,
+          "cases": [
+            {
+              "case": "known-error",
+              "repetitions": [
+                {
+                  "run_state": "succeeded",
+                  "assertions": [
+                    true
+                  ],
+                  "verifier": {
+                    "run_state": "succeeded",
+                    "status": "complete"
+                  },
+                  "diagnostics": []
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": {
+        "effective_repeat": 1,
+        "cases": [
+          {
+            "case": "known-error",
+            "passed": true
+          }
+        ],
+        "state": "passed"
+      }
+    },
+    {
+      "name": "verifier-reports-incomplete",
+      "covers": "a verifier that ran cleanly and reported an unfinished task",
+      "input": {
+        "json": {
+          "agent_routine": false,
+          "repeat": 1,
+          "cases": [
+            {
+              "case": "known-error",
+              "repetitions": [
+                {
+                  "run_state": "succeeded",
+                  "assertions": [
+                    true
+                  ],
+                  "verifier": {
+                    "run_state": "succeeded",
+                    "status": "incomplete"
+                  },
+                  "diagnostics": []
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": {
+        "effective_repeat": 1,
+        "cases": [
+          {
+            "case": "known-error",
+            "passed": false
+          }
+        ],
+        "state": "failed"
+      }
+    },
+    {
+      "name": "verifier-without-result",
+      "covers": "a verifier that exited cleanly and wrote no valid result file",
+      "input": {
+        "json": {
+          "agent_routine": false,
+          "repeat": 1,
+          "cases": [
+            {
+              "case": "known-error",
+              "repetitions": [
+                {
+                  "run_state": "succeeded",
+                  "assertions": [
+                    true
+                  ],
+                  "verifier": {
+                    "run_state": "succeeded",
+                    "status": null
+                  },
+                  "diagnostics": []
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": {
+        "effective_repeat": 1,
+        "cases": [
+          {
+            "case": "known-error",
+            "passed": false
+          }
+        ],
+        "state": "failed"
+      }
+    },
+    {
+      "name": "verifier-runs-after-a-failed-assertion",
+      "covers": "both kinds of evidence are recorded",
+      "input": {
+        "json": {
+          "agent_routine": false,
+          "repeat": 1,
+          "cases": [
+            {
+              "case": "known-error",
+              "repetitions": [
+                {
+                  "run_state": "succeeded",
+                  "assertions": [
+                    false
+                  ],
+                  "verifier": {
+                    "run_state": "succeeded",
+                    "status": "complete"
+                  },
+                  "diagnostics": []
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": {
+        "effective_repeat": 1,
+        "cases": [
+          {
+            "case": "known-error",
+            "passed": false
+          }
+        ],
+        "state": "failed"
+      }
+    },
+    {
+      "name": "verifier-unevaluated",
+      "covers": "a verifier run that didn't end on its own leaves the repetition unjudged",
+      "input": {
+        "json": {
+          "agent_routine": false,
+          "repeat": 1,
+          "cases": [
+            {
+              "case": "known-error",
+              "repetitions": [
+                {
+                  "run_state": "succeeded",
+                  "assertions": [
+                    true
+                  ],
+                  "verifier": {
+                    "run_state": "timed_out",
+                    "status": null
+                  },
+                  "diagnostics": []
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": {
+        "effective_repeat": 1,
+        "cases": [
+          {
+            "case": "known-error",
+            "passed": null
+          }
+        ],
+        "state": "incomplete"
+      }
+    },
+    {
+      "name": "verifier-inputs-too-large",
+      "covers": "a repetition whose verifier inputs exceeded their bound",
+      "input": {
+        "json": {
+          "agent_routine": false,
+          "repeat": 1,
+          "cases": [
+            {
+              "case": "known-error",
+              "repetitions": [
+                {
+                  "run_state": "succeeded",
+                  "assertions": [
+                    true
+                  ],
+                  "verifier": null,
+                  "diagnostics": [
+                    {
+                      "code": "verify_input_too_large",
+                      "severity": "error",
+                      "field": null
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": {
+        "effective_repeat": 1,
+        "cases": [
+          {
+            "case": "known-error",
+            "passed": null
+          }
+        ],
+        "state": "incomplete"
+      }
+    }
+  ]
+}

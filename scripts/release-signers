@@ -1,0 +1,9 @@
+# The keys that sign Overcoil's release tags, v<version>, on the public repository
+# (decision 0046), in git's allowed signers format. The bundle carries this file at
+# Contents/Resources/update/release-signers, and its updater installs only a release whose tag
+# one of these keys signed; the script that publishes a release signs each tag with the first.
+# The second is a backup kept offline, so losing the first strands no installed copy. Rotating
+# a key means shipping a release, signed by a key still trusted, whose list drops the old key
+# and names the new one; a release signed by no key on the installed list is never installed.
+overcoil-release namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIG4CRDyBKbkptn79C4dpYaA+Lmswg3taqIzVy8rB5sgC overcoil release tags
+overcoil-release-backup namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILX/HWfDwIMK5cmZpaDf7MdeKHBvg6rwre+otepDPaEO overcoil release tags backup

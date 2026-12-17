@@ -1,0 +1,41 @@
+{
+  "description": "Every schedule state, the fact that puts a schedule in it, the causes its `cause` member may carry, whether the scheduler evaluates it, and the decisions and events that take it to another state. A schedule is an entry of its command's file, and approving the version that holds it is its enablement (schedules.md, schedules in the command file); `admit` is that approval, and an entry of a version never approved is not a schedule and has no state. schedules.md states what each decision needs.",
+  "states": [
+    {
+      "state": "enabled",
+      "fact": "The command's approval in force admits its present file, the version that approval admits holds the schedule's entry, and neither a person nor the runtime paused it. A schedule enabled apart from its file before schedules moved into the files is enabled while its enablement names the command's current admission generation.",
+      "causes": [],
+      "evaluated": true,
+      "leaves_by": [
+        { "decision": "pause", "to": "paused" },
+        { "decision": "admit", "to": null },
+        { "event": "interrupted_run", "to": "paused" },
+        { "event": "lockdown", "to": "paused" },
+        { "event": "file_changed", "to": "needs_review" },
+        { "event": "admission_superseded", "to": "needs_review" },
+        { "event": "admission_revoked", "to": "needs_review" },
+        { "event": "child_changed", "to": "needs_review" }
+      ]
+    },
+    {
+      "state": "paused",
+      "fact": "A person paused the schedule, or the runtime stopped it after a run of its command ended interrupted_unknown or when the chain went into lockdown. A pause holds through a new version of the command.",
+      "causes": ["person", "interrupted_run", "lockdown"],
+      "evaluated": false,
+      "leaves_by": [
+        { "decision": "resume", "to": "enabled" },
+        { "decision": "admit", "to": null },
+        { "event": "chain_replaced", "to": "needs_review" }
+      ]
+    },
+    {
+      "state": "needs_review",
+      "fact": "The schedule was enabled and nothing in force approves what it would run: its command's file changed while its approval still stands, that approval was revoked, a pin a flow's approval records no longer holds (a pinned child has a new admission generation, its pinned one was revoked, or its file changed so that its approval no longer admits it), or a recovery replaced the chain that held its approval. A schedule enabled apart from its file also needs review when its enablement names a generation the command's current one superseded. Its occurrences are claimed and blocked at the dispatch boundary until a person approves the version its command's file is now, or for a flow re-acknowledges it in its child's approval.",
+      "causes": ["file_changed", "admission_superseded", "admission_revoked", "child_changed", "chain_replaced"],
+      "evaluated": true,
+      "leaves_by": [
+        { "decision": "admit", "to": "enabled" }
+      ]
+    }
+  ]
+}

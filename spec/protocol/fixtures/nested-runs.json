@@ -1,0 +1,202 @@
+{
+  "cases": [
+    {
+      "name": "ordinary-session",
+      "covers": "no run context and no run ancestor is accepted",
+      "input": {
+        "json": {
+          "endpoint": "protocol",
+          "hello": {
+            "protocol": 1,
+            "type": "request",
+            "id": "1",
+            "op": "session.hello",
+            "params": {
+              "versions": [1],
+              "client": {"kind": "cli", "name": "cli", "version": "0.1.0"},
+              "caller": {"run_context": null}
+            }
+          },
+          "ancestry": "none"
+        }
+      },
+      "expected": {"outcome": "accepted"}
+    },
+    {
+      "name": "run-context-names-active-run",
+      "covers": "a non-empty run context is refused",
+      "input": {
+        "json": {
+          "endpoint": "protocol",
+          "hello": {
+            "protocol": 1,
+            "type": "request",
+            "id": "1",
+            "op": "session.hello",
+            "params": {
+              "versions": [1],
+              "client": {"kind": "cli", "name": "cli", "version": "0.1.0"},
+              "caller": {"run_context": "run_01j8x4a0b2c4d6e8f0g2h4j6k8"}
+            }
+          },
+          "ancestry": "none"
+        }
+      },
+      "expected": {"outcome": "refused", "code": "nested_runs_unsupported", "signal": "run_context"}
+    },
+    {
+      "name": "run-context-malformed",
+      "covers": "a run context is refused whatever it names",
+      "input": {
+        "json": {
+          "endpoint": "protocol",
+          "hello": {
+            "protocol": 1,
+            "type": "request",
+            "id": "1",
+            "op": "session.hello",
+            "params": {
+              "versions": [1],
+              "client": {"kind": "cli", "name": "cli", "version": "0.1.0"},
+              "caller": {"run_context": "not-a-run-id"}
+            }
+          },
+          "ancestry": "none"
+        }
+      },
+      "expected": {"outcome": "refused", "code": "nested_runs_unsupported", "signal": "run_context"}
+    },
+    {
+      "name": "run-context-empty",
+      "covers": "an empty run context is no run context",
+      "input": {
+        "json": {
+          "endpoint": "protocol",
+          "hello": {
+            "protocol": 1,
+            "type": "request",
+            "id": "1",
+            "op": "session.hello",
+            "params": {
+              "versions": [1],
+              "client": {"kind": "cli", "name": "cli", "version": "0.1.0"},
+              "caller": {"run_context": ""}
+            }
+          },
+          "ancestry": "none"
+        }
+      },
+      "expected": {"outcome": "accepted"}
+    },
+    {
+      "name": "descendant-of-active-run",
+      "covers": "an ancestor started for an active run is refused",
+      "input": {
+        "json": {
+          "endpoint": "protocol",
+          "hello": {
+            "protocol": 1,
+            "type": "request",
+            "id": "1",
+            "op": "session.hello",
+            "params": {
+              "versions": [1],
+              "client": {"kind": "cli", "name": "cli", "version": "0.1.0"},
+              "caller": {"run_context": null}
+            }
+          },
+          "ancestry": "active_run"
+        }
+      },
+      "expected": {"outcome": "refused", "code": "nested_runs_unsupported", "signal": "ancestry"}
+    },
+    {
+      "name": "descendant-of-terminal-run",
+      "covers": "an ancestor from a terminal run is accepted",
+      "input": {
+        "json": {
+          "endpoint": "protocol",
+          "hello": {
+            "protocol": 1,
+            "type": "request",
+            "id": "1",
+            "op": "session.hello",
+            "params": {
+              "versions": [1],
+              "client": {"kind": "cli", "name": "cli", "version": "0.1.0"},
+              "caller": {"run_context": null}
+            }
+          },
+          "ancestry": "terminal_run"
+        }
+      },
+      "expected": {"outcome": "accepted"}
+    },
+    {
+      "name": "reused-process-id",
+      "covers": "a reused process ID with another start time doesn't match",
+      "input": {
+        "json": {
+          "endpoint": "protocol",
+          "hello": {
+            "protocol": 1,
+            "type": "request",
+            "id": "1",
+            "op": "session.hello",
+            "params": {
+              "versions": [1],
+              "client": {"kind": "cli", "name": "cli", "version": "0.1.0"},
+              "caller": {"run_context": null}
+            }
+          },
+          "ancestry": "reused_process_id"
+        }
+      },
+      "expected": {"outcome": "accepted"}
+    },
+    {
+      "name": "both-signals",
+      "covers": "run_context is reported when both signals hold",
+      "input": {
+        "json": {
+          "endpoint": "protocol",
+          "hello": {
+            "protocol": 1,
+            "type": "request",
+            "id": "1",
+            "op": "session.hello",
+            "params": {
+              "versions": [1],
+              "client": {"kind": "cli", "name": "cli", "version": "0.1.0"},
+              "caller": {"run_context": "run_01j8x4a0b2c4d6e8f0g2h4j6k8"}
+            }
+          },
+          "ancestry": "active_run"
+        }
+      },
+      "expected": {"outcome": "refused", "code": "nested_runs_unsupported", "signal": "run_context"}
+    },
+    {
+      "name": "approval-endpoint-descendant",
+      "covers": "the ancestry check applies on the approval endpoint",
+      "input": {
+        "json": {
+          "endpoint": "approval",
+          "hello": {
+            "protocol": 1,
+            "type": "request",
+            "id": "1",
+            "op": "session.hello",
+            "params": {
+              "versions": [1],
+              "client": {"kind": "app", "name": null, "version": "0.1.0"},
+              "caller": {"run_context": null}
+            }
+          },
+          "ancestry": "active_run"
+        }
+      },
+      "expected": {"outcome": "refused", "code": "nested_runs_unsupported", "signal": "ancestry"}
+    }
+  ]
+}

@@ -1,0 +1,596 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:overcoil:spec:policy:record:1",
+  "title": "Overcoil policy record, version 1",
+  "description": "One record of the append-only signed policy chain, and every payload kind it may carry.",
+  "$defs": {
+    "hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "mac": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "generation": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "param_name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,47}$"
+    },
+    "lockdown_cause": {
+      "enum": ["record_altered", "chain_broken", "head_behind", "key_missing", "key_unreadable"]
+    },
+    "recovery_resolution": {
+      "description": "How a person recovers from lockdown: retrust carries the replaced chain's records into the new chain, reset carries none. chain.md states both.",
+      "enum": ["retrust", "reset"]
+    },
+    "policy": {
+      "enum": ["confirm", "allow_scoped", "confirm_target"]
+    },
+    "target": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind", "params"],
+          "properties": {
+            "kind": { "const": "inputs" },
+            "params": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "$ref": "#/$defs/param_name" }
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["kind", "text"],
+          "properties": {
+            "kind": { "const": "label" },
+            "text": { "type": "string", "minLength": 1, "maxLength": 256 }
+          },
+          "additionalProperties": false
+        },
+        { "type": "null" }
+      ]
+    },
+    "profile_use": {
+      "type": "object",
+      "required": ["name", "revision"],
+      "properties": {
+        "name": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/profile_name" },
+        "revision": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/count" }
+      },
+      "additionalProperties": false
+    },
+    "secret_grant": {
+      "type": "object",
+      "required": ["slot", "variable"],
+      "properties": {
+        "slot": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/slot_name" },
+        "variable": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "additionalProperties": false
+    },
+    "admission": {
+      "type": "object",
+      "required": [
+        "kind",
+        "command_id",
+        "generation",
+        "source",
+        "full_file_revision",
+        "executable_digest",
+        "schema_digest",
+        "policy",
+        "target",
+        "scope",
+        "profiles",
+        "secret_grants",
+        "root"
+      ],
+      "properties": {
+        "kind": { "const": "admission" },
+        "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+        "generation": { "$ref": "#/$defs/generation" },
+        "source": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/source" },
+        "full_file_revision": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/revision" },
+        "executable_digest": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/revision" },
+        "schema_digest": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/revision" },
+        "policy": { "$ref": "#/$defs/policy" },
+        "target": { "$ref": "#/$defs/target" },
+        "scope": { "$ref": "urn:overcoil:spec:policy:invocation:1#/$defs/scope" },
+        "profiles": { "type": "array", "items": { "$ref": "#/$defs/profile_use" } },
+        "secret_grants": { "type": "array", "items": { "$ref": "#/$defs/secret_grant" } },
+        "root": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/root_id" },
+        "examples": { "$ref": "#/$defs/examples_basis" },
+        "buttons": {
+          "description": "The buttons the admitted file listed, in the order raycast, stream_deck (approval.md, buttons). Absent when it listed none; an admission recorded before the member records none.",
+          "$ref": "urn:overcoil:spec:format:frontmatter:1#/properties/buttons"
+        },
+        "flow": { "$ref": "#/$defs/flow_admission" }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        { "$ref": "#/$defs/policy_members_agree" },
+        {
+          "if": { "required": ["flow"] },
+          "then": {
+            "properties": {
+              "profiles": { "maxItems": 0 },
+              "secret_grants": { "maxItems": 0 }
+            }
+          }
+        }
+      ]
+    },
+    "child_pin": {
+      "type": "object",
+      "description": "A child a flow's approval pins: the generation of the child's admission in force, and the executable digest it names, when the person approved the flow (flows.md).",
+      "required": ["command_id", "executable_digest", "generation"],
+      "properties": {
+        "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+        "executable_digest": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/revision" },
+        "generation": { "$ref": "#/$defs/generation" }
+      },
+      "additionalProperties": false
+    },
+    "step_grant": {
+      "type": "object",
+      "description": "How one call step's or service's child may run inside the flow (flows.md, step grants).",
+      "required": ["step", "command_id", "policy", "target", "scope"],
+      "properties": {
+        "step": { "$ref": "urn:overcoil:spec:format:flow:2#/$defs/step_id" },
+        "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+        "policy": { "$ref": "#/$defs/policy" },
+        "target": { "$ref": "#/$defs/target" },
+        "scope": {
+          "oneOf": [
+            { "$ref": "urn:overcoil:spec:policy:invocation:1#/$defs/mixed_scope" },
+            { "type": "null" }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [{ "$ref": "#/$defs/policy_members_agree" }]
+    },
+    "unattended_reason": {
+      "type": "object",
+      "description": "One reason a flow can't run unattended, naming the step it is about (flows.md, effective risk and unattended runs).",
+      "required": ["reason", "step"],
+      "properties": {
+        "reason": {
+          "enum": ["step_grant", "sensitive_parameter", "sub_flow", "waiting_step", "child_changed"]
+        },
+        "step": { "$ref": "urn:overcoil:spec:format:flow:2#/$defs/step_id" }
+      },
+      "additionalProperties": false
+    },
+    "unattended_verdict": {
+      "type": "object",
+      "description": "Whether a flow can run unattended, with every reason it can't, in written order of the steps. eligible is true exactly when reasons is empty.",
+      "required": ["eligible", "reasons"],
+      "properties": {
+        "eligible": { "type": "boolean" },
+        "reasons": { "type": "array", "items": { "$ref": "#/$defs/unattended_reason" } }
+      },
+      "additionalProperties": false,
+      "if": { "properties": { "eligible": { "const": true } } },
+      "then": { "properties": { "reasons": { "maxItems": 0 } } },
+      "else": { "properties": { "reasons": { "minItems": 1 } } }
+    },
+    "flow_admission": {
+      "type": "object",
+      "description": "What a flow's approval adds to its admission (flows.md): a pin for each child, once, ordered by command ID; a step grant for each call step and service except a step whose person is offer, in written order, a scope's services before its inner steps; and the engine's verdict when the person approved, a record of the decision that no gate reads.",
+      "required": ["children", "step_grants", "effective_risk", "unattended"],
+      "properties": {
+        "children": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/child_pin" } },
+        "step_grants": { "type": "array", "items": { "$ref": "#/$defs/step_grant" } },
+        "effective_risk": { "$ref": "urn:overcoil:spec:format:frontmatter:1#/properties/risk" },
+        "unattended": { "$ref": "#/$defs/unattended_verdict" }
+      },
+      "additionalProperties": false
+    },
+    "flow_verdict": {
+      "type": "object",
+      "description": "A flow's effective risk and unattended verdict (flows.md, effective risk and unattended runs), as a client reads it apart from the admission that records it: flow_admission holds the same two members beside its pins and grants.",
+      "required": ["effective_risk", "unattended"],
+      "properties": {
+        "effective_risk": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/risk" },
+        "unattended": { "$ref": "#/$defs/unattended_verdict" }
+      },
+      "additionalProperties": false
+    },
+    "run_policy": {
+      "type": "object",
+      "required": ["kind", "command_id", "generation", "policy", "target", "scope"],
+      "properties": {
+        "kind": { "const": "run_policy" },
+        "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+        "generation": { "$ref": "#/$defs/generation" },
+        "policy": { "$ref": "#/$defs/policy" },
+        "target": { "$ref": "#/$defs/target" },
+        "scope": { "$ref": "urn:overcoil:spec:policy:invocation:1#/$defs/scope" }
+      },
+      "additionalProperties": false,
+      "allOf": [{ "$ref": "#/$defs/policy_members_agree" }]
+    },
+    "policy_members_agree": {
+      "allOf": [
+        {
+          "if": { "properties": { "policy": { "const": "allow_scoped" } } },
+          "then": { "properties": { "scope": { "not": { "type": "null" } } } },
+          "else": { "properties": { "scope": { "type": "null" } } }
+        },
+        {
+          "if": { "properties": { "policy": { "not": { "const": "confirm_target" } } } },
+          "then": { "properties": { "target": { "type": "null" } } }
+        }
+      ]
+    },
+    "command_disable": {
+      "type": "object",
+      "required": ["kind", "command_id", "disabled"],
+      "properties": {
+        "kind": { "const": "command_disable" },
+        "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+        "disabled": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "examples_basis": {
+      "description": "What the command's saved examples said of the admitted executable digest when the person approved it: the examples revision, the status the runtime held for the pair, the verification that decided it, and whether the person approved over failing examples. Absent when the command had no saved examples. It is a record of the decision, never a gate.",
+      "type": "object",
+      "required": ["examples_revision", "status", "verification_id", "override"],
+      "properties": {
+        "examples_revision": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/revision" },
+        "status": { "enum": ["passed", "failed", "unverified"] },
+        "verification_id": {
+          "oneOf": [
+            { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/verification_id" },
+            { "type": "null" }
+          ]
+        },
+        "override": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "command_settings": {
+      "type": "object",
+      "required": ["kind", "command_id", "allow_parallel_runs"],
+      "properties": {
+        "kind": { "const": "command_settings" },
+        "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+        "allow_parallel_runs": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "finish_notification": {
+      "type": "object",
+      "required": ["kind", "command_id", "notify"],
+      "properties": {
+        "kind": { "const": "finish_notification" },
+        "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+        "notify": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "artifact_budget_bytes": { "type": ["integer", "null"], "minimum": 0, "maximum": 68719476736 },
+    "artifact_max_age_ms": { "type": ["integer", "null"], "minimum": 1, "maximum": 31536000000 },
+    "retention_scope": {
+      "description": "The command a retention scope belongs to, null for the global scope.",
+      "oneOf": [{ "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" }, { "type": "null" }]
+    },
+    "run_max_age_ms": { "type": ["integer", "null"], "minimum": 1, "maximum": 31536000000 },
+    "run_max_count": { "type": ["integer", "null"], "minimum": 1, "maximum": 1000000 },
+    "run_max_output_bytes": { "type": ["integer", "null"], "minimum": 0, "maximum": 17179869184 },
+    "retention_settings": {
+      "description": "The retention limits of one scope, the global one when command_id is null, null to leave the default or the global value; the artifact budget is global only, and metadata only is per command only. Each limit's range is the one its settings-file key allows (storage/settings.json), since retention.show reports the values in force with this shape; the record itself only reduces, each value at most the default the storage area's retention.md fixes (decisions.md, decision.retention).",
+      "type": "object",
+      "required": ["kind", "artifact_budget_bytes", "artifact_max_age_ms", "command_id", "metadata_only", "run_max_age_ms", "run_max_count", "run_max_output_bytes"],
+      "properties": {
+        "kind": { "const": "retention_settings" },
+        "artifact_budget_bytes": { "$ref": "#/$defs/artifact_budget_bytes" },
+        "artifact_max_age_ms": { "$ref": "#/$defs/artifact_max_age_ms" },
+        "command_id": { "$ref": "#/$defs/retention_scope" },
+        "metadata_only": { "type": "boolean" },
+        "run_max_age_ms": { "$ref": "#/$defs/run_max_age_ms" },
+        "run_max_count": { "$ref": "#/$defs/run_max_count" },
+        "run_max_output_bytes": { "$ref": "#/$defs/run_max_output_bytes" }
+      },
+      "additionalProperties": false,
+      "if": { "properties": { "command_id": { "type": "null" } } },
+      "then": { "properties": { "metadata_only": { "const": false } } },
+      "else": { "properties": { "artifact_budget_bytes": { "type": "null" } } }
+    },
+    "running_flows_finish": {
+      "description": "A decision that withdrew a flow's requester let the flows it started that were running then finish (flows.md, a withdrawn requester). Only a revocation of a client enrollment or a schedule enablement, or a schedule enablement that pauses, carries it, and only for that choice: absent, those flows stopped.",
+      "const": "finish"
+    },
+    "setting_key": {
+      "description": "A key of the settings catalogue, by its dotted name (storage/settings.json).",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$",
+      "maxLength": 128
+    },
+    "setting_scope": {
+      "description": "Where a safety value is in force: everywhere, or for one command by its ID, one folder or client by the name the app shows, or one schedule by its ID (storage/settings-file.md, scopes).",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind"],
+          "properties": { "kind": { "const": "global" } },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["kind", "name"],
+          "properties": {
+            "kind": { "enum": ["command", "folder", "client", "schedule"] },
+            "name": { "type": "string", "minLength": 1, "maxLength": 256 }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "setting_value": {
+      "description": "A safety key's value as the settings file writes it and its catalogue type allows it: a boolean, a whole number, a word or size or text, or a list of texts.",
+      "oneOf": [
+        { "type": "boolean" },
+        { "type": "integer" },
+        { "type": "string", "maxLength": 4096 },
+        { "type": "array", "maxItems": 256, "items": { "type": "string", "maxLength": 4096 } }
+      ]
+    },
+    "settings_page_id": {
+      "description": "A page of safety values the settings file asked for that wait for the person (policy/decisions.md, settings.pending).",
+      "type": "string",
+      "pattern": "^set_[0-9a-hjkmnp-tv-z]{26}$"
+    },
+    "setting_change": {
+      "description": "A safety key's value in force for one scope (storage/settings-file.md, safety values): value, the value its file's line asked for, in force from this record; previous, the value in force before it; read, the number of the read of the file that found the line; page_id, the page the person approved, null for a stricter value recorded on read; generation, for a command's value looser than its previous, the command's admission generation in force when the person approved it, null when it had none, and absent otherwise. A command's looser value is in force only while that generation is the command's current one.",
+      "type": "object",
+      "required": ["kind", "key", "page_id", "previous", "read", "scope", "value"],
+      "properties": {
+        "kind": { "const": "setting_change" },
+        "generation": { "oneOf": [{ "$ref": "#/$defs/generation" }, { "type": "null" }] },
+        "key": { "$ref": "#/$defs/setting_key" },
+        "page_id": { "oneOf": [{ "$ref": "#/$defs/settings_page_id" }, { "type": "null" }] },
+        "previous": { "$ref": "#/$defs/setting_value" },
+        "read": { "type": "integer", "minimum": 1 },
+        "scope": { "$ref": "#/$defs/setting_scope" },
+        "value": { "$ref": "#/$defs/setting_value" }
+      },
+      "additionalProperties": false
+    },
+    "revocation": {
+      "type": "object",
+      "required": ["kind", "subject"],
+      "properties": {
+        "kind": { "const": "revocation" },
+        "subject": {
+          "enum": ["admission", "client_enrollment", "capability_grant", "root_registration", "schedule_enablement"]
+        },
+        "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+        "generation": { "$ref": "#/$defs/generation" },
+        "principal_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/principal_id" },
+        "capability": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/capability" },
+        "root_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/root_id" },
+        "schedule_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/schedule_id" },
+        "running_flows": { "$ref": "#/$defs/running_flows_finish" }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": { "properties": { "subject": { "enum": ["admission", "capability_grant", "root_registration"] } } },
+          "then": { "not": { "required": ["running_flows"] } }
+        },
+        {
+          "if": { "properties": { "subject": { "const": "admission" } } },
+          "then": { "required": ["command_id", "generation"] }
+        },
+        {
+          "if": { "properties": { "subject": { "const": "client_enrollment" } } },
+          "then": { "required": ["principal_id"] }
+        },
+        {
+          "if": { "properties": { "subject": { "const": "capability_grant" } } },
+          "then": { "required": ["principal_id", "capability"] }
+        },
+        {
+          "if": { "properties": { "subject": { "const": "root_registration" } } },
+          "then": { "required": ["root_id"] }
+        },
+        {
+          "if": { "properties": { "subject": { "const": "schedule_enablement" } } },
+          "then": { "required": ["schedule_id"] }
+        }
+      ]
+    },
+    "client_enrollment": {
+      "type": "object",
+      "required": [
+        "kind",
+        "principal_id",
+        "enrollment_id",
+        "name",
+        "client_kind",
+        "capabilities",
+        "writable_roots"
+      ],
+      "properties": {
+        "kind": { "const": "client_enrollment" },
+        "principal_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/principal_id" },
+        "enrollment_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/enrollment_id" },
+        "name": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/principal_name" },
+        "client_kind": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/client_kind" },
+        "capabilities": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/capabilities" },
+        "writable_roots": {
+          "type": "array",
+          "items": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/root_id" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "capability_grant": {
+      "type": "object",
+      "description": "A capability no enrollment grants, granted to one enrolled principal. Which capabilities and client kinds qualify is protocol/capabilities.json's granted_by_decision.",
+      "required": ["kind", "principal_id", "capability"],
+      "properties": {
+        "kind": { "const": "capability_grant" },
+        "principal_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/principal_id" },
+        "capability": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/capability" }
+      },
+      "additionalProperties": false
+    },
+    "root_registration": {
+      "type": "object",
+      "required": ["kind", "root_id", "name", "path"],
+      "properties": {
+        "kind": { "const": "root_registration" },
+        "root_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/root_id" },
+        "name": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/root_name" },
+        "path": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/absolute_path" }
+      },
+      "additionalProperties": false
+    },
+    "profile_definition": {
+      "type": "object",
+      "required": ["kind", "name", "revision", "definition_digest"],
+      "properties": {
+        "kind": { "const": "profile_definition" },
+        "name": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/profile_name" },
+        "revision": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/count" },
+        "definition_digest": { "$ref": "#/$defs/hash" }
+      },
+      "additionalProperties": false
+    },
+    "profile_deletion": {
+      "type": "object",
+      "required": ["kind", "name", "revision"],
+      "properties": {
+        "kind": { "const": "profile_deletion" },
+        "name": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/profile_name" },
+        "revision": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/count" }
+      },
+      "additionalProperties": false
+    },
+    "schedule_enablement": {
+      "type": "object",
+      "required": ["kind", "schedule_id", "command_id", "generation", "enabled"],
+      "properties": {
+        "kind": { "const": "schedule_enablement" },
+        "schedule_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/schedule_id" },
+        "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+        "generation": { "$ref": "#/$defs/generation" },
+        "enabled": { "type": "boolean" },
+        "running_flows": { "$ref": "#/$defs/running_flows_finish" }
+      },
+      "additionalProperties": false,
+      "if": { "properties": { "enabled": { "const": true } } },
+      "then": { "not": { "required": ["running_flows"] } }
+    },
+    "file_move": {
+      "type": "object",
+      "required": ["kind", "command_id", "generation", "executable_digest", "full_file_revision", "moved"],
+      "properties": {
+        "kind": {"const": "file_move"},
+        "command_id": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id"},
+        "generation": {"$ref": "#/$defs/generation"},
+        "executable_digest": {"$ref": "#/$defs/hash"},
+        "full_file_revision": {"$ref": "#/$defs/hash"},
+        "moved": {"enum": ["raycast", "schedule"]},
+        "schedule_ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/schedule_id"}
+        },
+        "written_executable_digest": {"$ref": "#/$defs/hash"}
+      },
+      "additionalProperties": false,
+      "if": {"properties": {"moved": {"const": "schedule"}}},
+      "then": {"required": ["schedule_ids", "written_executable_digest"]},
+      "else": {"not": {"anyOf": [{"required": ["schedule_ids"]}, {"required": ["written_executable_digest"]}]}}
+    },
+    "integrity_recovery": {
+      "type": "object",
+      "required": ["kind", "replaced_head", "replaced_seq", "cause", "resolution"],
+      "properties": {
+        "kind": { "const": "integrity_recovery" },
+        "replaced_head": { "$ref": "#/$defs/hash" },
+        "replaced_seq": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/count" },
+        "cause": { "$ref": "#/$defs/lockdown_cause" },
+        "resolution": { "$ref": "#/$defs/recovery_resolution" }
+      },
+      "additionalProperties": false
+    },
+    "payload": {
+      "oneOf": [
+        { "$ref": "#/$defs/admission" },
+        { "$ref": "#/$defs/run_policy" },
+        { "$ref": "#/$defs/command_disable" },
+        { "$ref": "#/$defs/command_settings" },
+        { "$ref": "#/$defs/finish_notification" },
+        { "$ref": "#/$defs/retention_settings" },
+        { "$ref": "#/$defs/setting_change" },
+        { "$ref": "#/$defs/revocation" },
+        { "$ref": "#/$defs/client_enrollment" },
+        { "$ref": "#/$defs/capability_grant" },
+        { "$ref": "#/$defs/root_registration" },
+        { "$ref": "#/$defs/profile_definition" },
+        { "$ref": "#/$defs/profile_deletion" },
+        { "$ref": "#/$defs/schedule_enablement" },
+        { "$ref": "#/$defs/file_move" },
+        { "$ref": "#/$defs/integrity_recovery" }
+      ]
+    },
+    "signing_input": {
+      "type": "object",
+      "required": ["policy_record", "seq", "previous_hash", "recorded_at", "payload"],
+      "properties": {
+        "policy_record": { "const": 1 },
+        "seq": { "$ref": "#/$defs/seq" },
+        "previous_hash": { "$ref": "#/$defs/hash" },
+        "recorded_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+        "payload": { "$ref": "#/$defs/payload" }
+      },
+      "additionalProperties": false
+    },
+    "record": {
+      "type": "object",
+      "required": ["policy_record", "seq", "previous_hash", "recorded_at", "payload", "mac"],
+      "properties": {
+        "policy_record": { "const": 1 },
+        "seq": { "$ref": "#/$defs/seq" },
+        "previous_hash": { "$ref": "#/$defs/hash" },
+        "recorded_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+        "payload": { "$ref": "#/$defs/payload" },
+        "mac": { "$ref": "#/$defs/mac" }
+      },
+      "additionalProperties": false
+    },
+    "head": {
+      "type": "object",
+      "description": "The value the keychain holds beside the chain key.",
+      "required": ["policy_record", "seq", "hash"],
+      "properties": {
+        "policy_record": { "const": 1 },
+        "seq": { "$ref": "#/$defs/seq" },
+        "hash": { "$ref": "#/$defs/hash" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "$ref": "#/$defs/record"
+}

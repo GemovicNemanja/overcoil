@@ -1,0 +1,578 @@
+{
+  "cases": [
+    {
+      "name": "no-person-runs-under-its-grant",
+      "covers": "a step with no person runs under its grant",
+      "input": {
+        "json": {
+          "person": null,
+          "run": "by_hand",
+          "grant_policy": "allow_scoped",
+          "wait_seconds": null,
+          "offer_seconds": null,
+          "events": []
+        }
+      },
+      "expected": {
+        "step": "dispatched",
+        "offer": null,
+        "refusal": null
+      }
+    },
+    {
+      "name": "skip-by-hand-asks",
+      "covers": "a skip step in a flow started by hand runs and raises the confirmation its grant needs",
+      "input": {
+        "json": {
+          "person": "skip",
+          "run": "by_hand",
+          "grant_policy": "confirm",
+          "wait_seconds": null,
+          "offer_seconds": null,
+          "events": []
+        }
+      },
+      "expected": {
+        "step": "awaiting_confirmation",
+        "offer": null,
+        "refusal": null
+      }
+    },
+    {
+      "name": "skip-unattended",
+      "covers": "a skip step in an unattended run settles as skipped and offers nothing",
+      "input": {
+        "json": {
+          "person": "skip",
+          "run": "unattended",
+          "grant_policy": "confirm",
+          "wait_seconds": null,
+          "offer_seconds": null,
+          "events": []
+        }
+      },
+      "expected": {
+        "step": "skipped",
+        "offer": null,
+        "refusal": null
+      }
+    },
+    {
+      "name": "offer-by-hand",
+      "covers": "an offer step makes an offer and settles, even in a flow started by hand",
+      "input": {
+        "json": {
+          "person": "offer",
+          "run": "by_hand",
+          "grant_policy": null,
+          "wait_seconds": null,
+          "offer_seconds": null,
+          "events": []
+        }
+      },
+      "expected": {
+        "step": "offered",
+        "offer": "open",
+        "refusal": null
+      }
+    },
+    {
+      "name": "offer-unattended",
+      "covers": "an offer step makes an offer in an unattended run",
+      "input": {
+        "json": {
+          "person": "offer",
+          "run": "unattended",
+          "grant_policy": null,
+          "wait_seconds": null,
+          "offer_seconds": null,
+          "events": []
+        }
+      },
+      "expected": {
+        "step": "offered",
+        "offer": "open",
+        "refusal": null
+      }
+    },
+    {
+      "name": "wait-parks",
+      "covers": "a waiting step parks with no run",
+      "input": {
+        "json": {
+          "person": "wait",
+          "run": "by_hand",
+          "grant_policy": "confirm",
+          "wait_seconds": 3600,
+          "offer_seconds": null,
+          "events": []
+        }
+      },
+      "expected": {
+        "step": "parked",
+        "offer": null,
+        "refusal": null
+      }
+    },
+    {
+      "name": "wait-opened-and-confirmed",
+      "covers": "opening raises an ordinary confirmation, and confirming it dispatches the step",
+      "input": {
+        "json": {
+          "person": "wait",
+          "run": "by_hand",
+          "grant_policy": "confirm",
+          "wait_seconds": 3600,
+          "offer_seconds": null,
+          "events": [
+            {
+              "at": 60,
+              "event": "open"
+            },
+            {
+              "at": 90,
+              "event": "confirm"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "step": "dispatched",
+        "offer": null,
+        "refusal": null
+      }
+    },
+    {
+      "name": "wait-opened-and-the-confirmation-expired",
+      "covers": "a confirmation that ends without an answer parks the step again",
+      "input": {
+        "json": {
+          "person": "wait",
+          "run": "by_hand",
+          "grant_policy": "confirm",
+          "wait_seconds": 3600,
+          "offer_seconds": null,
+          "events": [
+            {
+              "at": 60,
+              "event": "open"
+            },
+            {
+              "at": 361,
+              "event": "confirmation_expired"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "step": "parked",
+        "offer": null,
+        "refusal": null
+      }
+    },
+    {
+      "name": "wait-opened-across-a-restart",
+      "covers": "a restart ends the confirmation and parks the step again within its lifetime",
+      "input": {
+        "json": {
+          "person": "wait",
+          "run": "by_hand",
+          "grant_policy": "confirm",
+          "wait_seconds": 3600,
+          "offer_seconds": null,
+          "events": [
+            {
+              "at": 60,
+              "event": "open"
+            },
+            {
+              "at": 90,
+              "event": "restart"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "step": "parked",
+        "offer": null,
+        "refusal": null
+      }
+    },
+    {
+      "name": "wait-opened-and-declined",
+      "covers": "a declined confirmation ends the run rejected, and the step fails",
+      "input": {
+        "json": {
+          "person": "wait",
+          "run": "by_hand",
+          "grant_policy": "confirm",
+          "wait_seconds": 3600,
+          "offer_seconds": null,
+          "events": [
+            {
+              "at": 60,
+              "event": "open"
+            },
+            {
+              "at": 90,
+              "event": "decline"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "step": "failed",
+        "offer": null,
+        "refusal": null
+      }
+    },
+    {
+      "name": "wait-skipped-by-the-person",
+      "covers": "the person can skip a waiting step",
+      "input": {
+        "json": {
+          "person": "wait",
+          "run": "by_hand",
+          "grant_policy": "confirm",
+          "wait_seconds": 3600,
+          "offer_seconds": null,
+          "events": [
+            {
+              "at": 60,
+              "event": "skip"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "step": "skipped",
+        "offer": null,
+        "refusal": null
+      }
+    },
+    {
+      "name": "wait-at-the-last-second-of-its-lifetime",
+      "covers": "a park lasts through the instant wait_seconds after it parked",
+      "input": {
+        "json": {
+          "person": "wait",
+          "run": "by_hand",
+          "grant_policy": "confirm",
+          "wait_seconds": 3600,
+          "offer_seconds": null,
+          "events": [
+            {
+              "at": 3600,
+              "event": "observe"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "step": "parked",
+        "offer": null,
+        "refusal": null
+      }
+    },
+    {
+      "name": "wait-one-second-past-its-lifetime",
+      "covers": "a park past its lifetime settles as skipped",
+      "input": {
+        "json": {
+          "person": "wait",
+          "run": "by_hand",
+          "grant_policy": "confirm",
+          "wait_seconds": 3600,
+          "offer_seconds": null,
+          "events": [
+            {
+              "at": 3601,
+              "event": "observe"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "step": "skipped",
+        "offer": null,
+        "refusal": null
+      }
+    },
+    {
+      "name": "wait-ends-with-the-deadline",
+      "covers": "a park ends when its flow reaches its deadline",
+      "input": {
+        "json": {
+          "person": "wait",
+          "run": "by_hand",
+          "grant_policy": "confirm",
+          "wait_seconds": 3600,
+          "offer_seconds": null,
+          "events": [
+            {
+              "at": 600,
+              "event": "deadline"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "step": "skipped",
+        "offer": null,
+        "refusal": null
+      }
+    },
+    {
+      "name": "an-offer-outlives-its-flow",
+      "covers": "an offer survives the end of its flow and a restart",
+      "input": {
+        "json": {
+          "person": "offer",
+          "run": "unattended",
+          "grant_policy": null,
+          "wait_seconds": null,
+          "offer_seconds": null,
+          "events": [
+            {
+              "at": 60,
+              "event": "flow_ends"
+            },
+            {
+              "at": 120,
+              "event": "restart"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "step": "offered",
+        "offer": "open",
+        "refusal": null
+      }
+    },
+    {
+      "name": "an-offer-taken",
+      "covers": "taking an offer is an ordinary run request, made once",
+      "input": {
+        "json": {
+          "person": "offer",
+          "run": "unattended",
+          "grant_policy": null,
+          "wait_seconds": null,
+          "offer_seconds": null,
+          "events": [
+            {
+              "at": 60,
+              "event": "take"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "step": "offered",
+        "offer": "taken",
+        "refusal": null
+      }
+    },
+    {
+      "name": "an-offer-taken-twice",
+      "covers": "offer_closed: an offer is taken once",
+      "input": {
+        "json": {
+          "person": "offer",
+          "run": "unattended",
+          "grant_policy": null,
+          "wait_seconds": null,
+          "offer_seconds": null,
+          "events": [
+            {
+              "at": 60,
+              "event": "take"
+            },
+            {
+              "at": 70,
+              "event": "take"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "step": "offered",
+        "offer": "taken",
+        "refusal": "offer_closed"
+      }
+    },
+    {
+      "name": "an-offer-at-the-last-second-of-its-lifetime",
+      "covers": "an offer of a step that leaves offer_seconds out is open through the instant 24 hours after it was made",
+      "input": {
+        "json": {
+          "person": "offer",
+          "run": "unattended",
+          "grant_policy": null,
+          "wait_seconds": null,
+          "offer_seconds": null,
+          "events": [
+            {
+              "at": 86400,
+              "event": "observe"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "step": "offered",
+        "offer": "open",
+        "refusal": null
+      }
+    },
+    {
+      "name": "an-offer-one-second-past-its-lifetime",
+      "covers": "an offer of a step that leaves offer_seconds out expires 24 hours after it was made",
+      "input": {
+        "json": {
+          "person": "offer",
+          "run": "unattended",
+          "grant_policy": null,
+          "wait_seconds": null,
+          "offer_seconds": null,
+          "events": [
+            {
+              "at": 86401,
+              "event": "take"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "step": "offered",
+        "offer": "expired",
+        "refusal": "offer_closed"
+      }
+    },
+    {
+      "name": "an-offer-that-outlives-24-hours",
+      "covers": "an offer is open past 24 hours when its step's offer_seconds is longer",
+      "input": {
+        "json": {
+          "person": "offer",
+          "run": "unattended",
+          "grant_policy": null,
+          "wait_seconds": null,
+          "offer_seconds": 172800,
+          "events": [
+            {
+              "at": 86401,
+              "event": "observe"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "step": "offered",
+        "offer": "open",
+        "refusal": null
+      }
+    },
+    {
+      "name": "an-offer-one-second-past-its-own-lifetime",
+      "covers": "an offer expires once its step's offer_seconds after it was made has passed",
+      "input": {
+        "json": {
+          "person": "offer",
+          "run": "unattended",
+          "grant_policy": null,
+          "wait_seconds": null,
+          "offer_seconds": 172800,
+          "events": [
+            {
+              "at": 172801,
+              "event": "take"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "step": "offered",
+        "offer": "expired",
+        "refusal": "offer_closed"
+      }
+    },
+    {
+      "name": "an-offer-at-the-last-second-of-the-longest-lifetime",
+      "covers": "an offer of a step with the largest offer_seconds is open through the instant 7 days after it was made",
+      "input": {
+        "json": {
+          "person": "offer",
+          "run": "unattended",
+          "grant_policy": null,
+          "wait_seconds": null,
+          "offer_seconds": 604800,
+          "events": [
+            {
+              "at": 604800,
+              "event": "observe"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "step": "offered",
+        "offer": "open",
+        "refusal": null
+      }
+    },
+    {
+      "name": "an-offers-child-changed",
+      "covers": "an offer ends when its child's generation is no longer the pinned one",
+      "input": {
+        "json": {
+          "person": "offer",
+          "run": "unattended",
+          "grant_policy": null,
+          "wait_seconds": null,
+          "offer_seconds": null,
+          "events": [
+            {
+              "at": 60,
+              "event": "child_changed"
+            },
+            {
+              "at": 70,
+              "event": "take"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "step": "offered",
+        "offer": "child_changed",
+        "refusal": "offer_closed"
+      }
+    },
+    {
+      "name": "an-offer-dismissed",
+      "covers": "the person can dismiss an offer, and nothing runs",
+      "input": {
+        "json": {
+          "person": "offer",
+          "run": "unattended",
+          "grant_policy": null,
+          "wait_seconds": null,
+          "offer_seconds": null,
+          "events": [
+            {
+              "at": 60,
+              "event": "dismiss"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "step": "offered",
+        "offer": "dismissed",
+        "refusal": null
+      }
+    }
+  ]
+}

@@ -1,0 +1,3263 @@
+{
+  "cases": [
+    {
+      "name": "claude-code-clean",
+      "covers": "a complete Claude Code invocation reports nothing: --setting-sources '' also turns off the reading agent_instruction_files notes",
+      "input": {
+        "file": "files/claude-code.md"
+      },
+      "findings": []
+    },
+    {
+      "name": "claude-code-argv-block",
+      "covers": "an argv block's program is the invocation, and the runtime captures its output",
+      "input": {
+        "file": "files/claude-code-argv.md"
+      },
+      "findings": []
+    },
+    {
+      "name": "codex-clean",
+      "covers": "a complete Codex invocation reports no warning, only the agent_instruction_files note at its command word, which --ignore-user-config leaves; the value's quotes are removed before matching",
+      "input": {
+        "file": "files/codex.md"
+      },
+      "findings": [
+        {
+          "code": "agent_instruction_files",
+          "field": null,
+          "severity": "note",
+          "spans": [
+            {
+              "end": 292,
+              "start": 287
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-no-non-interactive-flag",
+      "covers": "agent_cli_non_interactive when the non-interactive flag is absent",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print ",
+            "with": "claude "
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_non_interactive",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 315,
+              "start": 309
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-no-machine-output",
+      "covers": "agent_cli_machine_output when no machine-readable output format is asked for",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "--output-format json ",
+            "with": ""
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_machine_output",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 315,
+              "start": 309
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-may-wait",
+      "covers": "agent_cli_never_waits when nothing makes a permission prompt fail instead of wait",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": " --permission-prompts none",
+            "with": ""
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_never_waits",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 315,
+              "start": 309
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-prompting-flag",
+      "covers": "agent_cli_prompting_flag for a flag that sends prompts to a host that is not there",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "--permission-prompts none",
+            "with": "--permission-prompts host"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_prompting_flag",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 365,
+              "start": 345
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-profile-not-listed",
+      "covers": "agent_cli_profile_missing when profiles omits the recipe's profile",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "profiles: [claude-code]",
+            "with": "profiles: []"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_profile_missing",
+          "field": "/profiles",
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 140,
+              "start": 138
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-output-uncaptured",
+      "covers": "agent_cli_output_uncaptured when standard output goes nowhere a check can read",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": " > \"$OC_ARTIFACT_DIR/agent.json\"",
+            "with": ""
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 315,
+              "start": 309
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-output-piped",
+      "covers": "a pipe captures standard output as a redirection does, and a segment after a pipe still has a command word",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "/bin/echo 'Summarize the notes as JSON.' | claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config | /usr/bin/tee \"$OC_ARTIFACT_DIR/agent.json\"\n"
+          }
+        ]
+      },
+      "findings": []
+    },
+    {
+      "name": "claude-code-flag-with-equals",
+      "covers": "a flag written as flag=value satisfies the same group",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "--output-format json",
+            "with": "--output-format=json"
+          }
+        ]
+      },
+      "findings": []
+    },
+    {
+      "name": "claude-code-expansion-and-descriptor",
+      "covers": "the braces of a `${NAME}` expansion and the `&` of a `2>&1` redirection belong to their tokens, so the flags after them are the same command's",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'",
+            "with": "claude --print ${OC_STATE_DIR:+--resume} --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" 2>&1 <<'PROMPT'"
+          }
+        ]
+      },
+      "findings": []
+    },
+    {
+      "name": "claude-code-after-reserved-words",
+      "covers": "an invocation after `!`, `if`, `then`, `elif`, `else`, `while`, `until`, `do`, `time` with `-p` and `--`, or `coproc` is detected, each reporting its write mode at its own command word; the name a `coproc` gives a group is no invocation",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "if ! claude --print --output-format json --permission-prompts none --permission-mode acceptEdits --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\"; then exit 1; fi\nwhile ! claude --print --output-format json --permission-prompts none --permission-mode acceptEdits --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\"; do claude --print --output-format json --permission-prompts none --permission-mode acceptEdits --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\"; done\nuntil claude --print --output-format json --permission-prompts none --permission-mode acceptEdits --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\"; do :; done\nif false; then claude --print --output-format json --permission-prompts none --permission-mode acceptEdits --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\"; elif claude --print --output-format json --permission-prompts none --permission-mode acceptEdits --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\"; then :; else claude --print --output-format json --permission-prompts none --permission-mode acceptEdits --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\"; fi\n! time -p -- claude --print --output-format json --permission-prompts none --permission-mode acceptEdits --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\"\ncoproc claude { claude --print --output-format json --permission-prompts none --permission-mode acceptEdits --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\"; }\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 320,
+              "start": 314
+            }
+          ]
+        },
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 510,
+              "start": 504
+            }
+          ]
+        },
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 679,
+              "start": 673
+            }
+          ]
+        },
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 856,
+              "start": 850
+            }
+          ]
+        },
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 1048,
+              "start": 1042
+            }
+          ]
+        },
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 1219,
+              "start": 1213
+            }
+          ]
+        },
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 1398,
+              "start": 1392
+            }
+          ]
+        },
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 1580,
+              "start": 1574
+            }
+          ]
+        },
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 1761,
+              "start": 1755
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-after-a-redirection-and-assignments",
+      "covers": "an invocation after redirections and assignments is detected; its standard input from a file and a here-string's slash command written before the command word are read as after it, and `2>` before it captures no standard output",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "2> \"$OC_ARTIFACT_DIR/agent.log\" LANG=C claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config\n0< prompt.txt > \"$OC_ARTIFACT_DIR/agent.json\" NOTES[0]=x claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config\n<<< '/review notes' > \"$OC_ARTIFACT_DIR/review.json\" claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 354,
+              "start": 348
+            }
+          ]
+        },
+        {
+          "code": "reads_external_file",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 487,
+              "start": 474
+            }
+          ]
+        },
+        {
+          "code": "reads_external_file",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 676,
+              "start": 661
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-behind-wrappers",
+      "covers": "an invocation behind a wrapper the advisories read through is detected at its own command word: `time` after an assignment or a redirection, where it is a program and no reserved word, and `exec`; `command -v` runs nothing",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "X=1 time claude --print --output-format json --permission-prompts none --permission-mode acceptEdits --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\"\n> \"$OC_ARTIFACT_DIR/agent.json\" time -p claude --print --output-format json --permission-prompts none --permission-mode acceptEdits --setting-sources '' --strict-mcp-config\ncommand -v claude > /dev/null\nexec claude --print --output-format json --permission-prompts none --permission-mode acceptEdits --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\"\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 324,
+              "start": 318
+            }
+          ]
+        },
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 529,
+              "start": 523
+            }
+          ]
+        },
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 697,
+              "start": 691
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-in-a-brace-substitution",
+      "covers": "an invocation inside `${ command; }` is detected and its output captured, and one inside `${| command; }` is detected with its output the script's own",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "printf '%s\\n' ${ claude --print --output-format json --permission-prompts none --permission-mode acceptEdits --setting-sources '' --strict-mcp-config; }\n: ${| claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config; }\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 332,
+              "start": 326
+            }
+          ]
+        },
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 474,
+              "start": 468
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-in-double-quoted-substitutions",
+      "covers": "an invocation inside a `$( )` or a backtick substitution within double quotes is detected and its output captured, as unquoted, and one inside `${| command; }` within double quotes is detected with its output the script's own",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "summary=\"$(claude --print --output-format json --permission-prompts none --permission-mode acceptEdits --setting-sources '' --strict-mcp-config <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n)\"\nprintf '%s\\n' \"$summary\" > \"$OC_ARTIFACT_DIR/agent.json\"\necho \"`claude --print --output-format json --permission-prompts none --permission-mode acceptEdits --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.'`\" > \"$OC_ARTIFACT_DIR/again.json\"\n: \"${| claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.'; }\"\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 326,
+              "start": 320
+            }
+          ]
+        },
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 573,
+              "start": 567
+            }
+          ]
+        },
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 778,
+              "start": 772
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-in-a-multi-line-substitution-after-a-here-document",
+      "covers": "a here-document opened before a double-quoted substitution that runs over two lines begins after the line the substitution closes on, so the invocation on the substitution's second line is read and captured, and the one after the body is not captured",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "cat <<'HEADER' > \"$OC_ARTIFACT_DIR/summary.md\" && echo \"$(date -u\nclaude --print --output-format json --permission-prompts none --permission-mode acceptEdits --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.')\" >> \"$OC_ARTIFACT_DIR/summary.md\"\n# Summary\nHEADER\nclaude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'List the open questions as JSON.'\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 381,
+              "start": 375
+            }
+          ]
+        },
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 597,
+              "start": 591
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-in-an-unquoted-here-document-body",
+      "covers": "Bash runs the substitutions in a here-document body whose delimiter is unquoted, so an invocation inside one is detected and its output captured, while a body whose delimiter is quoted is text and an invocation written in it is not detected",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<PROMPT\nSummarize the notes as JSON. The open items are:\n$(claude --print --output-format json --permission-prompts none --permission-mode acceptEdits --setting-sources '' --strict-mcp-config 'List the open items.')\nPROMPT\nclaude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/again.json\" <<'PROMPT'\nSummarize the notes as JSON. The open items are:\n$(claude --print --output-format json --permission-prompts none --permission-mode acceptEdits --setting-sources '' --strict-mcp-config 'List the open items.')\nPROMPT\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 533,
+              "start": 527
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-after-a-brace-argument",
+      "covers": "a `{` after a command word is an argument that opens no group, so the `}` after it ends nothing and the substitution around them ends at its own `)`, leaving the invocation after it uncaptured",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": " > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": " <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n"
+          },
+          {
+            "replace": "set -euo pipefail\n",
+            "with": "set -euo pipefail\nlabel=$(echo { notes })\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 339,
+              "start": 333
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-words-after-an-unquoted-substitution",
+      "covers": "an unquoted command substitution is part of the word it stands in, so the command goes on after it: the flags after it and the redirection of its output are the invocation's",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print",
+            "with": "claude --max-turns $(cat \"$OC_INPUT_DIR/turns\") --print"
+          }
+        ]
+      },
+      "findings": []
+    },
+    {
+      "name": "claude-code-piped-after-a-backtick",
+      "covers": "an unquoted backtick substitution is part of its word as a `$( )` is, so the pipe after it takes the invocation's output",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": " > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'",
+            "with": " --max-turns `cat \"$OC_INPUT_DIR/turns\"` <<'PROMPT' | /usr/bin/tee \"$OC_ARTIFACT_DIR/agent.json\""
+          }
+        ]
+      },
+      "findings": []
+    },
+    {
+      "name": "claude-code-after-a-brace-word",
+      "covers": "a brace that opens no group is part of a word, as in xargs's `-I{}` and the `{}` it replaces, so the invocation after the wrapper keeps the redirection after them",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print",
+            "with": "xargs -I{} claude --print"
+          },
+          {
+            "replace": "--setting-sources ''",
+            "with": "--setting-sources '' {}"
+          }
+        ]
+      },
+      "findings": []
+    },
+    {
+      "name": "claude-code-name-split-by-a-line-continuation",
+      "covers": "Bash joins a line that ends in a backslash with the next before it reads either, so a program name split there is the recipe's executable, spanning both lines",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none",
+            "with": "cl\\\naude --print --output-format json"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_never_waits",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 317,
+              "start": 309
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-flag-split-by-a-line-continuation",
+      "covers": "a flag split by a line continuation is read whole unquoted and inside double quotes, where Bash joins the lines, and not inside single quotes, where it doesn't",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "--setting-sources ''",
+            "with": "--setting-sources '' --dangerously-\\\nskip-permissions \"--allow-dangerously-\\\nskip-permissions\" '--dangerously-\\\nskip-permissions'"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_unrestricted",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 447,
+              "start": 415
+            }
+          ]
+        },
+        {
+          "code": "agent_unrestricted",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 488,
+              "start": 448
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-operator-split-by-a-line-continuation",
+      "covers": "two operator characters a line continuation separates are one operator, so `|` and `|` on the next line are `||` and pipe nothing",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": " > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'",
+            "with": " <<'PROMPT' |\\\n| true"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 315,
+              "start": 309
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-in-a-redirected-group",
+      "covers": "a redirection of standard output after a group's or a subshell's end, and a pipe after it, apply to every command inside it, so an invocation there has its output captured",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "{ claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.'; } > \"$OC_ARTIFACT_DIR/agent.json\"\n(claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.') | tee \"$OC_ARTIFACT_DIR/copy.json\"\n"
+          }
+        ]
+      },
+      "findings": []
+    },
+    {
+      "name": "claude-code-in-a-group-whose-output-goes-nowhere",
+      "covers": "a group's redirection of another descriptor, a redirection of a group before the invocation, and a pipe into a group leave the output of an invocation inside or after it uncaptured",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "{ claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.'; } 2> \"$OC_ARTIFACT_DIR/errors.txt\"\n{ printf '%s\\n' 'Notes:'; } > \"$OC_ARTIFACT_DIR/notes.txt\"; claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.'\nprintf '%s\\n' 'Summarize the notes as JSON.' | { claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config; }\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 317,
+              "start": 311
+            }
+          ]
+        },
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 570,
+              "start": 564
+            }
+          ]
+        },
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 776,
+              "start": 770
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-in-a-group-before-a-command-that-redirects",
+      "covers": "a redirection of a command after the `then` Bash reads right after a group's end, and a `>` after a parenthesis inside arithmetic, leave the output of an invocation inside uncaptured",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "if { claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.'; } then printf '%s\\n' 'done' > \"$OC_ARTIFACT_DIR/status.txt\"; fi\n(( (${| claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.'; REPLY=1; }) > 0 ))\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 320,
+              "start": 314
+            }
+          ]
+        },
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 550,
+              "start": 544
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-in-a-redirected-compound-command",
+      "covers": "a redirection of standard output after the `done`, `fi` or `esac` that ends a loop, an `if` or a `case`, and a pipe after it, apply to every command inside it, so an invocation there has its output captured",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "while IFS= read -r note; do claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config \"Summarize $note as JSON.\"; done < \"$OC_ARTIFACT_DIR/notes.txt\" > \"$OC_ARTIFACT_DIR/agent.json\"\nfor note in a b; do claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config \"Summarize $note as JSON.\"; done | tee \"$OC_ARTIFACT_DIR/copy.json\"\nif test -s \"$OC_ARTIFACT_DIR/notes.txt\"; then claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.'; fi >> \"$OC_ARTIFACT_DIR/agent.json\"\ncase \"$OC_ARTIFACT_DIR\" in /*) claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.';; esac 2>&1 | cat > \"$OC_ARTIFACT_DIR/both.json\"\n"
+          }
+        ]
+      },
+      "findings": []
+    },
+    {
+      "name": "claude-code-in-a-compound-command-whose-output-goes-nowhere",
+      "covers": "a loop's redirection of another descriptor and a redirection of a command after a loop's end leave the output of an invocation inside uncaptured",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "for note in a b; do claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config \"Summarize $note as JSON.\"; done 2> \"$OC_ARTIFACT_DIR/errors.txt\"\nfor note in a b; do claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config \"Summarize $note as JSON.\"; done; printf '%s\\n' 'done' > \"$OC_ARTIFACT_DIR/status.txt\"\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 335,
+              "start": 329
+            }
+          ]
+        },
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 547,
+              "start": 541
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-with-both-descriptors-redirected",
+      "covers": "`&>`, `&>>` and `>& word` send standard output and standard error to a file after a command or a loop's end, and the `&` of `&>` ends the word before it, so an invocation there has its output captured, while `&` and a blank before `>` run the invocation in the background with its output uncaptured",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.' &> \"$OC_ARTIFACT_DIR/agent.json\"\nfor note in a b; do claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config \"Summarize note $note as JSON.\"; done &>> \"$OC_ARTIFACT_DIR/notes.json\"\nclaude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.'&>\"$OC_ARTIFACT_DIR/again.json\"\nclaude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.' >& \"$OC_ARTIFACT_DIR/more.json\"\nclaude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.' & > \"$OC_ARTIFACT_DIR/late.json\"\nwait\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 1100,
+              "start": 1094
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-with-a-redirection-joined-to-a-word",
+      "covers": "an unquoted `>` ends the word before it, a quoted prompt's included, and digits before it are a descriptor only when they make up the whole word, so an invocation whose `>` or `>>` follows its last word has its output captured, while one whose `2>` stands as a word of its own, or whose `>` is escaped, does not",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.'>\"$OC_ARTIFACT_DIR/agent.json\"\nclaude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config Summarize>>\"$OC_ARTIFACT_DIR/agent.json\"\nclaude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config --verbose 2>\"$OC_ARTIFACT_DIR/errors.txt\" 'Summarize the notes as JSON.'\nclaude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.'\\>\"$OC_ARTIFACT_DIR/agent.json\"\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 669,
+              "start": 663
+            }
+          ]
+        },
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 868,
+              "start": 862
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-writing-to-a-standard-error-sent-to-standard-output",
+      "covers": "a group's `2>&1 >/dev/null` points descriptor 2 at the script's standard output before it moves descriptor 1, so an invocation inside that writes to `>&2` sends its output to the script's standard output, uncaptured, while the same group with `>/dev/null 2>&1` in that order captures it",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "{ claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.' >&2; } 2>&1 >/dev/null\n{ claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.' >&2; } >\"$OC_ARTIFACT_DIR/agent.json\" 2>&1\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 317,
+              "start": 311
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-with-a-descriptor-moved-or-closed",
+      "covers": "`>&N-` duplicates descriptor N and then closes it, and a `-` right after `>&` or `<&` is a word of its own, so `>&1-` leaves standard output where it was, `2>&-2>file` closes descriptor 2 and then redirects it, both uncaptured, while `>&2-` points standard output at standard error, captured",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.'>&1-\nclaude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.' 2>&-2>\"$OC_ARTIFACT_DIR/errors.txt\"\nclaude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.' >&2-\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 315,
+              "start": 309
+            }
+          ]
+        },
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 476,
+              "start": 470
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-with-a-subscripted-named-descriptor-or-a-target-written-apart",
+      "covers": "a `{NAME[subscript]}` right before a redirection names an array element that receives a new descriptor, and digits after a `>&` written apart from it are its target even when a `<` follows them, so `{fds[1]}>file` and `3>& 1</dev/null` leave standard output where it was, uncaptured, while `{fds[1]} >file` redirects it, captured",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.' {fds[1]}>\"$OC_ARTIFACT_DIR/agent.json\"\nclaude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.' 3>& 1</dev/null\nclaude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.' {fds[1]} >\"$OC_ARTIFACT_DIR/agent.json\"\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 315,
+              "start": 309
+            }
+          ]
+        },
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 511,
+              "start": 505
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-writing-to-a-descriptor-duplicated-from-standard-output",
+      "covers": "the scan follows descriptors 0 to 9, so a group's `3>&1` points descriptor 3 at the script's standard output and an invocation inside that writes to `>&3` sends its output there, uncaptured, while the same group with `3>file` captures it",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "{ claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.' >&3; } 3>&1\n{ claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.' >&3; } 3>\"$OC_ARTIFACT_DIR/agent.json\"\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 317,
+              "start": 311
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-after-a-comment-sign-inside-a-parameter-expansion",
+      "covers": "a blank and a `#` inside an unquoted `${...}` parameter expansion are part of its word and begin no comment, so the invocation on the next line is detected and its output is uncaptured",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "printf '%s\\n' ${OC_NOTE:- #}\nclaude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.'\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 344,
+              "start": 338
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-in-a-function-defined-after-then",
+      "covers": "`function NAME {` after `then` opens the function's body, so the invocation inside it is detected, and a call with no redirection leaves its output uncaptured",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "if test -n \"$OC_ARTIFACT_DIR\"; then function summarize { claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.'; }; summarize; fi\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 372,
+              "start": 366
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-after-a-brace-joined-to-a-word",
+      "covers": "a `}` joined to the word after it, a line continuation between them or not, is part of that word and ends no group, so the word names no agent CLI",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "{ printf '%s\\n' 'Notes:'; }claude --print --output-format json --permission-prompts none --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.' > \"$OC_ARTIFACT_DIR/agent.json\"; }\n{ printf '%s\\n' 'Notes:'; }\\\nclaude --print --output-format json --permission-prompts none --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.' > \"$OC_ARTIFACT_DIR/agent.json\"; }\n"
+          }
+        ]
+      },
+      "findings": []
+    },
+    {
+      "name": "claude-code-after-a-brace-that-stands-as-a-word",
+      "covers": "a `}` before a metacharacter, or before the backtick that ends the substitution it stands in, ends the group, so the invocation after it is detected",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "{ printf '%s\\n' 'Notes:'; };claude --print --output-format json --permission-prompts none --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.' > \"$OC_ARTIFACT_DIR/a.json\"\n{ printf '%s\\n' 'Notes:'; }&&claude --print --output-format json --permission-prompts none --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.' > \"$OC_ARTIFACT_DIR/b.json\"\n{ printf '%s\\n' 'Notes:'; }|claude --print --output-format json --permission-prompts none --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.' > \"$OC_ARTIFACT_DIR/c.json\"\nnotes=`{ printf '%s\\n' 'Notes:'; }`;claude --print --output-format json --permission-prompts none --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.' > \"$OC_ARTIFACT_DIR/d.json\"\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 343,
+              "start": 337
+            }
+          ]
+        },
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 534,
+              "start": 528
+            }
+          ]
+        },
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 724,
+              "start": 718
+            }
+          ]
+        },
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 922,
+              "start": 916
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-after-a-parenthesis-in-an-expansion",
+      "covers": "a parenthesis inside a `${...}` parameter expansion is part of its word, so the array assignment's list around it ends at its own `)` and the invocation after it is read, its output uncaptured",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": " > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": " <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n"
+          },
+          {
+            "replace": "set -euo pipefail\n",
+            "with": "set -euo pipefail\nlabel='notes (draft)'\nparts=(${label%%(*} final)\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 364,
+              "start": 358
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-named-in-an-array",
+      "covers": "the words of an array assignment's list, where an assignment stands or as a declaration builtin's argument, are no command words, comments inside the list included",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "set -euo pipefail\n",
+            "with": "set -euo pipefail\nargs=(claude --permission-mode acceptEdits)\ndeclare -a more=(\n  claude # the agent\n)\n"
+          }
+        ]
+      },
+      "findings": []
+    },
+    {
+      "name": "claude-code-argv-behind-a-wrapper",
+      "covers": "an argv block's program is read through the same wrappers, so the invocation is the element after them",
+      "input": {
+        "base": "files/claude-code-argv.md",
+        "edits": [
+          {
+            "replace": "[\"claude\", ",
+            "with": "[\"env\", \"claude\", "
+          },
+          {
+            "replace": "\"plan\"",
+            "with": "\"acceptEdits\""
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 319,
+              "start": 311
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-named-in-a-comment",
+      "covers": "a name in a comment is not a command word",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "set -euo pipefail\n",
+            "with": "set -euo pipefail\n# claude --print writes JSON\n"
+          }
+        ]
+      },
+      "findings": []
+    },
+    {
+      "name": "no-agent-cli",
+      "covers": "nothing is reported for a program no recipe names, including the profile finding and the instruction files note",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none",
+            "with": "/usr/bin/printf '%s' ready"
+          }
+        ]
+      },
+      "findings": []
+    },
+    {
+      "name": "claude-code-protected-env-name",
+      "covers": "env_name_protected for a startup control the command's env sets",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "profiles: [claude-code]",
+            "with": "env:\n  BASH_ENV: /tmp/rc\nprofiles: [claude-code]"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "env_name_protected",
+          "field": "/env/BASH_ENV",
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 143,
+              "start": 135
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "codex-no-subcommand",
+      "covers": "agent_cli_non_interactive when the subcommand that makes the CLI non-interactive is absent",
+      "input": {
+        "base": "files/codex.md",
+        "edits": [
+          {
+            "replace": "codex exec ",
+            "with": "codex "
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_non_interactive",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 292,
+              "start": 287
+            }
+          ]
+        },
+        {
+          "code": "agent_instruction_files",
+          "field": null,
+          "severity": "note",
+          "spans": [
+            {
+              "end": 292,
+              "start": 287
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "codex-no-sandbox",
+      "covers": "agent_cli_declared_sandbox when the sandbox the agent runs under is left to configuration, and agent_write_mode, since no read-only sandbox is asked for",
+      "input": {
+        "base": "files/codex.md",
+        "edits": [
+          {
+            "replace": " --sandbox read-only",
+            "with": ""
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_declared_sandbox",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 292,
+              "start": 287
+            }
+          ]
+        },
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 292,
+              "start": 287
+            }
+          ]
+        },
+        {
+          "code": "agent_instruction_files",
+          "field": null,
+          "severity": "note",
+          "spans": [
+            {
+              "end": 292,
+              "start": 287
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "codex-no-output-file",
+      "covers": "agent_cli_output_uncaptured when a recipe whose result is a file has no output flag",
+      "input": {
+        "base": "files/codex.md",
+        "edits": [
+          {
+            "replace": " --output-last-message \"$OC_ARTIFACT_DIR/agent.json\"",
+            "with": ""
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 292,
+              "start": 287
+            }
+          ]
+        },
+        {
+          "code": "agent_instruction_files",
+          "field": null,
+          "severity": "note",
+          "spans": [
+            {
+              "end": 292,
+              "start": 287
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-write-mode",
+      "covers": "agent_write_mode when the invocation asks for a mode other than the read-only one",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "--permission-mode plan",
+            "with": "--permission-mode acceptEdits"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 315,
+              "start": 309
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-write-mode-after-a-here-string",
+      "covers": "a here-string opens no here-document, so an invocation on a later line is still scanned",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "set -euo pipefail\n",
+            "with": "set -euo pipefail\njq -r .notes <<< '{\"notes\": \"draft\"}' > notes.txt\n"
+          },
+          {
+            "replace": "--permission-mode plan",
+            "with": "--permission-mode acceptEdits"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 365,
+              "start": 359
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-manual-mode",
+      "covers": "a prompting flag that is the read_only group's own flag is the one finding about it",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "--permission-mode plan",
+            "with": "--permission-mode manual"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_prompting_flag",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 388,
+              "start": 371
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-bypass-mode",
+      "covers": "agent_unrestricted at the flag for the unrestricted mode, beside agent_write_mode, which it doesn't replace",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "--permission-mode plan",
+            "with": "--permission-mode bypassPermissions"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 315,
+              "start": 309
+            }
+          ]
+        },
+        {
+          "code": "agent_unrestricted",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 388,
+              "start": 371
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-skip-permissions",
+      "covers": "agent_unrestricted for an unrestricted flag that takes no value, in an otherwise read-only invocation",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "--permission-mode plan",
+            "with": "--permission-mode plan --dangerously-skip-permissions"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_unrestricted",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 424,
+              "start": 394
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "codex-full-access-sandbox",
+      "covers": "agent_unrestricted and agent_write_mode for a sandbox that confines nothing",
+      "input": {
+        "base": "files/codex.md",
+        "edits": [
+          {
+            "replace": "--sandbox read-only",
+            "with": "--sandbox danger-full-access"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 292,
+              "start": 287
+            }
+          ]
+        },
+        {
+          "code": "agent_instruction_files",
+          "field": null,
+          "severity": "note",
+          "spans": [
+            {
+              "end": 292,
+              "start": 287
+            }
+          ]
+        },
+        {
+          "code": "agent_unrestricted",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 314,
+              "start": 305
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-project-settings",
+      "covers": "reads_external_file when the invocation loads a settings source",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "--setting-sources ''",
+            "with": "--setting-sources project"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "reads_external_file",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 315,
+              "start": 309
+            }
+          ]
+        },
+        {
+          "code": "agent_instruction_files",
+          "field": null,
+          "severity": "note",
+          "spans": [
+            {
+              "end": 315,
+              "start": 309
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-default-settings",
+      "covers": "reads_external_file when nothing keeps the CLI from loading its settings files",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": " --setting-sources ''",
+            "with": ""
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "reads_external_file",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 315,
+              "start": 309
+            }
+          ]
+        },
+        {
+          "code": "agent_instruction_files",
+          "field": null,
+          "severity": "note",
+          "spans": [
+            {
+              "end": 315,
+              "start": 309
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-account-mcp-servers",
+      "covers": "reads_external_file when nothing keeps the CLI from connecting MCP servers the script doesn't name, though its settings files stay out: a second own_configuration group is a requirement of its own",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": " --strict-mcp-config",
+            "with": ""
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "reads_external_file",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 315,
+              "start": 309
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-no-own-configuration",
+      "covers": "each unsatisfied group of one id is its own finding: two reads_external_file at the command word, then the note",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": " --setting-sources '' --strict-mcp-config",
+            "with": ""
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "reads_external_file",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 315,
+              "start": 309
+            }
+          ]
+        },
+        {
+          "code": "reads_external_file",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 315,
+              "start": 309
+            }
+          ]
+        },
+        {
+          "code": "agent_instruction_files",
+          "field": null,
+          "severity": "note",
+          "spans": [
+            {
+              "end": 315,
+              "start": 309
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-prompt-file-flag",
+      "covers": "reads_external_file at a flag that names a file the CLI reads instructions from",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "--setting-sources ''",
+            "with": "--setting-sources '' --append-system-prompt-file prompts/rules.md"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "reads_external_file",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 442,
+              "start": 415
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-prompt-from-a-file",
+      "covers": "reads_external_file for standard input redirected from a file, spanning the redirection and its target",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "<<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "< prompts/summarize.md\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "reads_external_file",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 489,
+              "start": 467
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-input-from-the-null-device",
+      "covers": "standard input from the null device, a here-string and a descriptor duplication read no prompt file",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "<<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "</dev/null <<< 'Summarize the notes as JSON.' <&0\n"
+          }
+        ]
+      },
+      "findings": []
+    },
+    {
+      "name": "claude-code-slash-command-in-here-document",
+      "covers": "reads_external_file when the here-document a prompt is read from starts with a slash command, spanning the command",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "Summarize the notes as JSON.",
+            "with": "/summarize the notes as JSON."
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "reads_external_file",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 488,
+              "start": 478
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-argv-slash-command",
+      "covers": "reads_external_file for an argv element that starts with a slash command, spanning the element",
+      "input": {
+        "base": "files/claude-code-argv.md",
+        "edits": [
+          {
+            "replace": "\"Summarize the notes as JSON.\"",
+            "with": "\"/summarize the notes\""
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "reads_external_file",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 483,
+              "start": 461
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-path-taken-for-a-slash-command",
+      "covers": "a one-segment path reads as a slash command, a false alarm the text can't tell apart, while a path with another / does not",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "--setting-sources ''",
+            "with": "--setting-sources '' --add-dir /tmp/notes --add-dir /tmp"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "reads_external_file",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 450,
+              "start": 446
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-external-file-flags",
+      "covers": "reads_external_file at each flag that loads instructions or configuration from outside the script, with its value apart or after =; inline JSON is flagged too, a false alarm the scan doesn't tell apart",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "--setting-sources ''",
+            "with": "--setting-sources '' --agents team.json --settings='{\"model\": \"sonnet\"}' --plugin-dir plugins/review --plugin-url https://example.com/review.zip"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "reads_external_file",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 423,
+              "start": 415
+            }
+          ]
+        },
+        {
+          "code": "reads_external_file",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 466,
+              "start": 434
+            }
+          ]
+        },
+        {
+          "code": "reads_external_file",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 479,
+              "start": 467
+            }
+          ]
+        },
+        {
+          "code": "reads_external_file",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 507,
+              "start": 495
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-restricted",
+      "covers": "--restricted keeps the settings files out as --setting-sources '' does",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "--setting-sources ''",
+            "with": "--restricted"
+          }
+        ]
+      },
+      "findings": []
+    },
+    {
+      "name": "claude-code-input-from-a-process-substitution",
+      "covers": "standard input from a process substitution reads no prompt file",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "<<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "< <(printf '%s\\n' 'Summarize the notes as JSON.')\n"
+          }
+        ]
+      },
+      "findings": []
+    },
+    {
+      "name": "claude-code-in-process-substitutions",
+      "covers": "the command that reads a `<( )` takes the output of an invocation inside it, so that output is captured; a `>( )` writes where the command around it writes before its own redirections, so an invocation inside one with no command substitution around it is uncaptured",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "diff <(claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.') \"$OC_ARTIFACT_DIR/agent.json\" > \"$OC_ARTIFACT_DIR/changes.diff\" || true\nprintf '%s\\n' 'Summarize the notes as JSON.' | tee \"$OC_ARTIFACT_DIR/prompt.txt\" >(claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config) > /dev/null\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 635,
+              "start": 629
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-prompt-from-descriptor-zero",
+      "covers": "reads_external_file for standard input redirected from a file through descriptor 0, spanning the redirection and its target",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "<<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "0<prompts/summarize.md\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "reads_external_file",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 489,
+              "start": 467
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-prompt-from-a-file-the-script-wrote",
+      "covers": "no reads_external_file for standard input read from a file a command earlier in the block writes from its start with `>`, whatever is appended to it after: the prompt is the script's own text",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "<<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "< \"$TMPDIR/prompt.txt\"\n"
+          },
+          {
+            "replace": "set -euo pipefail\n",
+            "with": "set -euo pipefail\ncat > \"$TMPDIR/prompt.txt\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\ncat notes.md >> \"$TMPDIR/prompt.txt\"\n"
+          }
+        ]
+      },
+      "findings": []
+    },
+    {
+      "name": "claude-code-prompt-from-a-file-the-script-only-appends-to",
+      "covers": "reads_external_file for standard input read from a file the block before it only appends to with `>>`, which keeps what the file held, and writes from its start only after the read; a write to another file counts for nothing, and the target matches with or without its quotes",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "<<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "< $TMPDIR/prompt.txt\nprintf '%s\\n' later > \"$TMPDIR/prompt.txt\"\n"
+          },
+          {
+            "replace": "set -euo pipefail\n",
+            "with": "set -euo pipefail\nprintf '%s\\n' notes >> \"$TMPDIR/prompt.txt\"\nprintf '%s\\n' other > \"$TMPDIR/other.txt\"\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "reads_external_file",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 573,
+              "start": 553
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-slash-command-in-here-string",
+      "covers": "reads_external_file when a here-string's word starts with a slash command, spanning the word",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "<<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "<<< '/summarize the notes'\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "reads_external_file",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 493,
+              "start": 471
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "codex-sandbox-through-config",
+      "covers": "a sandbox set with -c sandbox_mode declares the sandbox, and read-only satisfies the read_only group",
+      "input": {
+        "base": "files/codex.md",
+        "edits": [
+          {
+            "replace": "--sandbox read-only",
+            "with": "-c sandbox_mode=\"read-only\""
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_instruction_files",
+          "field": null,
+          "severity": "note",
+          "spans": [
+            {
+              "end": 292,
+              "start": 287
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "codex-full-access-through-config",
+      "covers": "agent_unrestricted and agent_write_mode for a sandbox set to full access with --config",
+      "input": {
+        "base": "files/codex.md",
+        "edits": [
+          {
+            "replace": "--sandbox read-only",
+            "with": "--config sandbox_mode=danger-full-access"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 292,
+              "start": 287
+            }
+          ]
+        },
+        {
+          "code": "agent_instruction_files",
+          "field": null,
+          "severity": "note",
+          "spans": [
+            {
+              "end": 292,
+              "start": 287
+            }
+          ]
+        },
+        {
+          "code": "agent_unrestricted",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 313,
+              "start": 305
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "codex-config-profile",
+      "covers": "reads_external_file at a flag that layers a configuration file the approval doesn't pin",
+      "input": {
+        "base": "files/codex.md",
+        "edits": [
+          {
+            "replace": "--ignore-user-config",
+            "with": "--ignore-user-config -p review"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_instruction_files",
+          "field": null,
+          "severity": "note",
+          "spans": [
+            {
+              "end": 292,
+              "start": 287
+            }
+          ]
+        },
+        {
+          "code": "reads_external_file",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 348,
+              "start": 346
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "secret-in-mcp-args",
+      "covers": "secret_in_mcp_args for an args list that refers to a variable env binds to a secret, spanning the list",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "profiles: [claude-code]",
+            "with": "env:\n  REPORT_TOKEN: {secret: fake_report_token}\nprofiles: [claude-code]"
+          },
+          {
+            "replace": "set -euo pipefail\n",
+            "with": "set -euo pipefail\ncat > \"$TMPDIR/mcp.json\" <<JSON\n{\"mcpServers\": {\"reports\": {\"command\": \"/opt/reports/bin/mcp\", \"args\": [\"--token\", \"${REPORT_TOKEN}\"]}}}\nJSON\n"
+          },
+          {
+            "replace": "--setting-sources '' --strict-mcp-config",
+            "with": "--setting-sources '' --mcp-config \"$TMPDIR/mcp.json\" --strict-mcp-config"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "secret_in_mcp_args",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 491,
+              "start": 454
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "secret-in-mcp-env-and-a-longer-name",
+      "covers": "a secret in the server's env, and a name that only begins with a secret's, are no reference in an args list",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "profiles: [claude-code]",
+            "with": "env:\n  REPORT_TOKEN: {secret: fake_report_token}\nprofiles: [claude-code]"
+          },
+          {
+            "replace": "set -euo pipefail\n",
+            "with": "set -euo pipefail\ncat > \"$TMPDIR/mcp.json\" <<JSON\n{\"mcpServers\": {\"reports\": {\"command\": \"/opt/reports/bin/mcp\", \"args\": [\"--url\", \"$REPORT_TOKEN_URL\"], \"env\": {\"TOKEN\": \"$REPORT_TOKEN\"}}}}\nJSON\n"
+          },
+          {
+            "replace": "--setting-sources '' --strict-mcp-config",
+            "with": "--setting-sources '' --mcp-config \"$TMPDIR/mcp.json\" --strict-mcp-config"
+          }
+        ]
+      },
+      "findings": []
+    },
+    {
+      "name": "secret-in-mcp-args-argv",
+      "covers": "in an argv block, where no shell expands it, a secret in an args list is still reported, since the CLI may expand it, spanning the element",
+      "input": {
+        "base": "files/claude-code-argv.md",
+        "edits": [
+          {
+            "replace": "profiles: [claude-code]",
+            "with": "env:\n  REPORT_TOKEN: {secret: fake_report_token}\nprofiles: [claude-code]"
+          },
+          {
+            "replace": "\"--setting-sources\", \"\", \"--strict-mcp-config\", ",
+            "with": "\"--setting-sources\", \"\", \"--strict-mcp-config\", \"--mcp-config\", \"{\\\"mcpServers\\\": {\\\"reports\\\": {\\\"command\\\": \\\"/opt/reports/bin/mcp\\\", \\\"args\\\": [\\\"${REPORT_TOKEN}\\\"]}}}\", "
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "secret_in_mcp_args",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 633,
+              "start": 526
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "nesting-at-the-scan-s-bound",
+      "covers": "a bash block whose substitutions nest exactly as deep as the scan's bound is read whole, and the complete invocation after it reports nothing",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "set -euo pipefail",
+            "with": "x=$($($($($($($($($($($($($($($($($($($($($($($($($($($($($($($($(true))))))))))))))))))))))))))))))))"
+          }
+        ]
+      },
+      "findings": []
+    },
+    {
+      "name": "nesting-past-the-scan-s-bound",
+      "covers": "one substitution past the scan's bound stops it at the parenthesis that opens it: one nesting_too_deep from there to the end of the block, and nothing about the invocation after it, which lacks --print",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "set -euo pipefail",
+            "with": "x=$($($($($($($($($($($($($($($($($($($($($($($($($($($($($($($($($(true)))))))))))))))))))))))))))))))))"
+          },
+          {
+            "replace": "claude --print ",
+            "with": "claude "
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "nesting_too_deep",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 594,
+              "start": 358
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-in-a-value-substitution-inside-arithmetic",
+      "covers": "an arithmetic expansion takes no output, so an invocation in a `${| ...; }` inside it writes where the command around it does, before that command's redirection, while one in a command substitution inside it is captured, and so is one inside an arithmetic command whose own redirection Bash makes before it expands its expression",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "count=$(( ${| claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.'; REPLY=1; } ))\nprintf '%s\\n' \"$(( $(claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.') + 1 ))\" > \"$OC_ARTIFACT_DIR/count.txt\"\n(( ${| claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.'; REPLY=1; } )) > \"$OC_ARTIFACT_DIR/agent.json\"\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 329,
+              "start": 323
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-after-a-double-parenthesis-subshell",
+      "covers": "a `((` whose second parenthesis closes before something other than `)` is a subshell that begins with a subshell, whose here-document is read as one, and a `$((` read so is a command substitution: the invocation after the subshell writes to the script's standard output",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "((true) ; cat <<'NOTE'\nit's done\nNOTE\n) > /dev/null\nsummary=$((claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.') | tr -d '\\r')\nclaude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.'\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 550,
+              "start": 544
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-after-a-here-document-ended-by-a-closing-parenthesis",
+      "covers": "inside a command substitution a body line that begins with the delimiter and holds the closing parenthesis after it ends the body, so the invocation on the next line is a command, writing to the script's standard output",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "notes=$(cat <<'NOTE'\nit's done\nNOTE)\nclaude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.'\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 352,
+              "start": 346
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-after-a-here-document-left-open-in-a-dollar-double-parenthesis",
+      "covers": "Bash parses a `$((` it reads as a command substitution from its own text, so a here-document left open in one takes no body from the lines after it: the invocation on the next line writes to the script's standard output",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "notes=$((cat <<'NOTE') | tr a-z A-Z)\nclaude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.'\nNOTE\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 352,
+              "start": 346
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-after-a-here-document-left-open-in-a-backtick",
+      "covers": "Bash parses a backtick substitution from its own text, so a here-document left open in one takes no body from the lines after it: the invocation on the next line writes to the script's standard output",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "notes=`cat <<'NOTE'`\nclaude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.'\nNOTE\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 336,
+              "start": 330
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-after-a-conditional-ended-before-a-parenthesis",
+      "covers": "a `]]` right before a `)` ends the conditional, so the subshell around it ends there and the invocation on the next line writes to the script's standard output",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "(([[ -f notes.txt ]]) || echo none) > /dev/null\nclaude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.'\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 363,
+              "start": 357
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-after-a-subscript-inside-arithmetic",
+      "covers": "Bash's flat reading of arithmetic counts the parentheses in a subscript, so the arithmetic expansion ends at its `))` and the invocation on the next line writes to the script's standard output",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "echo \"$(( a[1 ))\" > /dev/null\nclaude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.'\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 345,
+              "start": 339
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-in-a-value-substitution-after-a-parameter-expansion-inside-arithmetic",
+      "covers": "Bash's flat reading of arithmetic counts the parentheses in a parameter expansion, so the `$((` is arithmetic, which takes no output, and the invocation in its `${| ...; }` writes to the script's standard output",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "total=$(( ${count:-(} ) + ${| claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.'; } ))\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 345,
+              "start": 339
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-after-a-double-parenthesis-process-substitution",
+      "covers": "Bash finds the end of a `<((` by a flat reading, and where its commands end without reading here-documents, so the lines a body would hold there take nothing after it, and the invocation after it writes to the script's standard output",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "cat <(((cat <<'NOTE'\nnotes\nNOTE\n) )\n) > /dev/null\nclaude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.'\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 365,
+              "start": 359
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-after-a-here-document-in-a-double-parenthesis-subshell-past-a-quote",
+      "covers": "Bash reads a body that would begin inside the text of a `((` it reads as a subshell from the line after the one the `)` that closes its second parenthesis stands on, even when that line ends inside a quoted stretch, which goes on after the body: the invocation after the subshell writes to the script's standard output",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "((cat <<'NOTE'\ntrue\n) ; echo \"summary\nnotes\nNOTE\nready\" ) > /dev/null\nclaude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.'\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 385,
+              "start": 379
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-in-a-value-substitution-after-a-dollar-double-parenthesis-command-substitution",
+      "covers": "Bash ends the word a `$((` it reads as a command substitution stands in where its first parenthesis closes read flat, but the substitution where its commands end; the text between is part of the word, so the invocation in the `${| ...; }` there writes where the assignment does, to the script's standard output",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "summary=$((cat notes.txt) # it's done )\ntrue\n)\n${| claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config 'Summarize the notes as JSON.'; }\n'\n)\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_output_uncaptured",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 366,
+              "start": 360
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-repo-clean",
+      "covers": "a repository call under the repository recipe: --setting-sources project satisfies its own_configuration group, so only its slash command reads a file, its edit mode is agent_write_mode, and its CLAUDE.md files are a note",
+      "input": {
+        "file": "files/claude-code-repo.md"
+      },
+      "findings": [
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 400,
+              "start": 394
+            }
+          ]
+        },
+        {
+          "code": "agent_instruction_files",
+          "field": null,
+          "severity": "note",
+          "spans": [
+            {
+              "end": 400,
+              "start": 394
+            }
+          ]
+        },
+        {
+          "code": "reads_external_file",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 588,
+              "start": 575
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-repo-shell-unpinned",
+      "covers": "agent_shell_unpinned when nothing before the call assigns the recipe's agent_shell variable",
+      "input": {
+        "base": "files/claude-code-repo.md",
+        "edits": [
+          {
+            "replace": "export CLAUDE_CODE_SHELL=\"$BASH\"\n",
+            "with": ""
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 367,
+              "start": 361
+            }
+          ]
+        },
+        {
+          "code": "agent_shell_unpinned",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 367,
+              "start": 361
+            }
+          ]
+        },
+        {
+          "code": "agent_instruction_files",
+          "field": null,
+          "severity": "note",
+          "spans": [
+            {
+              "end": 367,
+              "start": 361
+            }
+          ]
+        },
+        {
+          "code": "reads_external_file",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 555,
+              "start": 542
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-repo-shell-set-for-the-call",
+      "covers": "an assignment before the command word in the same command sets the agent's shell",
+      "input": {
+        "base": "files/claude-code-repo.md",
+        "edits": [
+          {
+            "replace": "export CLAUDE_CODE_SHELL=\"$BASH\"\n",
+            "with": ""
+          },
+          {
+            "replace": "claude --print",
+            "with": "CLAUDE_CODE_SHELL=\"$BASH\" claude --print"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 393,
+              "start": 387
+            }
+          ]
+        },
+        {
+          "code": "agent_instruction_files",
+          "field": null,
+          "severity": "note",
+          "spans": [
+            {
+              "end": 393,
+              "start": 387
+            }
+          ]
+        },
+        {
+          "code": "reads_external_file",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 581,
+              "start": 568
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-repo-shell-set-after-the-call",
+      "covers": "an assignment after the command word sets nothing for the call",
+      "input": {
+        "base": "files/claude-code-repo.md",
+        "edits": [
+          {
+            "replace": "export CLAUDE_CODE_SHELL=\"$BASH\"\n",
+            "with": ""
+          },
+          {
+            "replace": "README.md\nPROMPT\n",
+            "with": "README.md\nPROMPT\nexport CLAUDE_CODE_SHELL=\"$BASH\"\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 367,
+              "start": 361
+            }
+          ]
+        },
+        {
+          "code": "agent_shell_unpinned",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 367,
+              "start": 361
+            }
+          ]
+        },
+        {
+          "code": "agent_instruction_files",
+          "field": null,
+          "severity": "note",
+          "spans": [
+            {
+              "end": 367,
+              "start": 361
+            }
+          ]
+        },
+        {
+          "code": "reads_external_file",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 555,
+              "start": 542
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-repo-shell-in-env",
+      "covers": "the file's env setting the variable sets the agent's shell",
+      "input": {
+        "base": "files/claude-code-repo.md",
+        "edits": [
+          {
+            "replace": "export CLAUDE_CODE_SHELL=\"$BASH\"\n",
+            "with": ""
+          },
+          {
+            "replace": "profiles: [claude-code-repo]",
+            "with": "env:\n  CLAUDE_CODE_SHELL: /bin/bash\nprofiles: [claude-code-repo]"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 403,
+              "start": 397
+            }
+          ]
+        },
+        {
+          "code": "agent_instruction_files",
+          "field": null,
+          "severity": "note",
+          "spans": [
+            {
+              "end": 403,
+              "start": 397
+            }
+          ]
+        },
+        {
+          "code": "reads_external_file",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 591,
+              "start": 578
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-repo-read-only-call",
+      "covers": "--setting-sources '' satisfies the repository recipe's group too and turns the instruction files off, so a read-only call in a repository file draws only its slash command",
+      "input": {
+        "base": "files/claude-code-repo.md",
+        "edits": [
+          {
+            "replace": "--permission-mode acceptEdits --setting-sources project",
+            "with": "--permission-mode plan --setting-sources ''"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "reads_external_file",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 576,
+              "start": 563
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-repo-attributed-by-its-flags",
+      "covers": "with neither recipe's profile listed, a call is read against the recipe whose own_configuration groups it satisfies, and the profile is missing once for the program",
+      "input": {
+        "base": "files/claude-code-repo.md",
+        "edits": [
+          {
+            "replace": "profiles: [claude-code-repo]",
+            "with": "profiles: [homebrew]"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_profile_missing",
+          "field": "/profiles",
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 142,
+              "start": 132
+            }
+          ]
+        },
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 392,
+              "start": 386
+            }
+          ]
+        },
+        {
+          "code": "agent_instruction_files",
+          "field": null,
+          "severity": "note",
+          "spans": [
+            {
+              "end": 392,
+              "start": 386
+            }
+          ]
+        },
+        {
+          "code": "reads_external_file",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 580,
+              "start": 567
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-read-only-call-attributed-by-its-flags",
+      "covers": "with neither recipe's profile listed, a --setting-sources '' call is read against the first recipe, which sets no agent shell",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "profiles: [claude-code]",
+            "with": "profiles: [homebrew]"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_profile_missing",
+          "field": "/profiles",
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 148,
+              "start": 138
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-probe-calls",
+      "covers": "a recipe's own version and sign-in probes, with or without a redirection, get no finding about an invocation",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "set -euo pipefail\n",
+            "with": "set -euo pipefail\nclaude --version > \"$OC_ARTIFACT_DIR/version.txt\"\nclaude auth status --json\n"
+          }
+        ]
+      },
+      "findings": []
+    },
+    {
+      "name": "claude-code-probe-call-with-other-words",
+      "covers": "a call whose words differ from the probe's is an invocation like any other",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "set -euo pipefail\n",
+            "with": "set -euo pipefail\nclaude auth status > \"$OC_ARTIFACT_DIR/auth.txt\"\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_non_interactive",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 315,
+              "start": 309
+            }
+          ]
+        },
+        {
+          "code": "agent_cli_machine_output",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 315,
+              "start": 309
+            }
+          ]
+        },
+        {
+          "code": "agent_cli_never_waits",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 315,
+              "start": 309
+            }
+          ]
+        },
+        {
+          "code": "agent_write_mode",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 315,
+              "start": 309
+            }
+          ]
+        },
+        {
+          "code": "reads_external_file",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 315,
+              "start": 309
+            }
+          ]
+        },
+        {
+          "code": "reads_external_file",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 315,
+              "start": 309
+            }
+          ]
+        },
+        {
+          "code": "agent_instruction_files",
+          "field": null,
+          "severity": "note",
+          "spans": [
+            {
+              "end": 315,
+              "start": 309
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "claude-code-probe-call-without-the-profile",
+      "covers": "a probe call still needs the recipe's profile",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "claude --print --output-format json --permission-prompts none --permission-mode plan --setting-sources '' --strict-mcp-config > \"$OC_ARTIFACT_DIR/agent.json\" <<'PROMPT'\nSummarize the notes as JSON.\nPROMPT\n",
+            "with": "claude --version > \"$OC_ARTIFACT_DIR/version.txt\"\n"
+          },
+          {
+            "replace": "profiles: [claude-code]",
+            "with": "profiles: []"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "agent_cli_profile_missing",
+          "field": "/profiles",
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 140,
+              "start": 138
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "secret-in-url",
+      "covers": "secret_in_url for a URL whose user part refers to a variable env binds to a secret, spanning the scheme to the @",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "profiles: [claude-code]",
+            "with": "env:\n  GH_TOKEN: {secret: fake_report_token}\nprofiles: [claude-code]"
+          },
+          {
+            "replace": "set -euo pipefail\n",
+            "with": "set -euo pipefail\ngit clone \"https://x-access-token:${GH_TOKEN}@git.example/o/r.git\" \"$TMPDIR/r\"\n"
+          }
+        ]
+      },
+      "findings": [
+        {
+          "code": "secret_in_url",
+          "field": null,
+          "severity": "warning",
+          "spans": [
+            {
+              "end": 400,
+              "start": 365
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "secret-in-url-boundaries",
+      "covers": "a secret after the host, a variable env doesn't bind to a secret in the user part, and a secret beside a URL with no user part are not secret_in_url",
+      "input": {
+        "base": "files/claude-code.md",
+        "edits": [
+          {
+            "replace": "profiles: [claude-code]",
+            "with": "env:\n  GH_TOKEN: {secret: fake_report_token}\nprofiles: [claude-code]"
+          },
+          {
+            "replace": "set -euo pipefail\n",
+            "with": "set -euo pipefail\ngit clone \"https://git.example/o/r.git?t=$GH_TOKEN\" \"$TMPDIR/a\"\ngit clone \"https://$GH_USER@git.example/o/r.git\" \"$TMPDIR/b\"\ncurl -u \"x:$GH_TOKEN\" https://api.git.example/user > \"$TMPDIR/u.json\"\n"
+          }
+        ]
+      },
+      "findings": []
+    }
+  ]
+}

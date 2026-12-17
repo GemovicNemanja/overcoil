@@ -1,0 +1,733 @@
+{
+  "cases": [
+    {
+      "name": "plan-example",
+      "covers": "the worked example: a task the routine calls incomplete, with a deliverable and a check",
+      "input": {
+        "file": "files/plan-example.json"
+      },
+      "expected": {
+        "diagnostics": [],
+        "result": {
+          "overcoil_result": 1,
+          "status": "incomplete",
+          "summary": "2 new errors; production source missing",
+          "deliverables": [
+            {
+              "path": "report.md",
+              "label": "Error report"
+            }
+          ],
+          "checks": [
+            {
+              "name": "all sources fetched",
+              "ok": false,
+              "evidence": "prod API returned 403"
+            }
+          ],
+          "findings": []
+        }
+      }
+    },
+    {
+      "name": "minimal",
+      "covers": "absent members take the schema's defaults",
+      "input": {
+        "text": "{\"overcoil_result\":1,\"status\":\"complete\"}"
+      },
+      "expected": {
+        "diagnostics": [],
+        "result": {
+          "overcoil_result": 1,
+          "status": "complete",
+          "summary": "",
+          "deliverables": [],
+          "checks": [],
+          "findings": null
+        }
+      }
+    },
+    {
+      "name": "failed-task",
+      "covers": "a routine reports a failed task, which no exit code could have said",
+      "input": {
+        "text": "{\"overcoil_result\":1,\"status\":\"failed\",\"summary\":\"the export endpoint returned 500\"}"
+      },
+      "expected": {
+        "diagnostics": [],
+        "result": {
+          "overcoil_result": 1,
+          "status": "failed",
+          "summary": "the export endpoint returned 500",
+          "deliverables": [],
+          "checks": [],
+          "findings": null
+        }
+      }
+    },
+    {
+      "name": "checks-are-statements",
+      "covers": "a check the routine says passed is carried as written, never as a verdict",
+      "input": {
+        "text": "{\"overcoil_result\":1,\"status\":\"complete\",\"checks\":[{\"name\":\"backup verified\",\"ok\":true}]}"
+      },
+      "expected": {
+        "diagnostics": [],
+        "result": {
+          "overcoil_result": 1,
+          "status": "complete",
+          "summary": "",
+          "deliverables": [],
+          "checks": [
+            {
+              "name": "backup verified",
+              "ok": true,
+              "evidence": ""
+            }
+          ],
+          "findings": null
+        }
+      }
+    },
+    {
+      "name": "findings-routine-json",
+      "covers": "findings hold routine-defined JSON, kept whole",
+      "input": {
+        "text": "{\"overcoil_result\":1,\"status\":\"complete\",\"findings\":{\"new_errors\":[{\"code\":\"E500\",\"count\":2}],\"coverage\":\"partial\",\"retried\":false,\"source\":null}}"
+      },
+      "expected": {
+        "diagnostics": [],
+        "result": {
+          "overcoil_result": 1,
+          "status": "complete",
+          "summary": "",
+          "deliverables": [],
+          "checks": [],
+          "findings": {
+            "new_errors": [
+              {
+                "code": "E500",
+                "count": 2
+              }
+            ],
+            "coverage": "partial",
+            "retried": false,
+            "source": null
+          }
+        }
+      }
+    },
+    {
+      "name": "unknown-member-dropped",
+      "covers": "a member version 1 doesn't define is dropped with a warning, and the file stays valid",
+      "input": {
+        "text": "{\"overcoil_result\":1,\"status\":\"complete\",\"next_run\":\"tomorrow\"}"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "result_field_unknown",
+            "severity": "warning",
+            "field": "/next_run"
+          }
+        ],
+        "result": {
+          "overcoil_result": 1,
+          "status": "complete",
+          "summary": "",
+          "deliverables": [],
+          "checks": [],
+          "findings": null
+        }
+      }
+    },
+    {
+      "name": "unknown-member-nested",
+      "covers": "the drop reaches any depth",
+      "input": {
+        "text": "{\"overcoil_result\":1,\"status\":\"complete\",\"deliverables\":[{\"path\":\"a.txt\",\"size\":12}]}"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "result_field_unknown",
+            "severity": "warning",
+            "field": "/deliverables/0/size"
+          }
+        ],
+        "result": {
+          "overcoil_result": 1,
+          "status": "complete",
+          "summary": "",
+          "deliverables": [
+            {
+              "path": "a.txt",
+              "label": ""
+            }
+          ],
+          "checks": [],
+          "findings": null
+        }
+      }
+    },
+    {
+      "name": "label-at-limit",
+      "covers": "a string bound holds at its limit",
+      "input": {
+        "text": "{\"overcoil_result\":1,\"status\":\"complete\",\"deliverables\":[{\"path\":\"a.txt\",\"label\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]}"
+      },
+      "expected": {
+        "diagnostics": [],
+        "result": {
+          "overcoil_result": 1,
+          "status": "complete",
+          "summary": "",
+          "deliverables": [
+            {
+              "path": "a.txt",
+              "label": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          ],
+          "checks": [],
+          "findings": null
+        }
+      }
+    },
+    {
+      "name": "deliverables-at-limit",
+      "covers": "an item count holds at its limit",
+      "input": {
+        "file": "files/deliverables-at-limit.json"
+      },
+      "expected": {
+        "diagnostics": [],
+        "result": {
+          "overcoil_result": 1,
+          "status": "complete",
+          "summary": "",
+          "deliverables": [
+            {
+              "path": "out-0.txt",
+              "label": ""
+            },
+            {
+              "path": "out-1.txt",
+              "label": ""
+            },
+            {
+              "path": "out-2.txt",
+              "label": ""
+            },
+            {
+              "path": "out-3.txt",
+              "label": ""
+            },
+            {
+              "path": "out-4.txt",
+              "label": ""
+            },
+            {
+              "path": "out-5.txt",
+              "label": ""
+            },
+            {
+              "path": "out-6.txt",
+              "label": ""
+            },
+            {
+              "path": "out-7.txt",
+              "label": ""
+            },
+            {
+              "path": "out-8.txt",
+              "label": ""
+            },
+            {
+              "path": "out-9.txt",
+              "label": ""
+            },
+            {
+              "path": "out-10.txt",
+              "label": ""
+            },
+            {
+              "path": "out-11.txt",
+              "label": ""
+            },
+            {
+              "path": "out-12.txt",
+              "label": ""
+            },
+            {
+              "path": "out-13.txt",
+              "label": ""
+            },
+            {
+              "path": "out-14.txt",
+              "label": ""
+            },
+            {
+              "path": "out-15.txt",
+              "label": ""
+            },
+            {
+              "path": "out-16.txt",
+              "label": ""
+            },
+            {
+              "path": "out-17.txt",
+              "label": ""
+            },
+            {
+              "path": "out-18.txt",
+              "label": ""
+            },
+            {
+              "path": "out-19.txt",
+              "label": ""
+            },
+            {
+              "path": "out-20.txt",
+              "label": ""
+            },
+            {
+              "path": "out-21.txt",
+              "label": ""
+            },
+            {
+              "path": "out-22.txt",
+              "label": ""
+            },
+            {
+              "path": "out-23.txt",
+              "label": ""
+            },
+            {
+              "path": "out-24.txt",
+              "label": ""
+            },
+            {
+              "path": "out-25.txt",
+              "label": ""
+            },
+            {
+              "path": "out-26.txt",
+              "label": ""
+            },
+            {
+              "path": "out-27.txt",
+              "label": ""
+            },
+            {
+              "path": "out-28.txt",
+              "label": ""
+            },
+            {
+              "path": "out-29.txt",
+              "label": ""
+            },
+            {
+              "path": "out-30.txt",
+              "label": ""
+            },
+            {
+              "path": "out-31.txt",
+              "label": ""
+            },
+            {
+              "path": "out-32.txt",
+              "label": ""
+            },
+            {
+              "path": "out-33.txt",
+              "label": ""
+            },
+            {
+              "path": "out-34.txt",
+              "label": ""
+            },
+            {
+              "path": "out-35.txt",
+              "label": ""
+            },
+            {
+              "path": "out-36.txt",
+              "label": ""
+            },
+            {
+              "path": "out-37.txt",
+              "label": ""
+            },
+            {
+              "path": "out-38.txt",
+              "label": ""
+            },
+            {
+              "path": "out-39.txt",
+              "label": ""
+            },
+            {
+              "path": "out-40.txt",
+              "label": ""
+            },
+            {
+              "path": "out-41.txt",
+              "label": ""
+            },
+            {
+              "path": "out-42.txt",
+              "label": ""
+            },
+            {
+              "path": "out-43.txt",
+              "label": ""
+            },
+            {
+              "path": "out-44.txt",
+              "label": ""
+            },
+            {
+              "path": "out-45.txt",
+              "label": ""
+            },
+            {
+              "path": "out-46.txt",
+              "label": ""
+            },
+            {
+              "path": "out-47.txt",
+              "label": ""
+            },
+            {
+              "path": "out-48.txt",
+              "label": ""
+            },
+            {
+              "path": "out-49.txt",
+              "label": ""
+            },
+            {
+              "path": "out-50.txt",
+              "label": ""
+            },
+            {
+              "path": "out-51.txt",
+              "label": ""
+            },
+            {
+              "path": "out-52.txt",
+              "label": ""
+            },
+            {
+              "path": "out-53.txt",
+              "label": ""
+            },
+            {
+              "path": "out-54.txt",
+              "label": ""
+            },
+            {
+              "path": "out-55.txt",
+              "label": ""
+            },
+            {
+              "path": "out-56.txt",
+              "label": ""
+            },
+            {
+              "path": "out-57.txt",
+              "label": ""
+            },
+            {
+              "path": "out-58.txt",
+              "label": ""
+            },
+            {
+              "path": "out-59.txt",
+              "label": ""
+            },
+            {
+              "path": "out-60.txt",
+              "label": ""
+            },
+            {
+              "path": "out-61.txt",
+              "label": ""
+            },
+            {
+              "path": "out-62.txt",
+              "label": ""
+            },
+            {
+              "path": "out-63.txt",
+              "label": ""
+            }
+          ],
+          "checks": [],
+          "findings": null
+        }
+      }
+    },
+    {
+      "name": "size-at-limit",
+      "covers": "a file of exactly the size limit is read",
+      "input": {
+        "generate": {
+          "prefix": {
+            "text": "{\"overcoil_result\":1,\"status\":\"complete\",\"padding\":\""
+          },
+          "repeat": "a",
+          "suffix": {
+            "text": "\"}"
+          },
+          "length": 1048576,
+          "sha256": "3150c4abcd8bd4a741c95329f6fdaade9a745a45af005dc12ed3b92894f469b4"
+        }
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "result_field_unknown",
+            "severity": "warning",
+            "field": "/padding"
+          }
+        ],
+        "result": {
+          "overcoil_result": 1,
+          "status": "complete",
+          "summary": "",
+          "deliverables": [],
+          "checks": [],
+          "findings": null
+        }
+      }
+    },
+    {
+      "name": "links-worked",
+      "covers": "a version 2 file with a link the routine reports, kept as written",
+      "input": {
+        "text": "{\"overcoil_result\":2,\"status\":\"complete\",\"summary\":\"Opened a pull request for the reported crash\",\"links\":[{\"label\":\"Pull request 4821\",\"url\":\"https://code.example.com/acme/app/pull/4821\"}]}"
+      },
+      "expected": {
+        "diagnostics": [],
+        "result": {
+          "overcoil_result": 2,
+          "status": "complete",
+          "summary": "Opened a pull request for the reported crash",
+          "deliverables": [],
+          "checks": [],
+          "findings": null,
+          "links": [
+            {
+              "label": "Pull request 4821",
+              "url": "https://code.example.com/acme/app/pull/4821"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "version-2-minimal",
+      "covers": "version 2 is read, and absent links default to none",
+      "input": {
+        "text": "{\"overcoil_result\":2,\"status\":\"complete\"}"
+      },
+      "expected": {
+        "diagnostics": [],
+        "result": {
+          "overcoil_result": 2,
+          "status": "complete",
+          "summary": "",
+          "deliverables": [],
+          "checks": [],
+          "findings": null,
+          "links": []
+        }
+      }
+    },
+    {
+      "name": "links-in-version-1-dropped",
+      "covers": "links in a version 1 file are a member version 1 doesn't define: dropped with a warning, and the result stays version 1",
+      "input": {
+        "text": "{\"overcoil_result\":1,\"status\":\"complete\",\"links\":[{\"label\":\"Pull request\",\"url\":\"https://code.example.com/acme/app/pull/1\"}]}"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "result_field_unknown",
+            "severity": "warning",
+            "field": "/links"
+          }
+        ],
+        "result": {
+          "overcoil_result": 1,
+          "status": "complete",
+          "summary": "",
+          "deliverables": [],
+          "checks": [],
+          "findings": null
+        }
+      }
+    },
+    {
+      "name": "link-urls-accepted",
+      "covers": "the URL form at its boundaries: no path, the port range, a dotted address, an encoded host, escapes, query and fragment characters, case kept, a host label, a host and a URL at their length limits, and a label at its limit",
+      "input": {
+        "text": "{\"overcoil_result\":2,\"status\":\"complete\",\"links\":[{\"label\":\"No path\",\"url\":\"https://example.com\"},{\"label\":\"Highest port, dotted address\",\"url\":\"https://127.0.0.1:65535/\"},{\"label\":\"Lowest port\",\"url\":\"https://example.com:1/\"},{\"label\":\"Encoded host, escapes, query and fragment\",\"url\":\"https://xn--bcher-kva.example/a%2Fb?q=a/b?c&d=e#part/x?y\"},{\"label\":\"Every other path character\",\"url\":\"https://a-b.example.com/~user/(x);y=z,w*!$'+@:_.-\"},{\"label\":\"Case kept as written\",\"url\":\"https://Example.COM/Path\"},{\"label\":\"Label of 63 characters\",\"url\":\"https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example/\"},{\"label\":\"Host of 253 characters\",\"url\":\"https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/\"},{\"label\":\"URL of 2048 characters\",\"url\":\"https://example.com/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\"},{\"label\":\"llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll\",\"url\":\"https://example.com/label-at-limit\"}]}"
+      },
+      "expected": {
+        "diagnostics": [],
+        "result": {
+          "overcoil_result": 2,
+          "status": "complete",
+          "summary": "",
+          "deliverables": [],
+          "checks": [],
+          "findings": null,
+          "links": [
+            {
+              "label": "No path",
+              "url": "https://example.com"
+            },
+            {
+              "label": "Highest port, dotted address",
+              "url": "https://127.0.0.1:65535/"
+            },
+            {
+              "label": "Lowest port",
+              "url": "https://example.com:1/"
+            },
+            {
+              "label": "Encoded host, escapes, query and fragment",
+              "url": "https://xn--bcher-kva.example/a%2Fb?q=a/b?c&d=e#part/x?y"
+            },
+            {
+              "label": "Every other path character",
+              "url": "https://a-b.example.com/~user/(x);y=z,w*!$'+@:_.-"
+            },
+            {
+              "label": "Case kept as written",
+              "url": "https://Example.COM/Path"
+            },
+            {
+              "label": "Label of 63 characters",
+              "url": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example/"
+            },
+            {
+              "label": "Host of 253 characters",
+              "url": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/"
+            },
+            {
+              "label": "URL of 2048 characters",
+              "url": "https://example.com/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp"
+            },
+            {
+              "label": "llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll",
+              "url": "https://example.com/label-at-limit"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "link-urls-refused",
+      "covers": "link_url_invalid for each kind of URL the form refuses, each link refused on its own and removed while the file stays valid, with sixteen links at the count limit",
+      "input": {
+        "text": "{\"overcoil_result\":2,\"status\":\"complete\",\"links\":[{\"label\":\"Kept\",\"url\":\"https://example.com/kept\"},{\"label\":\"Plain http\",\"url\":\"http://example.com/\"},{\"label\":\"Scheme in capitals\",\"url\":\"HTTPS://example.com/\"},{\"label\":\"Credentials before the host\",\"url\":\"https://github.com@example.org/\"},{\"label\":\"Space\",\"url\":\"https://example.com/a b\"},{\"label\":\"Letter outside ASCII\",\"url\":\"https://b\u00fccher.example/\"},{\"label\":\"Port zero\",\"url\":\"https://example.com:0/\"},{\"label\":\"Port past the highest\",\"url\":\"https://example.com:65536/\"},{\"label\":\"Label starting with a hyphen\",\"url\":\"https://-bad.example/\"},{\"label\":\"Trailing dot\",\"url\":\"https://example.com./\"},{\"label\":\"Bracketed address\",\"url\":\"https://[::1]/\"},{\"label\":\"Malformed escape\",\"url\":\"https://example.com/%zz\"},{\"label\":\"Another scheme\",\"url\":\"javascript:alert(1)\"},{\"label\":\"Redaction marker\",\"url\":\"https://example.com/?token=[redacted]\"},{\"label\":\"Label of 64 characters\",\"url\":\"https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example/\"},{\"label\":\"Host of 254 characters\",\"url\":\"https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/\"}]}"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "link_url_invalid",
+            "severity": "error",
+            "field": "/links/1/url"
+          },
+          {
+            "code": "link_url_invalid",
+            "severity": "error",
+            "field": "/links/2/url"
+          },
+          {
+            "code": "link_url_invalid",
+            "severity": "error",
+            "field": "/links/3/url"
+          },
+          {
+            "code": "link_url_invalid",
+            "severity": "error",
+            "field": "/links/4/url"
+          },
+          {
+            "code": "link_url_invalid",
+            "severity": "error",
+            "field": "/links/5/url"
+          },
+          {
+            "code": "link_url_invalid",
+            "severity": "error",
+            "field": "/links/6/url"
+          },
+          {
+            "code": "link_url_invalid",
+            "severity": "error",
+            "field": "/links/7/url"
+          },
+          {
+            "code": "link_url_invalid",
+            "severity": "error",
+            "field": "/links/8/url"
+          },
+          {
+            "code": "link_url_invalid",
+            "severity": "error",
+            "field": "/links/9/url"
+          },
+          {
+            "code": "link_url_invalid",
+            "severity": "error",
+            "field": "/links/10/url"
+          },
+          {
+            "code": "link_url_invalid",
+            "severity": "error",
+            "field": "/links/11/url"
+          },
+          {
+            "code": "link_url_invalid",
+            "severity": "error",
+            "field": "/links/12/url"
+          },
+          {
+            "code": "link_url_invalid",
+            "severity": "error",
+            "field": "/links/13/url"
+          },
+          {
+            "code": "link_url_invalid",
+            "severity": "error",
+            "field": "/links/14/url"
+          },
+          {
+            "code": "link_url_invalid",
+            "severity": "error",
+            "field": "/links/15/url"
+          }
+        ],
+        "result": {
+          "overcoil_result": 2,
+          "status": "complete",
+          "summary": "",
+          "deliverables": [],
+          "checks": [],
+          "findings": null,
+          "links": [
+            {
+              "label": "Kept",
+              "url": "https://example.com/kept"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

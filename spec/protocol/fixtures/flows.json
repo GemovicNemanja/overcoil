@@ -1,0 +1,2493 @@
+{
+  "description": "Requests and responses for the operations flows add and the members they add to other operations (operations.md, flows). The flow tidy-folder is spec/format/fixtures/files/flow-tidy.md; triage-feedback is a hand-started flow partway through its run, whose hand_off fans out over the feedback fetch reported, each item labelled by its title.",
+  "cases": [
+    {
+      "name": "run-steps",
+      "covers": "run.steps",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "f1",
+          "op": "run.steps",
+          "params": {
+            "run_id": "run_01j9f2a0b2c4d6e8f0g2h4j6k8",
+            "page": {
+              "limit": 50,
+              "cursor": null
+            }
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "f1",
+          "ok": true,
+          "result": {
+            "run_id": "run_01j9f2a0b2c4d6e8f0g2h4j6k8",
+            "state": "running",
+            "items": [
+              {
+                "step": "fetch",
+                "kind": "call",
+                "items": [],
+                "item_label": null,
+                "fans_out": false,
+                "lane": "settled",
+                "waiting": null,
+                "settled": "ran",
+                "reason": null,
+                "failed": false,
+                "run_id": "run_01j9f2b0c2d4e6f8g0h2j4k6m8",
+                "run_state": "succeeded",
+                "task_status": "complete",
+                "attempts": [
+                  {
+                    "attempt": 1,
+                    "claim": 1,
+                    "run_id": "run_01j9f2e0f2g4h6j8k0m2n4p6q8",
+                    "state": "cancelled",
+                    "started_at": null,
+                    "ended_at": null,
+                    "until_held": null
+                  },
+                  {
+                    "attempt": 1,
+                    "claim": 2,
+                    "run_id": "run_01j9f2b0c2d4e6f8g0h2j4k6m8",
+                    "state": "succeeded",
+                    "started_at": "2026-10-15T07:00:31.000Z",
+                    "ended_at": "2026-10-15T07:00:40.000Z",
+                    "until_held": null
+                  }
+                ],
+                "offer_id": null,
+                "offer_state": null,
+                "handed_off_run_id": null,
+                "duplicate_of": null,
+                "began_at": "2026-10-15T07:00:00.200Z",
+                "settled_at": "2026-10-15T07:00:40.050Z"
+              },
+              {
+                "step": "hand_off",
+                "kind": "call",
+                "items": [],
+                "item_label": null,
+                "fans_out": true,
+                "lane": "active",
+                "waiting": null,
+                "settled": null,
+                "reason": null,
+                "failed": null,
+                "run_id": null,
+                "run_state": null,
+                "task_status": null,
+                "attempts": [],
+                "offer_id": null,
+                "offer_state": null,
+                "handed_off_run_id": null,
+                "duplicate_of": null,
+                "began_at": "2026-10-15T07:00:40.100Z",
+                "settled_at": null
+              },
+              {
+                "step": "hand_off",
+                "kind": "call",
+                "items": [
+                  0
+                ],
+                "item_label": "Export button does nothing",
+                "fans_out": false,
+                "lane": "settled",
+                "waiting": null,
+                "settled": "handed_off",
+                "reason": null,
+                "failed": false,
+                "run_id": null,
+                "run_state": null,
+                "task_status": null,
+                "attempts": [],
+                "offer_id": null,
+                "offer_state": null,
+                "handed_off_run_id": "run_01j9f2c0d2e4f6g8h0j2k4m6n8",
+                "duplicate_of": null,
+                "began_at": "2026-10-15T07:00:40.100Z",
+                "settled_at": "2026-10-15T07:00:40.100Z"
+              },
+              {
+                "step": "hand_off",
+                "kind": "call",
+                "items": [
+                  1
+                ],
+                "item_label": "Dark mode resets after restart",
+                "fans_out": false,
+                "lane": "settled",
+                "waiting": null,
+                "settled": "skipped",
+                "reason": "deduplicated",
+                "failed": false,
+                "run_id": null,
+                "run_state": null,
+                "task_status": null,
+                "attempts": [],
+                "offer_id": null,
+                "offer_state": null,
+                "handed_off_run_id": null,
+                "duplicate_of": {
+                  "run_id": "run_01j9e7c0d2e4f6g8h0j2k4m6n8",
+                  "offer_id": null
+                },
+                "began_at": "2026-10-15T07:00:40.150Z",
+                "settled_at": "2026-10-15T07:00:40.150Z"
+              },
+              {
+                "step": "hand_off",
+                "kind": "call",
+                "items": [
+                  2
+                ],
+                "item_label": "Search misses archived notes",
+                "fans_out": false,
+                "lane": "settled",
+                "waiting": null,
+                "settled": "offered",
+                "reason": "daily_cap",
+                "failed": false,
+                "run_id": null,
+                "run_state": null,
+                "task_status": null,
+                "attempts": [],
+                "offer_id": "ofr_01j9f2d0e2f4g6h8j0k2m4n6p8",
+                "offer_state": "open",
+                "handed_off_run_id": null,
+                "duplicate_of": null,
+                "began_at": "2026-10-15T07:00:40.200Z",
+                "settled_at": "2026-10-15T07:00:40.200Z"
+              },
+              {
+                "step": "hand_off",
+                "kind": "call",
+                "items": [
+                  3
+                ],
+                "item_label": "Sync stalls on large files",
+                "fans_out": false,
+                "lane": "pending",
+                "waiting": {
+                  "on": "max_parallel",
+                  "until": null,
+                  "run_ids": []
+                },
+                "settled": null,
+                "reason": null,
+                "failed": null,
+                "run_id": null,
+                "run_state": null,
+                "task_status": null,
+                "attempts": [],
+                "offer_id": null,
+                "offer_state": null,
+                "handed_off_run_id": null,
+                "duplicate_of": null,
+                "began_at": null,
+                "settled_at": null
+              },
+              {
+                "step": "watch_build",
+                "kind": "call",
+                "items": [],
+                "item_label": null,
+                "fans_out": false,
+                "lane": "parked",
+                "waiting": {
+                  "on": "next_attempt",
+                  "until": "2026-10-15T07:05:41.000Z",
+                  "run_ids": []
+                },
+                "settled": null,
+                "reason": null,
+                "failed": null,
+                "run_id": "run_01j9f2f0g2h4j6k8m0n2p4q6r8",
+                "run_state": "running",
+                "task_status": null,
+                "attempts": [
+                  {
+                    "attempt": 1,
+                    "claim": 1,
+                    "run_id": "run_01j9f2f0g2h4j6k8m0n2p4q6r8",
+                    "state": "succeeded",
+                    "started_at": "2026-10-15T07:00:41.000Z",
+                    "ended_at": "2026-10-15T07:00:44.000Z",
+                    "until_held": false
+                  }
+                ],
+                "offer_id": null,
+                "offer_state": null,
+                "handed_off_run_id": null,
+                "duplicate_of": null,
+                "began_at": "2026-10-15T07:00:40.300Z",
+                "settled_at": null
+              },
+              {
+                "step": "deploy",
+                "kind": "call",
+                "items": [],
+                "item_label": null,
+                "fans_out": false,
+                "lane": "active",
+                "waiting": {
+                  "on": "run_ahead",
+                  "until": null,
+                  "run_ids": [
+                    "run_01j9f0z0b2c4d6e8f0g2h4j6k8"
+                  ]
+                },
+                "settled": null,
+                "reason": null,
+                "failed": null,
+                "run_id": "run_01j9f2g0h2j4k6m8n0p2q4r6s8",
+                "run_state": "queued",
+                "task_status": null,
+                "attempts": [
+                  {
+                    "attempt": 1,
+                    "claim": 1,
+                    "run_id": "run_01j9f2g0h2j4k6m8n0p2q4r6s8",
+                    "state": "queued",
+                    "started_at": null,
+                    "ended_at": null,
+                    "until_held": null
+                  }
+                ],
+                "offer_id": null,
+                "offer_state": null,
+                "handed_off_run_id": null,
+                "duplicate_of": null,
+                "began_at": "2026-10-15T07:00:40.400Z",
+                "settled_at": null
+              },
+              {
+                "step": "approve_release",
+                "kind": "call",
+                "items": [],
+                "item_label": null,
+                "fans_out": false,
+                "lane": "parked",
+                "waiting": {
+                  "on": "person",
+                  "until": "2026-10-15T08:00:40.500Z",
+                  "run_ids": []
+                },
+                "settled": null,
+                "reason": null,
+                "failed": null,
+                "run_id": null,
+                "run_state": null,
+                "task_status": null,
+                "attempts": [],
+                "offer_id": null,
+                "offer_state": null,
+                "handed_off_run_id": null,
+                "duplicate_of": null,
+                "began_at": "2026-10-15T07:00:40.500Z",
+                "settled_at": null
+              },
+              {
+                "step": "tidy",
+                "kind": "call",
+                "items": [],
+                "item_label": null,
+                "fans_out": false,
+                "lane": "pending",
+                "waiting": {
+                  "on": "steps",
+                  "until": null,
+                  "run_ids": []
+                },
+                "settled": null,
+                "reason": null,
+                "failed": null,
+                "run_id": null,
+                "run_state": null,
+                "task_status": null,
+                "attempts": [],
+                "offer_id": null,
+                "offer_state": null,
+                "handed_off_run_id": null,
+                "duplicate_of": null,
+                "began_at": null,
+                "settled_at": null
+              }
+            ],
+            "next_cursor": null
+          }
+        }
+      }
+    },
+    {
+      "name": "run-steps-of-a-command-run",
+      "covers": "run.steps",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "f2",
+          "op": "run.steps",
+          "params": {
+            "run_id": "run_01j9f2b0c2d4e6f8g0h2j4k6m8"
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "f2",
+          "ok": false,
+          "error": {
+            "code": "invalid_params",
+            "message": "This run is not a flow’s run.",
+            "field": "/params/run_id",
+            "spans": [],
+            "diagnostics": [],
+            "retryable": false,
+            "next_step": {
+              "action": "fix_request",
+              "text": "Correct the request.",
+              "command": null
+            },
+            "details": {
+              "reason": "not_a_flow"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "run-status-step-run",
+      "covers": "run.status",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "f3",
+          "op": "run.status",
+          "params": {
+            "run_id": "run_01j9f4a0b2c4d6e8f0g2h4j6k8"
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "f3",
+          "ok": true,
+          "result": {
+            "run": {
+              "run_id": "run_01j9f4a0b2c4d6e8f0g2h4j6k8",
+              "command": {
+                "id": "9e8d7c6b-5a49-4382-8170-6f5e4d3c2b1a",
+                "root": "work",
+                "name": "fix-issue", "title": "Fix an issue"
+              },
+              "requested_by": {
+                "kind": "flow",
+                "principal_id": null,
+                "principal_name": null,
+                "principal_kind": null,
+                "schedule_id": null,
+                "verification_id": null
+              },
+              "request_id": null,
+              "state": "timed_out",
+              "requested_at": "2026-10-15T06:00:00.000Z",
+              "started_at": "2026-10-15T06:00:01.000Z",
+              "ended_at": "2026-10-15T06:00:02.200Z",
+              "full_file_revision": "sha256:0f3b7c2e9a4d6b1c8e5f2a7d4c9b6e3f1a8d5c2b7e4f9a6d3c0b8e5f2a7d4c91",
+              "executable_digest": "sha256:c2b7e4f9a6d3c0b81a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c",
+              "inputs": {},
+              "process_outcome": {
+                "exit_code": null,
+                "signal": "SIGTERM",
+                "spawn_error": null,
+                "duration_ms": 1200,
+                "stdout": {
+                  "captured_bytes": 40,
+                  "total_bytes": 40,
+                  "truncated": false
+                },
+                "stderr": {
+                  "captured_bytes": 0,
+                  "total_bytes": 0,
+                  "truncated": false
+                }
+              },
+              "task_outcome": {
+                "status": null,
+                "result_file": "missing"
+              },
+              "rejection": null,
+              "cancellation": null,
+              "last_output_seq": 2,
+              "bash_version": "5.3.3",
+              "state_started_empty": false,
+              "environment": [
+                {
+                  "name": "HOME",
+                  "source": "baseline"
+                }
+              ],
+              "policy": "allow_scoped",
+              "working_directory": "/Users/example",
+              "accepted_exit_codes": [
+                0
+              ],
+              "timeout_seconds": 300,
+              "admission": {
+                "generation": 3,
+                "recorded_at": "2026-10-14T18:00:00.000Z"
+              },
+              "scope_kind": "mixed",
+              "confirmation": null,
+              "payloads": {
+                "removed_at": null,
+                "kept_until": "2026-11-14T06:00:02.200Z"
+              },
+              "parent": {
+                "run_id": "run_01j9f2a0b2c4d6e8f0g2h4j6k8",
+                "step": "fix",
+                "items": [
+                  1
+                ],
+                "attempt": 2,
+                "claim": 1,
+                "detached": false,
+                "stopped_by": "flow_deadline"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "run-status-flow-run",
+      "covers": "run.status",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "f4",
+          "op": "run.status",
+          "params": {
+            "run_id": "run_01j9f1a0b2c4d6e8f0g2h4j6k8"
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "f4",
+          "ok": true,
+          "result": {
+            "run": {
+              "run_id": "run_01j9f1a0b2c4d6e8f0g2h4j6k8",
+              "command": {
+                "id": "7f3a2e4c-9d5b-4a1c-8e8f-3b4c5d6e7f80",
+                "root": "personal",
+                "name": "tidy-folder", "title": "Tidy a folder"
+              },
+              "requested_by": {
+                "kind": "principal",
+                "principal_id": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+                "principal_name": "cli",
+                "principal_kind": "cli",
+                "schedule_id": null,
+                "verification_id": null
+              },
+              "request_id": null,
+              "state": "succeeded",
+              "requested_at": "2026-10-15T06:00:00.000Z",
+              "started_at": "2026-10-15T06:00:00.100Z",
+              "ended_at": "2026-10-15T06:04:10.000Z",
+              "full_file_revision": "sha256:0f3b7c2e9a4d6b1c8e5f2a7d4c9b6e3f1a8d5c2b7e4f9a6d3c0b8e5f2a7d4c91",
+              "executable_digest": "sha256:c2b7e4f9a6d3c0b81a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c",
+              "inputs": {},
+              "process_outcome": null,
+              "task_outcome": {
+                "status": "complete",
+                "result_file": "composed",
+                "outputs_accepted": true
+              },
+              "rejection": null,
+              "cancellation": null,
+              "last_output_seq": 0,
+              "bash_version": null,
+              "state_started_empty": null,
+              "environment": null,
+              "policy": "allow_scoped",
+              "working_directory": null,
+              "accepted_exit_codes": null,
+              "timeout_seconds": 3600,
+              "admission": {
+                "generation": 3,
+                "recorded_at": "2026-10-14T18:00:00.000Z"
+              },
+              "scope_kind": "exact",
+              "confirmation": null,
+              "payloads": {
+                "removed_at": null,
+                "kept_until": "2026-11-14T06:00:02.200Z"
+              },
+              "flow": {
+                "deadline_at": "2026-10-15T07:00:00.100Z",
+                "continued_past_failure": false,
+                "requester_withdrawn_at": null,
+                "stop": null
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "run-status-flow-stopped-by-a-paused-schedule",
+      "covers": "run.status",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "f4a",
+          "op": "run.status",
+          "params": {
+            "run_id": "run_01j9f5a0b2c4d6e8f0g2h4j6k8"
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "f4a",
+          "ok": true,
+          "result": {
+            "run": {
+              "run_id": "run_01j9f5a0b2c4d6e8f0g2h4j6k8",
+              "command": {
+                "id": "7f3a2e4c-9d5b-4a1c-8e8f-3b4c5d6e7f80",
+                "root": "personal",
+                "name": "tidy-folder", "title": "Tidy a folder"
+              },
+              "requested_by": {
+                "kind": "schedule",
+                "principal_id": null,
+                "principal_name": null,
+                "principal_kind": null,
+                "schedule_id": "sch_01j9a0k9m2p4q6r8s0t2v4w6y8",
+                "verification_id": null
+              },
+              "request_id": null,
+              "state": "running",
+              "requested_at": "2026-10-16T05:00:00.000Z",
+              "started_at": "2026-10-16T05:00:00.100Z",
+              "ended_at": null,
+              "full_file_revision": "sha256:0f3b7c2e9a4d6b1c8e5f2a7d4c9b6e3f1a8d5c2b7e4f9a6d3c0b8e5f2a7d4c91",
+              "executable_digest": "sha256:c2b7e4f9a6d3c0b81a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c",
+              "inputs": {
+                "folder": "/Users/example/Downloads"
+              },
+              "process_outcome": null,
+              "task_outcome": null,
+              "rejection": null,
+              "cancellation": null,
+              "last_output_seq": 0,
+              "bash_version": null,
+              "state_started_empty": null,
+              "environment": null,
+              "policy": "allow_scoped",
+              "working_directory": null,
+              "accepted_exit_codes": null,
+              "timeout_seconds": 3600,
+              "admission": {
+                "generation": 5,
+                "recorded_at": "2026-10-14T18:50:00.000Z"
+              },
+              "scope_kind": "exact",
+              "confirmation": null,
+              "payloads": {
+                "removed_at": null,
+                "kept_until": null
+              },
+              "flow": {
+                "deadline_at": "2026-10-16T06:00:00.100Z",
+                "continued_past_failure": null,
+                "requester_withdrawn_at": "2026-10-16T05:02:30.000Z",
+                "stop": {
+                  "cause": "requester_withdrawn",
+                  "at": "2026-10-16T05:02:30.000Z",
+                  "command_id": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "run-status-flow-stopped-by-a-child-approved-again",
+      "covers": "run.status",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "f4b",
+          "op": "run.status",
+          "params": {
+            "run_id": "run_01j9f6a0b2c4d6e8f0g2h4j6k8"
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "f4b",
+          "ok": true,
+          "result": {
+            "run": {
+              "run_id": "run_01j9f6a0b2c4d6e8f0g2h4j6k8",
+              "command": {
+                "id": "7f3a2e4c-9d5b-4a1c-8e8f-3b4c5d6e7f80",
+                "root": "personal",
+                "name": "tidy-folder", "title": "Tidy a folder"
+              },
+              "requested_by": {
+                "kind": "principal",
+                "principal_id": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+                "principal_name": "cli",
+                "principal_kind": "cli",
+                "schedule_id": null,
+                "verification_id": null
+              },
+              "request_id": null,
+              "state": "running",
+              "requested_at": "2026-10-16T05:00:00.000Z",
+              "started_at": "2026-10-16T05:00:00.100Z",
+              "ended_at": null,
+              "full_file_revision": "sha256:0f3b7c2e9a4d6b1c8e5f2a7d4c9b6e3f1a8d5c2b7e4f9a6d3c0b8e5f2a7d4c91",
+              "executable_digest": "sha256:c2b7e4f9a6d3c0b81a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c",
+              "inputs": {
+                "folder": "/Users/example/Downloads"
+              },
+              "process_outcome": null,
+              "task_outcome": null,
+              "rejection": null,
+              "cancellation": {
+                "requested_at": "2026-10-16T05:04:00.000Z",
+                "principal_id": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+                "before_dispatch": false
+              },
+              "last_output_seq": 0,
+              "bash_version": null,
+              "state_started_empty": null,
+              "environment": null,
+              "policy": "allow_scoped",
+              "working_directory": null,
+              "accepted_exit_codes": null,
+              "timeout_seconds": 3600,
+              "admission": {
+                "generation": 5,
+                "recorded_at": "2026-10-14T18:50:00.000Z"
+              },
+              "scope_kind": "exact",
+              "confirmation": null,
+              "payloads": {
+                "removed_at": null,
+                "kept_until": null
+              },
+              "flow": {
+                "deadline_at": "2026-10-16T06:00:00.100Z",
+                "continued_past_failure": null,
+                "requester_withdrawn_at": null,
+                "stop": {
+                  "cause": "new_generation",
+                  "at": "2026-10-16T05:01:10.000Z",
+                  "command_id": "b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d5e"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "run-status-detached-run",
+      "covers": "run.status",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "f5",
+          "op": "run.status",
+          "params": {
+            "run_id": "run_01j9f2c0d2e4f6g8h0j2k4m6n8"
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "f5",
+          "ok": true,
+          "result": {
+            "run": {
+              "run_id": "run_01j9f2c0d2e4f6g8h0j2k4m6n8",
+              "command": {
+                "id": "9e8d7c6b-5a49-4382-8170-6f5e4d3c2b1a",
+                "root": "work",
+                "name": "fix-issue", "title": "Fix an issue"
+              },
+              "requested_by": {
+                "kind": "flow",
+                "principal_id": null,
+                "principal_name": null,
+                "principal_kind": null,
+                "schedule_id": null,
+                "verification_id": null
+              },
+              "request_id": null,
+              "state": "running",
+              "requested_at": "2026-10-15T06:00:00.000Z",
+              "started_at": "2026-10-15T06:00:01.000Z",
+              "ended_at": null,
+              "full_file_revision": "sha256:0f3b7c2e9a4d6b1c8e5f2a7d4c9b6e3f1a8d5c2b7e4f9a6d3c0b8e5f2a7d4c91",
+              "executable_digest": "sha256:c2b7e4f9a6d3c0b81a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c",
+              "inputs": {},
+              "process_outcome": null,
+              "task_outcome": null,
+              "rejection": null,
+              "cancellation": null,
+              "last_output_seq": 5,
+              "bash_version": "5.3.3",
+              "state_started_empty": false,
+              "environment": [
+                {
+                  "name": "HOME",
+                  "source": "baseline"
+                }
+              ],
+              "policy": "allow_scoped",
+              "working_directory": "/Users/example",
+              "accepted_exit_codes": [
+                0
+              ],
+              "timeout_seconds": 3600,
+              "admission": {
+                "generation": 3,
+                "recorded_at": "2026-10-14T18:00:00.000Z"
+              },
+              "scope_kind": "mixed",
+              "confirmation": null,
+              "payloads": {
+                "removed_at": null,
+                "kept_until": null
+              },
+              "parent": {
+                "run_id": "run_01j9f2a0b2c4d6e8f0g2h4j6k8",
+                "step": "hand_off",
+                "items": [
+                  0
+                ],
+                "attempt": 1,
+                "claim": 1,
+                "detached": true,
+                "stopped_by": null
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "run-status-taken-from-an-offer",
+      "covers": "run.status",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "f6",
+          "op": "run.status",
+          "params": {
+            "run_id": "run_01j9f3a0b2c4d6e8f0g2h4j6k8"
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "f6",
+          "ok": true,
+          "result": {
+            "run": {
+              "run_id": "run_01j9f3a0b2c4d6e8f0g2h4j6k8",
+              "command": {
+                "id": "c2d3e4f5-a6b7-4c8d-9e0f-1a2b3c4d5e6f",
+                "root": "personal",
+                "name": "remove-files", "title": "Remove files"
+              },
+              "requested_by": {
+                "kind": "principal",
+                "principal_id": "prn_01j8x3a0a2b4c6d8e0f2g4h6j8",
+                "principal_name": "app",
+                "principal_kind": "app",
+                "schedule_id": null,
+                "verification_id": null
+              },
+              "request_id": null,
+              "state": "succeeded",
+              "requested_at": "2026-10-15T06:00:00.000Z",
+              "started_at": "2026-10-15T06:00:01.000Z",
+              "ended_at": "2026-10-15T06:00:02.200Z",
+              "full_file_revision": "sha256:0f3b7c2e9a4d6b1c8e5f2a7d4c9b6e3f1a8d5c2b7e4f9a6d3c0b8e5f2a7d4c91",
+              "executable_digest": "sha256:c2b7e4f9a6d3c0b81a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c",
+              "inputs": {
+                "files": [
+                  "/Users/example/Downloads/a.log"
+                ],
+                "count": 1
+              },
+              "process_outcome": {
+                "exit_code": 0,
+                "signal": null,
+                "spawn_error": null,
+                "duration_ms": 1200,
+                "stdout": {
+                  "captured_bytes": 40,
+                  "total_bytes": 40,
+                  "truncated": false
+                },
+                "stderr": {
+                  "captured_bytes": 0,
+                  "total_bytes": 0,
+                  "truncated": false
+                }
+              },
+              "task_outcome": {
+                "status": "complete",
+                "result_file": "valid"
+              },
+              "rejection": null,
+              "cancellation": null,
+              "last_output_seq": 2,
+              "bash_version": "5.3.3",
+              "state_started_empty": false,
+              "environment": [
+                {
+                  "name": "HOME",
+                  "source": "baseline"
+                }
+              ],
+              "policy": "confirm",
+              "working_directory": "/Users/example",
+              "accepted_exit_codes": [
+                0
+              ],
+              "timeout_seconds": 300,
+              "admission": {
+                "generation": 3,
+                "recorded_at": "2026-10-14T18:00:00.000Z"
+              },
+              "scope_kind": null,
+              "confirmation": {
+                "policy": "confirm",
+                "state": "used",
+                "created_at": "2026-10-15T09:10:00.000Z",
+                "expires_at": "2026-10-15T09:15:00.000Z",
+                "answered_at": "2026-10-15T09:10:20.000Z"
+              },
+              "payloads": {
+                "removed_at": null,
+                "kept_until": "2026-11-14T06:00:02.200Z"
+              },
+              "offer": {
+                "offer_id": "ofr_01j9f1e0f2g4h6j8k0m2n4p6q8",
+                "run_id": "run_01j9f1a0b2c4d6e8f0g2h4j6k8",
+                "step": "remove",
+                "items": []
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "run-cancel-a-step",
+      "covers": "run.cancel",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "f7",
+          "op": "run.cancel",
+          "params": {
+            "run_id": "run_01j9f2a0b2c4d6e8f0g2h4j6k8",
+            "step": "fix",
+            "items": null
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "f7",
+          "ok": true,
+          "result": {
+            "run_id": "run_01j9f2a0b2c4d6e8f0g2h4j6k8",
+            "state": "running",
+            "cancel": "requested",
+            "before_dispatch": null,
+            "step_runs": [
+              {
+                "run_id": "run_01j9f4b0c2d4e6f8g0h2j4k6m8",
+                "state": "running",
+                "cancel": "requested",
+                "before_dispatch": false
+              },
+              {
+                "run_id": "run_01j9f4c0d2e4f6g8h0j2k4m6n8",
+                "state": "cancelled",
+                "cancel": "requested",
+                "before_dispatch": true
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "run-cancel-a-parked-step",
+      "covers": "run.cancel",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "f8",
+          "op": "run.cancel",
+          "params": {
+            "run_id": "run_01j9f2a0b2c4d6e8f0g2h4j6k8",
+            "step": "approve_release",
+            "items": null
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "f8",
+          "ok": true,
+          "result": {
+            "run_id": "run_01j9f2a0b2c4d6e8f0g2h4j6k8",
+            "state": "running",
+            "cancel": "not_needed",
+            "before_dispatch": null,
+            "step_runs": []
+          }
+        }
+      }
+    },
+    {
+      "name": "run-cancel-items-without-a-step",
+      "covers": "run.cancel",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "f9",
+          "op": "run.cancel",
+          "params": {
+            "run_id": "run_01j9f2a0b2c4d6e8f0g2h4j6k8",
+            "step": null,
+            "items": [
+              0
+            ]
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "f9",
+          "ok": false,
+          "error": {
+            "code": "invalid_params",
+            "message": "items needs a step.",
+            "field": "/params/items",
+            "spans": [],
+            "diagnostics": [],
+            "retryable": false,
+            "next_step": {
+              "action": "fix_request",
+              "text": "Correct the request.",
+              "command": null
+            },
+            "details": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "result-get-flow-run",
+      "covers": "result.get",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "f10",
+          "op": "result.get",
+          "params": {
+            "run_id": "run_01j9f1a0b2c4d6e8f0g2h4j6k8"
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "f10",
+          "ok": true,
+          "result": {
+            "run_id": "run_01j9f1a0b2c4d6e8f0g2h4j6k8",
+            "state": "succeeded",
+            "process_outcome": null,
+            "task_outcome": {
+              "status": "complete",
+              "result_file": "composed",
+              "outputs_accepted": true
+            },
+            "result": null,
+            "result_diagnostics": [],
+            "flow_result": {
+              "overcoil_flow_result": 1,
+              "state": "succeeded",
+              "continued_past_failure": false,
+              "result_step": "scan",
+              "task_status": "complete",
+              "summary": "12 old files",
+              "links": [],
+              "outputs": {
+                "old_files": 12
+              },
+              "steps": {
+                "scan": {
+                  "settled": "ran",
+                  "failed": false,
+                  "run_state": "succeeded",
+                  "task_status": "complete",
+                  "inputs": {
+                    "folder": "/Users/example/Downloads",
+                    "min_age_days": 30,
+                    "kinds": [
+                      "log",
+                      "tmp"
+                    ]
+                  },
+                  "items": null
+                },
+                "archive": {
+                  "settled": "ran",
+                  "failed": false,
+                  "run_state": "succeeded",
+                  "task_status": "complete",
+                  "inputs": {
+                    "files": [
+                      "/Users/example/Downloads/a.log"
+                    ]
+                  },
+                  "items": null
+                },
+                "remove": {
+                  "settled": "offered",
+                  "failed": false,
+                  "run_state": null,
+                  "task_status": null,
+                  "inputs": {
+                    "files": [
+                      "/Users/example/Downloads/a.log"
+                    ],
+                    "count": 12
+                  },
+                  "items": null
+                },
+                "note": {
+                  "settled": "ran",
+                  "failed": false,
+                  "run_state": "succeeded",
+                  "task_status": null,
+                  "inputs": {
+                    "word": "done"
+                  },
+                  "items": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "result-get-outputs-refused",
+      "covers": "result.get",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "f11",
+          "op": "result.get",
+          "params": {
+            "run_id": "run_01j9f1b0c2d4e6f8g0h2j4k6m8"
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "f11",
+          "ok": true,
+          "result": {
+            "run_id": "run_01j9f1b0c2d4e6f8g0h2j4k6m8",
+            "state": "succeeded",
+            "process_outcome": {
+              "exit_code": 0,
+              "signal": null,
+              "spawn_error": null,
+              "duration_ms": 1200,
+              "stdout": {
+                "captured_bytes": 40,
+                "total_bytes": 40,
+                "truncated": false
+              },
+              "stderr": {
+                "captured_bytes": 0,
+                "total_bytes": 0,
+                "truncated": false
+              }
+            },
+            "task_outcome": {
+              "status": "failed",
+              "result_file": "valid",
+              "outputs_accepted": false
+            },
+            "result": {
+              "overcoil_result": 3,
+              "status": "complete",
+              "summary": "12 old files",
+              "deliverables": [],
+              "checks": [],
+              "findings": [],
+              "links": [],
+              "outputs": null
+            },
+            "result_diagnostics": [
+              {
+                "code": "outputs_invalid",
+                "severity": "error",
+                "field": "/outputs/count",
+                "message": "count must be an integer.",
+                "spans": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "run-watch-flow-run",
+      "covers": "run.watch",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "f12",
+          "op": "run.watch",
+          "params": {
+            "run_id": "run_01j9f1a0b2c4d6e8f0g2h4j6k8",
+            "after_seq": 0,
+            "include_output": true
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "f12",
+          "ok": true,
+          "result": {
+            "subscription_id": "sub_01j9f1f0g2h4j6k8m0n2p4q6r8",
+            "state": "running"
+          }
+        },
+        "events": [
+          {
+            "protocol": 1,
+            "type": "event",
+            "subscription": "sub_01j9f1f0g2h4j6k8m0n2p4q6r8",
+            "seq": 1,
+            "event": "run.step",
+            "data": {
+              "run_id": "run_01j9f1a0b2c4d6e8f0g2h4j6k8",
+              "row": {
+                "step": "archive",
+                "kind": "call",
+                "items": [],
+                "item_label": null,
+                "fans_out": false,
+                "lane": "settled",
+                "waiting": null,
+                "settled": "ran",
+                "reason": null,
+                "failed": false,
+                "run_id": "run_01j9f1c0d2e4f6g8h0j2k4m6n8",
+                "run_state": "succeeded",
+                "task_status": "complete",
+                "attempts": [
+                  {
+                    "attempt": 1,
+                    "claim": 1,
+                    "run_id": "run_01j9f1c0d2e4f6g8h0j2k4m6n8",
+                    "state": "succeeded",
+                    "started_at": "2026-10-15T06:01:00.000Z",
+                    "ended_at": "2026-10-15T06:03:00.000Z",
+                    "until_held": null
+                  }
+                ],
+                "offer_id": null,
+                "offer_state": null,
+                "handed_off_run_id": null,
+                "duplicate_of": null,
+                "began_at": "2026-10-15T06:00:59.000Z",
+                "settled_at": "2026-10-15T06:03:00.050Z"
+              }
+            }
+          },
+          {
+            "protocol": 1,
+            "type": "event",
+            "subscription": "sub_01j9f1f0g2h4j6k8m0n2p4q6r8",
+            "seq": 2,
+            "event": "run.step",
+            "data": {
+              "run_id": "run_01j9f1a0b2c4d6e8f0g2h4j6k8",
+              "row": {
+                "step": "remove",
+                "kind": "call",
+                "items": [],
+                "item_label": null,
+                "fans_out": false,
+                "lane": "settled",
+                "waiting": null,
+                "settled": "offered",
+                "reason": "person_offer",
+                "failed": false,
+                "run_id": null,
+                "run_state": null,
+                "task_status": null,
+                "attempts": [],
+                "offer_id": "ofr_01j9f1e0f2g4h6j8k0m2n4p6q8",
+                "offer_state": "open",
+                "handed_off_run_id": null,
+                "duplicate_of": null,
+                "began_at": "2026-10-15T06:03:00.100Z",
+                "settled_at": "2026-10-15T06:03:00.100Z"
+              }
+            }
+          },
+          {
+            "protocol": 1,
+            "type": "event",
+            "subscription": "sub_01j9f1f0g2h4j6k8m0n2p4q6r8",
+            "seq": 3,
+            "event": "run.step",
+            "data": {
+              "run_id": "run_01j9f1a0b2c4d6e8f0g2h4j6k8",
+              "row": {
+                "step": "note",
+                "kind": "call",
+                "items": [],
+                "item_label": null,
+                "fans_out": false,
+                "lane": "settled",
+                "waiting": null,
+                "settled": "ran",
+                "reason": null,
+                "failed": false,
+                "run_id": "run_01j9f1d0e2f4g6h8j0k2m4n6p8",
+                "run_state": "succeeded",
+                "task_status": null,
+                "attempts": [
+                  {
+                    "attempt": 1,
+                    "claim": 1,
+                    "run_id": "run_01j9f1d0e2f4g6h8j0k2m4n6p8",
+                    "state": "succeeded",
+                    "started_at": "2026-10-15T06:03:01.000Z",
+                    "ended_at": "2026-10-15T06:04:09.000Z",
+                    "until_held": null
+                  }
+                ],
+                "offer_id": null,
+                "offer_state": null,
+                "handed_off_run_id": null,
+                "duplicate_of": null,
+                "began_at": "2026-10-15T06:03:00.200Z",
+                "settled_at": "2026-10-15T06:04:09.900Z"
+              }
+            }
+          },
+          {
+            "protocol": 1,
+            "type": "event",
+            "subscription": "sub_01j9f1f0g2h4j6k8m0n2p4q6r8",
+            "seq": 4,
+            "event": "run.state",
+            "data": {
+              "run_id": "run_01j9f1a0b2c4d6e8f0g2h4j6k8",
+              "command_id": "7f3a2e4c-9d5b-4a1c-8e8f-3b4c5d6e7f80",
+              "state": "succeeded",
+              "at": "2026-10-15T06:04:10.000Z",
+              "rejection": null
+            }
+          },
+          {
+            "protocol": 1,
+            "type": "event",
+            "subscription": "sub_01j9f1f0g2h4j6k8m0n2p4q6r8",
+            "seq": 5,
+            "event": "run.ended",
+            "data": {
+              "run_id": "run_01j9f1a0b2c4d6e8f0g2h4j6k8",
+              "state": "succeeded",
+              "process_outcome": null,
+              "task_outcome": {
+                "status": "complete",
+                "result_file": "composed",
+                "outputs_accepted": true
+              }
+            }
+          },
+          {
+            "protocol": 1,
+            "type": "event",
+            "subscription": "sub_01j9f1f0g2h4j6k8m0n2p4q6r8",
+            "seq": 6,
+            "event": "subscription.ended",
+            "data": {
+              "reason": "completed"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "run-preview-flow",
+      "covers": "run.preview",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "f13",
+          "op": "run.preview",
+          "params": {
+            "command": "personal/tidy-folder",
+            "inputs": {
+              "folder": "/Users/example/Downloads"
+            },
+            "expected_schema_digest": "sha256:e5f2a7d4c9b6e3f10f3b7c2e9a4d6b1c8d5c2b7e4f9a6d3c0b8e5f2a7d4c91a8"
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "f13",
+          "ok": true,
+          "result": {
+            "simulated": false,
+            "command": {
+              "id": "7f3a2e4c-9d5b-4a1c-8e8f-3b4c5d6e7f80",
+              "root": "personal",
+              "name": "tidy-folder",
+              "full_file_revision": "sha256:0f3b7c2e9a4d6b1c8e5f2a7d4c9b6e3f1a8d5c2b7e4f9a6d3c0b8e5f2a7d4c91",
+              "executable_digest": "sha256:c2b7e4f9a6d3c0b81a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c",
+              "schema_digest": "sha256:e5f2a7d4c9b6e3f10f3b7c2e9a4d6b1c8d5c2b7e4f9a6d3c0b8e5f2a7d4c91a8"
+            },
+            "authored": {
+              "title": "Tidy a folder",
+              "risk": "low"
+            },
+            "inputs": {
+              "folder": "/Users/example/Downloads",
+              "min_age_days": 30
+            },
+            "resolved": {
+              "runner": "flow",
+              "cwd": null,
+              "executable": null,
+              "argv": [],
+              "environment": [],
+              "profiles": [],
+              "timeout_seconds": 3600
+            },
+            "unresolved": [],
+            "gates": [
+              {
+                "gate": "valid_definition",
+                "status": "pass",
+                "code": null,
+                "details": null
+              },
+              {
+                "gate": "integrity",
+                "status": "pass",
+                "code": null,
+                "details": null
+              },
+              {
+                "gate": "admission",
+                "status": "pass",
+                "code": null,
+                "details": null
+              },
+              {
+                "gate": "enabled",
+                "status": "pass",
+                "code": null,
+                "details": null
+              },
+              {
+                "gate": "caller",
+                "status": "pass",
+                "code": null,
+                "details": null
+              },
+              {
+                "gate": "invocation",
+                "status": "unknown",
+                "code": null,
+                "details": null
+              }
+            ],
+            "invocation_fingerprint": "9d2a000000000000000000000000000000000000000000000000000000000000",
+            "confirmation": "touch_id",
+            "flow": {
+              "steps": [
+                {
+                  "step": "scan",
+                  "kind": "call",
+                  "scope": null,
+                  "child": {
+                    "command_id": "5d1e0c2a-7b3f-4e9a-8c6d-1f2e3a4b5c6d",
+                    "kind": "command",
+                    "name": "list-old-files"
+                  },
+                  "follows": [],
+                  "conditional": false,
+                  "always": false,
+                  "person": null,
+                  "for_each": null,
+                  "poll": false,
+                  "retry": false,
+                  "detach": null,
+                  "offer_seconds": null,
+                  "inputs": {
+                    "folder": {
+                      "bound": "now",
+                      "value": "/Users/example/Downloads"
+                    },
+                    "min_age_days": {
+                      "bound": "now",
+                      "value": 30
+                    },
+                    "kinds": {
+                      "bound": "now",
+                      "value": [
+                        "log",
+                        "tmp"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "step": "archive",
+                  "kind": "call",
+                  "scope": null,
+                  "child": {
+                    "command_id": "b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d5e",
+                    "kind": "command",
+                    "name": "archive-files"
+                  },
+                  "follows": [
+                    "scan"
+                  ],
+                  "conditional": true,
+                  "always": false,
+                  "person": null,
+                  "for_each": null,
+                  "poll": false,
+                  "retry": false,
+                  "detach": null,
+                  "offer_seconds": null,
+                  "inputs": {
+                    "files": {
+                      "bound": "run_time",
+                      "from": "output",
+                      "schema": {
+                        "type": "array",
+                        "maxItems": 500,
+                        "items": {
+                          "type": "string",
+                          "maxLength": 1024
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "step": "remove",
+                  "kind": "call",
+                  "scope": null,
+                  "child": {
+                    "command_id": "c2d3e4f5-a6b7-4c8d-9e0f-1a2b3c4d5e6f",
+                    "kind": "command",
+                    "name": "remove-files"
+                  },
+                  "follows": [
+                    "archive"
+                  ],
+                  "conditional": true,
+                  "always": false,
+                  "person": "offer",
+                  "for_each": null,
+                  "poll": false,
+                  "retry": false,
+                  "detach": null,
+                  "offer_seconds": 86400,
+                  "inputs": {
+                    "files": {
+                      "bound": "run_time",
+                      "from": "output",
+                      "schema": {
+                        "type": "array",
+                        "maxItems": 500,
+                        "items": {
+                          "type": "string",
+                          "maxLength": 1024
+                        }
+                      }
+                    },
+                    "count": {
+                      "bound": "run_time",
+                      "from": "output",
+                      "schema": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    }
+                  }
+                },
+                {
+                  "step": "note",
+                  "kind": "call",
+                  "scope": null,
+                  "child": {
+                    "command_id": "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d",
+                    "kind": "command",
+                    "name": "base-command"
+                  },
+                  "follows": [
+                    "remove"
+                  ],
+                  "conditional": false,
+                  "always": true,
+                  "person": null,
+                  "for_each": null,
+                  "poll": false,
+                  "retry": false,
+                  "detach": null,
+                  "offer_seconds": null,
+                  "inputs": {
+                    "word": {
+                      "bound": "now",
+                      "value": "done"
+                    }
+                  }
+                }
+              ],
+              "truncated": false,
+              "omitted": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "run-request-json-input",
+      "covers": "run.request",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "f14",
+          "op": "run.request",
+          "params": {
+            "command": "5d1e0c2a-7b3f-4e9a-8c6d-1f2e3a4b5c6d",
+            "inputs": {
+              "folder": "/Users/example/Downloads",
+              "kinds": [
+                "log",
+                "cache"
+              ]
+            },
+            "expected_schema_digest": "sha256:4c9b6e3f1a8d5c2b0f3b7c2e9a4d6b1c8e5f2a7d7e4f9a6d3c0b8e5f2a7d4c91"
+          },
+          "request_id": "3c8e1a5f-7b2d-4e9c-8a6f-1d3b5e7c9a20"
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "f14",
+          "ok": true,
+          "request_id": "3c8e1a5f-7b2d-4e9c-8a6f-1d3b5e7c9a20",
+          "deduplicated": false,
+          "result": {
+            "run_id": "run_01j9f1b0c2d4e6f8g0h2j4k6m8",
+            "state": "queued",
+            "command": {
+              "id": "5d1e0c2a-7b3f-4e9a-8c6d-1f2e3a4b5c6d",
+              "root": "personal",
+              "name": "list-old-files", "title": "List old files"
+            },
+            "requested_at": "2026-10-15T06:00:00.000Z",
+            "confirmation_expires_at": null
+          }
+        }
+      }
+    },
+    {
+      "name": "run-request-json-input-against-its-schema",
+      "covers": "run.request",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "f15",
+          "op": "run.request",
+          "params": {
+            "command": "5d1e0c2a-7b3f-4e9a-8c6d-1f2e3a4b5c6d",
+            "inputs": {
+              "folder": "/Users/example/Downloads",
+              "kinds": [
+                "log",
+                "zip"
+              ]
+            },
+            "expected_schema_digest": "sha256:4c9b6e3f1a8d5c2b0f3b7c2e9a4d6b1c8e5f2a7d7e4f9a6d3c0b8e5f2a7d4c91"
+          },
+          "request_id": "8f1d3b5e-7c9a-4e20-9c8e-1a5f7b2d4e6c"
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "f15",
+          "ok": false,
+          "error": {
+            "code": "invalid_input",
+            "message": "kinds isn’t valid against its schema.",
+            "field": "/params/inputs/kinds",
+            "spans": [],
+            "diagnostics": [],
+            "retryable": false,
+            "next_step": {
+              "action": "supply_inputs",
+              "text": "Correct the inputs.",
+              "command": null
+            },
+            "details": {
+              "constraint": "schema"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "command-graph",
+      "covers": "command.graph",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "f16",
+          "op": "command.graph",
+          "params": {
+            "command": "personal/tidy-folder"
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "f16",
+          "ok": true,
+          "result": {
+            "command": {
+              "id": "7f3a2e4c-9d5b-4a1c-8e8f-3b4c5d6e7f80",
+              "root": "personal",
+              "name": "tidy-folder", "title": "Tidy a folder"
+            },
+            "full_file_revision": "sha256:0f3b7c2e9a4d6b1c8e5f2a7d4c9b6e3f1a8d5c2b7e4f9a6d3c0b8e5f2a7d4c91",
+            "executable_digest": "sha256:c2b7e4f9a6d3c0b81a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c",
+            "flow": {
+              "steps": [
+                {
+                  "id": "scan",
+                  "command": {
+                    "id": "5d1e0c2a-7b3f-4e9a-8c6d-1f2e3a4b5c6d",
+                    "name": "list-old-files"
+                  },
+                  "inputs": {
+                    "folder": {
+                      "input": "folder"
+                    },
+                    "min_age_days": {
+                      "input": "min_age_days"
+                    },
+                    "kinds": [
+                      "log",
+                      "tmp"
+                    ]
+                  }
+                },
+                {
+                  "id": "archive",
+                  "when": {
+                    "step": "scan",
+                    "assert": {
+                      "check": "count",
+                      "path": "/files",
+                      "min": 1
+                    }
+                  },
+                  "command": {
+                    "id": "b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d5e",
+                    "name": "archive-files"
+                  },
+                  "inputs": {
+                    "files": {
+                      "from": "scan",
+                      "output": "/files"
+                    }
+                  }
+                },
+                {
+                  "id": "remove",
+                  "needs": [
+                    "archive"
+                  ],
+                  "command": {
+                    "id": "c2d3e4f5-a6b7-4c8d-9e0f-1a2b3c4d5e6f",
+                    "name": "remove-files"
+                  },
+                  "inputs": {
+                    "files": {
+                      "from": "scan",
+                      "output": "/files"
+                    },
+                    "count": {
+                      "from": "scan",
+                      "output": "/count"
+                    }
+                  },
+                  "person": "offer"
+                },
+                {
+                  "id": "note",
+                  "always": true,
+                  "command": {
+                    "id": "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d",
+                    "name": "base-command"
+                  },
+                  "inputs": {
+                    "word": "done"
+                  }
+                }
+              ],
+              "outputs": {
+                "old_files": {
+                  "from": "scan",
+                  "output": "/count"
+                }
+              },
+              "result": "scan",
+              "keep": [
+                "scan",
+                "archive"
+              ]
+            },
+            "steps": [
+              {
+                "step": "scan",
+                "kind": "call",
+                "scope": null,
+                "child": "5d1e0c2a-7b3f-4e9a-8c6d-1f2e3a4b5c6d",
+                "follows": [],
+                "always": false,
+                "detached": false
+              },
+              {
+                "step": "archive",
+                "kind": "call",
+                "scope": null,
+                "child": "b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d5e",
+                "follows": [
+                  "scan"
+                ],
+                "always": false,
+                "detached": false
+              },
+              {
+                "step": "remove",
+                "kind": "call",
+                "scope": null,
+                "child": "c2d3e4f5-a6b7-4c8d-9e0f-1a2b3c4d5e6f",
+                "follows": [
+                  "archive"
+                ],
+                "always": false,
+                "detached": false
+              },
+              {
+                "step": "note",
+                "kind": "call",
+                "scope": null,
+                "child": "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d",
+                "follows": [
+                  "remove"
+                ],
+                "always": true,
+                "detached": false
+              }
+            ],
+            "children": [
+              {
+                "command_id": "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d",
+                "kind": "command",
+                "resolved": true,
+                "name": "base-command",
+                "title": "Base command",
+                "risk": "low",
+                "review_state": "approved",
+                "agent_routine": false,
+                "pin": {
+                  "generation": 1,
+                  "executable_digest": "sha256:c2b7e4f9a6d3c0b81a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c",
+                  "holds": true
+                }
+              },
+              {
+                "command_id": "5d1e0c2a-7b3f-4e9a-8c6d-1f2e3a4b5c6d",
+                "kind": "command",
+                "resolved": true,
+                "name": "list-old-files",
+                "title": "List old files",
+                "risk": "low",
+                "review_state": "approved",
+                "agent_routine": false,
+                "pin": {
+                  "generation": 2,
+                  "executable_digest": "sha256:c2b7e4f9a6d3c0b81a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c",
+                  "holds": true
+                }
+              },
+              {
+                "command_id": "b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d5e",
+                "kind": "command",
+                "resolved": true,
+                "name": "archive-files",
+                "title": "Archive files",
+                "risk": "low",
+                "review_state": "approved",
+                "agent_routine": false,
+                "pin": {
+                  "generation": 1,
+                  "executable_digest": "sha256:c2b7e4f9a6d3c0b81a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c",
+                  "holds": true
+                }
+              },
+              {
+                "command_id": "c2d3e4f5-a6b7-4c8d-9e0f-1a2b3c4d5e6f",
+                "kind": "command",
+                "resolved": true,
+                "name": "remove-files",
+                "title": "Remove files",
+                "risk": "destructive",
+                "review_state": "approved",
+                "agent_routine": false,
+                "pin": {
+                  "generation": 4,
+                  "executable_digest": "sha256:c2b7e4f9a6d3c0b81a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c",
+                  "holds": false
+                }
+              }
+            ],
+            "edges": [
+              {
+                "from": "scan",
+                "to": "archive",
+                "via": "condition",
+                "field": "/steps/1/when",
+                "agent_fed": false
+              },
+              {
+                "from": "scan",
+                "to": "archive",
+                "via": "binding",
+                "field": "/steps/1/inputs/files",
+                "agent_fed": false
+              },
+              {
+                "from": "scan",
+                "to": "remove",
+                "via": "binding",
+                "field": "/steps/2/inputs/files",
+                "agent_fed": false
+              },
+              {
+                "from": "scan",
+                "to": "remove",
+                "via": "binding",
+                "field": "/steps/2/inputs/count",
+                "agent_fed": false
+              },
+              {
+                "from": "scan",
+                "to": null,
+                "via": "output",
+                "field": "/outputs/old_files",
+                "agent_fed": false
+              }
+            ],
+            "scratch": [
+              "scan",
+              "archive",
+              "remove",
+              "note"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "command-graph-of-a-command",
+      "covers": "command.graph",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "f17",
+          "op": "command.graph",
+          "params": {
+            "command": "personal/list-old-files"
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "f17",
+          "ok": false,
+          "error": {
+            "code": "invalid_params",
+            "message": "list-old-files is not a flow.",
+            "field": "/params/command",
+            "spans": [],
+            "diagnostics": [],
+            "retryable": false,
+            "next_step": {
+              "action": "fix_request",
+              "text": "Correct the request.",
+              "command": null
+            },
+            "details": {
+              "reason": "not_a_flow"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "command-show-flow",
+      "covers": "command.show",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "f15a",
+          "op": "command.show",
+          "params": {
+            "command": "personal/tidy-folder"
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "f15a",
+          "ok": true,
+          "result": {
+            "id": "7f3a2e4c-9d5b-4a1c-8e8f-3b4c5d6e7f80",
+            "root": "personal",
+            "name": "tidy-folder",
+            "source": {
+              "root": "personal",
+              "path": "tidy-folder.md"
+            },
+            "catalogue_state": "valid",
+            "review_state": "approved",
+            "disabled": false,
+            "allow_parallel_runs": false,
+            "notify_when_finished": false,
+            "state": null,
+            "effective_policy": "confirm",
+            "full_file_revision": "sha256:0f3b7c2e9a4d6b1c8e5f2a7d4c9b6e3f1a8d5c2b7e4f9a6d3c0b8e5f2a7d4c91",
+            "executable_digest": "sha256:c2b7e4f9a6d3c0b81a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c",
+            "schema_digest": "sha256:e5f2a7d4c9b6e3f10f3b7c2e9a4d6b1c8d5c2b7e4f9a6d3c0b8e5f2a7d4c91a8",
+            "approval": {
+              "generation": 1,
+              "recorded_at": "2026-09-14T18:12:00.000Z",
+              "full_file_revision": "sha256:0f3b7c2e9a4d6b1c8e5f2a7d4c9b6e3f1a8d5c2b7e4f9a6d3c0b8e5f2a7d4c91",
+              "executable_digest": "sha256:c2b7e4f9a6d3c0b81a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c",
+              "scope": null,
+              "target": null,
+              "secret_grants": [],
+              "profiles": [],
+              "examples": null,
+              "flow": {
+                "step_grants": [
+                  {
+                    "step": "scan",
+                    "command_id": "5d1e0c2a-7b3f-4e9a-8c6d-1f2e3a4b5c6d",
+                    "policy": "allow_scoped",
+                    "target": null,
+                    "scope": {
+                      "kind": "mixed",
+                      "exact": {
+                        "kinds": [
+                          "log",
+                          "tmp"
+                        ]
+                      },
+                      "any_valid": [
+                        "folder",
+                        "min_age_days"
+                      ]
+                    },
+                    "lies_within": true
+                  },
+                  {
+                    "step": "archive",
+                    "command_id": "b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d5e",
+                    "policy": "allow_scoped",
+                    "target": null,
+                    "scope": {
+                      "kind": "mixed",
+                      "exact": {},
+                      "any_valid": [
+                        "files"
+                      ]
+                    },
+                    "lies_within": true
+                  },
+                  {
+                    "step": "note",
+                    "command_id": "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d",
+                    "policy": "allow_scoped",
+                    "target": null,
+                    "scope": {
+                      "kind": "mixed",
+                      "exact": {
+                        "word": "done"
+                      },
+                      "any_valid": []
+                    },
+                    "lies_within": true
+                  }
+                ],
+                "verdict": {
+                  "effective_risk": "low",
+                  "unattended": {
+                    "eligible": true,
+                    "reasons": []
+                  }
+                }
+              }
+            },
+            "disabled_at": null,
+            "archived_at": null,
+            "buttons": [],
+            "current_revision": {
+              "origin": "managed_write",
+              "principal_id": "prn_01j8x3p0a2b4c6d8e0f2g4h6j8",
+              "observed_at": "2026-09-14T18:10:00.000Z"
+            },
+            "raycast_refusal": null,
+            "key_refusal": {"reason": "button", "parameters": []},
+            "needs_approval": true,
+            "retention": {
+              "artifact_budget_bytes": null,
+              "artifact_max_age_ms": null,
+              "command_id": "7f3a2e4c-9d5b-4a1c-8e8f-3b4c5d6e7f80",
+              "metadata_only": false,
+              "run_max_age_ms": 86400000,
+              "run_max_count": null,
+              "run_max_output_bytes": null
+            },
+            "last_run": null,
+            "examples_revision": null,
+            "changed_since_review": {
+              "behavior": false,
+              "prose": false
+            },
+            "diagnostics": [],
+            "advisories": [],
+            "authored": {
+              "title": "Tidy a folder",
+              "description": "Archives old files in a folder, then removes them once the archive is checked.",
+              "tags": [],
+              "risk": "low",
+              "runner": "flow",
+              "cwd": null,
+              "profiles": [],
+              "env": [],
+              "timeout_seconds": 3600,
+              "success_exit_codes": [],
+              "params": [
+                {
+                  "name": "folder",
+                  "type": "path"
+                },
+                {
+                  "name": "min_age_days",
+                  "type": "integer",
+                  "default": 30,
+                  "min": 1
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "command-dependents",
+      "covers": "command.dependents",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "f18",
+          "op": "command.dependents",
+          "params": {
+            "command": "personal/remove-files",
+            "page": {
+              "limit": 50,
+              "cursor": null
+            }
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "f18",
+          "ok": true,
+          "result": {
+            "command_id": "c2d3e4f5-a6b7-4c8d-9e0f-1a2b3c4d5e6f",
+            "items": [
+              {
+                "flow": {
+                  "id": "7f3a2e4c-9d5b-4a1c-8e8f-3b4c5d6e7f80",
+                  "root": "personal",
+                  "name": "tidy-folder", "title": "Tidy a folder"
+                },
+                "review_state": "needs_review",
+                "steps": [
+                  "remove"
+                ],
+                "pin": {
+                  "generation": 4,
+                  "executable_digest": "sha256:c2b7e4f9a6d3c0b81a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c",
+                  "holds": false
+                },
+                "schedules": [
+                  "sch_01j9a0k9m2p4q6r8s0t2v4w6y8"
+                ]
+              }
+            ],
+            "next_cursor": null
+          }
+        }
+      }
+    },
+    {
+      "name": "offer-list",
+      "covers": "offer.list",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "f19",
+          "op": "offer.list",
+          "params": {
+            "run_id": null,
+            "page": {
+              "limit": 50,
+              "cursor": null
+            }
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "f19",
+          "ok": true,
+          "result": {
+            "items": [
+              {
+                "kind": "waiting_step",
+                "offer_id": null,
+                "run_id": "run_01j9f2a0b2c4d6e8f0g2h4j6k8",
+                "flow": {
+                  "id": "2a7c9e1f-3b5d-4f60-8a2c-4e6f8a0b2c4d",
+                  "root": "work",
+                  "name": "triage-feedback", "title": "Triage feedback"
+                },
+                "step": "approve_release",
+                "items": [],
+                "child": {
+                  "id": "9e8d7c6b-5a49-4382-8170-6f5e4d3c2b1a",
+                  "root": "work",
+                  "name": "fix-issue", "title": "Fix an issue"
+                },
+                "inputs": null,
+                "reason": null,
+                "made_at": "2026-10-15T07:00:40.500Z",
+                "expires_at": "2026-10-15T08:00:40.500Z"
+              },
+              {
+                "kind": "offer",
+                "offer_id": "ofr_01j9f2d0e2f4g6h8j0k2m4n6p8",
+                "run_id": "run_01j9f2a0b2c4d6e8f0g2h4j6k8",
+                "flow": {
+                  "id": "2a7c9e1f-3b5d-4f60-8a2c-4e6f8a0b2c4d",
+                  "root": "work",
+                  "name": "triage-feedback", "title": "Triage feedback"
+                },
+                "step": "hand_off",
+                "items": [
+                  2
+                ],
+                "child": {
+                  "id": "9e8d7c6b-5a49-4382-8170-6f5e4d3c2b1a",
+                  "root": "work",
+                  "name": "fix-issue", "title": "Fix an issue"
+                },
+                "inputs": {
+                  "issue": {
+                    "id": 412,
+                    "title": "Crash"
+                  }
+                },
+                "reason": "daily_cap",
+                "made_at": "2026-10-15T07:00:40.200Z",
+                "expires_at": "2026-10-16T07:00:40.200Z"
+              },
+              {
+                "kind": "offer",
+                "offer_id": "ofr_01j9f1e0f2g4h6j8k0m2n4p6q8",
+                "run_id": "run_01j9f1a0b2c4d6e8f0g2h4j6k8",
+                "flow": {
+                  "id": "7f3a2e4c-9d5b-4a1c-8e8f-3b4c5d6e7f80",
+                  "root": "personal",
+                  "name": "tidy-folder", "title": "Tidy a folder"
+                },
+                "step": "remove",
+                "items": [],
+                "child": {
+                  "id": "c2d3e4f5-a6b7-4c8d-9e0f-1a2b3c4d5e6f",
+                  "root": "personal",
+                  "name": "remove-files", "title": "Remove files"
+                },
+                "inputs": {
+                  "files": [
+                    "/Users/example/Downloads/a.log"
+                  ],
+                  "count": 12
+                },
+                "reason": "person_offer",
+                "made_at": "2026-10-15T06:03:00.100Z",
+                "expires_at": "2026-10-16T06:03:00.100Z"
+              }
+            ],
+            "next_cursor": null
+          }
+        }
+      }
+    },
+    {
+      "name": "schedule-show-flow",
+      "covers": "schedule.show",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "f20",
+          "op": "schedule.show",
+          "params": {
+            "schedule_id": "sch_01j9a0k9m2p4q6r8s0t2v4w6y8"
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "f20",
+          "ok": true,
+          "result": {
+            "schedule_id": "sch_01j9a0k9m2p4q6r8s0t2v4w6y8",
+            "command_id": "7f3a2e4c-9d5b-4a1c-8e8f-3b4c5d6e7f80",
+            "revision": 2,
+            "state": "enabled",
+            "enabled": true,
+            "next_due_at": "2026-10-16T05:00:00.000Z",
+            "last_occurrence": null,
+            "proposed_by": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+            "proposed_at": "2026-10-14T18:30:00.000Z",
+            "enablement_recorded_at": "2026-10-14T19:00:00.000Z",
+            "due_if_enabled_at": null,
+            "schedule": {
+              "overcoil_schedule": 1,
+              "schedule_id": "sch_01j9a0k9m2p4q6r8s0t2v4w6y8",
+              "command_id": "7f3a2e4c-9d5b-4a1c-8e8f-3b4c5d6e7f80",
+              "revision": 2,
+              "state": "enabled",
+              "cause": null,
+              "generation": 5,
+              "timing": {
+                "kind": "daily",
+                "times": [
+                  "07:00"
+                ],
+                "time_zone": "Europe/Belgrade"
+              },
+              "inputs": {
+                "folder": "/Users/example/Downloads"
+              },
+              "missed": {
+                "policy": "skip"
+              },
+              "overlap": "skip_quietly"
+            },
+            "recent_occurrences": [],
+            "admission_generation": 5,
+            "enable_refusal": null,
+            "step_forecasts": [
+              {
+                "step": "scan",
+                "forecast": "unattended",
+                "reason": null
+              },
+              {
+                "step": "archive",
+                "forecast": "unattended",
+                "reason": null
+              },
+              {
+                "step": "remove",
+                "forecast": "offered",
+                "reason": null
+              },
+              {
+                "step": "note",
+                "forecast": "unattended",
+                "reason": null
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "artifact-list-flow-ended",
+      "covers": "artifact.list",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "type": "request",
+          "id": "f22",
+          "op": "artifact.list",
+          "params": {
+            "run_id": "run_01j9f1d0e2f4g6h8j0k2m4n6p8",
+            "page": {
+              "limit": 50,
+              "cursor": null
+            }
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1,
+          "type": "response",
+          "id": "f22",
+          "ok": true,
+          "result": {
+            "items": [
+              {
+                "name": "note.txt",
+                "size": 5,
+                "media_type": "text/plain",
+                "created_at": "2026-10-15T06:04:09.000Z",
+                "expires_at": "2026-11-14T06:04:09.000Z",
+                "removed_at": "2026-10-15T06:04:10.000Z",
+                "removal_reason": "flow_ended"
+              }
+            ],
+            "next_cursor": null
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,321 @@
+{
+  "cases": [
+    {
+      "name": "base-command",
+      "covers": "a minimal argv command; the base file for edits",
+      "input": {"file": "files/base.md"},
+      "revision": "7b782633b257818172fe1a925f1b993a2b4cc05b62510ea520b0bdd0c68d5404",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{},\"format\":1,\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\",\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"argv\",\"source\":\"[\\\"/usr/bin/printf\\\", \\\"%s\\\", {\\\"param\\\": \\\"word\\\"}]\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "f37b13115397c1b616b666e7e574696d7f60596418bf8d31130dfda21594e101",
+      "schema_digest": "335068c7135ee44903d6b1feb42a53d8626ee2d67888a29a3a97aa90b9a35f84",
+      "diagnostics": []
+    },
+    {
+      "name": "weekly-report",
+      "covers": "a bash command with env literals, a secret reference, profiles and parameters",
+      "input": {"file": "files/weekly-report.md"},
+      "revision": "fdcc516663143e188d1046f17e96f068c36c94e19dcb8a33fe39149f1e152fdb",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"reports\",\"workspace\":\"home\"},\"env\":{\"REPORT_FORMAT\":\"markdown\",\"SERVICE_TOKEN\":{\"secret\":\"fake_report_token\"}},\"format\":1,\"id\":\"c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f\",\"params\":[{\"default\":null,\"max\":53,\"min\":1,\"name\":\"week\",\"sensitive\":false,\"type\":\"integer\"},{\"default\":null,\"kind\":\"directory\",\"must_exist\":true,\"name\":\"output\",\"sensitive\":false,\"type\":\"path\"}],\"profiles\":[\"homebrew\",\"ssh\"],\"risk\":\"confirm\",\"run\":{\"runner\":\"bash\",\"source\":\"set -euo pipefail\\nprintf 'week %s into %s\\\\n' \\\"$OC_WEEK\\\" \\\"$OC_OUTPUT\\\"\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":120}",
+      "executable_digest": "77af09d143c38a36ea5aac9632765c595e36e23bc050979a2f354750f543f04e",
+      "schema_digest": "4a93697a13eef3406e42bdb5d23dd1fe138f343c118d26b24792a168595a7148",
+      "diagnostics": []
+    },
+    {
+      "name": "plan-example-argv",
+      "covers": "the example command with an argv block",
+      "input": {"file": "files/plan-example-argv.md"},
+      "revision": "f89683c32b63b41913d45b8551252d5997e68aaed8401f99b74b467ba68643a8",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\".\",\"workspace\":\"home\"},\"env\":{},\"format\":1,\"id\":\"8730cfc7-f70a-4e48-b37f-bff7d321c5e0\",\"params\":[{\"default\":\"Hello from Overcoil\",\"max_length\":200,\"min_length\":0,\"multiline\":false,\"name\":\"message\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"argv\",\"source\":\"[\\\"/usr/bin/printf\\\", \\\"%s\\\\n\\\", {\\\"param\\\": \\\"message\\\"}]\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "7c0f11492e97c19adc77ef1b1a061c3231608960b9b09dba564a4bd3270d3173",
+      "schema_digest": "6a88ff7b9454f30877fe85d833606bd1f606d2d89af1a0bce898a88a66955944",
+      "diagnostics": []
+    },
+    {
+      "name": "plan-example-bash",
+      "covers": "the example command with a bash block",
+      "input": {"file": "files/plan-example-bash.md"},
+      "revision": "f2c80470154b67da1d48c6b5ad80116be79eaad7ad5580633c0ef7e649983afa",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\".\",\"workspace\":\"home\"},\"env\":{},\"format\":1,\"id\":\"8730cfc7-f70a-4e48-b37f-bff7d321c5e0\",\"params\":[{\"default\":\"Hello from Overcoil\",\"max_length\":200,\"min_length\":0,\"multiline\":false,\"name\":\"message\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"bash\",\"source\":\"set -euo pipefail\\nprintf '%s\\\\n' \\\"$OC_MESSAGE\\\"\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "8619da8de828e4551e506bb914618b936c7ca6e211f1ab015008b972293bb44a",
+      "schema_digest": "6a88ff7b9454f30877fe85d833606bd1f606d2d89af1a0bce898a88a66955944",
+      "diagnostics": []
+    },
+    {
+      "name": "every-parameter-type",
+      "covers": "all five parameter types with their optional keys",
+      "input": {"file": "files/every-parameter-type.md"},
+      "revision": "74dd78604957aa1e5e27cb4b9d7d914bf6abfee8a50c8c8ba11278d147523c90",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\".\",\"workspace\":\"home\"},\"env\":{},\"format\":1,\"id\":\"c2a7e0f4-5b1d-4e8a-9f3c-6d2b1a0e9c87\",\"params\":[{\"default\":\"weekly\",\"max_length\":32,\"min_length\":1,\"multiline\":false,\"name\":\"label\",\"pattern\":\"[a-z][a-z0-9-]*\",\"sensitive\":false,\"type\":\"text\"},{\"default\":null,\"max_length\":4096,\"min_length\":0,\"multiline\":true,\"name\":\"notes\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"},{\"default\":\"info\",\"name\":\"level\",\"sensitive\":false,\"type\":\"enum\",\"values\":[\"debug\",\"info\",\"warn\"]},{\"default\":-1,\"max\":100,\"min\":-10,\"name\":\"limit\",\"sensitive\":false,\"type\":\"integer\"},{\"default\":true,\"name\":\"dry_run\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":null,\"kind\":\"file\",\"must_exist\":true,\"name\":\"input_file\",\"sensitive\":false,\"type\":\"path\"},{\"default\":\"out\",\"kind\":\"any\",\"must_exist\":true,\"name\":\"output_dir\",\"sensitive\":false,\"type\":\"path\"}],\"profiles\":[],\"risk\":\"confirm\",\"run\":{\"runner\":\"bash\",\"source\":\"set -euo pipefail\\nprintf 'label=%s level=%s limit=%s dry_run=%s\\\\n' \\\"$OC_LABEL\\\" \\\"$OC_LEVEL\\\" \\\"$OC_LIMIT\\\" \\\"$OC_DRY_RUN\\\"\\nprintf 'input=%s output=%s\\\\n' \\\"$OC_INPUT_FILE\\\" \\\"$OC_OUTPUT_DIR\\\"\\nprintf '%s\\\\n' \\\"$OC_NOTES\\\"\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":60}",
+      "executable_digest": "9e7367144d03f048797bc7cdc64c3ad6f2466b03346163191978f72f37149bcf",
+      "schema_digest": "9d23c5c1a62668b0e1e5b7c628955f4fb30a131401d839087faa97d40c0f9cec",
+      "diagnostics": []
+    },
+    {
+      "name": "agent-cli-in-bash-block",
+      "covers": "an agent CLI called from a bash block; timeout_seconds at its maximum",
+      "input": {"file": "files/agent-cli.md"},
+      "revision": "23d7c3ba5c7cc0d1691f894f52b6617ba52484c02ea858fbaaeeb5bfa344259d",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{},\"format\":1,\"id\":\"d1e0f9a8-b7c6-4d5e-9f4a-3b2c1d0e9f8a\",\"params\":[{\"default\":null,\"kind\":\"directory\",\"must_exist\":true,\"name\":\"logs_dir\",\"sensitive\":false,\"type\":\"path\"}],\"profiles\":[\"claude-code\"],\"risk\":\"confirm\",\"run\":{\"runner\":\"bash\",\"source\":\"set -euo pipefail\\ncd \\\"$OC_LOGS_DIR\\\"\\nclaude -p --output-format json <<'PROMPT' > \\\"$OC_ARTIFACT_DIR/findings.json\\\"\\nList new errors in these log files as JSON.\\nPROMPT\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":3600}",
+      "executable_digest": "3fb7f40d5e2ba40e494f73adf47873f1e929c0db681be71b64414213ecad2291",
+      "schema_digest": "85d061defd9c9f4b540c0843c8b856243ea866e52384657e636655c5cdd6df0f",
+      "diagnostics": []
+    },
+    {
+      "name": "destructive-database-reset-pinned",
+      "covers": "a destructive example pinned to a disposable database",
+      "input": {"file": "files/database-reset.md"},
+      "revision": "363f23f5132d7f389f68359b40a40b17851a14c948247ebab34c5aea5fe7a10c",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{},\"format\":1,\"id\":\"a4b3c2d1-e0f9-4a8b-8c7d-6e5f4a3b2c1d\",\"params\":[],\"profiles\":[\"homebrew\"],\"risk\":\"destructive\",\"run\":{\"runner\":\"bash\",\"source\":\"set -euo pipefail\\nunset PGSERVICE PGSERVICEFILE PGPASSFILE PGDATABASE PGOPTIONS DATABASE_URL\\nexport PGHOST=127.0.0.1\\nexport PGPORT=55432\\nexport PGUSER=overcoil_fixture\\ndropdb --if-exists --host=127.0.0.1 --port=55432 --username=overcoil_fixture overcoil_fixture_disposable\\ncreatedb --host=127.0.0.1 --port=55432 --username=overcoil_fixture overcoil_fixture_disposable\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":120}",
+      "executable_digest": "23a03d1541389741f279556fb0466ca7efce1531d84ecaf652991d863a7895b4",
+      "schema_digest": "d39c23b3e4bc34c5dd6c44b7db585b9ea0e8aff1f49573b56b9cd7677de73184",
+      "diagnostics": []
+    },
+    {
+      "name": "crlf-line-endings",
+      "covers": "CRLF files parse, and the digest equals the LF file's",
+      "input": {"file": "files/crlf.md"},
+      "revision": "a7f54dddf4804ad50538743cc55f27696c8871924e7c6dcef5bd6f995e5c6326",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\".\",\"workspace\":\"home\"},\"env\":{},\"format\":1,\"id\":\"8730cfc7-f70a-4e48-b37f-bff7d321c5e0\",\"params\":[{\"default\":\"Hello from Overcoil\",\"max_length\":200,\"min_length\":0,\"multiline\":false,\"name\":\"message\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"argv\",\"source\":\"[\\\"/usr/bin/printf\\\", \\\"%s\\\\n\\\", {\\\"param\\\": \\\"message\\\"}]\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "7c0f11492e97c19adc77ef1b1a061c3231608960b9b09dba564a4bd3270d3173",
+      "schema_digest": "6a88ff7b9454f30877fe85d833606bd1f606d2d89af1a0bce898a88a66955944",
+      "diagnostics": []
+    },
+    {
+      "name": "mixed-line-endings",
+      "covers": "LF and CRLF mixed in one file",
+      "input": {"file": "files/mixed-line-endings.md"},
+      "revision": "ae03ad4d6c96a2980be3c7eb31b6b605e5ed0b9270bd676a8d8462bc699ced11",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{},\"format\":1,\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\",\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"argv\",\"source\":\"[\\\"/usr/bin/printf\\\", \\\"%s\\\", {\\\"param\\\": \\\"word\\\"}]\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "f37b13115397c1b616b666e7e574696d7f60596418bf8d31130dfda21594e101",
+      "schema_digest": "335068c7135ee44903d6b1feb42a53d8626ee2d67888a29a3a97aa90b9a35f84",
+      "diagnostics": []
+    },
+    {
+      "name": "no-final-newline",
+      "covers": "the last line may have no terminator",
+      "input": {"base": "files/base.md", "edits": [{"replace": "```\n", "with": "```"}]},
+      "revision": "4f2cc41647864fe94c7af22d6deb91435d219681921f6900aa246be898b7daef",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{},\"format\":1,\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\",\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"argv\",\"source\":\"[\\\"/usr/bin/printf\\\", \\\"%s\\\", {\\\"param\\\": \\\"word\\\"}]\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "f37b13115397c1b616b666e7e574696d7f60596418bf8d31130dfda21594e101",
+      "schema_digest": "335068c7135ee44903d6b1feb42a53d8626ee2d67888a29a3a97aa90b9a35f84",
+      "diagnostics": []
+    },
+    {
+      "name": "argv-literals-and-references",
+      "covers": "bare program name, repeated references, literal braces, dollar signs and empty strings",
+      "input": {"base": "files/base.md", "edits": [{"replace": "```argv\n[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n```\n", "with": "```argv\n[\n  \"printf\",\n  \"[%s] [%s] [%s] [%s] [%s]\",\n  {\"param\": \"word\"},\n  {\"param\": \"word\"},\n  \"{{word}}\",\n  \"$HOME\",\n  \"\"\n]\n```\n"}, {"replace": "default: hello", "with": "default: \"\""}]},
+      "revision": "744b340230983f69c1c53d6422e8dbc20fd20e880fc327f50d9d52e46214dbaf",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{},\"format\":1,\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\",\"params\":[{\"default\":\"\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"argv\",\"source\":\"[\\n  \\\"printf\\\",\\n  \\\"[%s] [%s] [%s] [%s] [%s]\\\",\\n  {\\\"param\\\": \\\"word\\\"},\\n  {\\\"param\\\": \\\"word\\\"},\\n  \\\"{{word}}\\\",\\n  \\\"$HOME\\\",\\n  \\\"\\\"\\n]\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "a68e6ea0229145504ff65a4771e782d4d03ef98941c16f573c25a52401d37638",
+      "schema_digest": "621330d67ae5dec790fa6140db6a2c3490d8cf970249d9eee0c4e9b0f35423f1",
+      "diagnostics": []
+    },
+    {
+      "name": "sensitive-parameter-without-default",
+      "covers": "a sensitive parameter declares no default",
+      "input": {"base": "files/base.md", "edits": [{"replace": "    default: hello\n", "with": "    sensitive: true\n"}]},
+      "revision": "21381e7ca1a91371a982fe5a1a5bbc45696916796e558d7097bbc4807eb8aae2",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{},\"format\":1,\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\",\"params\":[{\"default\":null,\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":true,\"type\":\"text\"}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"argv\",\"source\":\"[\\\"/usr/bin/printf\\\", \\\"%s\\\", {\\\"param\\\": \\\"word\\\"}]\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "e74088e27f13e188ce21d67b8580f52d2f161a28a46b8ce0fc5373790d8ae80d",
+      "schema_digest": "2de15c4552bec21a7d79d6b2770a99e703158b22c5ce7d8cfc08dba2f541767d",
+      "diagnostics": []
+    },
+    {
+      "name": "inert-fields-excluded-from-digest",
+      "covers": "description, tags, enabled, aliases, cssclasses and metadata leave the digest unchanged",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\ndescription: |\n  Author text on two lines.\n  Never presented as verified behavior.\ntags: [example, inert]\nenabled: false\naliases: [Base note]\ncssclasses: [wide, wide]\nmetadata:\n  editor: {color: blue, pinned: true, rating: 4.5, missing: null}\n  list: [1, \"two\", {three: 3}]\n"}]},
+      "revision": "6ce742896d991b6fd5eab80b15191fc9617d9b1e31e8c62f4e7079accde5b0d8",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{},\"format\":1,\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\",\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"argv\",\"source\":\"[\\\"/usr/bin/printf\\\", \\\"%s\\\", {\\\"param\\\": \\\"word\\\"}]\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "f37b13115397c1b616b666e7e574696d7f60596418bf8d31130dfda21594e101",
+      "schema_digest": "335068c7135ee44903d6b1feb42a53d8626ee2d67888a29a3a97aa90b9a35f84",
+      "diagnostics": []
+    },
+    {
+      "name": "run-block-long-backtick-fence",
+      "covers": "a longer fence may contain shorter fence lines",
+      "input": {"base": "files/base.md", "edits": [{"replace": "```argv\n[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n```\n", "with": "````bash\ncat <<'EOF'\n```\nnot a fence\n```\nEOF\n````\n"}]},
+      "revision": "25c761b602b6d961d3e9534a0cecc839f508b78b38cead61de1c2b9648765a48",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{},\"format\":1,\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\",\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"bash\",\"source\":\"cat <<'EOF'\\n```\\nnot a fence\\n```\\nEOF\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "4a250435d24fedc23dba1eec7954143f250218ff703ed39c16fda64dbb0fecfa",
+      "schema_digest": "335068c7135ee44903d6b1feb42a53d8626ee2d67888a29a3a97aa90b9a35f84",
+      "diagnostics": []
+    },
+    {
+      "name": "run-block-tilde-fence",
+      "covers": "tilde fences; the fence style is excluded from the digest",
+      "input": {"base": "files/base.md", "edits": [{"replace": "```argv\n[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n```\n", "with": "~~~argv\n[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n~~~\n"}]},
+      "revision": "1a337381ee93aad13176c456256b1c8c2fd084108dd55b1d65fc5600d60dfcd3",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{},\"format\":1,\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\",\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"argv\",\"source\":\"[\\\"/usr/bin/printf\\\", \\\"%s\\\", {\\\"param\\\": \\\"word\\\"}]\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "f37b13115397c1b616b666e7e574696d7f60596418bf8d31130dfda21594e101",
+      "schema_digest": "335068c7135ee44903d6b1feb42a53d8626ee2d67888a29a3a97aa90b9a35f84",
+      "diagnostics": []
+    },
+    {
+      "name": "run-heading-in-containers",
+      "covers": "Run headings in block quotes and lists are documentation; one in a code block is not a heading",
+      "input": {"base": "files/base.md", "edits": [{"replace": "```\n", "with": "```\n\n## Notes\n\nThe Run section ended above.\n"}, {"replace": "Prints one word.\n", "with": "Prints one word.\n\n> ## Run\n> Inside a block quote.\n\n- ## Run\n  Inside a list item.\n\n```text\n## Run\n```\n"}]},
+      "revision": "53ddec3cbf04033d88855b29c670db4723e219a6b999d764ee580ffc388ff32b",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{},\"format\":1,\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\",\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"argv\",\"source\":\"[\\\"/usr/bin/printf\\\", \\\"%s\\\", {\\\"param\\\": \\\"word\\\"}]\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "f37b13115397c1b616b666e7e574696d7f60596418bf8d31130dfda21594e101",
+      "schema_digest": "335068c7135ee44903d6b1feb42a53d8626ee2d67888a29a3a97aa90b9a35f84",
+      "diagnostics": [
+        {"code": "run_heading_ignored", "severity": "warning", "field": null, "span": {"start": 234, "end": 242}},
+        {"code": "run_heading_ignored", "severity": "warning", "field": null, "span": {"start": 268, "end": 276}}
+      ]
+    },
+    {
+      "name": "run-heading-look-alikes",
+      "covers": "setext, closed and indented Run headings warn; other heading text does not",
+      "input": {"base": "files/base.md", "edits": [{"replace": "Prints one word.\n", "with": "Prints one word.\n\nRun\n---\n\n## Run ##\n\n ## Run\n\n## run\n\n## Run it\n"}]},
+      "revision": "f92b994470a9585bc00231d05d3297fca2233a5c0973dadbd3b057984772df1d",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{},\"format\":1,\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\",\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"argv\",\"source\":\"[\\\"/usr/bin/printf\\\", \\\"%s\\\", {\\\"param\\\": \\\"word\\\"}]\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "f37b13115397c1b616b666e7e574696d7f60596418bf8d31130dfda21594e101",
+      "schema_digest": "335068c7135ee44903d6b1feb42a53d8626ee2d67888a29a3a97aa90b9a35f84",
+      "diagnostics": [
+        {"code": "run_heading_ignored", "severity": "warning", "field": null, "span": {"start": 234, "end": 237}},
+        {"code": "run_heading_ignored", "severity": "warning", "field": null, "span": {"start": 243, "end": 252}},
+        {"code": "run_heading_ignored", "severity": "warning", "field": null, "span": {"start": 254, "end": 261}}
+      ]
+    },
+    {
+      "name": "unicode-without-normalization",
+      "covers": "title at 80 scalar values; composed and decomposed strings stay distinct",
+      "input": {"base": "files/base.md", "edits": [{"replace": "title: Base command", "with": "title: \"\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\ud800\udf48\""}, {"replace": "  - name: word\n    type: text\n    default: hello\n", "with": "  - name: word\n    type: enum\n    values: [\"\u00e9\", \"e\u0301\"]\n    default: \"e\u0301\"\n"}]},
+      "revision": "c10592999555e9e60628497e7b4ec4583b0a9750007627d3ee474be53a621d88",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{},\"format\":1,\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\",\"params\":[{\"default\":\"e\u0301\",\"name\":\"word\",\"sensitive\":false,\"type\":\"enum\",\"values\":[\"\u00e9\",\"e\u0301\"]}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"argv\",\"source\":\"[\\\"/usr/bin/printf\\\", \\\"%s\\\", {\\\"param\\\": \\\"word\\\"}]\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "f66b3b74e72688a418e0c8c4ec0155c5112207a0620e8a8adf48091c7046deb0",
+      "schema_digest": "03615b17ec15dc03de6f5efe267539a5a964ce4c279da2fca158af449dd701ec",
+      "diagnostics": []
+    },
+    {
+      "name": "canonical-string-escapes",
+      "covers": "characters the canonical form escapes, and ones it writes unescaped",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nenv:\n  ESCAPES: \"tab\\tline\\nquote\\\"backslash\\\\esc\\edel\\x7fls\\u2028slash/\"\n  QUOTED: 'it''s'\n"}, {"replace": "```argv\n[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n```\n", "with": "```bash\nprintf '%s\\t%s\\n' \"a\" \"b\"   \necho \"\\$HOME\"\t# tab before comment\n```\n"}]},
+      "revision": "5af6e031d87f442d27dee415f8ef218bbde45fc156180db5b879bb6de580a4ff",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{\"ESCAPES\":\"tab\\tline\\nquote\\\"backslash\\\\esc\\u001bdel\u007fls\u2028slash/\",\"QUOTED\":\"it's\"},\"format\":1,\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\",\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"bash\",\"source\":\"printf '%s\\\\t%s\\\\n' \\\"a\\\" \\\"b\\\"   \\necho \\\"\\\\$HOME\\\"\\t# tab before comment\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "97156754c9170f7f9aaf8256830f95795e9559ff05ebecd793bbc189bf29e4c8",
+      "schema_digest": "335068c7135ee44903d6b1feb42a53d8626ee2d67888a29a3a97aa90b9a35f84",
+      "diagnostics": []
+    },
+    {
+      "name": "integer-bounds-and-exit-code-order",
+      "covers": "integers at the range limits; timeout_seconds at its minimum; exit code order kept",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10", "with": "timeout_seconds: 1\nsuccess_exit_codes: [255, 0]"}, {"replace": "  - name: word\n    type: text\n    default: hello\n", "with": "  - name: word\n    type: integer\n    min: -9007199254740991\n    max: 9007199254740991\n    default: 9007199254740991\n"}]},
+      "revision": "9b2c9500c33ac135aae4f1b8f0c9bc0c7f794b6e3aa419674765af54313ff53c",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{},\"format\":1,\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\",\"params\":[{\"default\":9007199254740991,\"max\":9007199254740991,\"min\":-9007199254740991,\"name\":\"word\",\"sensitive\":false,\"type\":\"integer\"}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"argv\",\"source\":\"[\\\"/usr/bin/printf\\\", \\\"%s\\\", {\\\"param\\\": \\\"word\\\"}]\\n\"},\"success_exit_codes\":[255,0],\"timeout_seconds\":1}",
+      "executable_digest": "41ef2f197c07ed7b9fe55a8c664f6b4b98dae693c8ed1ec5073066f411feef71",
+      "schema_digest": "c94820a212d3d95e7ad54e80d4a5a29c76fb00c7fa7ba7cde3f4ddfb70ab2ccb",
+      "diagnostics": []
+    },
+    {
+      "name": "quoted-ambiguous-values",
+      "covers": "quoting makes yes, 0755, 1.0.0, dates and null-like words strings",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\ntags: [\"yes\", \"0755\", '1.0.0', \"~\", \"2026-09-15\"]\nenabled: true\n"}, {"replace": "  - name: word\n    type: text\n    default: hello\n", "with": "  - name: word\n    type: enum\n    values: [\"on\", \"off\", \"null\"]\n    default: \"off\"\n"}]},
+      "revision": "3cea97cb4823e472c42c170aeca580b2e7e2ebeca25eb83b766d132a0a23ca59",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{},\"format\":1,\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\",\"params\":[{\"default\":\"off\",\"name\":\"word\",\"sensitive\":false,\"type\":\"enum\",\"values\":[\"on\",\"off\",\"null\"]}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"argv\",\"source\":\"[\\\"/usr/bin/printf\\\", \\\"%s\\\", {\\\"param\\\": \\\"word\\\"}]\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "2dffd2431e04a1e61890f143602210f5819e76d2200c34d63282f52a1f48ec27",
+      "schema_digest": "8c89207ea2d714f0721bf23fa9f0474d755637e5559951bcf7ca998ff889b8f4",
+      "diagnostics": []
+    },
+    {
+      "name": "block-scalars-and-flow-collections",
+      "covers": "folded and literal block scalars, flow mappings and sequences",
+      "input": {"base": "files/base.md", "edits": [{"replace": "cwd: /tmp", "with": "cwd: {workspace: home, path: projects}\ndescription: >-\n  Folded text\n  on two lines."}, {"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nenv:\n  GREETING: |\n    hello\n    world\n"}, {"replace": "  - name: word\n    type: text\n    default: hello\n", "with": "  - {name: count, type: integer, default: 3}\n  - name: word\n    type: text\n    multiline: true\n    default: |-\n      first line\n      second line\n"}]},
+      "revision": "10b826e9f0062b032a858ec1737af037645dc2e83bceb61220f47a2fa624bcd5",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"projects\",\"workspace\":\"home\"},\"env\":{\"GREETING\":\"hello\\nworld\\n\"},\"format\":1,\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\",\"params\":[{\"default\":3,\"max\":null,\"min\":null,\"name\":\"count\",\"sensitive\":false,\"type\":\"integer\"},{\"default\":\"first line\\nsecond line\",\"max_length\":4096,\"min_length\":0,\"multiline\":true,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"argv\",\"source\":\"[\\\"/usr/bin/printf\\\", \\\"%s\\\", {\\\"param\\\": \\\"word\\\"}]\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "2c252bcc17055e36d34656be1167b0cc6e503e47540b37d5ad7ae9bab85b5aa4",
+      "schema_digest": "636ffea1d6e4ac7d104d8e8d0ed79b9b00d24ec2964a6b63a2ff8132d1fe583f",
+      "diagnostics": []
+    },
+    {
+      "name": "version-line-with-comment",
+      "covers": "a comment after the version",
+      "input": {"base": "files/base.md", "edits": [{"replace": "overcoil: 1", "with": "overcoil: 1   # format version"}]},
+      "revision": "839714a29247795fc31b3a453458de81bae8b2f552299a0337f2c134723f4234",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{},\"format\":1,\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\",\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"argv\",\"source\":\"[\\\"/usr/bin/printf\\\", \\\"%s\\\", {\\\"param\\\": \\\"word\\\"}]\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "f37b13115397c1b616b666e7e574696d7f60596418bf8d31130dfda21594e101",
+      "schema_digest": "335068c7135ee44903d6b1feb42a53d8626ee2d67888a29a3a97aa90b9a35f84",
+      "diagnostics": []
+    },
+    {
+      "name": "missing-dependencies-are-valid",
+      "covers": "a missing program, profile, workspace or secret slot is not a format error",
+      "input": {"base": "files/base.md", "edits": [{"replace": "cwd: /tmp", "with": "cwd: {workspace: overcoil-fixture-missing-workspace, path: .}\nprofiles: [overcoil-fixture-missing-profile]\nenv: {TOKEN: {secret: overcoil_fixture_missing_slot}}"}, {"replace": "```argv\n[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n```\n", "with": "```argv\n[\"overcoil-fixture-missing-tool\", {\"param\": \"word\"}]\n```\n"}]},
+      "revision": "42e84f6b7d34d9e7ae5d39e1066e78b2b7a2b05f4920bcad975a322a7fe82fd3",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\".\",\"workspace\":\"overcoil-fixture-missing-workspace\"},\"env\":{\"TOKEN\":{\"secret\":\"overcoil_fixture_missing_slot\"}},\"format\":1,\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\",\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[\"overcoil-fixture-missing-profile\"],\"risk\":\"low\",\"run\":{\"runner\":\"argv\",\"source\":\"[\\\"overcoil-fixture-missing-tool\\\", {\\\"param\\\": \\\"word\\\"}]\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "14206a9f574e1bc563cf09192a18ddb1396f8ba2682ad0b438dd78267e4d074f",
+      "schema_digest": "335068c7135ee44903d6b1feb42a53d8626ee2d67888a29a3a97aa90b9a35f84",
+      "diagnostics": []
+    },
+    {
+      "name": "pattern-syntax-supported",
+      "covers": "classes, escapes, groups, alternation, counted repetition and end anchors",
+      "input": {"base": "files/base.md", "edits": [{"replace": "default: hello", "with": "default: report.md\n    pattern: '^[A-Za-z_][\\w.-]{0,31}(?:@[a-z]+|\\.(txt|md))?$'"}]},
+      "revision": "387165b1dc88beacaaae440d226ec7791b12d0141961e705c8ac3868e8312f14",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{},\"format\":1,\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\",\"params\":[{\"default\":\"report.md\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":\"^[A-Za-z_][\\\\w.-]{0,31}(?:@[a-z]+|\\\\.(txt|md))?$\",\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"argv\",\"source\":\"[\\\"/usr/bin/printf\\\", \\\"%s\\\", {\\\"param\\\": \\\"word\\\"}]\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "9aad2115f6699fea52abd292c9603621bf43ad7c23d0c438caf887d5ed63e80d",
+      "schema_digest": "115346fcb725fc39e19e01295c5a3e85457f72b34ba209ca8b5337a4d8dc3a56",
+      "diagnostics": []
+    },
+    {
+      "name": "pattern-limits-at-limit",
+      "covers": "group nesting 16, repetition bound and weight 1000, pattern length 256",
+      "input": {"base": "files/base.md", "edits": [{"replace": "  - name: word\n    type: text\n    default: hello\n", "with": "  - name: word\n    type: text\n    pattern: '((((((((((((((((a{1000}))))))))))))))))'\n    default: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  - name: code\n    type: text\n    pattern: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'\n    default: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"}]},
+      "revision": "05d7a21f2531be0b2a185caab779ff9de705a284705517dc409a09ea98da8f9a",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{},\"format\":1,\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\",\"params\":[{\"default\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":\"((((((((((((((((a{1000}))))))))))))))))\",\"sensitive\":false,\"type\":\"text\"},{\"default\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"code\",\"pattern\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"argv\",\"source\":\"[\\\"/usr/bin/printf\\\", \\\"%s\\\", {\\\"param\\\": \\\"word\\\"}]\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "a8c38c9f2a46e62a74cd35ca74034826848ce54beb79d5156554009011a6e7bf",
+      "schema_digest": "3adb48f986ca0f291798ca0f678cf7c613cd10b25696af073ace8710648fbc96",
+      "diagnostics": []
+    },
+    {
+      "name": "file-size-at-limit",
+      "covers": "a file of exactly 1,048,576 bytes",
+      "input": {"generate": {"prefix": {"base": "files/base.md", "edits": [{"replace": "```\n", "with": "```\n\n## Padding\n\n"}]}, "repeat": "Padding text for the file size limit case.\n", "suffix": {"text": "\n"}, "length": 1048576, "sha256": "24f347fc6f97ec72095f996ea33729787a3c312b4702c71b46849470f59aa9dc"}},
+      "revision": "24f347fc6f97ec72095f996ea33729787a3c312b4702c71b46849470f59aa9dc",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{},\"format\":1,\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\",\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"argv\",\"source\":\"[\\\"/usr/bin/printf\\\", \\\"%s\\\", {\\\"param\\\": \\\"word\\\"}]\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "f37b13115397c1b616b666e7e574696d7f60596418bf8d31130dfda21594e101",
+      "schema_digest": "335068c7135ee44903d6b1feb42a53d8626ee2d67888a29a3a97aa90b9a35f84",
+      "diagnostics": []
+    },
+    {
+      "name": "argv-elements-at-limit",
+      "covers": "256 argv elements",
+      "input": {"base": "files/base.md", "edits": [{"replace": "```argv\n[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n```\n", "with": "```argv\n[\"/usr/bin/true\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\"]\n```\n"}]},
+      "revision": "9cde89c237f81223ef6eb8b12e0e6fc8812e3110d2abf4751eabc9cd55d2c256",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{},\"format\":1,\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\",\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"argv\",\"source\":\"[\\\"/usr/bin/true\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\", \\\"x\\\"]\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "e6b3283804b8043477ecdf0b72784cc9f5800d615aa9b4e1e514a3a359d07654",
+      "schema_digest": "335068c7135ee44903d6b1feb42a53d8626ee2d67888a29a3a97aa90b9a35f84",
+      "diagnostics": []
+    },
+    {
+      "name": "params-at-limit",
+      "covers": "32 parameters",
+      "input": {"base": "files/base.md", "edits": [{"replace": "  - name: word\n    type: text\n    default: hello\n", "with": "  - {name: flag_01, type: boolean, default: false}\n  - {name: flag_02, type: boolean, default: false}\n  - {name: flag_03, type: boolean, default: false}\n  - {name: flag_04, type: boolean, default: false}\n  - {name: flag_05, type: boolean, default: false}\n  - {name: flag_06, type: boolean, default: false}\n  - {name: flag_07, type: boolean, default: false}\n  - {name: flag_08, type: boolean, default: false}\n  - {name: flag_09, type: boolean, default: false}\n  - {name: flag_10, type: boolean, default: false}\n  - {name: flag_11, type: boolean, default: false}\n  - {name: flag_12, type: boolean, default: false}\n  - {name: flag_13, type: boolean, default: false}\n  - {name: flag_14, type: boolean, default: false}\n  - {name: flag_15, type: boolean, default: false}\n  - {name: flag_16, type: boolean, default: false}\n  - {name: flag_17, type: boolean, default: false}\n  - {name: flag_18, type: boolean, default: false}\n  - {name: flag_19, type: boolean, default: false}\n  - {name: flag_20, type: boolean, default: false}\n  - {name: flag_21, type: boolean, default: false}\n  - {name: flag_22, type: boolean, default: false}\n  - {name: flag_23, type: boolean, default: false}\n  - {name: flag_24, type: boolean, default: false}\n  - {name: flag_25, type: boolean, default: false}\n  - {name: flag_26, type: boolean, default: false}\n  - {name: flag_27, type: boolean, default: false}\n  - {name: flag_28, type: boolean, default: false}\n  - {name: flag_29, type: boolean, default: false}\n  - {name: flag_30, type: boolean, default: false}\n  - {name: flag_31, type: boolean, default: false}\n  - {name: flag_32, type: boolean, default: false}\n"}, {"replace": "```argv\n[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n```\n", "with": "```argv\n[\"/usr/bin/true\"]\n```\n"}]},
+      "revision": "00990bc9bb40c947aec653993b6fb62ef03610efde7d03c19ae46e646212bb83",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{},\"format\":1,\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\",\"params\":[{\"default\":false,\"name\":\"flag_01\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":false,\"name\":\"flag_02\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":false,\"name\":\"flag_03\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":false,\"name\":\"flag_04\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":false,\"name\":\"flag_05\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":false,\"name\":\"flag_06\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":false,\"name\":\"flag_07\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":false,\"name\":\"flag_08\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":false,\"name\":\"flag_09\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":false,\"name\":\"flag_10\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":false,\"name\":\"flag_11\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":false,\"name\":\"flag_12\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":false,\"name\":\"flag_13\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":false,\"name\":\"flag_14\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":false,\"name\":\"flag_15\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":false,\"name\":\"flag_16\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":false,\"name\":\"flag_17\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":false,\"name\":\"flag_18\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":false,\"name\":\"flag_19\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":false,\"name\":\"flag_20\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":false,\"name\":\"flag_21\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":false,\"name\":\"flag_22\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":false,\"name\":\"flag_23\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":false,\"name\":\"flag_24\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":false,\"name\":\"flag_25\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":false,\"name\":\"flag_26\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":false,\"name\":\"flag_27\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":false,\"name\":\"flag_28\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":false,\"name\":\"flag_29\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":false,\"name\":\"flag_30\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":false,\"name\":\"flag_31\",\"sensitive\":false,\"type\":\"boolean\"},{\"default\":false,\"name\":\"flag_32\",\"sensitive\":false,\"type\":\"boolean\"}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"argv\",\"source\":\"[\\\"/usr/bin/true\\\"]\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "c25e2c63f8ca053bfd6e9b845ff6425f11d67273d6c7774cf783456cca6e211f",
+      "schema_digest": "0527b114ba03948b03b21aaf41c7956b2b71de037b85fced6476f69858fa44bb",
+      "diagnostics": []
+    },
+    {
+      "name": "yaml-depth-at-limit",
+      "covers": "YAML nesting of 8 levels",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nmetadata: {a: {b: {c: {d: {e: {f: {g: done}}}}}}}\n"}]},
+      "revision": "671bdfe94391b21532e8923d772706a6ad0025935ab81d0cc69c5f0dc64b697d",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{},\"format\":1,\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\",\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"argv\",\"source\":\"[\\\"/usr/bin/printf\\\", \\\"%s\\\", {\\\"param\\\": \\\"word\\\"}]\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "f37b13115397c1b616b666e7e574696d7f60596418bf8d31130dfda21594e101",
+      "schema_digest": "335068c7135ee44903d6b1feb42a53d8626ee2d67888a29a3a97aa90b9a35f84",
+      "diagnostics": []
+    },
+    {
+      "name": "markdown-depth-at-limit",
+      "covers": "block quotes nested 32 deep",
+      "input": {"base": "files/base.md", "edits": [{"replace": "Prints one word.\n", "with": "Prints one word.\n\n> > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > Deep quote.\n"}]},
+      "revision": "4ce74cf76dab524c07c713c00e638ef5dbc591126ec1e3b8394f9fcb8bd251f1",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{},\"format\":1,\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\",\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"argv\",\"source\":\"[\\\"/usr/bin/printf\\\", \\\"%s\\\", {\\\"param\\\": \\\"word\\\"}]\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "f37b13115397c1b616b666e7e574696d7f60596418bf8d31130dfda21594e101",
+      "schema_digest": "335068c7135ee44903d6b1feb42a53d8626ee2d67888a29a3a97aa90b9a35f84",
+      "diagnostics": []
+    }
+  ]
+}

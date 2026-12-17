@@ -1,0 +1,2 @@
+# Fixture bytes are the contract, including line endings. Never let git convert them.
+* -text

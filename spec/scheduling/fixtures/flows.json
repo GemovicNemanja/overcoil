@@ -1,0 +1,220 @@
+{
+  "description": "Approving a version of a flow whose file holds a schedule, against the run setting the approval records, the flow's effective risk and the engine's unattended verdict, with the forecast its schedule shows for each step (schedules.md, schedules in the command file; flows). A case names its world and may override members of its flow; the approval is refused with schedule_refused and the reason, or accepted.",
+  "worlds": {
+    "unattended-flow": {
+      "flow": {
+        "effective_risk": "low",
+        "run_setting": "automatic",
+        "verdict": {"eligible": true, "reasons": []},
+        "steps": [
+          {"step": "scan", "person": null},
+          {"step": "archive", "person": null},
+          {"step": "remove", "person": "offer"},
+          {"step": "report", "person": null},
+          {"step": "note", "person": null}
+        ]
+      },
+      "schedule": {"inputs": {"area": "downloads"}}
+    },
+    "asks-before-each-run": {
+      "flow": {
+        "effective_risk": "low",
+        "run_setting": "touch_id",
+        "verdict": {"eligible": true, "reasons": []},
+        "steps": [
+          {"step": "scan", "person": null},
+          {"step": "archive", "person": null},
+          {"step": "remove", "person": "offer"},
+          {"step": "report", "person": null},
+          {"step": "note", "person": null}
+        ]
+      },
+      "schedule": {"inputs": {"area": "downloads"}}
+    }
+  },
+  "cases": [
+    {
+      "name": "approve-an-unattended-flow",
+      "covers": "a flow whose verdict holds is approved with its schedule like a command, and its forecast names the offered step",
+      "input": {"json": {"world": "unattended-flow"}},
+      "expected": {
+        "accepted": true,
+        "code": null,
+        "reason": null,
+        "forecast": [
+          {"step": "scan", "forecast": "unattended", "reason": null},
+          {"step": "archive", "forecast": "unattended", "reason": null},
+          {"step": "remove", "forecast": "offered", "reason": null},
+          {"step": "report", "forecast": "unattended", "reason": null},
+          {"step": "note", "forecast": "unattended", "reason": null}
+        ]
+      }
+    },
+    {
+      "name": "a-waiting-step",
+      "covers": "flow_waits_for_person: a flow with a waiting step is started by hand only",
+      "input": {
+        "json": {
+          "world": "unattended-flow",
+          "flow": {
+            "steps": [
+              {"step": "scan", "person": null},
+              {"step": "archive", "person": null},
+              {"step": "remove", "person": "wait"},
+              {"step": "report", "person": null},
+              {"step": "note", "person": null}
+            ],
+            "verdict": {"eligible": false, "reasons": [{"reason": "waiting_step", "step": "remove"}]}
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "schedule_refused",
+        "reason": "flow_waits_for_person",
+        "forecast": [
+          {"step": "scan", "forecast": "unattended", "reason": null},
+          {"step": "archive", "forecast": "unattended", "reason": null},
+          {"step": "remove", "forecast": "waits", "reason": null},
+          {"step": "report", "forecast": "unattended", "reason": null},
+          {"step": "note", "forecast": "unattended", "reason": null}
+        ]
+      }
+    },
+    {
+      "name": "a-step-grant-that-asks",
+      "covers": "flow_not_unattended: a step that runs without a person needs an allow_scoped grant",
+      "input": {
+        "json": {
+          "world": "unattended-flow",
+          "flow": {"verdict": {"eligible": false, "reasons": [{"reason": "step_grant", "step": "report"}]}}
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "schedule_refused",
+        "reason": "flow_not_unattended",
+        "forecast": [
+          {"step": "scan", "forecast": "unattended", "reason": null},
+          {"step": "archive", "forecast": "unattended", "reason": null},
+          {"step": "remove", "forecast": "offered", "reason": null},
+          {"step": "report", "forecast": "blocked", "reason": "step_grant"},
+          {"step": "note", "forecast": "unattended", "reason": null}
+        ]
+      }
+    },
+    {
+      "name": "a-changed-child",
+      "covers": "flow_not_unattended: a pin that no longer holds blocks its step",
+      "input": {
+        "json": {
+          "world": "unattended-flow",
+          "flow": {
+            "verdict": {"eligible": false, "reasons": [{"reason": "child_changed", "step": "archive"}]}
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "schedule_refused",
+        "reason": "flow_not_unattended",
+        "forecast": [
+          {"step": "scan", "forecast": "unattended", "reason": null},
+          {"step": "archive", "forecast": "blocked", "reason": "child_changed"},
+          {"step": "remove", "forecast": "offered", "reason": null},
+          {"step": "report", "forecast": "unattended", "reason": null},
+          {"step": "note", "forecast": "unattended", "reason": null}
+        ]
+      }
+    },
+    {
+      "name": "waiting-reported-first",
+      "covers": "a waiting step is reported before any other reason the verdict gives",
+      "input": {
+        "json": {
+          "world": "unattended-flow",
+          "flow": {
+            "steps": [
+              {"step": "scan", "person": null},
+              {"step": "archive", "person": null},
+              {"step": "remove", "person": "wait"},
+              {"step": "report", "person": null},
+              {"step": "note", "person": null}
+            ],
+            "verdict": {
+              "eligible": false,
+              "reasons": [
+                {"reason": "step_grant", "step": "scan"},
+                {"reason": "waiting_step", "step": "remove"}
+              ]
+            }
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "schedule_refused",
+        "reason": "flow_waits_for_person",
+        "forecast": [
+          {"step": "scan", "forecast": "blocked", "reason": "step_grant"},
+          {"step": "archive", "forecast": "unattended", "reason": null},
+          {"step": "remove", "forecast": "waits", "reason": null},
+          {"step": "report", "forecast": "unattended", "reason": null},
+          {"step": "note", "forecast": "unattended", "reason": null}
+        ]
+      }
+    },
+    {
+      "name": "a-skipped-step",
+      "covers": "a skip step never runs in an unattended run, so it neither blocks the schedule nor runs",
+      "input": {
+        "json": {
+          "world": "unattended-flow",
+          "flow": {
+            "steps": [
+              {"step": "scan", "person": null},
+              {"step": "archive", "person": null},
+              {"step": "remove", "person": "offer"},
+              {"step": "report", "person": null},
+              {"step": "note", "person": "skip"}
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": true,
+        "code": null,
+        "reason": null,
+        "forecast": [
+          {"step": "scan", "forecast": "unattended", "reason": null},
+          {"step": "archive", "forecast": "unattended", "reason": null},
+          {"step": "remove", "forecast": "offered", "reason": null},
+          {"step": "report", "forecast": "unattended", "reason": null},
+          {"step": "note", "forecast": "skipped", "reason": null}
+        ]
+      }
+    },
+    {
+      "name": "run-setting-before-verdict",
+      "covers": "policy_not_allow_scoped: a flow whose run setting is touch_id can't be scheduled, reported before its verdict",
+      "input": {
+        "json": {
+          "world": "asks-before-each-run",
+          "flow": {"verdict": {"eligible": false, "reasons": [{"reason": "step_grant", "step": "report"}]}}
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "schedule_refused",
+        "reason": "policy_not_allow_scoped",
+        "forecast": [
+          {"step": "scan", "forecast": "unattended", "reason": null},
+          {"step": "archive", "forecast": "unattended", "reason": null},
+          {"step": "remove", "forecast": "offered", "reason": null},
+          {"step": "report", "forecast": "blocked", "reason": "step_grant"},
+          {"step": "note", "forecast": "unattended", "reason": null}
+        ]
+      }
+    }
+  ]
+}

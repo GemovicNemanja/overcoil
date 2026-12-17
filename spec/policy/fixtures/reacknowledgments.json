@@ -1,0 +1,638 @@
+{
+  "worlds": {
+    "child-revised": {
+      "child": {
+        "command_id": "00000000-0000-4000-8000-0000000000c1",
+        "pinned": {
+          "generation": 1,
+          "facts": {
+            "risk": "low",
+            "effects": "external",
+            "exclusive": [],
+            "profiles": [
+              "local-bin"
+            ],
+            "secret_grants": [
+              {
+                "slot": "chat-token",
+                "variable": "CHAT_TOKEN"
+              }
+            ],
+            "check_findings": {},
+            "agent_routine": false,
+            "run_block": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        },
+        "approved": {
+          "generation": 2,
+          "facts": {
+            "risk": "low",
+            "effects": "external",
+            "exclusive": [],
+            "profiles": [
+              "local-bin"
+            ],
+            "secret_grants": [
+              {
+                "slot": "chat-token",
+                "variable": "CHAT_TOKEN"
+              }
+            ],
+            "check_findings": {},
+            "agent_routine": false,
+            "run_block": "2222222222222222222222222222222222222222222222222222222222222222"
+          }
+        }
+      },
+      "flows": {
+        "nightly": {
+          "command_id": "00000000-0000-4000-8000-0000000000f1",
+          "pins_child_at": 1,
+          "pins_flows": [],
+          "otherwise_in_force": true,
+          "composition_errors_with_the_new_child": false,
+          "step_grants_derived_again": "equal",
+          "verdict": {
+            "eligible": true,
+            "reasons": []
+          },
+          "verdict_with_the_new_child": {
+            "eligible": true,
+            "reasons": []
+          }
+        },
+        "weekly": {
+          "command_id": "00000000-0000-4000-8000-0000000000f2",
+          "pins_child_at": 1,
+          "pins_flows": [],
+          "otherwise_in_force": true,
+          "composition_errors_with_the_new_child": false,
+          "step_grants_derived_again": "equal",
+          "verdict": {
+            "eligible": true,
+            "reasons": []
+          },
+          "verdict_with_the_new_child": {
+            "eligible": true,
+            "reasons": []
+          }
+        },
+        "monthly": {
+          "command_id": "00000000-0000-4000-8000-0000000000f3",
+          "pins_child_at": null,
+          "pins_flows": [
+            "nightly"
+          ],
+          "otherwise_in_force": true,
+          "composition_errors_with_the_new_child": false,
+          "step_grants_derived_again": "equal",
+          "verdict": {
+            "eligible": true,
+            "reasons": []
+          },
+          "verdict_with_the_new_child": {
+            "eligible": true,
+            "reasons": []
+          }
+        }
+      },
+      "reacknowledge": [
+        "nightly"
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "a-fix-that-changes-nothing-trust-relevant",
+      "covers": "a child's new Run block carries the flows that pin it, each a new admission after the child's own",
+      "input": {
+        "json": {
+          "world": {
+            "base": "child-revised",
+            "edits": []
+          }
+        }
+      },
+      "expected": {
+        "accepted": true,
+        "code": null,
+        "details": null,
+        "appended": [
+          {
+            "kind": "admission",
+            "command_id": "00000000-0000-4000-8000-0000000000c1"
+          },
+          {
+            "kind": "admission",
+            "command_id": "00000000-0000-4000-8000-0000000000f1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-changed-risk-needs-the-flows-review",
+      "covers": "trust_relevant_change: risk",
+      "input": {
+        "json": {
+          "world": {
+            "base": "child-revised",
+            "edits": [
+              {
+                "set": "/child/approved/facts/risk",
+                "value": "confirm"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "reacknowledgment_refused",
+        "details": {
+          "command_id": "00000000-0000-4000-8000-0000000000f1",
+          "reason": "trust_relevant_change",
+          "fact": "risk"
+        },
+        "appended": []
+      }
+    },
+    {
+      "name": "a-new-check-finding-needs-the-flows-review",
+      "covers": "trust_relevant_change: check_findings, which carry the agent CLIs a child calls and their write modes",
+      "input": {
+        "json": {
+          "world": {
+            "base": "child-revised",
+            "edits": [
+              {
+                "set": "/child/approved/facts/check_findings",
+                "value": {
+                  "agent_write_mode": 1
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "reacknowledgment_refused",
+        "details": {
+          "command_id": "00000000-0000-4000-8000-0000000000f1",
+          "reason": "trust_relevant_change",
+          "fact": "check_findings"
+        },
+        "appended": []
+      }
+    },
+    {
+      "name": "an-agent-routines-tool-list-edit-needs-the-flows-review",
+      "covers": "trust_relevant_change: run_block, since an agent's tool list is words in its Run block",
+      "input": {
+        "json": {
+          "world": {
+            "base": "child-revised",
+            "edits": [
+              {
+                "set": "/child/pinned/facts/agent_routine",
+                "value": true
+              },
+              {
+                "set": "/child/approved/facts/agent_routine",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "reacknowledgment_refused",
+        "details": {
+          "command_id": "00000000-0000-4000-8000-0000000000f1",
+          "reason": "trust_relevant_change",
+          "fact": "run_block"
+        },
+        "appended": []
+      }
+    },
+    {
+      "name": "an-agent-routine-changed-outside-its-run-block-is-carried",
+      "covers": "an agent routine whose Run block is unchanged is carried when nothing else trust-relevant changed",
+      "input": {
+        "json": {
+          "world": {
+            "base": "child-revised",
+            "edits": [
+              {
+                "set": "/child/pinned/facts/agent_routine",
+                "value": true
+              },
+              {
+                "set": "/child/approved/facts/agent_routine",
+                "value": true
+              },
+              {
+                "set": "/child/approved/facts/run_block",
+                "value": "1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": true,
+        "code": null,
+        "details": null,
+        "appended": [
+          {
+            "kind": "admission",
+            "command_id": "00000000-0000-4000-8000-0000000000c1"
+          },
+          {
+            "kind": "admission",
+            "command_id": "00000000-0000-4000-8000-0000000000f1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-new-optional-parameter-the-flow-does-not-pass-is-carried",
+      "covers": "a grant derived again that adds only the default of a parameter the new child adds and the step leaves unbound keeps what the flow passes, so the flow is carried",
+      "input": {
+        "json": {
+          "world": {
+            "base": "child-revised",
+            "edits": [
+              {
+                "set": "/flows/nightly/step_grants_derived_again",
+                "value": "add_defaults_of_unpassed_parameters"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": true,
+        "code": null,
+        "details": null,
+        "appended": [
+          {
+            "kind": "admission",
+            "command_id": "00000000-0000-4000-8000-0000000000c1"
+          },
+          {
+            "kind": "admission",
+            "command_id": "00000000-0000-4000-8000-0000000000f1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-changed-grant-needs-the-flows-review",
+      "covers": "step_grants_changed: a grant changes what the flow already passes, such as a parameter removed or a new default for one a step leaves unbound",
+      "input": {
+        "json": {
+          "world": {
+            "base": "child-revised",
+            "edits": [
+              {
+                "set": "/flows/nightly/step_grants_derived_again",
+                "value": "change_what_the_flow_passes"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "reacknowledgment_refused",
+        "details": {
+          "command_id": "00000000-0000-4000-8000-0000000000f1",
+          "reason": "step_grants_changed"
+        },
+        "appended": []
+      }
+    },
+    {
+      "name": "a-binding-that-no-longer-type-checks",
+      "covers": "step_grants_changed: the flow has a composition error against the new child",
+      "input": {
+        "json": {
+          "world": {
+            "base": "child-revised",
+            "edits": [
+              {
+                "set": "/flows/nightly/composition_errors_with_the_new_child",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "reacknowledgment_refused",
+        "details": {
+          "command_id": "00000000-0000-4000-8000-0000000000f1",
+          "reason": "step_grants_changed"
+        },
+        "appended": []
+      }
+    },
+    {
+      "name": "a-changed-verdict-needs-the-flows-review",
+      "covers": "unattended_changed: the verdict computed again differs from the one the flow's admission recorded",
+      "input": {
+        "json": {
+          "world": {
+            "base": "child-revised",
+            "edits": [
+              {
+                "set": "/flows/nightly/verdict_with_the_new_child",
+                "value": {
+                  "eligible": false,
+                  "reasons": [
+                    {
+                      "reason": "sub_flow",
+                      "step": "notify"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "reacknowledgment_refused",
+        "details": {
+          "command_id": "00000000-0000-4000-8000-0000000000f1",
+          "reason": "unattended_changed"
+        },
+        "appended": []
+      }
+    },
+    {
+      "name": "a-flow-that-does-not-pin-the-child",
+      "covers": "not_a_dependent",
+      "input": {
+        "json": {
+          "world": {
+            "base": "child-revised",
+            "edits": [
+              {
+                "set": "/flows/nightly/pins_child_at",
+                "value": null
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "reacknowledgment_refused",
+        "details": {
+          "command_id": "00000000-0000-4000-8000-0000000000f1",
+          "reason": "not_a_dependent"
+        },
+        "appended": []
+      }
+    },
+    {
+      "name": "a-flow-already-waiting-for-review",
+      "covers": "flow_needs_review: a flow another change sent back to review isn't carried",
+      "input": {
+        "json": {
+          "world": {
+            "base": "child-revised",
+            "edits": [
+              {
+                "set": "/flows/nightly/otherwise_in_force",
+                "value": false
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "reacknowledgment_refused",
+        "details": {
+          "command_id": "00000000-0000-4000-8000-0000000000f1",
+          "reason": "flow_needs_review"
+        },
+        "appended": []
+      }
+    },
+    {
+      "name": "one-flow-that-cant-be-carried-refuses-the-decision",
+      "covers": "a failing re-acknowledgment refuses the whole decision, the child's own admission included",
+      "input": {
+        "json": {
+          "world": {
+            "base": "child-revised",
+            "edits": [
+              {
+                "set": "/reacknowledge",
+                "value": [
+                  "nightly",
+                  "weekly"
+                ]
+              },
+              {
+                "set": "/flows/weekly/otherwise_in_force",
+                "value": false
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "reacknowledgment_refused",
+        "details": {
+          "command_id": "00000000-0000-4000-8000-0000000000f2",
+          "reason": "flow_needs_review"
+        },
+        "appended": []
+      }
+    },
+    {
+      "name": "a-flow-that-pins-a-re-acknowledged-flow-is-carried",
+      "covers": "a re-acknowledged sub-flow's new generation carries the flows that pin it in the same decision, each a new admission after the sub-flow's",
+      "input": {
+        "json": {
+          "world": {
+            "base": "child-revised",
+            "edits": [
+              {
+                "set": "/reacknowledge",
+                "value": [
+                  "nightly",
+                  "monthly"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": true,
+        "code": null,
+        "details": null,
+        "appended": [
+          {
+            "kind": "admission",
+            "command_id": "00000000-0000-4000-8000-0000000000c1"
+          },
+          {
+            "kind": "admission",
+            "command_id": "00000000-0000-4000-8000-0000000000f1"
+          },
+          {
+            "kind": "admission",
+            "command_id": "00000000-0000-4000-8000-0000000000f3"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-flow-named-before-the-sub-flow-it-pins",
+      "covers": "not_a_dependent: a flow that pins neither the child nor a flow named before it, since its sub-flow is named after it",
+      "input": {
+        "json": {
+          "world": {
+            "base": "child-revised",
+            "edits": [
+              {
+                "set": "/reacknowledge",
+                "value": [
+                  "monthly",
+                  "nightly"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "reacknowledgment_refused",
+        "details": {
+          "command_id": "00000000-0000-4000-8000-0000000000f3",
+          "reason": "not_a_dependent"
+        },
+        "appended": []
+      }
+    },
+    {
+      "name": "a-flow-that-pins-the-child-and-a-re-acknowledged-flow-moves-both-pins",
+      "covers": "a flow that pins the child and a sub-flow the decision re-acknowledges is re-acknowledged once, after the sub-flow, moving both pins",
+      "input": {
+        "json": {
+          "world": {
+            "base": "child-revised",
+            "edits": [
+              {
+                "set": "/flows/monthly/pins_child_at",
+                "value": 1
+              },
+              {
+                "set": "/reacknowledge",
+                "value": [
+                  "nightly",
+                  "monthly"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": true,
+        "code": null,
+        "details": null,
+        "appended": [
+          {
+            "kind": "admission",
+            "command_id": "00000000-0000-4000-8000-0000000000c1"
+          },
+          {
+            "kind": "admission",
+            "command_id": "00000000-0000-4000-8000-0000000000f1"
+          },
+          {
+            "kind": "admission",
+            "command_id": "00000000-0000-4000-8000-0000000000f3"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-flow-named-before-a-sub-flow-it-also-pins",
+      "covers": "a flow that pins the child is refused when a sub-flow it pins is re-acknowledged after it, since its pin would name a superseded generation",
+      "input": {
+        "json": {
+          "world": {
+            "base": "child-revised",
+            "edits": [
+              {
+                "set": "/flows/monthly/pins_child_at",
+                "value": 1
+              },
+              {
+                "set": "/reacknowledge",
+                "value": [
+                  "monthly",
+                  "nightly"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "invalid_params",
+        "details": null,
+        "field": "/params/decision/reacknowledge/0",
+        "appended": []
+      }
+    },
+    {
+      "name": "a-sub-flow-carried-while-a-flow-that-pins-it-needs-review",
+      "covers": "flow_needs_review: a flow above a re-acknowledged sub-flow is judged by the same conditions, and its failure refuses the whole decision",
+      "input": {
+        "json": {
+          "world": {
+            "base": "child-revised",
+            "edits": [
+              {
+                "set": "/flows/monthly/otherwise_in_force",
+                "value": false
+              },
+              {
+                "set": "/reacknowledge",
+                "value": [
+                  "nightly",
+                  "monthly"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "reacknowledgment_refused",
+        "details": {
+          "command_id": "00000000-0000-4000-8000-0000000000f3",
+          "reason": "flow_needs_review"
+        },
+        "appended": []
+      }
+    }
+  ]
+}

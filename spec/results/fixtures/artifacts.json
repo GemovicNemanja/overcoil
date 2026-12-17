@@ -1,0 +1,268 @@
+{
+  "cases": [
+    {
+      "name": "all-fit",
+      "covers": "every regular file is kept when the budget allows",
+      "input": {
+        "json": {
+          "budget_remaining": 1000,
+          "max_entries": 10000,
+          "max_depth": 32,
+          "entries": [
+            {
+              "path": "report.md",
+              "kind": "file",
+              "size": 100
+            },
+            {
+              "path": "out/data.json",
+              "kind": "file",
+              "size": 200
+            }
+          ]
+        }
+      },
+      "expected": {
+        "kept": [
+          "out/data.json",
+          "report.md"
+        ],
+        "removed": [],
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "byte-order",
+      "covers": "entries are admitted in byte order of their path, not in directory order",
+      "input": {
+        "json": {
+          "budget_remaining": 250,
+          "max_entries": 10000,
+          "max_depth": 32,
+          "entries": [
+            {
+              "path": "report.md",
+              "kind": "file",
+              "size": 200
+            },
+            {
+              "path": "out/data.json",
+              "kind": "file",
+              "size": 200
+            }
+          ]
+        }
+      },
+      "expected": {
+        "kept": [
+          "out/data.json"
+        ],
+        "removed": [
+          "report.md"
+        ],
+        "diagnostics": [
+          {
+            "code": "artifact_budget_exhausted",
+            "severity": "error",
+            "field": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "budget-refuses-rest",
+      "covers": "admission stops at the first entry that doesn't fit",
+      "input": {
+        "json": {
+          "budget_remaining": 150,
+          "max_entries": 10000,
+          "max_depth": 32,
+          "entries": [
+            {
+              "path": "a.txt",
+              "kind": "file",
+              "size": 100
+            },
+            {
+              "path": "b.txt",
+              "kind": "file",
+              "size": 100
+            },
+            {
+              "path": "c.txt",
+              "kind": "file",
+              "size": 10
+            }
+          ]
+        }
+      },
+      "expected": {
+        "kept": [
+          "a.txt"
+        ],
+        "removed": [
+          "b.txt",
+          "c.txt"
+        ],
+        "diagnostics": [
+          {
+            "code": "artifact_budget_exhausted",
+            "severity": "error",
+            "field": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "symbolic-link-skipped",
+      "covers": "a link is neither followed nor kept",
+      "input": {
+        "json": {
+          "budget_remaining": 1000,
+          "max_entries": 10000,
+          "max_depth": 32,
+          "entries": [
+            {
+              "path": "report.md",
+              "kind": "file",
+              "size": 100
+            },
+            {
+              "path": "shortcut.md",
+              "kind": "symlink",
+              "size": 0
+            }
+          ]
+        }
+      },
+      "expected": {
+        "kept": [
+          "report.md"
+        ],
+        "removed": [
+          "shortcut.md"
+        ],
+        "diagnostics": [
+          {
+            "code": "artifact_entry_skipped",
+            "severity": "warning",
+            "field": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "other-entry-skipped",
+      "covers": "only regular files are artifacts",
+      "input": {
+        "json": {
+          "budget_remaining": 1000,
+          "max_entries": 10000,
+          "max_depth": 32,
+          "entries": [
+            {
+              "path": "pipe",
+              "kind": "fifo",
+              "size": 0
+            }
+          ]
+        }
+      },
+      "expected": {
+        "kept": [],
+        "removed": [
+          "pipe"
+        ],
+        "diagnostics": [
+          {
+            "code": "artifact_entry_skipped",
+            "severity": "warning",
+            "field": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "count-over-limit",
+      "covers": "one entry past the walk's entry bound",
+      "input": {
+        "json": {
+          "budget_remaining": 1000,
+          "max_entries": 2,
+          "max_depth": 32,
+          "entries": [
+            {
+              "path": "a.txt",
+              "kind": "file",
+              "size": 1
+            },
+            {
+              "path": "b.txt",
+              "kind": "file",
+              "size": 1
+            },
+            {
+              "path": "c.txt",
+              "kind": "file",
+              "size": 1
+            }
+          ]
+        }
+      },
+      "expected": {
+        "kept": [
+          "a.txt",
+          "b.txt"
+        ],
+        "removed": [
+          "c.txt"
+        ],
+        "diagnostics": [
+          {
+            "code": "artifact_count_exceeded",
+            "severity": "warning",
+            "field": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "depth-over-limit",
+      "covers": "one level past the walk's depth bound",
+      "input": {
+        "json": {
+          "budget_remaining": 1000,
+          "max_entries": 10000,
+          "max_depth": 2,
+          "entries": [
+            {
+              "path": "a/b.txt",
+              "kind": "file",
+              "size": 1
+            },
+            {
+              "path": "a/b/c.txt",
+              "kind": "file",
+              "size": 1
+            }
+          ]
+        }
+      },
+      "expected": {
+        "kept": [
+          "a/b.txt"
+        ],
+        "removed": [
+          "a/b/c.txt"
+        ],
+        "diagnostics": [
+          {
+            "code": "artifact_count_exceeded",
+            "severity": "warning",
+            "field": null
+          }
+        ]
+      }
+    }
+  ]
+}

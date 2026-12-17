@@ -1,0 +1,340 @@
+{
+  "worlds": {
+    "hourly": {
+      "risk": "low",
+      "steps": [
+        {
+          "id": "fetch",
+          "child_kind": "command",
+          "person": null,
+          "detach": false,
+          "grant": {
+            "policy": "allow_scoped",
+            "lies_within": true
+          },
+          "child_declares_sensitive": false,
+          "pin_holds": true
+        },
+        {
+          "id": "triage",
+          "child_kind": "command",
+          "person": null,
+          "detach": false,
+          "grant": {
+            "policy": "allow_scoped",
+            "lies_within": true
+          },
+          "child_declares_sensitive": false,
+          "pin_holds": true
+        },
+        {
+          "id": "handoff",
+          "child_kind": "flow",
+          "person": null,
+          "detach": true,
+          "grant": {
+            "policy": "allow_scoped",
+            "lies_within": true
+          },
+          "child_declares_sensitive": false,
+          "pin_holds": true,
+          "child_runs_unattended": true
+        },
+        {
+          "id": "clean",
+          "child_kind": "command",
+          "person": "offer",
+          "detach": false,
+          "grant": null,
+          "child_declares_sensitive": true,
+          "pin_holds": true
+        },
+        {
+          "id": "report",
+          "child_kind": "command",
+          "person": "skip",
+          "detach": false,
+          "grant": {
+            "policy": "confirm",
+            "lies_within": true
+          },
+          "child_declares_sensitive": false,
+          "pin_holds": true
+        }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "every-step-without-a-person-is-granted",
+      "covers": "a flow can run unattended when every step that runs without a person has an allow_scoped grant within its child; an offered or skipped step doesn't count, whatever its child declares or its grant says",
+      "input": {
+        "json": {
+          "world": {
+            "base": "hourly",
+            "edits": []
+          }
+        }
+      },
+      "expected": {
+        "effective_risk": "low",
+        "eligible": true,
+        "reasons": []
+      }
+    },
+    {
+      "name": "a-grant-that-asks",
+      "covers": "step_grant: a step without a person under a confirm grant",
+      "input": {
+        "json": {
+          "world": {
+            "base": "hourly",
+            "edits": [
+              {
+                "set": "/steps/0/grant/policy",
+                "value": "confirm"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "effective_risk": "low",
+        "eligible": false,
+        "reasons": [
+          {
+            "reason": "step_grant",
+            "step": "fetch"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-grant-no-longer-within-its-child",
+      "covers": "step_grant: a child made stricter since the flow was approved",
+      "input": {
+        "json": {
+          "world": {
+            "base": "hourly",
+            "edits": [
+              {
+                "set": "/steps/1/grant/lies_within",
+                "value": false
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "effective_risk": "low",
+        "eligible": false,
+        "reasons": [
+          {
+            "reason": "step_grant",
+            "step": "triage"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-detached-step-counts",
+      "covers": "a detached hand-off runs without a person",
+      "input": {
+        "json": {
+          "world": {
+            "base": "hourly",
+            "edits": [
+              {
+                "set": "/steps/2/grant/policy",
+                "value": "confirm"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "effective_risk": "low",
+        "eligible": false,
+        "reasons": [
+          {
+            "reason": "step_grant",
+            "step": "handoff"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-sub-flow-that-cant-run-unattended",
+      "covers": "sub_flow",
+      "input": {
+        "json": {
+          "world": {
+            "base": "hourly",
+            "edits": [
+              {
+                "set": "/steps/2/child_runs_unattended",
+                "value": false
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "effective_risk": "low",
+        "eligible": false,
+        "reasons": [
+          {
+            "reason": "sub_flow",
+            "step": "handoff"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-sensitive-parameter-on-a-step-without-a-person",
+      "covers": "sensitive_parameter",
+      "input": {
+        "json": {
+          "world": {
+            "base": "hourly",
+            "edits": [
+              {
+                "set": "/steps/0/child_declares_sensitive",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "effective_risk": "low",
+        "eligible": false,
+        "reasons": [
+          {
+            "reason": "sensitive_parameter",
+            "step": "fetch"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-waiting-step",
+      "covers": "waiting_step: a flow with one never runs unattended, whatever its grant",
+      "input": {
+        "json": {
+          "world": {
+            "base": "hourly",
+            "edits": [
+              {
+                "set": "/steps/4/person",
+                "value": "wait"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "effective_risk": "low",
+        "eligible": false,
+        "reasons": [
+          {
+            "reason": "waiting_step",
+            "step": "report"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-pin-that-no-longer-holds",
+      "covers": "child_changed",
+      "input": {
+        "json": {
+          "world": {
+            "base": "hourly",
+            "edits": [
+              {
+                "set": "/steps/0/pin_holds",
+                "value": false
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "effective_risk": "low",
+        "eligible": false,
+        "reasons": [
+          {
+            "reason": "child_changed",
+            "step": "fetch"
+          }
+        ]
+      }
+    },
+    {
+      "name": "every-reason-in-written-order",
+      "covers": "the verdict lists every reason, in written order of the steps",
+      "input": {
+        "json": {
+          "world": {
+            "base": "hourly",
+            "edits": [
+              {
+                "set": "/steps/1/child_declares_sensitive",
+                "value": true
+              },
+              {
+                "set": "/steps/0/grant/policy",
+                "value": "confirm"
+              },
+              {
+                "set": "/steps/4/person",
+                "value": "wait"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "effective_risk": "low",
+        "eligible": false,
+        "reasons": [
+          {
+            "reason": "step_grant",
+            "step": "fetch"
+          },
+          {
+            "reason": "sensitive_parameter",
+            "step": "triage"
+          },
+          {
+            "reason": "waiting_step",
+            "step": "report"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the-effective-risk-is-the-flows-own",
+      "covers": "a person in front of every risky child leaves the flow's own risk as its effective risk",
+      "input": {
+        "json": {
+          "world": {
+            "base": "hourly",
+            "edits": [
+              {
+                "set": "/risk",
+                "value": "destructive"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "effective_risk": "destructive",
+        "eligible": true,
+        "reasons": []
+      }
+    }
+  ]
+}

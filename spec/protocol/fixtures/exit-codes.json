@@ -1,0 +1,855 @@
+{
+  "cases": [
+    {
+      "name": "runtime-unavailable",
+      "covers": "an error exits with the registry exit for its code; errors.json carries the mapping for every code",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "type": "result",
+          "command": "run",
+          "ok": false,
+          "exit_code": 8,
+          "state": null,
+          "request_id": null,
+          "deduplicated": null,
+          "run_id": null,
+          "result": null,
+          "error": {
+            "code": "runtime_unavailable",
+            "message": "Overcoil isn't running.",
+            "field": null,
+            "spans": [],
+            "diagnostics": [],
+            "retryable": true,
+            "next_step": {"action": "open_app", "text": "See the message.", "command": null},
+            "details": {"reason": "socket_missing"}
+          },
+          "next_step": {"action": "open_app", "text": "See the message.", "command": null}
+        }
+      },
+      "expected": {"exit_code": 8}
+    },
+    {
+      "name": "command-not-found",
+      "covers": "shims tell a missing command apart",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "type": "result",
+          "command": "run",
+          "ok": false,
+          "exit_code": 4,
+          "state": null,
+          "request_id": null,
+          "deduplicated": null,
+          "run_id": null,
+          "result": null,
+          "error": {
+            "code": "command_not_found",
+            "message": "No command matches that name.",
+            "field": null,
+            "spans": [],
+            "diagnostics": [],
+            "retryable": false,
+            "next_step": {"action": "none", "text": "See the message.", "command": null},
+            "details": {"reference": "print-mesage"}
+          },
+          "next_step": {"action": "none", "text": "See the message.", "command": null}
+        }
+      },
+      "expected": {"exit_code": 4}
+    },
+    {
+      "name": "stale-schema",
+      "covers": "shims tell a stale export apart",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "type": "result",
+          "command": "run",
+          "ok": false,
+          "exit_code": 5,
+          "state": null,
+          "request_id": null,
+          "deduplicated": null,
+          "run_id": null,
+          "result": null,
+          "error": {
+            "code": "stale_schema",
+            "message": "The command’s inputs changed.",
+            "field": "/params/expected_schema_digest",
+            "spans": [],
+            "diagnostics": [],
+            "retryable": false,
+            "next_step": {"action": "refresh", "text": "See the message.", "command": null},
+            "details": {
+              "current_schema_digest": "sha256:e5f2a7d4c9b6e3f10f3b7c2e9a4d6b1c8d5c2b7e4f9a6d3c0b8e5f2a7d4c91a8"
+            }
+          },
+          "next_step": {"action": "refresh", "text": "See the message.", "command": null}
+        }
+      },
+      "expected": {"exit_code": 5}
+    },
+    {
+      "name": "usage-error",
+      "covers": "a malformed command line exits 2",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "type": "result",
+          "command": "run",
+          "ok": false,
+          "exit_code": 2,
+          "state": null,
+          "request_id": null,
+          "deduplicated": null,
+          "run_id": null,
+          "result": null,
+          "error": {
+            "code": "usage_error",
+            "message": "Unknown option --parm.",
+            "field": null,
+            "spans": [],
+            "diagnostics": [],
+            "retryable": false,
+            "next_step": {"action": "fix_request", "text": "See the message.", "command": null},
+            "details": {"argument": "--parm"}
+          },
+          "next_step": {"action": "fix_request", "text": "See the message.", "command": null}
+        }
+      },
+      "expected": {"exit_code": 2}
+    },
+    {
+      "name": "interrupted",
+      "covers": "interrupting a waiting command exits 130",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "type": "result",
+          "command": "run",
+          "ok": false,
+          "exit_code": 130,
+          "state": "running",
+          "request_id": "0b7f6c1e-8a2d-4f7e-9d61-3c2f5a9e4b10",
+          "deduplicated": false,
+          "run_id": "run_01j8x4a0b2c4d6e8f0g2h4j6k8",
+          "result": null,
+          "error": {
+            "code": "interrupted",
+            "message": "Interrupted; cancellation was requested.",
+            "field": null,
+            "spans": [],
+            "diagnostics": [],
+            "retryable": false,
+            "next_step": {"action": "none", "text": "See the message.", "command": null},
+            "details": {"cancel_requested": true, "run_id": "run_01j8x4a0b2c4d6e8f0g2h4j6k8"}
+          },
+          "next_step": {"action": "none", "text": "See the message.", "command": null}
+        }
+      },
+      "expected": {"exit_code": 130}
+    },
+    {
+      "name": "list-completed",
+      "covers": "a completed operation exits 0",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "type": "result",
+          "command": "list",
+          "ok": true,
+          "exit_code": 0,
+          "state": null,
+          "request_id": null,
+          "deduplicated": null,
+          "run_id": null,
+          "result": {"items": [], "next_cursor": null},
+          "error": null,
+          "next_step": null
+        }
+      },
+      "expected": {"exit_code": 0}
+    },
+    {
+      "name": "proposal-created",
+      "covers": "a created proposal exits 0",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "type": "result",
+          "command": "new",
+          "ok": true,
+          "exit_code": 0,
+          "state": "proposed",
+          "request_id": "0b7f6c1e-8a2d-4f7e-9d61-3c2f5a9e4b10",
+          "deduplicated": false,
+          "run_id": null,
+          "result": {
+            "command": {"id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "review_state": "proposed"},
+            "diagnostics": []
+          },
+          "error": null,
+          "next_step": null
+        }
+      },
+      "expected": {"exit_code": 0}
+    },
+    {
+      "name": "check-error-diagnostic",
+      "covers": "check with an error diagnostic exits 9",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "type": "result",
+          "command": "check",
+          "ok": true,
+          "exit_code": 9,
+          "state": null,
+          "request_id": null,
+          "deduplicated": null,
+          "run_id": null,
+          "result": {
+            "files": [
+              {
+                "source": "reports/log-report.md",
+                "valid": false,
+                "diagnostics": [
+                  {"code": "example-diagnostic", "severity": "error", "message": "Example.", "field": null, "spans": []}
+                ]
+              }
+            ]
+          },
+          "error": null,
+          "next_step": null
+        }
+      },
+      "expected": {"exit_code": 9}
+    },
+    {
+      "name": "check-warnings-only",
+      "covers": "check with warnings alone exits 0",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "type": "result",
+          "command": "check",
+          "ok": true,
+          "exit_code": 0,
+          "state": null,
+          "request_id": null,
+          "deduplicated": null,
+          "run_id": null,
+          "result": {
+            "files": [
+              {
+                "source": "reports/log-report.md",
+                "valid": true,
+                "diagnostics": [
+                  {
+                    "code": "example-diagnostic",
+                    "severity": "warning",
+                    "message": "Example.",
+                    "field": null,
+                    "spans": []
+                  }
+                ]
+              }
+            ]
+          },
+          "error": null,
+          "next_step": null
+        }
+      },
+      "expected": {"exit_code": 0}
+    },
+    {
+      "name": "run-awaiting-confirmation",
+      "covers": "a run awaiting confirmation exits 7",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "type": "result",
+          "command": "run",
+          "ok": true,
+          "exit_code": 7,
+          "state": "awaiting_confirmation",
+          "request_id": "0b7f6c1e-8a2d-4f7e-9d61-3c2f5a9e4b10",
+          "deduplicated": false,
+          "run_id": "run_01j8x4a0b2c4d6e8f0g2h4j6k8",
+          "result": {
+            "run_id": "run_01j8x4a0b2c4d6e8f0g2h4j6k8",
+            "command": {"id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "root": "personal", "name": "print-message", "title": "Print a message"},
+            "requested_at": "2026-09-15T08:31:00.000Z",
+            "state": "awaiting_confirmation",
+            "confirmation_expires_at": "2026-09-15T08:36:00.000Z"
+          },
+          "error": null,
+          "next_step": {"action": "wait_for_person", "text": "Confirm the run in Overcoil.", "command": null}
+        }
+      },
+      "expected": {"exit_code": 7}
+    },
+    {
+      "name": "run-queued",
+      "covers": "a queued run without waiting exits 0",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "type": "result",
+          "command": "run",
+          "ok": true,
+          "exit_code": 0,
+          "state": "queued",
+          "request_id": "0b7f6c1e-8a2d-4f7e-9d61-3c2f5a9e4b10",
+          "deduplicated": true,
+          "run_id": "run_01j8x4a0b2c4d6e8f0g2h4j6k8",
+          "result": {
+            "run_id": "run_01j8x4a0b2c4d6e8f0g2h4j6k8",
+            "command": {"id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "root": "personal", "name": "print-message", "title": "Print a message"},
+            "requested_at": "2026-09-15T08:31:00.000Z",
+            "state": "queued",
+            "confirmation_expires_at": null
+          },
+          "error": null,
+          "next_step": null
+        }
+      },
+      "expected": {"exit_code": 0}
+    },
+    {
+      "name": "waited-run-succeeded",
+      "covers": "a waited run that succeeded without a reported task outcome exits 0",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "type": "result",
+          "command": "run",
+          "ok": true,
+          "exit_code": 0,
+          "state": "succeeded",
+          "request_id": "0b7f6c1e-8a2d-4f7e-9d61-3c2f5a9e4b10",
+          "deduplicated": false,
+          "run_id": "run_01j8x4a0b2c4d6e8f0g2h4j6k8",
+          "result": {
+            "run": {
+              "run_id": "run_01j8x4a0b2c4d6e8f0g2h4j6k8",
+              "command": {"id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "root": "personal", "name": "print-message", "title": "Print a message"},
+              "requested_by": {
+                "kind": "principal",
+                "principal_id": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+                "schedule_id": null,
+                "verification_id": null
+              },
+              "request_id": "0b7f6c1e-8a2d-4f7e-9d61-3c2f5a9e4b10",
+              "state": "succeeded",
+              "requested_at": "2026-09-15T08:31:00.000Z",
+              "started_at": "2026-09-15T08:31:02.114Z",
+              "ended_at": "2026-09-15T08:31:04.000Z",
+              "full_file_revision": "sha256:0f3b7c2e9a4d6b1c8e5f2a7d4c9b6e3f1a8d5c2b7e4f9a6d3c0b8e5f2a7d4c91",
+              "executable_digest": "sha256:c2b7e4f9a6d3c0b81a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c",
+              "inputs": {"message": "Hi"},
+              "process_outcome": {
+                "exit_code": 0,
+                "signal": null,
+                "spawn_error": null,
+                "duration_ms": 1886,
+                "stdout": {"captured_bytes": 3, "total_bytes": 3, "truncated": false},
+                "stderr": {"captured_bytes": 0, "total_bytes": 0, "truncated": false}
+              },
+              "task_outcome": {"status": null, "result_file": "missing"},
+              "rejection": null,
+              "cancellation": null,
+              "last_output_seq": 1,
+              "bash_version": null,
+              "state_started_empty": null,
+              "environment": [
+                {"name": "HOME", "source": "baseline"},
+                {"name": "OC_MESSAGE", "source": "param"}
+              ],
+              "policy": "confirm",
+              "working_directory": "/Users/example",
+              "accepted_exit_codes": [0]
+            }
+          },
+          "error": null,
+          "next_step": null
+        }
+      },
+      "expected": {"exit_code": 0}
+    },
+    {
+      "name": "waited-run-task-incomplete",
+      "covers": "a waited run whose task is incomplete exits 11",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "type": "result",
+          "command": "run",
+          "ok": true,
+          "exit_code": 11,
+          "state": "succeeded",
+          "request_id": "0b7f6c1e-8a2d-4f7e-9d61-3c2f5a9e4b10",
+          "deduplicated": false,
+          "run_id": "run_01j8x4a0b2c4d6e8f0g2h4j6k8",
+          "result": {
+            "run": {
+              "run_id": "run_01j8x4a0b2c4d6e8f0g2h4j6k8",
+              "command": {"id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "root": "personal", "name": "print-message", "title": "Print a message"},
+              "requested_by": {
+                "kind": "principal",
+                "principal_id": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+                "schedule_id": null,
+                "verification_id": null
+              },
+              "request_id": "0b7f6c1e-8a2d-4f7e-9d61-3c2f5a9e4b10",
+              "state": "succeeded",
+              "requested_at": "2026-09-15T08:31:00.000Z",
+              "started_at": "2026-09-15T08:31:02.114Z",
+              "ended_at": "2026-09-15T08:31:04.000Z",
+              "full_file_revision": "sha256:0f3b7c2e9a4d6b1c8e5f2a7d4c9b6e3f1a8d5c2b7e4f9a6d3c0b8e5f2a7d4c91",
+              "executable_digest": "sha256:c2b7e4f9a6d3c0b81a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c",
+              "inputs": {"message": "Hi"},
+              "process_outcome": {
+                "exit_code": 0,
+                "signal": null,
+                "spawn_error": null,
+                "duration_ms": 1886,
+                "stdout": {"captured_bytes": 3, "total_bytes": 3, "truncated": false},
+                "stderr": {"captured_bytes": 0, "total_bytes": 0, "truncated": false}
+              },
+              "task_outcome": {"status": "incomplete", "result_file": "valid"},
+              "rejection": null,
+              "cancellation": null,
+              "last_output_seq": 1,
+              "bash_version": null,
+              "state_started_empty": null,
+              "environment": [
+                {"name": "HOME", "source": "baseline"},
+                {"name": "OC_MESSAGE", "source": "param"}
+              ],
+              "policy": "confirm",
+              "working_directory": "/Users/example",
+              "accepted_exit_codes": [0]
+            }
+          },
+          "error": null,
+          "next_step": null
+        }
+      },
+      "expected": {"exit_code": 11}
+    },
+    {
+      "name": "waited-run-result-file-invalid",
+      "covers": "a waited run with an invalid result file exits 11",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "type": "result",
+          "command": "run",
+          "ok": true,
+          "exit_code": 11,
+          "state": "succeeded",
+          "request_id": "0b7f6c1e-8a2d-4f7e-9d61-3c2f5a9e4b10",
+          "deduplicated": false,
+          "run_id": "run_01j8x4a0b2c4d6e8f0g2h4j6k8",
+          "result": {
+            "run": {
+              "run_id": "run_01j8x4a0b2c4d6e8f0g2h4j6k8",
+              "command": {"id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "root": "personal", "name": "print-message", "title": "Print a message"},
+              "requested_by": {
+                "kind": "principal",
+                "principal_id": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+                "schedule_id": null,
+                "verification_id": null
+              },
+              "request_id": "0b7f6c1e-8a2d-4f7e-9d61-3c2f5a9e4b10",
+              "state": "succeeded",
+              "requested_at": "2026-09-15T08:31:00.000Z",
+              "started_at": "2026-09-15T08:31:02.114Z",
+              "ended_at": "2026-09-15T08:31:04.000Z",
+              "full_file_revision": "sha256:0f3b7c2e9a4d6b1c8e5f2a7d4c9b6e3f1a8d5c2b7e4f9a6d3c0b8e5f2a7d4c91",
+              "executable_digest": "sha256:c2b7e4f9a6d3c0b81a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c",
+              "inputs": {"message": "Hi"},
+              "process_outcome": {
+                "exit_code": 0,
+                "signal": null,
+                "spawn_error": null,
+                "duration_ms": 1886,
+                "stdout": {"captured_bytes": 3, "total_bytes": 3, "truncated": false},
+                "stderr": {"captured_bytes": 0, "total_bytes": 0, "truncated": false}
+              },
+              "task_outcome": {"status": null, "result_file": "invalid"},
+              "rejection": null,
+              "cancellation": null,
+              "last_output_seq": 1,
+              "bash_version": null,
+              "state_started_empty": null,
+              "environment": [
+                {"name": "HOME", "source": "baseline"},
+                {"name": "OC_MESSAGE", "source": "param"}
+              ],
+              "policy": "confirm",
+              "working_directory": "/Users/example",
+              "accepted_exit_codes": [0]
+            }
+          },
+          "error": null,
+          "next_step": null
+        }
+      },
+      "expected": {"exit_code": 11}
+    },
+    {
+      "name": "waited-run-failed",
+      "covers": "a waited run with another process outcome exits 10",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "type": "result",
+          "command": "run",
+          "ok": true,
+          "exit_code": 10,
+          "state": "failed",
+          "request_id": "0b7f6c1e-8a2d-4f7e-9d61-3c2f5a9e4b10",
+          "deduplicated": false,
+          "run_id": "run_01j8x4a0b2c4d6e8f0g2h4j6k8",
+          "result": {
+            "run": {
+              "run_id": "run_01j8x4a0b2c4d6e8f0g2h4j6k8",
+              "command": {"id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "root": "personal", "name": "print-message", "title": "Print a message"},
+              "requested_by": {
+                "kind": "principal",
+                "principal_id": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+                "schedule_id": null,
+                "verification_id": null
+              },
+              "request_id": "0b7f6c1e-8a2d-4f7e-9d61-3c2f5a9e4b10",
+              "state": "failed",
+              "requested_at": "2026-09-15T08:31:00.000Z",
+              "started_at": "2026-09-15T08:31:02.114Z",
+              "ended_at": "2026-09-15T08:31:04.000Z",
+              "full_file_revision": "sha256:0f3b7c2e9a4d6b1c8e5f2a7d4c9b6e3f1a8d5c2b7e4f9a6d3c0b8e5f2a7d4c91",
+              "executable_digest": "sha256:c2b7e4f9a6d3c0b81a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c",
+              "inputs": {"message": "Hi"},
+              "process_outcome": {
+                "exit_code": 3,
+                "signal": null,
+                "spawn_error": null,
+                "duration_ms": 1886,
+                "stdout": {"captured_bytes": 3, "total_bytes": 3, "truncated": false},
+                "stderr": {"captured_bytes": 0, "total_bytes": 0, "truncated": false}
+              },
+              "task_outcome": {"status": null, "result_file": "missing"},
+              "rejection": null,
+              "cancellation": null,
+              "last_output_seq": 1,
+              "bash_version": null,
+              "state_started_empty": null,
+              "environment": [
+                {"name": "HOME", "source": "baseline"},
+                {"name": "OC_MESSAGE", "source": "param"}
+              ],
+              "policy": "confirm",
+              "working_directory": "/Users/example",
+              "accepted_exit_codes": [0]
+            }
+          },
+          "error": null,
+          "next_step": null
+        }
+      },
+      "expected": {"exit_code": 10}
+    },
+    {
+      "name": "waited-run-interrupted-unknown",
+      "covers": "a waited run with another process outcome exits 10",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "type": "result",
+          "command": "run",
+          "ok": true,
+          "exit_code": 10,
+          "state": "interrupted_unknown",
+          "request_id": "0b7f6c1e-8a2d-4f7e-9d61-3c2f5a9e4b10",
+          "deduplicated": false,
+          "run_id": "run_01j8x4a0b2c4d6e8f0g2h4j6k8",
+          "result": {
+            "run": {
+              "run_id": "run_01j8x4a0b2c4d6e8f0g2h4j6k8",
+              "command": {"id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "root": "personal", "name": "print-message", "title": "Print a message"},
+              "requested_by": {
+                "kind": "principal",
+                "principal_id": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+                "schedule_id": null,
+                "verification_id": null
+              },
+              "request_id": "0b7f6c1e-8a2d-4f7e-9d61-3c2f5a9e4b10",
+              "state": "interrupted_unknown",
+              "requested_at": "2026-09-15T08:31:00.000Z",
+              "started_at": "2026-09-15T08:31:02.114Z",
+              "ended_at": "2026-09-15T08:31:04.000Z",
+              "full_file_revision": "sha256:0f3b7c2e9a4d6b1c8e5f2a7d4c9b6e3f1a8d5c2b7e4f9a6d3c0b8e5f2a7d4c91",
+              "executable_digest": "sha256:c2b7e4f9a6d3c0b81a8d5c2b7e4f9a6d3c0b8e5f2a7d4c910f3b7c2e9a4d6b1c",
+              "inputs": {"message": "Hi"},
+              "process_outcome": {
+                "exit_code": null,
+                "signal": null,
+                "spawn_error": null,
+                "duration_ms": 1886,
+                "stdout": {"captured_bytes": 3, "total_bytes": 3, "truncated": false},
+                "stderr": {"captured_bytes": 0, "total_bytes": 0, "truncated": false}
+              },
+              "task_outcome": {"status": null, "result_file": "missing"},
+              "rejection": null,
+              "cancellation": null,
+              "last_output_seq": 1,
+              "bash_version": null,
+              "state_started_empty": null,
+              "environment": [
+                {"name": "HOME", "source": "baseline"},
+                {"name": "OC_MESSAGE", "source": "param"}
+              ],
+              "policy": "confirm",
+              "working_directory": "/Users/example",
+              "accepted_exit_codes": [0]
+            }
+          },
+          "error": null,
+          "next_step": null
+        }
+      },
+      "expected": {"exit_code": 10}
+    },
+    {
+      "name": "waited-run-rejected",
+      "covers": "a waited run that ends rejected exits with its rejection's code",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "type": "result",
+          "command": "run",
+          "ok": false,
+          "exit_code": 6,
+          "state": "rejected",
+          "request_id": "0b7f6c1e-8a2d-4f7e-9d61-3c2f5a9e4b10",
+          "deduplicated": false,
+          "run_id": "run_01j8x4a0b2c4d6e8f0g2h4j6k8",
+          "result": null,
+          "error": {
+            "code": "confirmation_expired",
+            "message": "The confirmation expired.",
+            "field": null,
+            "spans": [],
+            "diagnostics": [],
+            "retryable": false,
+            "next_step": {"action": "none", "text": "See the message.", "command": null},
+            "details": {"run_id": "run_01j8x4a0b2c4d6e8f0g2h4j6k8"}
+          },
+          "next_step": {"action": "none", "text": "See the message.", "command": null}
+        }
+      },
+      "expected": {"exit_code": 6}
+    },
+    {
+      "name": "verify-failed",
+      "covers": "a waited verification with a failed repetition exits 11",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "type": "result",
+          "command": "verify",
+          "ok": true,
+          "exit_code": 11,
+          "state": "failed",
+          "request_id": "0b7f6c1e-8a2d-4f7e-9d61-3c2f5a9e4b10",
+          "deduplicated": false,
+          "run_id": null,
+          "result": {"verification_id": "ver_01j8x5a0b2c4d6e8f0g2h4j6k8", "state": "failed", "cases": []},
+          "error": null,
+          "next_step": null
+        }
+      },
+      "expected": {"exit_code": 11}
+    },
+    {
+      "name": "verify-passed",
+      "covers": "a waited verification that passed exits 0",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "type": "result",
+          "command": "verify",
+          "ok": true,
+          "exit_code": 0,
+          "state": "passed",
+          "request_id": "0b7f6c1e-8a2d-4f7e-9d61-3c2f5a9e4b10",
+          "deduplicated": false,
+          "run_id": null,
+          "result": {"verification_id": "ver_01j8x5a0b2c4d6e8f0g2h4j6k8", "state": "passed", "cases": []},
+          "error": null,
+          "next_step": null
+        }
+      },
+      "expected": {"exit_code": 0}
+    },
+    {
+      "name": "enrollment-pending",
+      "covers": "a pending enrollment without waiting exits 7",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "type": "result",
+          "command": "client enroll",
+          "ok": true,
+          "exit_code": 7,
+          "state": "awaiting_person",
+          "request_id": null,
+          "deduplicated": null,
+          "run_id": null,
+          "result": {"state": "awaiting_person", "pairing_code": "K7F3-QX9M"},
+          "error": null,
+          "next_step": {"action": "wait_for_person", "text": "Approve the client in Overcoil.", "command": null}
+        }
+      },
+      "expected": {"exit_code": 7}
+    },
+    {
+      "name": "request-pending",
+      "covers": "a request that waits for the person exits 7",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "type": "result",
+          "command": "request create",
+          "ok": true,
+          "exit_code": 7,
+          "state": "pending",
+          "request_id": "ask-scheduled-runs-1",
+          "deduplicated": false,
+          "run_id": null,
+          "result": {"request_id": "req_01j8x7r0a2b4c6d8e0f2g4h6j8", "state": "pending"},
+          "error": null,
+          "next_step": {"action": "wait_for_person", "text": "Answer the request in Overcoil.", "command": null}
+        }
+      },
+      "expected": {"exit_code": 7}
+    },
+    {
+      "name": "request-declined",
+      "covers": "a request the person declined exits 0",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "type": "result",
+          "command": "request status",
+          "ok": true,
+          "exit_code": 0,
+          "state": "declined",
+          "request_id": null,
+          "deduplicated": null,
+          "run_id": null,
+          "result": {
+            "request_id": "req_01j8x7r0a2b4c6d8e0f2g4h6j8",
+            "kind": "state_reset",
+            "decision": {"command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0"},
+            "state": "declined",
+            "created_at": "2026-09-15T08:30:00.000Z",
+            "expires_at": "2026-09-22T08:30:00.000Z",
+            "ended_at": "2026-09-15T09:02:00.000Z",
+            "note": null
+          },
+          "error": null,
+          "next_step": null
+        }
+      },
+      "expected": {"exit_code": 0}
+    },
+    {
+      "name": "doctor-error-finding",
+      "covers": "doctor with an error finding exits 12",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "type": "result",
+          "command": "doctor",
+          "ok": true,
+          "exit_code": 12,
+          "state": null,
+          "request_id": null,
+          "deduplicated": null,
+          "run_id": null,
+          "result": {
+            "generated_at": "2026-09-15T09:10:00.000Z",
+            "probes_available": [],
+            "findings": [
+              {
+                "check": "runtime.connection",
+                "severity": "error",
+                "summary": "Overcoil isn't running.",
+                "details": {"reason": "socket_missing"},
+                "next_step": null
+              }
+            ]
+          },
+          "error": null,
+          "next_step": null
+        }
+      },
+      "expected": {"exit_code": 12}
+    },
+    {
+      "name": "waited-flow-continued-past-a-failure",
+      "covers": "a waited flow's run that succeeded after going on past a failed step exits 11",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "type": "result",
+          "command": "run",
+          "ok": true,
+          "exit_code": 11,
+          "state": "succeeded",
+          "request_id": "7d2c4e6a-8b0f-4a1c-9e3d-5f7b9d1c3e50",
+          "deduplicated": false,
+          "run_id": "run_01j9f1a0b2c4d6e8f0g2h4j6k8",
+          "result": {
+            "run": {
+              "run_id": "run_01j9f1a0b2c4d6e8f0g2h4j6k8",
+              "command": {
+                "id": "7f3a2e4c-9d5b-4a1c-8e8f-3b4c5d6e7f80",
+                "root": "personal",
+                "name": "tidy-folder", "title": "Tidy a folder"
+              },
+              "requested_by": {
+                "kind": "principal",
+                "principal_id": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+                "schedule_id": null,
+                "verification_id": null
+              },
+              "state": "succeeded",
+              "process_outcome": null,
+              "task_outcome": {
+                "status": "complete",
+                "result_file": "composed"
+              },
+              "flow": {
+                "deadline_at": "2026-10-15T07:00:00.100Z",
+                "continued_past_failure": true,
+                "requester_withdrawn_at": null,
+                "stop": null
+              }
+            }
+          },
+          "error": null,
+          "next_step": null
+        }
+      },
+      "expected": {
+        "exit_code": 11
+      }
+    }
+  ]
+}

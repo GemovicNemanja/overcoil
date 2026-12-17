@@ -1,0 +1,451 @@
+{
+  "cases": [
+    {
+      "name": "size-over-limit",
+      "covers": "one byte past the size limit",
+      "input": {
+        "generate": {
+          "prefix": {
+            "text": "{\"overcoil_result\":1,\"status\":\"complete\",\"padding\":\""
+          },
+          "repeat": "a",
+          "suffix": {
+            "text": "\"}"
+          },
+          "length": 1048577,
+          "sha256": "2392a6116e45ccd7680481b583b49673153b90722bccc3be0c5ba39a9fae190b"
+        }
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "result_too_large",
+            "severity": "error",
+            "field": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "byte-order-mark",
+      "covers": "a byte-order mark is not UTF-8 text Overcoil reads",
+      "input": {
+        "file": "files/bom.json"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "result_encoding_invalid",
+            "severity": "error",
+            "field": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "invalid-utf8",
+      "covers": "bytes that decode to nothing",
+      "input": {
+        "file": "files/invalid-utf8.json"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "result_encoding_invalid",
+            "severity": "error",
+            "field": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "not-an-object",
+      "covers": "the top level is an array",
+      "input": {
+        "text": "[{\"overcoil_result\":1,\"status\":\"complete\"}]"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "result_json_invalid",
+            "severity": "error",
+            "field": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "truncated",
+      "covers": "the text stops mid-document",
+      "input": {
+        "text": "{\"overcoil_result\":1,\"status\":"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "result_json_invalid",
+            "severity": "error",
+            "field": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "duplicate-member",
+      "covers": "the same member name twice",
+      "input": {
+        "text": "{\"overcoil_result\":1,\"status\":\"complete\",\"status\":\"failed\"}"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "result_json_invalid",
+            "severity": "error",
+            "field": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "unpaired-surrogate",
+      "covers": "a lone surrogate escape",
+      "input": {
+        "text": "{\"overcoil_result\":1,\"status\":\"complete\",\"summary\":\"\\ud800\"}"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "result_json_invalid",
+            "severity": "error",
+            "field": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "depth-over-limit",
+      "covers": "one level past the nesting limit",
+      "input": {
+        "text": "{\"overcoil_result\":1,\"status\":\"complete\",\"findings\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "result_depth_exceeded",
+            "severity": "error",
+            "field": "/findings"
+          }
+        ]
+      }
+    },
+    {
+      "name": "fractional-number",
+      "covers": "a number that isn't an integer",
+      "input": {
+        "text": "{\"overcoil_result\":1,\"status\":\"complete\",\"findings\":{\"rate\":1.5}}"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "result_number_unsupported",
+            "severity": "error",
+            "field": "/findings/rate"
+          }
+        ]
+      }
+    },
+    {
+      "name": "integer-out-of-range",
+      "covers": "an integer past what the protocol carries",
+      "input": {
+        "text": "{\"overcoil_result\":1,\"status\":\"complete\",\"findings\":[9007199254740992]}"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "result_number_unsupported",
+            "severity": "error",
+            "field": "/findings/0"
+          }
+        ]
+      }
+    },
+    {
+      "name": "number-in-dropped-member",
+      "covers": "the number rule covers members a reader would drop",
+      "input": {
+        "text": "{\"overcoil_result\":1,\"status\":\"complete\",\"timing\":{\"seconds\":1.5}}"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "result_number_unsupported",
+            "severity": "error",
+            "field": "/timing/seconds"
+          }
+        ]
+      }
+    },
+    {
+      "name": "version-missing",
+      "covers": "no overcoil_result member",
+      "input": {
+        "text": "{\"status\":\"complete\"}"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "result_version_missing",
+            "severity": "error",
+            "field": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "version-unsupported",
+      "covers": "a version this runtime doesn't read",
+      "input": {
+        "text": "{\"overcoil_result\":4,\"status\":\"complete\"}"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "result_version_unsupported",
+            "severity": "error",
+            "field": "/overcoil_result"
+          }
+        ]
+      }
+    },
+    {
+      "name": "status-missing",
+      "covers": "the one member a routine must write",
+      "input": {
+        "text": "{\"overcoil_result\":1}"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "result_field_missing",
+            "severity": "error",
+            "field": "/status"
+          }
+        ]
+      }
+    },
+    {
+      "name": "status-not-allowed",
+      "covers": "a status outside the three the format defines",
+      "input": {
+        "text": "{\"overcoil_result\":1,\"status\":\"done\"}"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "result_value_not_allowed",
+            "severity": "error",
+            "field": "/status"
+          }
+        ]
+      }
+    },
+    {
+      "name": "status-wrong-type",
+      "covers": "a member of the wrong type",
+      "input": {
+        "text": "{\"overcoil_result\":1,\"status\":1}"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "result_field_type",
+            "severity": "error",
+            "field": "/status"
+          }
+        ]
+      }
+    },
+    {
+      "name": "checks-wrong-type",
+      "covers": "the same rule on a different member",
+      "input": {
+        "text": "{\"overcoil_result\":1,\"status\":\"complete\",\"checks\":{\"name\":\"a\",\"ok\":true}}"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "result_field_type",
+            "severity": "error",
+            "field": "/checks"
+          }
+        ]
+      }
+    },
+    {
+      "name": "check-missing-ok",
+      "covers": "a required member of a nested object",
+      "input": {
+        "text": "{\"overcoil_result\":1,\"status\":\"complete\",\"checks\":[{\"name\":\"backup verified\"}]}"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "result_field_missing",
+            "severity": "error",
+            "field": "/checks/0/ok"
+          }
+        ]
+      }
+    },
+    {
+      "name": "label-over-limit",
+      "covers": "one character past a string bound",
+      "input": {
+        "text": "{\"overcoil_result\":1,\"status\":\"complete\",\"deliverables\":[{\"path\":\"a.txt\",\"label\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]}"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "result_value_length",
+            "severity": "error",
+            "field": "/deliverables/0/label"
+          }
+        ]
+      }
+    },
+    {
+      "name": "deliverables-over-limit",
+      "covers": "one item past an item count",
+      "input": {
+        "file": "files/deliverables-over-limit.json"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "result_item_count",
+            "severity": "error",
+            "field": "/deliverables"
+          }
+        ]
+      }
+    },
+    {
+      "name": "diagnostics-in-member-order",
+      "covers": "faults are reported in the order the file writes the members",
+      "input": {
+        "text": "{\"overcoil_result\":1,\"status\":\"done\",\"summary\":1}"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "result_value_not_allowed",
+            "severity": "error",
+            "field": "/status"
+          },
+          {
+            "code": "result_field_type",
+            "severity": "error",
+            "field": "/summary"
+          }
+        ]
+      }
+    },
+    {
+      "name": "links-over-limit",
+      "covers": "one link past the count limit",
+      "input": {
+        "text": "{\"overcoil_result\":2,\"status\":\"complete\",\"links\":[{\"label\":\"Pull request\",\"url\":\"https://code.example.com/acme/app/pull/1\"},{\"label\":\"Pull request\",\"url\":\"https://code.example.com/acme/app/pull/1\"},{\"label\":\"Pull request\",\"url\":\"https://code.example.com/acme/app/pull/1\"},{\"label\":\"Pull request\",\"url\":\"https://code.example.com/acme/app/pull/1\"},{\"label\":\"Pull request\",\"url\":\"https://code.example.com/acme/app/pull/1\"},{\"label\":\"Pull request\",\"url\":\"https://code.example.com/acme/app/pull/1\"},{\"label\":\"Pull request\",\"url\":\"https://code.example.com/acme/app/pull/1\"},{\"label\":\"Pull request\",\"url\":\"https://code.example.com/acme/app/pull/1\"},{\"label\":\"Pull request\",\"url\":\"https://code.example.com/acme/app/pull/1\"},{\"label\":\"Pull request\",\"url\":\"https://code.example.com/acme/app/pull/1\"},{\"label\":\"Pull request\",\"url\":\"https://code.example.com/acme/app/pull/1\"},{\"label\":\"Pull request\",\"url\":\"https://code.example.com/acme/app/pull/1\"},{\"label\":\"Pull request\",\"url\":\"https://code.example.com/acme/app/pull/1\"},{\"label\":\"Pull request\",\"url\":\"https://code.example.com/acme/app/pull/1\"},{\"label\":\"Pull request\",\"url\":\"https://code.example.com/acme/app/pull/1\"},{\"label\":\"Pull request\",\"url\":\"https://code.example.com/acme/app/pull/1\"},{\"label\":\"Pull request\",\"url\":\"https://code.example.com/acme/app/pull/1\"}]}"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "result_item_count",
+            "severity": "error",
+            "field": "/links"
+          }
+        ]
+      }
+    },
+    {
+      "name": "link-label-over-limit",
+      "covers": "one character past a link label's limit",
+      "input": {
+        "text": "{\"overcoil_result\":2,\"status\":\"complete\",\"links\":[{\"label\":\"lllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll\",\"url\":\"https://code.example.com/acme/app/pull/1\"}]}"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "result_value_length",
+            "severity": "error",
+            "field": "/links/0/label"
+          }
+        ]
+      }
+    },
+    {
+      "name": "link-label-empty",
+      "covers": "a link's label is never empty",
+      "input": {
+        "text": "{\"overcoil_result\":2,\"status\":\"complete\",\"links\":[{\"label\":\"\",\"url\":\"https://code.example.com/acme/app/pull/1\"}]}"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "result_value_length",
+            "severity": "error",
+            "field": "/links/0/label"
+          }
+        ]
+      }
+    },
+    {
+      "name": "link-url-over-limit",
+      "covers": "one character past a link URL's limit, which the Shape stage reports before the form is checked",
+      "input": {
+        "text": "{\"overcoil_result\":2,\"status\":\"complete\",\"links\":[{\"label\":\"Long\",\"url\":\"https://example.com/ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\"}]}"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "result_value_length",
+            "severity": "error",
+            "field": "/links/0/url"
+          }
+        ]
+      }
+    },
+    {
+      "name": "link-url-missing",
+      "covers": "a link has both members",
+      "input": {
+        "text": "{\"overcoil_result\":2,\"status\":\"complete\",\"links\":[{\"label\":\"Pull request\"}]}"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "result_field_missing",
+            "severity": "error",
+            "field": "/links/0/url"
+          }
+        ]
+      }
+    },
+    {
+      "name": "links-wrong-type",
+      "covers": "links is an array of objects",
+      "input": {
+        "text": "{\"overcoil_result\":2,\"status\":\"complete\",\"links\":\"https://code.example.com/acme/app/pull/1\"}"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "result_field_type",
+            "severity": "error",
+            "field": "/links"
+          }
+        ]
+      }
+    }
+  ]
+}

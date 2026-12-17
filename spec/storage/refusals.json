@@ -1,0 +1,35 @@
+{
+  "description": "Every reason the runtime refuses to open a store. A refusal stops the runtime from starting; the command-line tool reports it as runtime_start_failed with the reason in details.reason, and the app explains it. In every case the runtime writes nothing at the store's path and deletes nothing.",
+  "refusals": [
+    {
+      "reason": "store_untrusted",
+      "observed": "The store directory is not a directory owned by the runtime's user, or is a symbolic link; or the database file is not a regular file owned by the runtime's user, or grants a permission to group or others.",
+      "leaves": "The path exactly as found. The runtime never changes a mode or removes a link here.",
+      "fix": "The person restores the directory and file ownership and modes, or removes what is blocking the path."
+    },
+    {
+      "reason": "store_foreign",
+      "observed": "The file is a SQLite database whose application_id is not Overcoil's, and it is not empty.",
+      "leaves": "The file untouched.",
+      "fix": "The person moves the file away. Overcoil never writes over another program's database."
+    },
+    {
+      "reason": "store_corrupt",
+      "observed": "The file is not a SQLite database; or PRAGMA quick_check does not return ok; or a table, index or column the current version's DDL states is missing or has another type.",
+      "leaves": "The file untouched, so it can be inspected or a backup restored over it.",
+      "fix": "The person restores a backup, or removes the store and accepts the loss of history, which ends in lockdown because the chain no longer reaches the keychain head."
+    },
+    {
+      "reason": "store_version_unsupported",
+      "observed": "user_version is greater than the schema version this runtime creates.",
+      "leaves": "The file untouched. No downgrade is performed.",
+      "fix": "The person runs the Overcoil version that wrote the store, or a later one. schema_migrations names the product version that last migrated it."
+    },
+    {
+      "reason": "store_migration_failed",
+      "observed": "A migration step failed, and the transaction rolled back.",
+      "leaves": "The store at the version it had before the migration, and the pre-migration backup.",
+      "fix": "The failure is a defect in the migration. The person keeps using the previous Overcoil version, or restores the backup, until a fixed version exists."
+    }
+  ]
+}

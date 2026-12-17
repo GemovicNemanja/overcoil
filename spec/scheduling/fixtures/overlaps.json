@@ -1,0 +1,70 @@
+{
+  "description": "An occurrence that comes due while a run of its command may be ahead of it, by the schedule's overlap choice (occurrences.md, overlap): the occurrence's outcome and reason, its run's state, null when the claim made none, and whether it raises an attention item.",
+  "cases": [
+    {
+      "name": "block-by-default",
+      "covers": "under block, the run is claimed and the conflict check refuses it, which raises an attention item",
+      "input": {
+        "json": {
+          "overlap": "block",
+          "allow_parallel_runs": false,
+          "ahead_at_claim": true,
+          "ahead_at_boundary": true
+        }
+      },
+      "expected": {"outcome": "blocked", "reason": "already_running", "run_state": "rejected", "attention": true}
+    },
+    {
+      "name": "skipped-quietly-at-the-claim",
+      "covers": "under skip_quietly, a run ahead at the claim skips the occurrence with no run and no attention",
+      "input": {
+        "json": {
+          "overlap": "skip_quietly",
+          "allow_parallel_runs": false,
+          "ahead_at_claim": true,
+          "ahead_at_boundary": true
+        }
+      },
+      "expected": {"outcome": "skipped", "reason": "overlap", "run_state": null, "attention": false}
+    },
+    {
+      "name": "blocked-quietly-at-the-boundary",
+      "covers": "under skip_quietly, a run ahead only by the boundary cancels the occurrence's run quietly",
+      "input": {
+        "json": {
+          "overlap": "skip_quietly",
+          "allow_parallel_runs": false,
+          "ahead_at_claim": false,
+          "ahead_at_boundary": true
+        }
+      },
+      "expected": {"outcome": "blocked", "reason": "overlap", "run_state": "cancelled", "attention": false}
+    },
+    {
+      "name": "nothing-ahead",
+      "covers": "an occurrence with no run ahead is dispatched whatever the choice",
+      "input": {
+        "json": {
+          "overlap": "skip_quietly",
+          "allow_parallel_runs": false,
+          "ahead_at_claim": false,
+          "ahead_at_boundary": false
+        }
+      },
+      "expected": {"outcome": "dispatched", "reason": null, "run_state": "starting", "attention": false}
+    },
+    {
+      "name": "parallel-runs-allowed",
+      "covers": "a command that allows parallel runs never overlaps",
+      "input": {
+        "json": {
+          "overlap": "skip_quietly",
+          "allow_parallel_runs": true,
+          "ahead_at_claim": true,
+          "ahead_at_boundary": true
+        }
+      },
+      "expected": {"outcome": "dispatched", "reason": null, "run_state": "starting", "attention": false}
+    }
+  ]
+}

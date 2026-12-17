@@ -1,0 +1,605 @@
+{
+  "policy_record": 1,
+  "key": {
+    "state": "present",
+    "value": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+  },
+  "chains": {
+    "signed": {
+      "records": [
+        {
+          "policy_record": 1,
+          "seq": 1,
+          "previous_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+          "recorded_at": "2026-03-02T09:00:00Z",
+          "payload": {
+            "kind": "root_registration",
+            "root_id": "root_01j8x3n1b3c5d7e9f1g3h5j7k9",
+            "name": "work",
+            "path": "/Users/example/Commands"
+          },
+          "mac": "x6koatHbytjuzlGKd9vwoAmdfkaxYcVXreAZaG3mWhE"
+        },
+        {
+          "policy_record": 1,
+          "seq": 2,
+          "previous_hash": "81bbe5b7b656aabf68de3308fb1214d85e13efa9f6ddb1a3ef03f9902d6802d9",
+          "recorded_at": "2026-03-02T09:01:30Z",
+          "payload": {
+            "kind": "client_enrollment",
+            "principal_id": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+            "enrollment_id": "enr_01j8x3m0a2b4c6d8e0f2g4h6j8",
+            "name": "cli",
+            "client_kind": "cli",
+            "capabilities": [
+              "catalogue.read",
+              "runs.request"
+            ],
+            "writable_roots": [
+              "root_01j8x3n1b3c5d7e9f1g3h5j7k9"
+            ]
+          },
+          "mac": "Z07vtT5KLUclhjmxgne18dOapLllZvLhmryBAl932Vo"
+        },
+        {
+          "policy_record": 1,
+          "seq": 3,
+          "previous_hash": "681588e5d3e3e1eb8c07f86a8cd60633ce8337bd51d7d255f8f902cf8d20456a",
+          "recorded_at": "2026-03-02T09:04:00Z",
+          "payload": {
+            "kind": "admission",
+            "command_id": "3f2a1c44-5b6d-4e7f-8a9b-0c1d2e3f4a5b",
+            "generation": 1,
+            "source": {
+              "root": "work",
+              "path": "weekly-report.md"
+            },
+            "full_file_revision": "1111111111111111111111111111111111111111111111111111111111111111",
+            "executable_digest": "2222222222222222222222222222222222222222222222222222222222222222",
+            "schema_digest": "3333333333333333333333333333333333333333333333333333333333333333",
+            "policy": "confirm",
+            "target": null,
+            "scope": null,
+            "profiles": [
+              {
+                "name": "local-bin",
+                "revision": 1
+              }
+            ],
+            "secret_grants": [],
+            "root": "root_01j8x3n1b3c5d7e9f1g3h5j7k9"
+          },
+          "mac": "w7XrIEMte15w5_UJVVhyvWYqVFvI-V_YI-UjFkQwyPk"
+        },
+        {
+          "policy_record": 1,
+          "seq": 4,
+          "previous_hash": "5132e0f693b4a1bda7a6e5d88c9ac57b4263feacb32822711f71223fd46d2d7f",
+          "recorded_at": "2026-03-02T09:06:15Z",
+          "payload": {
+            "kind": "admission",
+            "command_id": "7c8d9e10-1a2b-4c3d-9e4f-5a6b7c8d9e0f",
+            "generation": 1,
+            "source": {
+              "root": "work",
+              "path": "log-scan.md"
+            },
+            "full_file_revision": "4444444444444444444444444444444444444444444444444444444444444444",
+            "executable_digest": "5555555555555555555555555555555555555555555555555555555555555555",
+            "schema_digest": "6666666666666666666666666666666666666666666666666666666666666666",
+            "policy": "allow_scoped",
+            "target": null,
+            "scope": {
+              "kind": "any_valid"
+            },
+            "profiles": [],
+            "secret_grants": [],
+            "root": "root_01j8x3n1b3c5d7e9f1g3h5j7k9"
+          },
+          "mac": "jrJvF-wvm8chNfRvp9amRfzE2PEgH6Og0yDPL9CvZic"
+        }
+      ],
+      "vectors": [
+        {
+          "seq": 1,
+          "signing_input_hex": "7b227061796c6f6164223a7b226b696e64223a22726f6f745f726567697374726174696f6e222c226e616d65223a22776f726b222c2270617468223a222f55736572732f6578616d706c652f436f6d6d616e6473222c22726f6f745f6964223a22726f6f745f30316a3878336e3162336335643765396631673368356a376b39227d2c22706f6c6963795f7265636f7264223a312c2270726576696f75735f68617368223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030222c227265636f726465645f6174223a22323032362d30332d30325430393a30303a30305a222c22736571223a317d",
+          "record_hash": "81bbe5b7b656aabf68de3308fb1214d85e13efa9f6ddb1a3ef03f9902d6802d9"
+        },
+        {
+          "seq": 2,
+          "signing_input_hex": "7b227061796c6f6164223a7b226361706162696c6974696573223a5b22636174616c6f6775652e72656164222c2272756e732e72657175657374225d2c22636c69656e745f6b696e64223a22636c69222c22656e726f6c6c6d656e745f6964223a22656e725f30316a3878336d30613262346336643865306632673468366a38222c226b696e64223a22636c69656e745f656e726f6c6c6d656e74222c226e616d65223a22636c69222c227072696e636970616c5f6964223a2270726e5f30316a3878336d30613262346336643865306632673468366a38222c227772697461626c655f726f6f7473223a5b22726f6f745f30316a3878336e3162336335643765396631673368356a376b39225d7d2c22706f6c6963795f7265636f7264223a312c2270726576696f75735f68617368223a2238316262653562376236353661616266363864653333303866623132313464383565313365666139663664646231613365663033663939303264363830326439222c227265636f726465645f6174223a22323032362d30332d30325430393a30313a33305a222c22736571223a327d",
+          "record_hash": "681588e5d3e3e1eb8c07f86a8cd60633ce8337bd51d7d255f8f902cf8d20456a"
+        },
+        {
+          "seq": 3,
+          "signing_input_hex": "7b227061796c6f6164223a7b22636f6d6d616e645f6964223a2233663261316334342d356236642d346537662d386139622d306331643265336634613562222c2265786563757461626c655f646967657374223a2232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232222c2266756c6c5f66696c655f7265766973696f6e223a2231313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131222c2267656e65726174696f6e223a312c226b696e64223a2261646d697373696f6e222c22706f6c696379223a22636f6e6669726d222c2270726f66696c6573223a5b7b226e616d65223a226c6f63616c2d62696e222c227265766973696f6e223a317d5d2c22726f6f74223a22726f6f745f30316a3878336e3162336335643765396631673368356a376b39222c22736368656d615f646967657374223a2233333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333222c2273636f7065223a6e756c6c2c227365637265745f6772616e7473223a5b5d2c22736f75726365223a7b2270617468223a227765656b6c792d7265706f72742e6d64222c22726f6f74223a22776f726b227d2c22746172676574223a6e756c6c7d2c22706f6c6963795f7265636f7264223a312c2270726576696f75735f68617368223a2236383135383865356433653365316562386330376638366138636436303633336365383333376264353164376432353566386639303263663864323034353661222c227265636f726465645f6174223a22323032362d30332d30325430393a30343a30305a222c22736571223a337d",
+          "record_hash": "5132e0f693b4a1bda7a6e5d88c9ac57b4263feacb32822711f71223fd46d2d7f"
+        },
+        {
+          "seq": 4,
+          "signing_input_hex": "7b227061796c6f6164223a7b22636f6d6d616e645f6964223a2237633864396531302d316132622d346333642d396534662d356136623763386439653066222c2265786563757461626c655f646967657374223a2235353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535222c2266756c6c5f66696c655f7265766973696f6e223a2234343434343434343434343434343434343434343434343434343434343434343434343434343434343434343434343434343434343434343434343434343434222c2267656e65726174696f6e223a312c226b696e64223a2261646d697373696f6e222c22706f6c696379223a22616c6c6f775f73636f706564222c2270726f66696c6573223a5b5d2c22726f6f74223a22726f6f745f30316a3878336e3162336335643765396631673368356a376b39222c22736368656d615f646967657374223a2236363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636222c2273636f7065223a7b226b696e64223a22616e795f76616c6964227d2c227365637265745f6772616e7473223a5b5d2c22736f75726365223a7b2270617468223a226c6f672d7363616e2e6d64222c22726f6f74223a22776f726b227d2c22746172676574223a6e756c6c7d2c22706f6c6963795f7265636f7264223a312c2270726576696f75735f68617368223a2235313332653066363933623461316264613761366535643838633961633537623432363366656163623332383232373131663731323233666434366432643766222c227265636f726465645f6174223a22323032362d30332d30325430393a30363a31355a222c22736571223a347d",
+          "record_hash": "8e3a1b2d902160195a302e3a7ed8c806e9f85d43d87e1751cfa6f02f8f929c91"
+        }
+      ],
+      "head": {
+        "policy_record": 1,
+        "seq": 4,
+        "hash": "8e3a1b2d902160195a302e3a7ed8c806e9f85d43d87e1751cfa6f02f8f929c91"
+      }
+    },
+    "clock-moved-back": {
+      "records": [
+        {
+          "policy_record": 1,
+          "seq": 1,
+          "previous_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+          "recorded_at": "2026-03-02T09:00:00Z",
+          "payload": {
+            "kind": "root_registration",
+            "root_id": "root_01j8x3n1b3c5d7e9f1g3h5j7k9",
+            "name": "work",
+            "path": "/Users/example/Commands"
+          },
+          "mac": "x6koatHbytjuzlGKd9vwoAmdfkaxYcVXreAZaG3mWhE"
+        },
+        {
+          "policy_record": 1,
+          "seq": 2,
+          "previous_hash": "81bbe5b7b656aabf68de3308fb1214d85e13efa9f6ddb1a3ef03f9902d6802d9",
+          "recorded_at": "2026-03-02T08:59:00Z",
+          "payload": {
+            "kind": "client_enrollment",
+            "principal_id": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+            "enrollment_id": "enr_01j8x3m0a2b4c6d8e0f2g4h6j8",
+            "name": "cli",
+            "client_kind": "cli",
+            "capabilities": [
+              "catalogue.read",
+              "runs.request"
+            ],
+            "writable_roots": [
+              "root_01j8x3n1b3c5d7e9f1g3h5j7k9"
+            ]
+          },
+          "mac": "qrlCwXB5xm4B0G1zihj_rCbxGWFYy2OSegu4lEjxsLY"
+        },
+        {
+          "policy_record": 1,
+          "seq": 3,
+          "previous_hash": "21292676226ae909e4ecbb72feaee34c04f9700d898ca38e0046dd0c8e2a272e",
+          "recorded_at": "2026-03-02T08:58:00Z",
+          "payload": {
+            "kind": "admission",
+            "command_id": "3f2a1c44-5b6d-4e7f-8a9b-0c1d2e3f4a5b",
+            "generation": 1,
+            "source": {
+              "root": "work",
+              "path": "weekly-report.md"
+            },
+            "full_file_revision": "1111111111111111111111111111111111111111111111111111111111111111",
+            "executable_digest": "2222222222222222222222222222222222222222222222222222222222222222",
+            "schema_digest": "3333333333333333333333333333333333333333333333333333333333333333",
+            "policy": "confirm",
+            "target": null,
+            "scope": null,
+            "profiles": [
+              {
+                "name": "local-bin",
+                "revision": 1
+              }
+            ],
+            "secret_grants": [],
+            "root": "root_01j8x3n1b3c5d7e9f1g3h5j7k9"
+          },
+          "mac": "m-YKZGHdXdeZrLdVIPSm6-iQV3woKk5-sL55H_vORhY"
+        },
+        {
+          "policy_record": 1,
+          "seq": 4,
+          "previous_hash": "fd6fe1f99fcecb3066bc9b802cefd6636ae91914b87fd1be56ce350f36860260",
+          "recorded_at": "2026-03-02T09:06:15Z",
+          "payload": {
+            "kind": "admission",
+            "command_id": "7c8d9e10-1a2b-4c3d-9e4f-5a6b7c8d9e0f",
+            "generation": 1,
+            "source": {
+              "root": "work",
+              "path": "log-scan.md"
+            },
+            "full_file_revision": "4444444444444444444444444444444444444444444444444444444444444444",
+            "executable_digest": "5555555555555555555555555555555555555555555555555555555555555555",
+            "schema_digest": "6666666666666666666666666666666666666666666666666666666666666666",
+            "policy": "allow_scoped",
+            "target": null,
+            "scope": {
+              "kind": "any_valid"
+            },
+            "profiles": [],
+            "secret_grants": [],
+            "root": "root_01j8x3n1b3c5d7e9f1g3h5j7k9"
+          },
+          "mac": "pE5HTN_gDA73kWRS4V0m-qDQRBv3w33DXZMXQH2x7GI"
+        }
+      ],
+      "vectors": [
+        {
+          "seq": 1,
+          "signing_input_hex": "7b227061796c6f6164223a7b226b696e64223a22726f6f745f726567697374726174696f6e222c226e616d65223a22776f726b222c2270617468223a222f55736572732f6578616d706c652f436f6d6d616e6473222c22726f6f745f6964223a22726f6f745f30316a3878336e3162336335643765396631673368356a376b39227d2c22706f6c6963795f7265636f7264223a312c2270726576696f75735f68617368223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030222c227265636f726465645f6174223a22323032362d30332d30325430393a30303a30305a222c22736571223a317d",
+          "record_hash": "81bbe5b7b656aabf68de3308fb1214d85e13efa9f6ddb1a3ef03f9902d6802d9"
+        },
+        {
+          "seq": 2,
+          "signing_input_hex": "7b227061796c6f6164223a7b226361706162696c6974696573223a5b22636174616c6f6775652e72656164222c2272756e732e72657175657374225d2c22636c69656e745f6b696e64223a22636c69222c22656e726f6c6c6d656e745f6964223a22656e725f30316a3878336d30613262346336643865306632673468366a38222c226b696e64223a22636c69656e745f656e726f6c6c6d656e74222c226e616d65223a22636c69222c227072696e636970616c5f6964223a2270726e5f30316a3878336d30613262346336643865306632673468366a38222c227772697461626c655f726f6f7473223a5b22726f6f745f30316a3878336e3162336335643765396631673368356a376b39225d7d2c22706f6c6963795f7265636f7264223a312c2270726576696f75735f68617368223a2238316262653562376236353661616266363864653333303866623132313464383565313365666139663664646231613365663033663939303264363830326439222c227265636f726465645f6174223a22323032362d30332d30325430383a35393a30305a222c22736571223a327d",
+          "record_hash": "21292676226ae909e4ecbb72feaee34c04f9700d898ca38e0046dd0c8e2a272e"
+        },
+        {
+          "seq": 3,
+          "signing_input_hex": "7b227061796c6f6164223a7b22636f6d6d616e645f6964223a2233663261316334342d356236642d346537662d386139622d306331643265336634613562222c2265786563757461626c655f646967657374223a2232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232222c2266756c6c5f66696c655f7265766973696f6e223a2231313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131222c2267656e65726174696f6e223a312c226b696e64223a2261646d697373696f6e222c22706f6c696379223a22636f6e6669726d222c2270726f66696c6573223a5b7b226e616d65223a226c6f63616c2d62696e222c227265766973696f6e223a317d5d2c22726f6f74223a22726f6f745f30316a3878336e3162336335643765396631673368356a376b39222c22736368656d615f646967657374223a2233333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333222c2273636f7065223a6e756c6c2c227365637265745f6772616e7473223a5b5d2c22736f75726365223a7b2270617468223a227765656b6c792d7265706f72742e6d64222c22726f6f74223a22776f726b227d2c22746172676574223a6e756c6c7d2c22706f6c6963795f7265636f7264223a312c2270726576696f75735f68617368223a2232313239323637363232366165393039653465636262373266656165653334633034663937303064383938636133386530303436646430633865326132373265222c227265636f726465645f6174223a22323032362d30332d30325430383a35383a30305a222c22736571223a337d",
+          "record_hash": "fd6fe1f99fcecb3066bc9b802cefd6636ae91914b87fd1be56ce350f36860260"
+        },
+        {
+          "seq": 4,
+          "signing_input_hex": "7b227061796c6f6164223a7b22636f6d6d616e645f6964223a2237633864396531302d316132622d346333642d396534662d356136623763386439653066222c2265786563757461626c655f646967657374223a2235353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535222c2266756c6c5f66696c655f7265766973696f6e223a2234343434343434343434343434343434343434343434343434343434343434343434343434343434343434343434343434343434343434343434343434343434222c2267656e65726174696f6e223a312c226b696e64223a2261646d697373696f6e222c22706f6c696379223a22616c6c6f775f73636f706564222c2270726f66696c6573223a5b5d2c22726f6f74223a22726f6f745f30316a3878336e3162336335643765396631673368356a376b39222c22736368656d615f646967657374223a2236363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636222c2273636f7065223a7b226b696e64223a22616e795f76616c6964227d2c227365637265745f6772616e7473223a5b5d2c22736f75726365223a7b2270617468223a226c6f672d7363616e2e6d64222c22726f6f74223a22776f726b227d2c22746172676574223a6e756c6c7d2c22706f6c6963795f7265636f7264223a312c2270726576696f75735f68617368223a2266643666653166393966636563623330363662633962383032636566643636333661653931393134623837666431626535366365333530663336383630323630222c227265636f726465645f6174223a22323032362d30332d30325430393a30363a31355a222c22736571223a347d",
+          "record_hash": "c806a322cde4eae64be2376a071d2cb2076e2cd6f6aa368f221ae50098762e80"
+        }
+      ],
+      "head": {
+        "policy_record": 1,
+        "seq": 4,
+        "hash": "c806a322cde4eae64be2376a071d2cb2076e2cd6f6aa368f221ae50098762e80"
+      }
+    }
+  },
+  "cases": [
+    {
+      "name": "whole-chain-verifies",
+      "covers": "a chain whose records, links and head all hold verifies",
+      "input": {
+        "json": {
+          "chain": {
+            "base": "signed",
+            "edits": []
+          }
+        }
+      },
+      "expected": {
+        "verdict": "verified"
+      }
+    },
+    {
+      "name": "payload-altered-after-signing",
+      "covers": "a record edited after signing fails its code",
+      "input": {
+        "json": {
+          "chain": {
+            "base": "signed",
+            "edits": [
+              {
+                "set": "/2/payload/policy",
+                "value": "allow_scoped"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "verdict": "lockdown",
+        "cause": "record_altered",
+        "seq": 3
+      }
+    },
+    {
+      "name": "timestamp-altered-after-signing",
+      "covers": "recorded_at is inside the signing input",
+      "input": {
+        "json": {
+          "chain": {
+            "base": "signed",
+            "edits": [
+              {
+                "set": "/1/recorded_at",
+                "value": "2026-03-02T09:01:31Z"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "verdict": "lockdown",
+        "cause": "record_altered",
+        "seq": 2
+      }
+    },
+    {
+      "name": "code-altered-after-signing",
+      "covers": "a record's own code is covered by the next record's link and by verification",
+      "input": {
+        "json": {
+          "chain": {
+            "base": "signed",
+            "edits": [
+              {
+                "set": "/1/mac",
+                "value": "RwnyEgJkqkNUmOPeTj50wbkcTHsOUTts3BVBAo0JbNg"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "verdict": "lockdown",
+        "cause": "record_altered",
+        "seq": 2
+      }
+    },
+    {
+      "name": "link-broken",
+      "covers": "previous_hash must equal the previous record's record hash",
+      "input": {
+        "json": {
+          "chain": {
+            "base": "signed",
+            "edits": [
+              {
+                "set": "/2/previous_hash",
+                "value": "abababababababababababababababababababababababababababababababab"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "verdict": "lockdown",
+        "cause": "chain_broken",
+        "seq": 3
+      }
+    },
+    {
+      "name": "genesis-link-not-zero",
+      "covers": "the first record's previous_hash is 64 zero digits",
+      "input": {
+        "json": {
+          "chain": {
+            "base": "signed",
+            "edits": [
+              {
+                "set": "/0/previous_hash",
+                "value": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "verdict": "lockdown",
+        "cause": "chain_broken",
+        "seq": 1
+      }
+    },
+    {
+      "name": "record-removed",
+      "covers": "a deleted record leaves a gap in the sequence numbers",
+      "input": {
+        "json": {
+          "chain": {
+            "base": "signed",
+            "edits": [
+              {
+                "remove": "/2"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "verdict": "lockdown",
+        "cause": "chain_broken",
+        "seq": 4
+      }
+    },
+    {
+      "name": "payloads-swapped-between-records",
+      "covers": "moving a payload to another sequence number breaks both codes",
+      "input": {
+        "json": {
+          "chain": {
+            "base": "signed",
+            "edits": [
+              {
+                "swap": [
+                  "/1/payload",
+                  "/2/payload"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "verdict": "lockdown",
+        "cause": "record_altered",
+        "seq": 2
+      }
+    },
+    {
+      "name": "record-replaced-without-the-key",
+      "covers": "a correctly linked record still needs a code made with the key",
+      "input": {
+        "json": {
+          "chain": {
+            "base": "signed",
+            "edits": [
+              {
+                "remove": "/2"
+              },
+              {
+                "insert": 2,
+                "record": {
+                  "policy_record": 1,
+                  "seq": 3,
+                  "previous_hash": "681588e5d3e3e1eb8c07f86a8cd60633ce8337bd51d7d255f8f902cf8d20456a",
+                  "recorded_at": "2026-03-02T09:05:00Z",
+                  "payload": {
+                    "kind": "admission",
+                    "command_id": "3f2a1c44-5b6d-4e7f-8a9b-0c1d2e3f4a5b",
+                    "generation": 1,
+                    "source": {
+                      "root": "work",
+                      "path": "weekly-report.md"
+                    },
+                    "full_file_revision": "1111111111111111111111111111111111111111111111111111111111111111",
+                    "executable_digest": "2222222222222222222222222222222222222222222222222222222222222222",
+                    "schema_digest": "3333333333333333333333333333333333333333333333333333333333333333",
+                    "policy": "allow_scoped",
+                    "target": null,
+                    "scope": {
+                      "kind": "any_valid"
+                    },
+                    "profiles": [
+                      {
+                        "name": "local-bin",
+                        "revision": 1
+                      }
+                    ],
+                    "secret_grants": [],
+                    "root": "root_01j8x3n1b3c5d7e9f1g3h5j7k9"
+                  },
+                  "mac": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "verdict": "lockdown",
+        "cause": "record_altered",
+        "seq": 3
+      }
+    },
+    {
+      "name": "chain-rolled-back-behind-the-head",
+      "covers": "a store restored to an earlier state is caught by the keychain head",
+      "input": {
+        "json": {
+          "chain": {
+            "base": "signed",
+            "edits": [
+              {
+                "remove": "/3"
+              }
+            ]
+          },
+          "head": {
+            "policy_record": 1,
+            "seq": 4,
+            "hash": "8e3a1b2d902160195a302e3a7ed8c806e9f85d43d87e1751cfa6f02f8f929c91"
+          }
+        }
+      },
+      "expected": {
+        "verdict": "lockdown",
+        "cause": "head_behind",
+        "seq": 4
+      }
+    },
+    {
+      "name": "head-hash-differs-at-the-same-sequence",
+      "covers": "the head pins the record hash, not only the sequence number",
+      "input": {
+        "json": {
+          "chain": {
+            "base": "signed",
+            "edits": []
+          },
+          "head": {
+            "policy_record": 1,
+            "seq": 4,
+            "hash": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef"
+          }
+        }
+      },
+      "expected": {
+        "verdict": "lockdown",
+        "cause": "head_behind",
+        "seq": 4
+      }
+    },
+    {
+      "name": "chain-signed-with-another-key",
+      "covers": "a chain re-signed with a new key over existing records never verifies",
+      "input": {
+        "json": {
+          "chain": {
+            "base": "signed",
+            "edits": []
+          },
+          "key": {
+            "state": "present",
+            "value": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA"
+          }
+        }
+      },
+      "expected": {
+        "verdict": "lockdown",
+        "cause": "record_altered",
+        "seq": 1
+      }
+    },
+    {
+      "name": "key-missing",
+      "covers": "a deleted keychain key is lockdown, never a fresh chain",
+      "input": {
+        "json": {
+          "chain": {
+            "base": "signed",
+            "edits": []
+          },
+          "key": {
+            "state": "missing"
+          }
+        }
+      },
+      "expected": {
+        "verdict": "lockdown",
+        "cause": "key_missing",
+        "seq": null
+      }
+    },
+    {
+      "name": "key-unreadable",
+      "covers": "a lookup that would ask a person is a failure, not a wait",
+      "input": {
+        "json": {
+          "chain": {
+            "base": "signed",
+            "edits": []
+          },
+          "key": {
+            "state": "unreadable"
+          }
+        }
+      },
+      "expected": {
+        "verdict": "lockdown",
+        "cause": "key_unreadable",
+        "seq": null
+      }
+    },
+    {
+      "name": "timestamps-out-of-order-still-verify",
+      "covers": "verification never uses recorded_at, so setting the clock back changes no verdict",
+      "input": {
+        "json": {
+          "chain": {
+            "base": "clock-moved-back",
+            "edits": []
+          }
+        }
+      },
+      "expected": {
+        "verdict": "verified"
+      }
+    }
+  ]
+}

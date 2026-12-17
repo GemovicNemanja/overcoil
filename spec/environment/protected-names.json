@@ -1,0 +1,89 @@
+{
+  "description": "Variable names no profile and no command's env may offer. profiles.md states how a match is decided and what happens on a match.",
+  "names": [
+    {
+      "name": "HOME",
+      "match": "exact",
+      "owner": "baseline",
+      "controls": "The home directory every tool derives its configuration, cache and credential paths from."
+    },
+    {
+      "name": "USER",
+      "match": "exact",
+      "owner": "baseline",
+      "controls": "The account a command reports as its own."
+    },
+    {
+      "name": "LOGNAME",
+      "match": "exact",
+      "owner": "baseline",
+      "controls": "The account a command reports as its own."
+    },
+    {
+      "name": "TMPDIR",
+      "match": "exact",
+      "owner": "baseline",
+      "controls": "Where temporary files land. The run's own private directory is removed with the job; another location is not."
+    },
+    {
+      "name": "PATH",
+      "match": "exact",
+      "owner": "baseline",
+      "controls": "Which program a bare name runs. A profile extends it through path_prepend, which keeps the bundled Bash directory first."
+    },
+    {
+      "name": "OC_",
+      "match": "prefix",
+      "owner": "baseline",
+      "controls": "Parameter bindings and the run's own variables. A command that could set one could make a parameter read as a value nobody approved."
+    },
+    {
+      "name": "BASH_ENV",
+      "match": "exact",
+      "owner": "none",
+      "controls": "A file every non-interactive Bash sources before the script, which would run code that is not part of the reviewed script."
+    },
+    {
+      "name": "ENV",
+      "match": "exact",
+      "owner": "none",
+      "controls": "The same startup file for a shell invoked as sh."
+    },
+    {
+      "name": "BASH_FUNC_",
+      "match": "prefix",
+      "owner": "none",
+      "controls": "Exported shell functions, which Bash defines before the script runs and which can replace a command the script calls by name."
+    },
+    {
+      "name": "SHELLOPTS",
+      "match": "exact",
+      "owner": "none",
+      "controls": "Shell options set before the script's first line, which change how the reviewed script behaves."
+    },
+    {
+      "name": "BASHOPTS",
+      "match": "exact",
+      "owner": "none",
+      "controls": "Shell options set before the script's first line, which change how the reviewed script behaves."
+    },
+    {
+      "name": "CDPATH",
+      "match": "exact",
+      "owner": "none",
+      "controls": "Which directory cd lands in, so a relative cd in the script can reach somewhere else."
+    },
+    {
+      "name": "GLOBIGNORE",
+      "match": "exact",
+      "owner": "none",
+      "controls": "Which names a pattern expands to once a script assigns the variable, so a script that appends to it inherits entries nobody reviewed."
+    },
+    {
+      "name": "DYLD_",
+      "match": "prefix",
+      "owner": "none",
+      "controls": "Which libraries the dynamic loader injects into every program the run starts."
+    }
+  ]
+}

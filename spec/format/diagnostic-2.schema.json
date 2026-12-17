@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:overcoil:spec:format:diagnostic:2",
+  "title": "Command file diagnostic, format version 2",
+  "description": "A diagnostic about a version 2 file: one with a version 1 code, shaped by diagnostic.schema.json, or one with a code version 2 adds. diagnostics.md defines spans, stages and order, and each code is stated beside its rule.",
+  "oneOf": [
+    {"$ref": "urn:overcoil:spec:format:diagnostic:1"},
+    {
+      "type": "object",
+      "required": ["code", "severity", "span", "field"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "enum": ["member_conflict", "schema_conflict", "flow_reference_unknown", "flow_reference_unordered", "flow_reference_unavailable", "child_unresolved", "child_conflict", "child_name_mismatch", "flow_cycle", "flow_depth_exceeded", "binding_unknown", "binding_missing", "binding_type_mismatch", "assertion_type_mismatch", "person_step_required", "fan_out_too_large"]
+        },
+        "severity": {"$ref": "urn:overcoil:spec:format:diagnostic:1#/properties/severity"},
+        "span": {"$ref": "urn:overcoil:spec:format:diagnostic:1#/properties/span"},
+        "field": {"$ref": "urn:overcoil:spec:format:diagnostic:1#/properties/field"},
+        "message": {"$ref": "urn:overcoil:spec:format:diagnostic:1#/properties/message"}
+      },
+      "if": {
+        "properties": {
+          "code": {"enum": ["child_name_mismatch", "fan_out_too_large"]}
+        }
+      },
+      "then": {
+        "properties": {
+          "severity": {"const": "warning"}
+        }
+      },
+      "else": {
+        "properties": {
+          "severity": {"const": "error"}
+        }
+      }
+    }
+  ]
+}

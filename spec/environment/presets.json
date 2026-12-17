@@ -1,0 +1,65 @@
+{
+  "description": "The profiles Overcoil ships. profiles.md states how a preset becomes a local profile on first grant. Each `profile` is an object shaped by profile.schema.json.",
+  "presets": [
+    {
+      "name": "homebrew",
+      "summary": "Programs installed by Homebrew on Apple silicon.",
+      "profile": {
+        "overcoil_profile": 1,
+        "path_prepend": ["/opt/homebrew/bin", "/opt/homebrew/sbin"],
+        "pass": [],
+        "set": {}
+      }
+    },
+    {
+      "name": "local-bin",
+      "summary": "Programs installed under the home directory.",
+      "profile": {
+        "overcoil_profile": 1,
+        "path_prepend": ["~/.local/bin"],
+        "pass": [],
+        "set": {}
+      }
+    },
+    {
+      "name": "ssh",
+      "summary": "The running SSH agent, so a command can use a key without a passphrase prompt.",
+      "profile": {
+        "overcoil_profile": 1,
+        "path_prepend": [],
+        "pass": ["SSH_AUTH_SOCK"],
+        "set": {}
+      }
+    },
+    {
+      "name": "claude-code",
+      "summary": "The Claude Code CLI, installed by its native installer, with its automatic updates off.",
+      "profile": {
+        "overcoil_profile": 1,
+        "path_prepend": ["~/.local/bin"],
+        "pass": [],
+        "set": {"DISABLE_AUTOUPDATER": "1"}
+      }
+    },
+    {
+      "name": "claude-code-repo",
+      "summary": "The Claude Code CLI, installed by its native installer, with its automatic updates off, for routines that work in a repository.",
+      "profile": {
+        "overcoil_profile": 1,
+        "path_prepend": ["~/.local/bin"],
+        "pass": [],
+        "set": {"DISABLE_AUTOUPDATER": "1"}
+      }
+    },
+    {
+      "name": "codex",
+      "summary": "The Codex CLI, installed by its native installer.",
+      "profile": {
+        "overcoil_profile": 1,
+        "path_prepend": ["~/.local/bin"],
+        "pass": [],
+        "set": {}
+      }
+    }
+  ]
+}

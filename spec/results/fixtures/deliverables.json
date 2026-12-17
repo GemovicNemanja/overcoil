@@ -1,0 +1,202 @@
+{
+  "cases": [
+    {
+      "name": "relative",
+      "covers": "a relative path resolves inside the artifact directory",
+      "input": {
+        "json": {
+          "artifact_dir": "/Users/fixture/Library/Application Support/Overcoil/runs/run_0/artifacts",
+          "output_folders": [
+            "/Users/fixture/Reports"
+          ],
+          "path": "report.md",
+          "exists": true
+        }
+      },
+      "expected": {
+        "resolved": "/Users/fixture/Library/Application Support/Overcoil/runs/run_0/artifacts/report.md",
+        "code": null
+      }
+    },
+    {
+      "name": "relative-nested",
+      "covers": "a path may name a file below the directory",
+      "input": {
+        "json": {
+          "artifact_dir": "/Users/fixture/Library/Application Support/Overcoil/runs/run_0/artifacts",
+          "output_folders": [
+            "/Users/fixture/Reports"
+          ],
+          "path": "out/2024/report.md",
+          "exists": true
+        }
+      },
+      "expected": {
+        "resolved": "/Users/fixture/Library/Application Support/Overcoil/runs/run_0/artifacts/out/2024/report.md",
+        "code": null
+      }
+    },
+    {
+      "name": "dot-segments-normalized",
+      "covers": "dot and empty segments drop, and dot-dot removes the segment before it",
+      "input": {
+        "json": {
+          "artifact_dir": "/Users/fixture/Library/Application Support/Overcoil/runs/run_0/artifacts",
+          "output_folders": [
+            "/Users/fixture/Reports"
+          ],
+          "path": "./out//2024/../report.md",
+          "exists": true
+        }
+      },
+      "expected": {
+        "resolved": "/Users/fixture/Library/Application Support/Overcoil/runs/run_0/artifacts/out/report.md",
+        "code": null
+      }
+    },
+    {
+      "name": "tilde-is-literal",
+      "covers": "nothing is expanded",
+      "input": {
+        "json": {
+          "artifact_dir": "/Users/fixture/Library/Application Support/Overcoil/runs/run_0/artifacts",
+          "output_folders": [
+            "/Users/fixture/Reports"
+          ],
+          "path": "~/report.md",
+          "exists": true
+        }
+      },
+      "expected": {
+        "resolved": "/Users/fixture/Library/Application Support/Overcoil/runs/run_0/artifacts/~/report.md",
+        "code": null
+      }
+    },
+    {
+      "name": "escapes-upward",
+      "covers": "a relative path that leaves the artifact directory",
+      "input": {
+        "json": {
+          "artifact_dir": "/Users/fixture/Library/Application Support/Overcoil/runs/run_0/artifacts",
+          "output_folders": [
+            "/Users/fixture/Reports"
+          ],
+          "path": "../../report.md",
+          "exists": true
+        }
+      },
+      "expected": {
+        "resolved": null,
+        "code": "deliverable_outside_run"
+      }
+    },
+    {
+      "name": "absolute-in-output-folder",
+      "covers": "an absolute path inside a folder the person registered",
+      "input": {
+        "json": {
+          "artifact_dir": "/Users/fixture/Library/Application Support/Overcoil/runs/run_0/artifacts",
+          "output_folders": [
+            "/Users/fixture/Reports"
+          ],
+          "path": "/Users/fixture/Reports/week.md",
+          "exists": true
+        }
+      },
+      "expected": {
+        "resolved": "/Users/fixture/Reports/week.md",
+        "code": null
+      }
+    },
+    {
+      "name": "absolute-elsewhere",
+      "covers": "an absolute path inside no registered output folder",
+      "input": {
+        "json": {
+          "artifact_dir": "/Users/fixture/Library/Application Support/Overcoil/runs/run_0/artifacts",
+          "output_folders": [
+            "/Users/fixture/Reports"
+          ],
+          "path": "/Users/fixture/Documents/week.md",
+          "exists": true
+        }
+      },
+      "expected": {
+        "resolved": null,
+        "code": "deliverable_outside_run"
+      }
+    },
+    {
+      "name": "absolute-escapes-output-folder",
+      "covers": "dot-dot is resolved before the folder is checked",
+      "input": {
+        "json": {
+          "artifact_dir": "/Users/fixture/Library/Application Support/Overcoil/runs/run_0/artifacts",
+          "output_folders": [
+            "/Users/fixture/Reports"
+          ],
+          "path": "/Users/fixture/Reports/../Documents/week.md",
+          "exists": true
+        }
+      },
+      "expected": {
+        "resolved": null,
+        "code": "deliverable_outside_run"
+      }
+    },
+    {
+      "name": "trailing-slash",
+      "covers": "a deliverable names a file",
+      "input": {
+        "json": {
+          "artifact_dir": "/Users/fixture/Library/Application Support/Overcoil/runs/run_0/artifacts",
+          "output_folders": [
+            "/Users/fixture/Reports"
+          ],
+          "path": "out/",
+          "exists": true
+        }
+      },
+      "expected": {
+        "resolved": null,
+        "code": "deliverable_path_invalid"
+      }
+    },
+    {
+      "name": "nul",
+      "covers": "a path holding U+0000",
+      "input": {
+        "json": {
+          "artifact_dir": "/Users/fixture/Library/Application Support/Overcoil/runs/run_0/artifacts",
+          "output_folders": [
+            "/Users/fixture/Reports"
+          ],
+          "path": "re\u0000port.md",
+          "exists": true
+        }
+      },
+      "expected": {
+        "resolved": null,
+        "code": "deliverable_path_invalid"
+      }
+    },
+    {
+      "name": "missing-file",
+      "covers": "the routine claimed a deliverable the engine can't find",
+      "input": {
+        "json": {
+          "artifact_dir": "/Users/fixture/Library/Application Support/Overcoil/runs/run_0/artifacts",
+          "output_folders": [
+            "/Users/fixture/Reports"
+          ],
+          "path": "report.md",
+          "exists": false
+        }
+      },
+      "expected": {
+        "resolved": "/Users/fixture/Library/Application Support/Overcoil/runs/run_0/artifacts/report.md",
+        "code": "deliverable_unresolved"
+      }
+    }
+  ]
+}

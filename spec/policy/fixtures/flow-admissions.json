@@ -1,0 +1,1218 @@
+{
+  "worlds": {
+    "flow-and-children": {
+      "children": {
+        "list": {
+          "command_id": "00000000-0000-4000-8000-0000000000a1",
+          "kind": "command",
+          "risk": "low",
+          "executable_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "schema_digest": "9999999999999999999999999999999999999999999999999999999999999999",
+          "full_file_revision": "8888888888888888888888888888888888888888888888888888888888888888",
+          "generation": 3,
+          "revoked": false,
+          "admits_file": true,
+          "policy": "allow_scoped",
+          "target": null,
+          "scope": {
+            "kind": "any_valid"
+          },
+          "profiles": [],
+          "secret_grants": [],
+          "params": {
+            "root": {
+              "type": "path"
+            },
+            "max_age_days": {
+              "type": "integer",
+              "min": 1,
+              "max": 30
+            }
+          }
+        },
+        "clean": {
+          "command_id": "00000000-0000-4000-8000-0000000000b1",
+          "kind": "command",
+          "risk": "destructive",
+          "executable_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "schema_digest": "9999999999999999999999999999999999999999999999999999999999999999",
+          "full_file_revision": "8888888888888888888888888888888888888888888888888888888888888888",
+          "generation": 2,
+          "revoked": false,
+          "admits_file": true,
+          "policy": "confirm_target",
+          "target": {
+            "kind": "inputs",
+            "params": [
+              "path"
+            ]
+          },
+          "scope": null,
+          "profiles": [],
+          "secret_grants": [],
+          "params": {
+            "path": {
+              "type": "path"
+            }
+          }
+        },
+        "notify": {
+          "command_id": "00000000-0000-4000-8000-0000000000c1",
+          "kind": "command",
+          "risk": "low",
+          "executable_digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "schema_digest": "9999999999999999999999999999999999999999999999999999999999999999",
+          "full_file_revision": "8888888888888888888888888888888888888888888888888888888888888888",
+          "generation": 1,
+          "revoked": false,
+          "admits_file": true,
+          "policy": "confirm",
+          "target": null,
+          "scope": null,
+          "profiles": [],
+          "secret_grants": [],
+          "params": {
+            "message": {
+              "type": "text"
+            }
+          }
+        }
+      },
+      "flow": {
+        "command_id": "00000000-0000-4000-8000-0000000000f1",
+        "risk": "low",
+        "composition_errors": false,
+        "params": {
+          "root": {
+            "type": "path"
+          }
+        },
+        "steps": [
+          {
+            "id": "list",
+            "command": "list",
+            "person": null,
+            "inputs": {
+              "root": {
+                "input": "root"
+              },
+              "max_age_days": 3
+            }
+          },
+          {
+            "id": "clean",
+            "command": "clean",
+            "person": "offer",
+            "inputs": {
+              "path": {
+                "from": "list",
+                "output": "/paths/0"
+              }
+            }
+          },
+          {
+            "id": "notify",
+            "command": "notify",
+            "person": null,
+            "inputs": {
+              "message": "Cleanup listed"
+            }
+          }
+        ]
+      },
+      "decision": {
+        "command_id": "00000000-0000-4000-8000-0000000000f1",
+        "executable_digest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "schema_digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "policy": "allow_scoped",
+        "scope": {
+          "kind": "any_valid"
+        },
+        "target": null,
+        "profiles": [],
+        "secret_grants": [],
+        "children": [
+          {
+            "command_id": "00000000-0000-4000-8000-0000000000a1",
+            "executable_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "generation": 3
+          },
+          {
+            "command_id": "00000000-0000-4000-8000-0000000000b1",
+            "executable_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "generation": 2
+          },
+          {
+            "command_id": "00000000-0000-4000-8000-0000000000c1",
+            "executable_digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "generation": 1
+          }
+        ],
+        "step_grants": [
+          {
+            "step": "list",
+            "command_id": "00000000-0000-4000-8000-0000000000a1",
+            "policy": "allow_scoped",
+            "target": null,
+            "scope": {
+              "kind": "mixed",
+              "exact": {
+                "max_age_days": 3
+              },
+              "any_valid": [
+                "root"
+              ]
+            }
+          },
+          {
+            "step": "notify",
+            "command_id": "00000000-0000-4000-8000-0000000000c1",
+            "policy": "confirm",
+            "target": null,
+            "scope": null
+          }
+        ]
+      },
+      "presence": "valid"
+    }
+  },
+  "cases": [
+    {
+      "name": "a-flow-is-approved-with-the-grants-derived-from-its-children",
+      "covers": "a flow is approved with its pins and the grant each step derives from its child, allow_scoped with the mixed scope for an automatic child and confirm for a touch_id one, in one record with presence",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-and-children",
+            "edits": []
+          }
+        }
+      },
+      "expected": {
+        "accepted": true,
+        "code": null,
+        "details": null,
+        "field": null,
+        "appended": [
+          {
+            "kind": "admission",
+            "command_id": "00000000-0000-4000-8000-0000000000f1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "approving-a-flow-needs-presence",
+      "covers": "approving a flow without an assertion is refused, as every approval is",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-and-children",
+            "edits": [
+              {
+                "set": "/presence",
+                "value": null
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "presence_required",
+        "details": {
+          "reason": "missing"
+        },
+        "field": null,
+        "appended": []
+      }
+    },
+    {
+      "name": "a-flow-whose-grants-all-ask-needs-presence-too",
+      "covers": "approving a flow whose every derived grant asks for a confirmation still takes presence, as every approval does",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-and-children",
+            "edits": [
+              {
+                "set": "/children/list/policy",
+                "value": "confirm"
+              },
+              {
+                "set": "/children/list/scope",
+                "value": null
+              },
+              {
+                "set": "/decision/step_grants/0",
+                "value": {
+                  "step": "list",
+                  "command_id": "00000000-0000-4000-8000-0000000000a1",
+                  "policy": "confirm",
+                  "target": null,
+                  "scope": null
+                }
+              },
+              {
+                "set": "/presence",
+                "value": null
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "presence_required",
+        "details": {
+          "reason": "missing"
+        },
+        "field": null,
+        "appended": []
+      }
+    },
+    {
+      "name": "a-grant-freer-than-the-derived-one-is-refused",
+      "covers": "step_grant_exceeds_child: a decision's grant is the derived one, so a grant can't run unprompted a child that asks",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-and-children",
+            "edits": [
+              {
+                "set": "/decision/step_grants/1",
+                "value": {
+                  "step": "notify",
+                  "command_id": "00000000-0000-4000-8000-0000000000c1",
+                  "policy": "allow_scoped",
+                  "target": null,
+                  "scope": {
+                    "kind": "mixed",
+                    "exact": {
+                      "message": "Cleanup listed"
+                    },
+                    "any_valid": []
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "step_grant_exceeds_child",
+        "details": {
+          "step": "notify",
+          "command_id": "00000000-0000-4000-8000-0000000000c1",
+          "reason": "policy"
+        },
+        "field": null,
+        "appended": []
+      }
+    },
+    {
+      "name": "a-grant-stricter-than-the-derived-one-is-refused",
+      "covers": "step_grant_exceeds_child: the person chooses no grant, so one that asks for an automatic child is refused too, naming the member that differs",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-and-children",
+            "edits": [
+              {
+                "set": "/decision/step_grants/0",
+                "value": {
+                  "step": "list",
+                  "command_id": "00000000-0000-4000-8000-0000000000a1",
+                  "policy": "confirm",
+                  "target": null,
+                  "scope": null
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "step_grant_exceeds_child",
+        "details": {
+          "step": "list",
+          "command_id": "00000000-0000-4000-8000-0000000000a1",
+          "reason": "policy"
+        },
+        "field": null,
+        "appended": []
+      }
+    },
+    {
+      "name": "a-decision-that-widens-a-child-is-refused",
+      "covers": "no decision widens a child: a decision carrying widen is refused at the member before anything else is read",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-and-children",
+            "edits": [
+              {
+                "set": "/decision/step_grants/1",
+                "value": {
+                  "step": "notify",
+                  "command_id": "00000000-0000-4000-8000-0000000000c1",
+                  "policy": "allow_scoped",
+                  "target": null,
+                  "scope": {
+                    "kind": "mixed",
+                    "exact": {
+                      "message": "Cleanup listed"
+                    },
+                    "any_valid": []
+                  }
+                }
+              },
+              {
+                "set": "/decision/widen",
+                "value": [
+                  {
+                    "command_id": "00000000-0000-4000-8000-0000000000c1",
+                    "executable_digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                    "schema_digest": "9999999999999999999999999999999999999999999999999999999999999999",
+                    "policy": "allow_scoped",
+                    "scope": {
+                      "kind": "any_valid"
+                    },
+                    "target": null,
+                    "profiles": [],
+                    "secret_grants": []
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "invalid_params",
+        "details": null,
+        "field": "/params/decision/widen",
+        "appended": []
+      }
+    },
+    {
+      "name": "a-dynamic-edge-into-an-exact-child-is-refused",
+      "covers": "step_grant_exceeds_child: the grant derived for a child carried over with an exact scope covers a dynamic edge the child's scope doesn't, so the flow is refused until the child's file changes",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-and-children",
+            "edits": [
+              {
+                "set": "/children/list/scope",
+                "value": {
+                  "kind": "exact",
+                  "inputs": {
+                    "root": "/tmp/fixture-caches",
+                    "max_age_days": 3
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "step_grant_exceeds_child",
+        "details": {
+          "step": "list",
+          "command_id": "00000000-0000-4000-8000-0000000000a1",
+          "reason": "scope"
+        },
+        "field": null,
+        "appended": []
+      }
+    },
+    {
+      "name": "the-scope-is-the-one-the-flow-derives",
+      "covers": "step_grant_exceeds_child: a literal binding is exact in the derived scope, never any_valid, and another scope is refused naming the scope",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-and-children",
+            "edits": [
+              {
+                "set": "/decision/step_grants/0/scope",
+                "value": {
+                  "kind": "mixed",
+                  "exact": {},
+                  "any_valid": [
+                    "root",
+                    "max_age_days"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "step_grant_exceeds_child",
+        "details": {
+          "step": "list",
+          "command_id": "00000000-0000-4000-8000-0000000000a1",
+          "reason": "scope"
+        },
+        "field": null,
+        "appended": []
+      }
+    },
+    {
+      "name": "an-offered-step-has-no-grant",
+      "covers": "nothing dispatches under an offering step, so it holds no grant",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-and-children",
+            "edits": [
+              {
+                "set": "/decision/step_grants",
+                "value": [
+                  {
+                    "step": "list",
+                    "command_id": "00000000-0000-4000-8000-0000000000a1",
+                    "policy": "allow_scoped",
+                    "target": null,
+                    "scope": {
+                      "kind": "mixed",
+                      "exact": {
+                        "max_age_days": 3
+                      },
+                      "any_valid": [
+                        "root"
+                      ]
+                    }
+                  },
+                  {
+                    "step": "clean",
+                    "command_id": "00000000-0000-4000-8000-0000000000b1",
+                    "policy": "confirm_target",
+                    "target": {
+                      "kind": "inputs",
+                      "params": [
+                        "path"
+                      ]
+                    },
+                    "scope": null
+                  },
+                  {
+                    "step": "notify",
+                    "command_id": "00000000-0000-4000-8000-0000000000c1",
+                    "policy": "confirm",
+                    "target": null,
+                    "scope": null
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "invalid_params",
+        "details": null,
+        "field": "/params/decision/step_grants",
+        "appended": []
+      }
+    },
+    {
+      "name": "a-destructive-child-that-asks-derives-confirm",
+      "covers": "a destructive child approved under touch_id derives confirm, which no risk floor refuses: a derived grant is never wider than the child's own approval, which met its floor",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-and-children",
+            "edits": [
+              {
+                "set": "/flow/steps/1/person",
+                "value": "skip"
+              },
+              {
+                "set": "/children/clean/policy",
+                "value": "confirm"
+              },
+              {
+                "set": "/children/clean/target",
+                "value": null
+              },
+              {
+                "set": "/decision/step_grants",
+                "value": [
+                  {
+                    "step": "list",
+                    "command_id": "00000000-0000-4000-8000-0000000000a1",
+                    "policy": "allow_scoped",
+                    "target": null,
+                    "scope": {
+                      "kind": "mixed",
+                      "exact": {
+                        "max_age_days": 3
+                      },
+                      "any_valid": [
+                        "root"
+                      ]
+                    }
+                  },
+                  {
+                    "step": "clean",
+                    "command_id": "00000000-0000-4000-8000-0000000000b1",
+                    "policy": "confirm",
+                    "target": null,
+                    "scope": null
+                  },
+                  {
+                    "step": "notify",
+                    "command_id": "00000000-0000-4000-8000-0000000000c1",
+                    "policy": "confirm",
+                    "target": null,
+                    "scope": null
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": true,
+        "code": null,
+        "details": null,
+        "field": null,
+        "appended": [
+          {
+            "kind": "admission",
+            "command_id": "00000000-0000-4000-8000-0000000000f1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-carried-over-confirm-target-child-keeps-its-target",
+      "covers": "a child carried over under confirm_target derives confirm_target with the child's own target, so the target it names is still shown",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-and-children",
+            "edits": [
+              {
+                "set": "/flow/steps/1/person",
+                "value": "skip"
+              },
+              {
+                "set": "/decision/step_grants",
+                "value": [
+                  {
+                    "step": "list",
+                    "command_id": "00000000-0000-4000-8000-0000000000a1",
+                    "policy": "allow_scoped",
+                    "target": null,
+                    "scope": {
+                      "kind": "mixed",
+                      "exact": {
+                        "max_age_days": 3
+                      },
+                      "any_valid": [
+                        "root"
+                      ]
+                    }
+                  },
+                  {
+                    "step": "clean",
+                    "command_id": "00000000-0000-4000-8000-0000000000b1",
+                    "policy": "confirm_target",
+                    "target": {
+                      "kind": "inputs",
+                      "params": [
+                        "path"
+                      ]
+                    },
+                    "scope": null
+                  },
+                  {
+                    "step": "notify",
+                    "command_id": "00000000-0000-4000-8000-0000000000c1",
+                    "policy": "confirm",
+                    "target": null,
+                    "scope": null
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": true,
+        "code": null,
+        "details": null,
+        "field": null,
+        "appended": [
+          {
+            "kind": "admission",
+            "command_id": "00000000-0000-4000-8000-0000000000f1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-grant-that-drops-a-carried-over-target-is-refused",
+      "covers": "step_grant_exceeds_child: a confirm grant over a child carried over under confirm_target isn't the derived one",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-and-children",
+            "edits": [
+              {
+                "set": "/flow/steps/1/person",
+                "value": "skip"
+              },
+              {
+                "set": "/decision/step_grants",
+                "value": [
+                  {
+                    "step": "list",
+                    "command_id": "00000000-0000-4000-8000-0000000000a1",
+                    "policy": "allow_scoped",
+                    "target": null,
+                    "scope": {
+                      "kind": "mixed",
+                      "exact": {
+                        "max_age_days": 3
+                      },
+                      "any_valid": [
+                        "root"
+                      ]
+                    }
+                  },
+                  {
+                    "step": "clean",
+                    "command_id": "00000000-0000-4000-8000-0000000000b1",
+                    "policy": "confirm",
+                    "target": null,
+                    "scope": null
+                  },
+                  {
+                    "step": "notify",
+                    "command_id": "00000000-0000-4000-8000-0000000000c1",
+                    "policy": "confirm",
+                    "target": null,
+                    "scope": null
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "step_grant_exceeds_child",
+        "details": {
+          "step": "clean",
+          "command_id": "00000000-0000-4000-8000-0000000000b1",
+          "reason": "policy"
+        },
+        "field": null,
+        "appended": []
+      }
+    },
+    {
+      "name": "a-waiting-step-follows-its-child",
+      "covers": "a waiting step's grant is derived from its child like any step's, allow_scoped for an automatic child: opening it still asks the person, with no presence",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-and-children",
+            "edits": [
+              {
+                "set": "/flow/steps/2/person",
+                "value": "wait"
+              },
+              {
+                "set": "/flow/steps/2/wait_seconds",
+                "value": 3600
+              },
+              {
+                "set": "/children/notify/policy",
+                "value": "allow_scoped"
+              },
+              {
+                "set": "/children/notify/scope",
+                "value": {
+                  "kind": "any_valid"
+                }
+              },
+              {
+                "set": "/decision/step_grants/1",
+                "value": {
+                  "step": "notify",
+                  "command_id": "00000000-0000-4000-8000-0000000000c1",
+                  "policy": "allow_scoped",
+                  "target": null,
+                  "scope": {
+                    "kind": "mixed",
+                    "exact": {
+                      "message": "Cleanup listed"
+                    },
+                    "any_valid": []
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": true,
+        "code": null,
+        "details": null,
+        "field": null,
+        "appended": [
+          {
+            "kind": "admission",
+            "command_id": "00000000-0000-4000-8000-0000000000f1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-poll-needs-an-automatic-child",
+      "covers": "step_grant_exceeds_child: a poll, like a service, always derives allow_scoped, so a child that asks fails it on its policy whatever grant the decision carries",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-and-children",
+            "edits": [
+              {
+                "set": "/flow/steps/2/poll",
+                "value": {
+                  "until": "/done == true",
+                  "every_seconds": 60,
+                  "max_seconds": 600
+                }
+              },
+              {
+                "set": "/decision/step_grants/1",
+                "value": {
+                  "step": "notify",
+                  "command_id": "00000000-0000-4000-8000-0000000000c1",
+                  "policy": "confirm",
+                  "target": null,
+                  "scope": null
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "step_grant_exceeds_child",
+        "details": {
+          "step": "notify",
+          "command_id": "00000000-0000-4000-8000-0000000000c1",
+          "reason": "policy"
+        },
+        "field": null,
+        "appended": []
+      }
+    },
+    {
+      "name": "a-pin-the-person-did-not-review-is-refused",
+      "covers": "the pins are the children's current generations, as the digests are the file's",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-and-children",
+            "edits": [
+              {
+                "set": "/children/list/generation",
+                "value": 4
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "revision_conflict",
+        "details": {
+          "current_revision": "8888888888888888888888888888888888888888888888888888888888888888"
+        },
+        "field": "/params/decision/children/0",
+        "appended": []
+      }
+    },
+    {
+      "name": "a-child-without-an-approval-in-force-is-refused",
+      "covers": "every child is approved on its own before a flow can pin it",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-and-children",
+            "edits": [
+              {
+                "set": "/children/list/revoked",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "not_approved",
+        "details": {
+          "reason": "revoked"
+        },
+        "field": "/params/decision/children/0",
+        "appended": []
+      }
+    },
+    {
+      "name": "a-child-that-needs-no-approval-is-approved-with-the-flow",
+      "covers": "a child that needs no approval and has none that admits its file is approved with the flow: its own admission at its next generation, recording the policy its run setting records, appended before the flow's, which pins that generation, under the flow's one presence assertion",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-and-children",
+            "edits": [
+              {
+                "set": "/children/notify/admits_file",
+                "value": false
+              },
+              {
+                "set": "/children/notify/needs_approval",
+                "value": false
+              },
+              {
+                "set": "/decision/approve_children",
+                "value": [
+                  {
+                    "command_id": "00000000-0000-4000-8000-0000000000c1",
+                    "executable_digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                    "schema_digest": "9999999999999999999999999999999999999999999999999999999999999999"
+                  }
+                ]
+              },
+              {
+                "set": "/decision/children/2/generation",
+                "value": 2
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": true,
+        "code": null,
+        "details": null,
+        "field": null,
+        "appended": [
+          {
+            "kind": "admission",
+            "command_id": "00000000-0000-4000-8000-0000000000c1"
+          },
+          {
+            "kind": "admission",
+            "command_id": "00000000-0000-4000-8000-0000000000f1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-child-that-needs-no-approval-must-be-listed",
+      "covers": "a decision that leaves out a child it could approve with the flow approves none, and the pins refuse the child as any child with no approval in force",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-and-children",
+            "edits": [
+              {
+                "set": "/children/notify/admits_file",
+                "value": false
+              },
+              {
+                "set": "/children/notify/needs_approval",
+                "value": false
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "not_approved",
+        "details": {
+          "reason": "changed_since_approval"
+        },
+        "field": "/params/decision/children/2",
+        "appended": []
+      }
+    },
+    {
+      "name": "a-listed-child-that-needs-its-own-approval-is-refused",
+      "covers": "a child that needs approval of its own is never approved with a flow: listing it is refused with the reason the admission gate gives a run of it, at its entry",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-and-children",
+            "edits": [
+              {
+                "set": "/children/notify/admits_file",
+                "value": false
+              },
+              {
+                "set": "/decision/approve_children",
+                "value": [
+                  {
+                    "command_id": "00000000-0000-4000-8000-0000000000c1",
+                    "executable_digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                    "schema_digest": "9999999999999999999999999999999999999999999999999999999999999999"
+                  }
+                ]
+              },
+              {
+                "set": "/decision/children/2/generation",
+                "value": 2
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "not_approved",
+        "details": {
+          "reason": "changed_since_approval"
+        },
+        "field": "/params/decision/approve_children/0",
+        "appended": []
+      }
+    },
+    {
+      "name": "a-listed-sub-flow-is-refused",
+      "covers": "a sub-flow is approved on its own page first, never with its parent",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-and-children",
+            "edits": [
+              {
+                "set": "/children/notify/admits_file",
+                "value": false
+              },
+              {
+                "set": "/children/notify/needs_approval",
+                "value": false
+              },
+              {
+                "set": "/children/notify/kind",
+                "value": "flow"
+              },
+              {
+                "set": "/decision/approve_children",
+                "value": [
+                  {
+                    "command_id": "00000000-0000-4000-8000-0000000000c1",
+                    "executable_digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                    "schema_digest": "9999999999999999999999999999999999999999999999999999999999999999"
+                  }
+                ]
+              },
+              {
+                "set": "/decision/children/2/generation",
+                "value": 2
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "not_approved",
+        "details": {
+          "reason": "changed_since_approval"
+        },
+        "field": "/params/decision/approve_children/0",
+        "appended": []
+      }
+    },
+    {
+      "name": "a-listed-child-whose-file-changed-is-refused",
+      "covers": "a listed child is approved only at the file the person saw: other digests are a revision conflict at its entry",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-and-children",
+            "edits": [
+              {
+                "set": "/children/notify/admits_file",
+                "value": false
+              },
+              {
+                "set": "/children/notify/needs_approval",
+                "value": false
+              },
+              {
+                "set": "/decision/approve_children",
+                "value": [
+                  {
+                    "command_id": "00000000-0000-4000-8000-0000000000c1",
+                    "executable_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                    "schema_digest": "9999999999999999999999999999999999999999999999999999999999999999"
+                  }
+                ]
+              },
+              {
+                "set": "/decision/children/2/generation",
+                "value": 2
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "revision_conflict",
+        "details": {
+          "current_revision": "8888888888888888888888888888888888888888888888888888888888888888"
+        },
+        "field": "/params/decision/approve_children/0/executable_digest",
+        "appended": []
+      }
+    },
+    {
+      "name": "an-approved-child-is-not-listed",
+      "covers": "a child whose approval in force admits its file is pinned as it is, never approved again with the flow",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-and-children",
+            "edits": [
+              {
+                "set": "/decision/approve_children",
+                "value": [
+                  {
+                    "command_id": "00000000-0000-4000-8000-0000000000a1",
+                    "executable_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "schema_digest": "9999999999999999999999999999999999999999999999999999999999999999"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "invalid_params",
+        "details": null,
+        "field": "/params/decision/approve_children/0",
+        "appended": []
+      }
+    },
+    {
+      "name": "the-children-approved-with-a-flow-are-listed-once-in-order",
+      "covers": "approve_children names each child once, ordered by command ID, each one the flow names",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-and-children",
+            "edits": [
+              {
+                "set": "/children/notify/admits_file",
+                "value": false
+              },
+              {
+                "set": "/children/notify/needs_approval",
+                "value": false
+              },
+              {
+                "set": "/decision/approve_children",
+                "value": [
+                  {
+                    "command_id": "00000000-0000-4000-8000-0000000000c1",
+                    "executable_digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                    "schema_digest": "9999999999999999999999999999999999999999999999999999999999999999"
+                  },
+                  {
+                    "command_id": "00000000-0000-4000-8000-0000000000c1",
+                    "executable_digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                    "schema_digest": "9999999999999999999999999999999999999999999999999999999999999999"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "invalid_params",
+        "details": null,
+        "field": "/params/decision/approve_children",
+        "appended": []
+      }
+    },
+    {
+      "name": "a-flow-policy-below-its-effective-risk-is-refused",
+      "covers": "a flow's own policy is one its effective risk allows",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-and-children",
+            "edits": [
+              {
+                "set": "/flow/risk",
+                "value": "confirm"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "invalid_params",
+        "details": null,
+        "field": "/params/decision/policy",
+        "appended": []
+      }
+    },
+    {
+      "name": "a-flow-with-a-composition-error-is-refused",
+      "covers": "a flow with a composition error can't be approved",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-and-children",
+            "edits": [
+              {
+                "set": "/flow/composition_errors",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "code": "command_invalid",
+        "details": null,
+        "field": null,
+        "appended": []
+      }
+    }
+  ]
+}

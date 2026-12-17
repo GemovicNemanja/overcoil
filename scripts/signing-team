@@ -1,0 +1,5 @@
+# The team identifier every signed Overcoil build carries, frozen with the first signed build
+# (decisions 0002 and 0003). scripts/sign-lib.sh reads the team from the certificate and refuses
+# to sign when it is not this one; scripts/install.sh refuses a bundle signed by another team.
+# Changing it is a migration: every Full Disk Access grant and keychain entry must be made again.
+8XXACAU7T2

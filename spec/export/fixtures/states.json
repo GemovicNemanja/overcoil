@@ -1,0 +1,65 @@
+{
+  "commands": {
+    "hello": "files/hello.md",
+    "archive-logs": "files/archive-logs.md"
+  },
+  "cli": "/Users/example/.local/bin/overcoil",
+  "cases": [
+    {
+      "name": "current",
+      "covers": "the file is as written and the command gives the same shim",
+      "row": {"command": "hello"},
+      "disk": "recorded",
+      "now": true,
+      "state": "current"
+    },
+    {
+      "name": "missing-file",
+      "covers": "no file at the path is missing, whatever the command gives",
+      "row": {"command": "hello"},
+      "disk": "absent",
+      "now": true,
+      "state": "missing"
+    },
+    {
+      "name": "link-at-path",
+      "covers": "a link is never followed, so it is no file at the path",
+      "row": {"command": "hello"},
+      "disk": "link",
+      "now": true,
+      "state": "missing"
+    },
+    {
+      "name": "edited-file",
+      "covers": "an edit shows before staleness, even when the command is gone",
+      "row": {"command": "hello"},
+      "disk": "edited",
+      "now": false,
+      "state": "user_edited"
+    },
+    {
+      "name": "schema-changed",
+      "covers": "another parameter-schema digest now is stale",
+      "row": {"command": "archive-logs", "schema_digest": "0000000000000000000000000000000000000000000000000000000000000000"},
+      "disk": "recorded",
+      "now": true,
+      "state": "stale"
+    },
+    {
+      "name": "metadata-changed",
+      "covers": "another metadata revision now is stale, although the schema is the same",
+      "row": {"command": "hello", "metadata_revision": "0000000000000000000000000000000000000000000000000000000000000000"},
+      "disk": "recorded",
+      "now": true,
+      "state": "stale"
+    },
+    {
+      "name": "command-gone",
+      "covers": "a command with no exportable entry now is stale",
+      "row": {"command": "hello"},
+      "disk": "recorded",
+      "now": false,
+      "state": "stale"
+    }
+  ]
+}

@@ -1,0 +1,428 @@
+{
+  "principals": {
+    "agent": {
+      "state": "enrolled",
+      "kind": "mcp"
+    },
+    "narrowed-agent": {
+      "state": "enrolled",
+      "kind": "mcp",
+      "capabilities": [
+        "catalogue.read",
+        "proposals.write",
+        "runs.request",
+        "diagnostics.read"
+      ]
+    },
+    "terminal": {
+      "state": "enrolled",
+      "kind": "cli"
+    },
+    "waiting-agent": {
+      "state": "pending",
+      "kind": "mcp"
+    },
+    "rejected-agent": {
+      "state": "rejected",
+      "kind": "mcp"
+    },
+    "revoked-agent": {
+      "state": "revoked",
+      "kind": "mcp"
+    },
+    "app": {
+      "state": "app",
+      "kind": "app"
+    }
+  },
+  "cases": [
+    {
+      "name": "grant-to-an-enrolled-mcp-client",
+      "covers": "a grant to an enrolled principal of a listed kind appends a capability_grant",
+      "input": {
+        "json": {
+          "operation": "decision.grant_capability",
+          "principal": "agent",
+          "capability": "runs.observe_scheduled",
+          "records": []
+        }
+      },
+      "expected": {
+        "code": null,
+        "field": null,
+        "resource": null,
+        "appends": "capability_grant"
+      }
+    },
+    {
+      "name": "grant-scheduled-runs-to-a-command-line-client",
+      "covers": "reading scheduled runs is granted apart to a command-line client too, which no longer reads every run by its kind",
+      "input": {
+        "json": {
+          "operation": "decision.grant_capability",
+          "principal": "terminal",
+          "capability": "runs.observe_scheduled",
+          "records": []
+        }
+      },
+      "expected": {
+        "code": null,
+        "field": null,
+        "resource": null,
+        "appends": "capability_grant"
+      }
+    },
+    {
+      "name": "grant-every-run-to-a-command-line-client",
+      "covers": "access to every run is granted apart to a command-line client, whose kind no longer reads every run",
+      "input": {
+        "json": {
+          "operation": "decision.grant_capability",
+          "principal": "terminal",
+          "capability": "runs.observe_all",
+          "records": []
+        }
+      },
+      "expected": {
+        "code": null,
+        "field": null,
+        "resource": null,
+        "appends": "capability_grant"
+      }
+    },
+    {
+      "name": "grant-every-run-to-an-agent",
+      "covers": "access to every run is never granted to an agent host",
+      "input": {
+        "json": {
+          "operation": "decision.grant_capability",
+          "principal": "agent",
+          "capability": "runs.observe_all",
+          "records": []
+        }
+      },
+      "expected": {
+        "code": "invalid_params",
+        "field": "/params/decision/principal_id",
+        "resource": null,
+        "appends": null
+      }
+    },
+    {
+      "name": "grant-runs-without-approval-to-an-agent",
+      "covers": "an agent host that may request runs is allowed to run commands without approval",
+      "input": {
+        "json": {
+          "operation": "decision.grant_capability",
+          "principal": "agent",
+          "capability": "runs.without_approval",
+          "records": []
+        }
+      },
+      "expected": {
+        "code": null,
+        "field": null,
+        "resource": null,
+        "appends": "capability_grant"
+      }
+    },
+    {
+      "name": "grant-a-capability-not-granted-apart",
+      "covers": "only a capability granted_by_decision lists can be granted apart",
+      "input": {
+        "json": {
+          "operation": "decision.grant_capability",
+          "principal": "agent",
+          "capability": "runs.cancel_all",
+          "records": []
+        }
+      },
+      "expected": {
+        "code": "invalid_params",
+        "field": "/params/decision/capability",
+        "resource": null,
+        "appends": null
+      }
+    },
+    {
+      "name": "grant-checks-the-capability-first",
+      "covers": "the capability is checked before the principal",
+      "input": {
+        "json": {
+          "operation": "decision.grant_capability",
+          "principal": "app",
+          "capability": "runs.cancel_all",
+          "records": []
+        }
+      },
+      "expected": {
+        "code": "invalid_params",
+        "field": "/params/decision/capability",
+        "resource": null,
+        "appends": null
+      }
+    },
+    {
+      "name": "grant-to-the-app",
+      "covers": "the app principal holds every capability and takes no grant",
+      "input": {
+        "json": {
+          "operation": "decision.grant_capability",
+          "principal": "app",
+          "capability": "runs.observe_scheduled",
+          "records": []
+        }
+      },
+      "expected": {
+        "code": "invalid_params",
+        "field": "/params/decision/principal_id",
+        "resource": null,
+        "appends": null
+      }
+    },
+    {
+      "name": "grant-to-an-unknown-principal",
+      "covers": "an ID no principal has",
+      "input": {
+        "json": {
+          "operation": "decision.grant_capability",
+          "principal": "unknown",
+          "capability": "runs.observe_scheduled",
+          "records": []
+        }
+      },
+      "expected": {
+        "code": "not_found",
+        "field": null,
+        "resource": "client",
+        "appends": null
+      }
+    },
+    {
+      "name": "grant-to-a-rejected-enrollment",
+      "covers": "a rejected enrollment has no principal to grant to",
+      "input": {
+        "json": {
+          "operation": "decision.grant_capability",
+          "principal": "rejected-agent",
+          "capability": "runs.observe_scheduled",
+          "records": []
+        }
+      },
+      "expected": {
+        "code": "not_found",
+        "field": null,
+        "resource": "client",
+        "appends": null
+      }
+    },
+    {
+      "name": "grant-to-a-waiting-enrollment",
+      "covers": "a pending enrollment is decided first",
+      "input": {
+        "json": {
+          "operation": "decision.grant_capability",
+          "principal": "waiting-agent",
+          "capability": "runs.observe_scheduled",
+          "records": []
+        }
+      },
+      "expected": {
+        "code": "enrollment_pending",
+        "field": null,
+        "resource": null,
+        "appends": null
+      }
+    },
+    {
+      "name": "grant-to-a-revoked-principal",
+      "covers": "a revoked principal takes nothing again",
+      "input": {
+        "json": {
+          "operation": "decision.grant_capability",
+          "principal": "revoked-agent",
+          "capability": "runs.observe_scheduled",
+          "records": []
+        }
+      },
+      "expected": {
+        "code": "client_revoked",
+        "field": null,
+        "resource": null,
+        "appends": null
+      }
+    },
+    {
+      "name": "grant-to-a-kind-not-listed",
+      "covers": "a client kind the entry doesn't list can't hold the capability",
+      "input": {
+        "json": {
+          "operation": "decision.grant_capability",
+          "principal": "terminal",
+          "capability": "runs.without_approval",
+          "records": []
+        }
+      },
+      "expected": {
+        "code": "invalid_params",
+        "field": "/params/decision/principal_id",
+        "resource": null,
+        "appends": null
+      }
+    },
+    {
+      "name": "grant-to-a-principal-without-what-it-requires",
+      "covers": "a principal whose enrollment lacks a capability the entry requires can't be granted it, so the grant adds no operation",
+      "input": {
+        "json": {
+          "operation": "decision.grant_capability",
+          "principal": "narrowed-agent",
+          "capability": "runs.observe_scheduled",
+          "records": []
+        }
+      },
+      "expected": {
+        "code": "invalid_params",
+        "field": "/params/decision/principal_id",
+        "resource": null,
+        "appends": null
+      }
+    },
+    {
+      "name": "grant-already-in-force",
+      "covers": "a grant in force is not granted twice",
+      "input": {
+        "json": {
+          "operation": "decision.grant_capability",
+          "principal": "agent",
+          "capability": "runs.observe_scheduled",
+          "records": [
+            "capability_grant"
+          ]
+        }
+      },
+      "expected": {
+        "code": "already_exists",
+        "field": null,
+        "resource": null,
+        "appends": null
+      }
+    },
+    {
+      "name": "grant-again-after-a-withdrawal",
+      "covers": "a withdrawn grant can be given again",
+      "input": {
+        "json": {
+          "operation": "decision.grant_capability",
+          "principal": "agent",
+          "capability": "runs.observe_scheduled",
+          "records": [
+            "capability_grant",
+            "revocation"
+          ]
+        }
+      },
+      "expected": {
+        "code": null,
+        "field": null,
+        "resource": null,
+        "appends": "capability_grant"
+      }
+    },
+    {
+      "name": "withdraw-a-grant-in-force",
+      "covers": "withdrawing appends a revocation of the grant",
+      "input": {
+        "json": {
+          "operation": "decision.withdraw_capability",
+          "principal": "agent",
+          "capability": "runs.observe_scheduled",
+          "records": [
+            "capability_grant"
+          ]
+        }
+      },
+      "expected": {
+        "code": null,
+        "field": null,
+        "resource": null,
+        "appends": "revocation"
+      }
+    },
+    {
+      "name": "withdraw-with-no-grant",
+      "covers": "nothing to withdraw",
+      "input": {
+        "json": {
+          "operation": "decision.withdraw_capability",
+          "principal": "agent",
+          "capability": "runs.observe_scheduled",
+          "records": []
+        }
+      },
+      "expected": {
+        "code": "not_found",
+        "field": null,
+        "resource": "capability_grant",
+        "appends": null
+      }
+    },
+    {
+      "name": "withdraw-a-grant-already-withdrawn",
+      "covers": "a withdrawal withdraws once",
+      "input": {
+        "json": {
+          "operation": "decision.withdraw_capability",
+          "principal": "agent",
+          "capability": "runs.observe_scheduled",
+          "records": [
+            "capability_grant",
+            "revocation"
+          ]
+        }
+      },
+      "expected": {
+        "code": "not_found",
+        "field": null,
+        "resource": "capability_grant",
+        "appends": null
+      }
+    },
+    {
+      "name": "withdraw-from-the-app",
+      "covers": "the app principal holds no grant",
+      "input": {
+        "json": {
+          "operation": "decision.withdraw_capability",
+          "principal": "app",
+          "capability": "runs.observe_scheduled",
+          "records": []
+        }
+      },
+      "expected": {
+        "code": "invalid_params",
+        "field": "/params/principal_id",
+        "resource": null,
+        "appends": null
+      }
+    },
+    {
+      "name": "withdraw-a-capability-not-granted-apart",
+      "covers": "a withdrawal names a capability granted apart",
+      "input": {
+        "json": {
+          "operation": "decision.withdraw_capability",
+          "principal": "agent",
+          "capability": "runs.observe_own",
+          "records": []
+        }
+      },
+      "expected": {
+        "code": "invalid_params",
+        "field": "/params/capability",
+        "resource": null,
+        "appends": null
+      }
+    }
+  ]
+}

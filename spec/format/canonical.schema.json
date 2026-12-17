@@ -1,0 +1,238 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:overcoil:spec:format:canonical:1",
+  "title": "Executable digest canonical form, version 1",
+  "description": "The value serialized by digests.md. Every member but run_setting and schedule is always present, with defaults materialized from frontmatter.schema.json.",
+  "type": "object",
+  "required": ["canonicalization", "cwd", "env", "format", "id", "params", "profiles", "risk", "run", "success_exit_codes", "timeout_seconds"],
+  "additionalProperties": false,
+  "properties": {
+    "canonicalization": {
+      "const": 1
+    },
+    "cwd": {
+      "type": "object",
+      "required": ["path", "workspace"],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "workspace": {
+          "description": "Null for the absolute form.",
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "env": {
+      "type": "object",
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "object",
+            "required": ["secret"],
+            "additionalProperties": false,
+            "properties": {
+              "secret": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "format": {
+      "const": 1
+    },
+    "id": {
+      "type": "string"
+    },
+    "params": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": ["default", "max_length", "min_length", "multiline", "name", "pattern", "sensitive", "type"],
+            "additionalProperties": false,
+            "properties": {
+              "default": {
+                "type": ["string", "null"]
+              },
+              "name": {
+                "type": "string"
+              },
+              "sensitive": {
+                "type": "boolean"
+              },
+              "type": {
+                "const": "text"
+              },
+              "max_length": {
+                "type": "integer"
+              },
+              "min_length": {
+                "type": "integer"
+              },
+              "multiline": {
+                "type": "boolean"
+              },
+              "pattern": {
+                "type": ["string", "null"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": ["default", "name", "sensitive", "type", "values"],
+            "additionalProperties": false,
+            "properties": {
+              "default": {
+                "type": ["string", "null"]
+              },
+              "name": {
+                "type": "string"
+              },
+              "sensitive": {
+                "type": "boolean"
+              },
+              "type": {
+                "const": "enum"
+              },
+              "values": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": ["default", "max", "min", "name", "sensitive", "type"],
+            "additionalProperties": false,
+            "properties": {
+              "default": {
+                "type": ["integer", "null"]
+              },
+              "name": {
+                "type": "string"
+              },
+              "sensitive": {
+                "type": "boolean"
+              },
+              "type": {
+                "const": "integer"
+              },
+              "max": {
+                "type": ["integer", "null"]
+              },
+              "min": {
+                "type": ["integer", "null"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": ["default", "name", "sensitive", "type"],
+            "additionalProperties": false,
+            "properties": {
+              "default": {
+                "type": ["boolean", "null"]
+              },
+              "name": {
+                "type": "string"
+              },
+              "sensitive": {
+                "type": "boolean"
+              },
+              "type": {
+                "const": "boolean"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": ["default", "kind", "must_exist", "name", "sensitive", "type"],
+            "additionalProperties": false,
+            "properties": {
+              "default": {
+                "type": ["string", "null"]
+              },
+              "name": {
+                "type": "string"
+              },
+              "sensitive": {
+                "type": "boolean"
+              },
+              "type": {
+                "const": "path"
+              },
+              "kind": {
+                "enum": ["any", "file", "directory"]
+              },
+              "must_exist": {
+                "type": "boolean"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "profiles": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "risk": {
+      "enum": ["low", "confirm", "destructive"]
+    },
+    "run_setting": {
+      "description": "The file's run setting, present only when it differs from its default, which is when risk is low and run is touch_id (digests.md, the run setting).",
+      "const": "touch_id"
+    },
+    "schedule": {
+      "description": "The file's schedules, present only when the file has a schedule member, each with inputs, missed and overlap materialized from their defaults (digests.md, the schedule).",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["inputs", "missed", "overlap", "timing"],
+        "additionalProperties": false,
+        "properties": {
+          "inputs": {"$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/saved_inputs"},
+          "missed": {"$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/missed"},
+          "overlap": {"$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/overlap"},
+          "timing": {"$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/timing"}
+        }
+      }
+    },
+    "run": {
+      "type": "object",
+      "required": ["runner", "source"],
+      "additionalProperties": false,
+      "properties": {
+        "runner": {
+          "enum": ["argv", "bash"]
+        },
+        "source": {
+          "description": "The Run block source, LF-normalized (parsing.md).",
+          "type": "string"
+        }
+      }
+    },
+    "success_exit_codes": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      }
+    },
+    "timeout_seconds": {
+      "type": "integer"
+    }
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "cases": [
+    {
+      "name": "value-in-one-write",
+      "covers": "an occurrence becomes the marker and the bytes around it are released at once",
+      "input": {"json": {"values": ["tok-fake-1"], "writes": ["a tok-fake-1 b"]}},
+      "expected": {"released": ["a [redacted] b"], "output": "a [redacted] b"}
+    },
+    {
+      "name": "value-split-across-writes",
+      "covers": "bytes that could begin an occurrence are held until later bytes decide",
+      "input": {"json": {"values": ["tok-fake-1"], "writes": ["a tok-fa", "ke-1 b"]}},
+      "expected": {"released": ["a ", "a [redacted] b"], "output": "a [redacted] b"}
+    },
+    {
+      "name": "held-bytes-that-diverge",
+      "covers": "held bytes are released unchanged once they can no longer begin an occurrence",
+      "input": {"json": {"values": ["tok-fake-1"], "writes": ["x tok-f", "oo"]}},
+      "expected": {"released": ["x ", "x tok-foo"], "output": "x tok-foo"}
+    },
+    {
+      "name": "held-bytes-at-the-end",
+      "covers": "the end of the stream releases held bytes, since nothing can complete them",
+      "input": {"json": {"values": ["tok-fake-1"], "writes": ["ends with tok-fa"]}},
+      "expected": {"released": ["ends with "], "output": "ends with tok-fa"}
+    },
+    {
+      "name": "overlapping-values",
+      "covers": "occurrences of different values that overlap become one marker covering both",
+      "input": {"json": {"values": ["abcd-fake", "cd-fake-xy"], "writes": ["-abcd-fake-xy-"]}},
+      "expected": {"released": ["-[redacted]-"], "output": "-[redacted]-"}
+    },
+    {
+      "name": "touching-occurrences",
+      "covers": "occurrences that touch become one marker",
+      "input": {"json": {"values": ["tok-fake-1"], "writes": ["tok-fake-1tok-fake-1."]}},
+      "expected": {"released": ["[redacted]."], "output": "[redacted]."}
+    },
+    {
+      "name": "longest-value-at-a-position",
+      "covers": "every occurrence is covered, so a value that begins with a shorter one is covered whole",
+      "input": {"json": {"values": ["pass", "password-fake"], "writes": ["password-fake! passport"]}},
+      "expected": {"released": ["[redacted]! [redacted]port"], "output": "[redacted]! [redacted]port"}
+    },
+    {
+      "name": "run-continued-after-release",
+      "covers": "a covered run already released can continue in later bytes, which become a second marker",
+      "input": {"json": {"values": ["zzz"], "writes": ["x zzzz", "zz y"]}},
+      "expected": {"released": ["x [redacted]", "x [redacted][redacted] y"], "output": "x [redacted][redacted] y"}
+    },
+    {
+      "name": "empty-value",
+      "covers": "an empty value matches nothing",
+      "input": {"json": {"values": [""], "writes": ["unchanged"]}},
+      "expected": {"released": ["unchanged"], "output": "unchanged"}
+    },
+    {
+      "name": "multibyte-value",
+      "covers": "a value outside ASCII is matched byte for byte, as every value is",
+      "input": {"json": {"values": ["münchen-fake"], "writes": ["city mü", "nchen-fake"]}},
+      "expected": {"released": ["city ", "city [redacted]"], "output": "city [redacted]"}
+    }
+  ]
+}

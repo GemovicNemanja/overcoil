@@ -1,0 +1,435 @@
+{
+  "cases": [
+    {
+      "name": "a-queued-flow",
+      "covers": "a flow's run still queued is cancelled before dispatch, as any queued run",
+      "input": {
+        "json": {
+          "flow_state": "queued",
+          "deadline_committed": false,
+          "steps": [],
+          "open_offers": 0
+        }
+      },
+      "expected": {
+        "flow_state": "cancelled",
+        "steps": [],
+        "open_offers": 0,
+        "may_dispatch": false
+      }
+    },
+    {
+      "name": "a-step-waiting-for-its-confirmation",
+      "covers": "the confirmation ends with the restart, and the flow claims the step again",
+      "input": {
+        "json": {
+          "flow_state": "running",
+          "deadline_committed": false,
+          "steps": [
+            {
+              "step": "notify",
+              "run_state": "awaiting_confirmation",
+              "parked": null,
+              "opened_by_person": false
+            }
+          ],
+          "open_offers": 0
+        }
+      },
+      "expected": {
+        "flow_state": "running",
+        "steps": [
+          {
+            "step": "notify",
+            "run_state": "rejected",
+            "step_state": "ready"
+          }
+        ],
+        "open_offers": 0,
+        "may_dispatch": true
+      }
+    },
+    {
+      "name": "a-waiting-step-the-person-opened",
+      "covers": "a step the person had opened parks on the person again",
+      "input": {
+        "json": {
+          "flow_state": "running",
+          "deadline_committed": false,
+          "steps": [
+            {
+              "step": "deploy",
+              "run_state": "awaiting_confirmation",
+              "parked": null,
+              "opened_by_person": true
+            }
+          ],
+          "open_offers": 0
+        }
+      },
+      "expected": {
+        "flow_state": "running",
+        "steps": [
+          {
+            "step": "deploy",
+            "run_state": "rejected",
+            "step_state": "parked_on_person"
+          }
+        ],
+        "open_offers": 0,
+        "may_dispatch": true
+      }
+    },
+    {
+      "name": "a-step-queued-for-a-slot",
+      "covers": "a queued step run is cancelled before dispatch and its step claimed again",
+      "input": {
+        "json": {
+          "flow_state": "running",
+          "deadline_committed": false,
+          "steps": [
+            {
+              "step": "fetch",
+              "run_state": "queued",
+              "parked": null,
+              "opened_by_person": false
+            }
+          ],
+          "open_offers": 0
+        }
+      },
+      "expected": {
+        "flow_state": "running",
+        "steps": [
+          {
+            "step": "fetch",
+            "run_state": "cancelled",
+            "step_state": "ready"
+          }
+        ],
+        "open_offers": 0,
+        "may_dispatch": true
+      }
+    },
+    {
+      "name": "a-step-starting",
+      "covers": "a step past its boundary settles interrupted_unknown, and its flow ends with nothing more dispatched",
+      "input": {
+        "json": {
+          "flow_state": "running",
+          "deadline_committed": false,
+          "steps": [
+            {
+              "step": "fetch",
+              "run_state": "starting",
+              "parked": null,
+              "opened_by_person": false
+            },
+            {
+              "step": "report",
+              "run_state": null,
+              "parked": null,
+              "opened_by_person": false
+            }
+          ],
+          "open_offers": 1
+        }
+      },
+      "expected": {
+        "flow_state": "interrupted_unknown",
+        "steps": [
+          {
+            "step": "fetch",
+            "run_state": "interrupted_unknown",
+            "step_state": "interrupted_unknown"
+          },
+          {
+            "step": "report",
+            "run_state": null,
+            "step_state": "skipped"
+          }
+        ],
+        "open_offers": 1,
+        "may_dispatch": false
+      }
+    },
+    {
+      "name": "a-step-running",
+      "covers": "an open offer is left as it is when its flow ends at a restart",
+      "input": {
+        "json": {
+          "flow_state": "running",
+          "deadline_committed": false,
+          "steps": [
+            {
+              "step": "triage",
+              "run_state": "running",
+              "parked": null,
+              "opened_by_person": false
+            },
+            {
+              "step": "cleanup",
+              "run_state": null,
+              "parked": null,
+              "opened_by_person": false
+            }
+          ],
+          "open_offers": 2
+        }
+      },
+      "expected": {
+        "flow_state": "interrupted_unknown",
+        "steps": [
+          {
+            "step": "triage",
+            "run_state": "interrupted_unknown",
+            "step_state": "interrupted_unknown"
+          },
+          {
+            "step": "cleanup",
+            "run_state": null,
+            "step_state": "skipped"
+          }
+        ],
+        "open_offers": 2,
+        "may_dispatch": false
+      }
+    },
+    {
+      "name": "a-step-running-after-the-deadline",
+      "covers": "a flow whose deadline had committed ends timed_out",
+      "input": {
+        "json": {
+          "flow_state": "running",
+          "deadline_committed": true,
+          "steps": [
+            {
+              "step": "triage",
+              "run_state": "running",
+              "parked": null,
+              "opened_by_person": false
+            }
+          ],
+          "open_offers": 0
+        }
+      },
+      "expected": {
+        "flow_state": "timed_out",
+        "steps": [
+          {
+            "step": "triage",
+            "run_state": "interrupted_unknown",
+            "step_state": "interrupted_unknown"
+          }
+        ],
+        "open_offers": 0,
+        "may_dispatch": false
+      }
+    },
+    {
+      "name": "a-poll-between-attempts",
+      "covers": "a poll's run between attempts is left running and its step stays parked",
+      "input": {
+        "json": {
+          "flow_state": "running",
+          "deadline_committed": false,
+          "steps": [
+            {
+              "step": "watch",
+              "run_state": "running",
+              "parked": "poll",
+              "opened_by_person": false
+            }
+          ],
+          "open_offers": 0
+        }
+      },
+      "expected": {
+        "flow_state": "running",
+        "steps": [
+          {
+            "step": "watch",
+            "run_state": "running",
+            "step_state": "parked_on_poll"
+          }
+        ],
+        "open_offers": 0,
+        "may_dispatch": true
+      }
+    },
+    {
+      "name": "a-waiting-step-parked",
+      "covers": "a parked waiting step stays parked",
+      "input": {
+        "json": {
+          "flow_state": "running",
+          "deadline_committed": false,
+          "steps": [
+            {
+              "step": "deploy",
+              "run_state": null,
+              "parked": "person",
+              "opened_by_person": false
+            }
+          ],
+          "open_offers": 0
+        }
+      },
+      "expected": {
+        "flow_state": "running",
+        "steps": [
+          {
+            "step": "deploy",
+            "run_state": null,
+            "step_state": "parked_on_person"
+          }
+        ],
+        "open_offers": 0,
+        "may_dispatch": true
+      }
+    },
+    {
+      "name": "a-sub-flow-with-nothing-past-its-boundary",
+      "covers": "a sub-flow's run settles as a flow from its own step runs: with none past its boundary it resumes, and its parent's step with it",
+      "input": {
+        "json": {
+          "flow_state": "running",
+          "deadline_committed": false,
+          "steps": [
+            {
+              "step": "triage",
+              "run_state": "running",
+              "parked": null,
+              "opened_by_person": false,
+              "sub_flow": {
+                "steps": [
+                  {
+                    "step": "notify",
+                    "run_state": "awaiting_confirmation",
+                    "parked": null,
+                    "opened_by_person": false
+                  }
+                ]
+              }
+            }
+          ],
+          "open_offers": 0
+        }
+      },
+      "expected": {
+        "flow_state": "running",
+        "steps": [
+          {
+            "step": "triage",
+            "run_state": "running",
+            "step_state": "running",
+            "sub_flow": {
+              "steps": [
+                {
+                  "step": "notify",
+                  "run_state": "rejected",
+                  "step_state": "ready"
+                }
+              ]
+            }
+          }
+        ],
+        "open_offers": 0,
+        "may_dispatch": true
+      }
+    },
+    {
+      "name": "a-sub-flow-with-a-step-running",
+      "covers": "a sub-flow with a step past its boundary ends interrupted_unknown, its step in its parent with it, and the parent ends too",
+      "input": {
+        "json": {
+          "flow_state": "running",
+          "deadline_committed": false,
+          "steps": [
+            {
+              "step": "triage",
+              "run_state": "running",
+              "parked": null,
+              "opened_by_person": false,
+              "sub_flow": {
+                "steps": [
+                  {
+                    "step": "fetch",
+                    "run_state": "running",
+                    "parked": null,
+                    "opened_by_person": false
+                  }
+                ]
+              }
+            },
+            {
+              "step": "report",
+              "run_state": null,
+              "parked": null,
+              "opened_by_person": false
+            }
+          ],
+          "open_offers": 0
+        }
+      },
+      "expected": {
+        "flow_state": "interrupted_unknown",
+        "steps": [
+          {
+            "step": "triage",
+            "run_state": "interrupted_unknown",
+            "step_state": "interrupted_unknown",
+            "sub_flow": {
+              "steps": [
+                {
+                  "step": "fetch",
+                  "run_state": "interrupted_unknown",
+                  "step_state": "interrupted_unknown"
+                }
+              ]
+            }
+          },
+          {
+            "step": "report",
+            "run_state": null,
+            "step_state": "skipped"
+          }
+        ],
+        "open_offers": 0,
+        "may_dispatch": false
+      }
+    },
+    {
+      "name": "a-detached-run-running",
+      "covers": "a detached run past its boundary settles as a run of its own and leaves the flow that handed it off running",
+      "input": {
+        "json": {
+          "flow_state": "running",
+          "deadline_committed": false,
+          "steps": [
+            {
+              "step": "handoff",
+              "run_state": "running",
+              "parked": null,
+              "opened_by_person": false,
+              "detached": true
+            }
+          ],
+          "open_offers": 0
+        }
+      },
+      "expected": {
+        "flow_state": "running",
+        "steps": [
+          {
+            "step": "handoff",
+            "run_state": "interrupted_unknown",
+            "step_state": "handed_off"
+          }
+        ],
+        "open_offers": 0,
+        "may_dispatch": true
+      }
+    }
+  ]
+}

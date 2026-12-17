@@ -1,0 +1,624 @@
+{
+  "commands": {
+    "log-report": {
+      "command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0",
+      "agent_routine": false,
+      "params": [
+        {
+          "name": "log_file",
+          "type": "path",
+          "kind": "file",
+          "must_exist": true
+        },
+        {
+          "name": "since_hours",
+          "type": "integer",
+          "default": 24,
+          "min": 1,
+          "max": 168
+        }
+      ]
+    },
+    "no-params": {
+      "command_id": "1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9",
+      "agent_routine": false,
+      "params": []
+    },
+    "with-secret-input": {
+      "command_id": "2a2b2c2d-3e3f-4041-8243-444546474849",
+      "agent_routine": false,
+      "params": [
+        {
+          "name": "api_token",
+          "type": "text",
+          "sensitive": true
+        }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "size-over-limit",
+      "covers": "one byte past the size limit",
+      "input": {
+        "generate": {
+          "prefix": {
+            "text": "{\"overcoil_example\":1,\"expect\":[{\"check\":\"exists\",\"path\":\"\"}],\"padding\":\""
+          },
+          "repeat": "a",
+          "suffix": {
+            "text": "\"}"
+          },
+          "length": 1048577,
+          "sha256": "ec6b40b40da8af435fa3a49a6377c15060c8c4ce176ead2939731648923d0b85"
+        }
+      },
+      "command": "no-params",
+      "folder": [
+        "example.json"
+      ],
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "example_too_large",
+            "severity": "error",
+            "field": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "byte-order-mark",
+      "covers": "a byte-order mark is not UTF-8 text Overcoil reads",
+      "input": {
+        "file": "files/example-bom.json"
+      },
+      "command": "no-params",
+      "folder": [
+        "example.json"
+      ],
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "example_encoding_invalid",
+            "severity": "error",
+            "field": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "not-an-object",
+      "covers": "the top level is an array",
+      "input": {
+        "text": "[{\"overcoil_example\":1}]"
+      },
+      "command": "no-params",
+      "folder": [
+        "example.json"
+      ],
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "example_json_invalid",
+            "severity": "error",
+            "field": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "duplicate-member",
+      "covers": "the same member name twice",
+      "input": {
+        "text": "{\"overcoil_example\":1,\"repeat\":1,\"repeat\":2}"
+      },
+      "command": "no-params",
+      "folder": [
+        "example.json"
+      ],
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "example_json_invalid",
+            "severity": "error",
+            "field": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "fractional-number",
+      "covers": "a number that isn't an integer",
+      "input": {
+        "text": "{\"overcoil_example\":1,\"repeat\":1.0}"
+      },
+      "command": "no-params",
+      "folder": [
+        "example.json"
+      ],
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "example_number_unsupported",
+            "severity": "error",
+            "field": "/repeat"
+          }
+        ]
+      }
+    },
+    {
+      "name": "version-missing",
+      "covers": "no overcoil_example member",
+      "input": {
+        "text": "{\"expect\":[{\"check\":\"exists\",\"path\":\"\"}]}"
+      },
+      "command": "no-params",
+      "folder": [
+        "example.json"
+      ],
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "example_version_missing",
+            "severity": "error",
+            "field": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "version-unsupported",
+      "covers": "a version this runtime doesn't read",
+      "input": {
+        "text": "{\"overcoil_example\":3,\"expect\":[{\"check\":\"exists\",\"path\":\"\"}]}"
+      },
+      "command": "no-params",
+      "folder": [
+        "example.json"
+      ],
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "example_version_unsupported",
+            "severity": "error",
+            "field": "/overcoil_example"
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown-member",
+      "covers": "a case file is strict, because the write is validated before it lands",
+      "input": {
+        "text": "{\"overcoil_example\":1,\"expect\":[{\"check\":\"exists\",\"path\":\"\"}],\"timeout\":5}"
+      },
+      "command": "no-params",
+      "folder": [
+        "example.json"
+      ],
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "example_field_unknown",
+            "severity": "error",
+            "field": "/timeout"
+          }
+        ]
+      }
+    },
+    {
+      "name": "repeat-wrong-type",
+      "covers": "a member of the wrong type",
+      "input": {
+        "text": "{\"overcoil_example\":1,\"expect\":[{\"check\":\"exists\",\"path\":\"\"}],\"repeat\":\"3\"}"
+      },
+      "command": "no-params",
+      "folder": [
+        "example.json"
+      ],
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "example_field_type",
+            "severity": "error",
+            "field": "/repeat"
+          }
+        ]
+      }
+    },
+    {
+      "name": "repeat-out-of-range",
+      "covers": "one past a numeric bound",
+      "input": {
+        "text": "{\"overcoil_example\":1,\"expect\":[{\"check\":\"exists\",\"path\":\"\"}],\"repeat\":21}"
+      },
+      "command": "no-params",
+      "folder": [
+        "example.json"
+      ],
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "example_value_range",
+            "severity": "error",
+            "field": "/repeat"
+          }
+        ]
+      }
+    },
+    {
+      "name": "pattern-over-limit",
+      "covers": "one character past a string bound",
+      "input": {
+        "text": "{\"overcoil_example\":1,\"expect\":[{\"check\":\"matches\",\"path\":\"/summary\",\"pattern\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]}"
+      },
+      "command": "no-params",
+      "folder": [
+        "example.json"
+      ],
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "example_value_length",
+            "severity": "error",
+            "field": "/expect/0/pattern"
+          }
+        ]
+      }
+    },
+    {
+      "name": "assertions-over-limit",
+      "covers": "one assertion past the item count",
+      "input": {
+        "generate": {
+          "prefix": {
+            "text": "{\"overcoil_example\":1,\"expect\":["
+          },
+          "repeat": "{\"check\":\"exists\",\"path\":\"\"},",
+          "suffix": {
+            "text": "{\"check\":\"exists\",\"path\":\"\"}]}"
+          },
+          "length": 7486,
+          "sha256": "2c12e29daa7ce901b0db66dde3fffd0d98c191da05160549c37b93c782935fde"
+        }
+      },
+      "command": "no-params",
+      "folder": [
+        "example.json"
+      ],
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "example_item_count",
+            "severity": "error",
+            "field": "/expect"
+          }
+        ]
+      }
+    },
+    {
+      "name": "check-not-allowed",
+      "covers": "a check the format doesn't define",
+      "input": {
+        "text": "{\"overcoil_example\":1,\"expect\":[{\"check\":\"starts_with\",\"path\":\"/status\"}]}"
+      },
+      "command": "no-params",
+      "folder": [
+        "example.json"
+      ],
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "example_value_not_allowed",
+            "severity": "error",
+            "field": "/expect/0/check"
+          }
+        ]
+      }
+    },
+    {
+      "name": "equals-without-value",
+      "covers": "a check that needs a value and doesn't have one",
+      "input": {
+        "text": "{\"overcoil_example\":1,\"expect\":[{\"check\":\"equals\",\"path\":\"/status\"}]}"
+      },
+      "command": "no-params",
+      "folder": [
+        "example.json"
+      ],
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "example_field_missing",
+            "severity": "error",
+            "field": "/expect/0/value"
+          }
+        ]
+      }
+    },
+    {
+      "name": "count-without-bounds",
+      "covers": "count states nothing without a bound",
+      "input": {
+        "text": "{\"overcoil_example\":1,\"expect\":[{\"check\":\"count\",\"path\":\"/deliverables\"}]}"
+      },
+      "command": "no-params",
+      "folder": [
+        "example.json"
+      ],
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "example_assertion_conflict",
+            "severity": "error",
+            "field": "/expect/0"
+          }
+        ]
+      }
+    },
+    {
+      "name": "states-nothing",
+      "covers": "a case with no assertion and no verifier",
+      "input": {
+        "text": "{\"overcoil_example\":1}"
+      },
+      "command": "no-params",
+      "folder": [
+        "example.json"
+      ],
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "example_assertion_conflict",
+            "severity": "error",
+            "field": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "pointer-not-a-pointer",
+      "covers": "a target that isn't a JSON Pointer",
+      "input": {
+        "text": "{\"overcoil_example\":1,\"expect\":[{\"check\":\"exists\",\"path\":\"status\"}]}"
+      },
+      "command": "no-params",
+      "folder": [
+        "example.json"
+      ],
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "example_value_format",
+            "severity": "error",
+            "field": "/expect/0/path"
+          }
+        ]
+      }
+    },
+    {
+      "name": "artifact-path-escapes",
+      "covers": "an artifact target that leaves the artifact directory",
+      "input": {
+        "text": "{\"overcoil_example\":1,\"expect\":[{\"check\":\"exists\",\"path\":\"\",\"artifact\":\"../other.json\"}]}"
+      },
+      "command": "no-params",
+      "folder": [
+        "example.json"
+      ],
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "example_value_format",
+            "severity": "error",
+            "field": "/expect/0/artifact"
+          }
+        ]
+      }
+    },
+    {
+      "name": "pattern-invalid",
+      "covers": "a pattern the format's syntax rejects",
+      "input": {
+        "text": "{\"overcoil_example\":1,\"expect\":[{\"check\":\"matches\",\"path\":\"/summary\",\"pattern\":\"(a)\\\\1\"}]}"
+      },
+      "command": "no-params",
+      "folder": [
+        "example.json"
+      ],
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "example_pattern_invalid",
+            "severity": "error",
+            "field": "/expect/0/pattern"
+          }
+        ]
+      }
+    },
+    {
+      "name": "param-unknown",
+      "covers": "a name no parameter declares",
+      "input": {
+        "text": "{\"overcoil_example\":1,\"params\":{\"logfile\":\"input/app.log\"},\"expect\":[{\"check\":\"exists\",\"path\":\"\"}]}"
+      },
+      "command": "log-report",
+      "folder": [
+        "example.json",
+        "input/app.log"
+      ],
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "example_param_unknown",
+            "severity": "error",
+            "field": "/params/logfile"
+          }
+        ]
+      }
+    },
+    {
+      "name": "param-missing",
+      "covers": "a parameter with neither a case value nor a default",
+      "input": {
+        "text": "{\"overcoil_example\":1,\"expect\":[{\"check\":\"exists\",\"path\":\"\"}]}"
+      },
+      "command": "log-report",
+      "folder": [
+        "example.json"
+      ],
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "example_param_missing",
+            "severity": "error",
+            "field": "/params/log_file"
+          }
+        ]
+      }
+    },
+    {
+      "name": "param-invalid",
+      "covers": "a value its declaration rejects",
+      "input": {
+        "text": "{\"overcoil_example\":1,\"params\":{\"log_file\":\"input/app.log\",\"since_hours\":0},\"expect\":[{\"check\":\"exists\",\"path\":\"\"}]}"
+      },
+      "command": "log-report",
+      "folder": [
+        "example.json",
+        "input/app.log"
+      ],
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "example_param_invalid",
+            "severity": "error",
+            "field": "/params/since_hours"
+          }
+        ]
+      }
+    },
+    {
+      "name": "param-sensitive",
+      "covers": "a command whose inputs a person supplies can't be verified",
+      "input": {
+        "text": "{\"overcoil_example\":1,\"params\":{\"api_token\":\"not-a-real-token\"},\"expect\":[{\"check\":\"exists\",\"path\":\"\"}]}"
+      },
+      "command": "with-secret-input",
+      "folder": [
+        "example.json"
+      ],
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "example_param_sensitive",
+            "severity": "error",
+            "field": "/params/api_token"
+          }
+        ]
+      }
+    },
+    {
+      "name": "path-outside-case",
+      "covers": "an absolute path input",
+      "input": {
+        "text": "{\"overcoil_example\":1,\"params\":{\"log_file\":\"/var/log/system.log\"},\"expect\":[{\"check\":\"exists\",\"path\":\"\"}]}"
+      },
+      "command": "log-report",
+      "folder": [
+        "example.json"
+      ],
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "example_path_outside_case",
+            "severity": "error",
+            "field": "/params/log_file"
+          }
+        ]
+      }
+    },
+    {
+      "name": "path-escapes-case",
+      "covers": "a relative path input that leaves the case folder",
+      "input": {
+        "text": "{\"overcoil_example\":1,\"params\":{\"log_file\":\"../other/app.log\"},\"expect\":[{\"check\":\"exists\",\"path\":\"\"}]}"
+      },
+      "command": "log-report",
+      "folder": [
+        "example.json"
+      ],
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "example_path_outside_case",
+            "severity": "error",
+            "field": "/params/log_file"
+          }
+        ]
+      }
+    },
+    {
+      "name": "file-missing",
+      "covers": "a declaration that implies existence, and no such file in the folder",
+      "input": {
+        "text": "{\"overcoil_example\":1,\"params\":{\"log_file\":\"input/app.log\"},\"expect\":[{\"check\":\"exists\",\"path\":\"\"}]}"
+      },
+      "command": "log-report",
+      "folder": [
+        "example.json"
+      ],
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "example_file_missing",
+            "severity": "error",
+            "field": "/params/log_file"
+          }
+        ]
+      }
+    },
+    {
+      "name": "verifier-is-the-command",
+      "covers": "a command can't verify itself",
+      "input": {
+        "text": "{\"overcoil_example\":1,\"params\":{\"log_file\":\"input/app.log\"},\"verifier\":\"8730cfc7-f70a-4e48-b37f-bff7d321c5e0\"}"
+      },
+      "command": "log-report",
+      "folder": [
+        "example.json",
+        "input/app.log"
+      ],
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "example_verifier_unusable",
+            "severity": "error",
+            "field": "/verifier"
+          }
+        ]
+      }
+    },
+    {
+      "name": "verifier-needs-inputs",
+      "covers": "a verifier receives no inputs, so every parameter needs a default",
+      "input": {
+        "text": "{\"overcoil_example\":1,\"verifier\":\"8730cfc7-f70a-4e48-b37f-bff7d321c5e0\"}"
+      },
+      "command": "no-params",
+      "folder": [
+        "example.json"
+      ],
+      "expected": {
+        "diagnostics": [
+          {
+            "code": "example_verifier_unusable",
+            "severity": "error",
+            "field": "/verifier"
+          }
+        ]
+      }
+    }
+  ]
+}

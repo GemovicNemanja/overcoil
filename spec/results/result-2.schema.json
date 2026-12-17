@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:overcoil:spec:results:result:2",
+  "title": "Result file, version 2",
+  "description": "Version 1 of the result file with `links` added. Every member version 1 defines keeps its version 1 shape, referenced from result.schema.json. result-file.md states where the file is written, its byte rules, its limits, how it is read and how each link's URL is checked. Every value here is routine-reported: nothing in this file is an engine-observed fact.",
+  "$ref": "#/$defs/file",
+  "$defs": {
+    "file": {
+      "description": "What a command may write. A member version 2 doesn't define, at any depth, is dropped with the warning result_field_unknown before this schema applies.",
+      "type": "object",
+      "required": ["overcoil_result", "status"],
+      "additionalProperties": false,
+      "properties": {
+        "overcoil_result": {"const": 2},
+        "status": {"$ref": "urn:overcoil:spec:results:result:1#/$defs/status"},
+        "summary": {"$ref": "urn:overcoil:spec:results:result:1#/$defs/summary"},
+        "deliverables": {"$ref": "urn:overcoil:spec:results:result:1#/$defs/deliverables"},
+        "checks": {"$ref": "urn:overcoil:spec:results:result:1#/$defs/checks"},
+        "findings": {"$ref": "urn:overcoil:spec:results:result:1#/$defs/value"},
+        "links": {"$ref": "#/$defs/links"}
+      }
+    },
+    "normalized": {
+      "description": "What a reader returns for a valid version 2 file, and what the protocol's result.get carries in `result`: every member present, absent members replaced by their defaults, unknown members dropped, and every link the Links stage refused removed, so each link left passed every rule in result-file.md.",
+      "type": "object",
+      "required": ["overcoil_result", "status", "summary", "deliverables", "checks", "findings", "links"],
+      "additionalProperties": false,
+      "properties": {
+        "overcoil_result": {"const": 2},
+        "status": {"$ref": "urn:overcoil:spec:results:result:1#/$defs/status"},
+        "summary": {"$ref": "urn:overcoil:spec:results:result:1#/$defs/summary"},
+        "deliverables": {"$ref": "urn:overcoil:spec:results:result:1#/$defs/deliverables"},
+        "checks": {"$ref": "urn:overcoil:spec:results:result:1#/$defs/checks"},
+        "findings": {"$ref": "urn:overcoil:spec:results:result:1#/$defs/value"},
+        "links": {"$ref": "#/$defs/links"}
+      }
+    },
+    "links": {
+      "description": "Web pages the routine points the person at, such as a pull request it opened, in the order it wrote them. The engine checks each URL's form (result-file.md, links) and nothing else: it never fetches a link or learns what is behind it.",
+      "type": "array",
+      "maxItems": 16,
+      "default": [],
+      "items": {
+        "type": "object",
+        "required": ["label", "url"],
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "description": "What the link is, in the routine's words.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "url": {
+            "description": "An absolute https URL in the form result-file.md defines.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          }
+        }
+      }
+    }
+  }
+}

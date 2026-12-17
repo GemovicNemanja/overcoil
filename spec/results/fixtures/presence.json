@@ -1,0 +1,133 @@
+{
+  "cases": [
+    {
+      "name": "no-examples-no-file",
+      "covers": "a command with no saved examples need not write a result",
+      "input": {
+        "json": {
+          "has_examples": false,
+          "run_kind": "ordinary",
+          "path": "absent"
+        }
+      },
+      "expected": {
+        "result_file": "missing",
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "examples-no-file",
+      "covers": "a command with saved examples must write one",
+      "input": {
+        "json": {
+          "has_examples": true,
+          "run_kind": "ordinary",
+          "path": "absent"
+        }
+      },
+      "expected": {
+        "result_file": "missing",
+        "diagnostics": [
+          {
+            "code": "result_missing",
+            "severity": "error",
+            "field": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "verification-no-file",
+      "covers": "a verification run must write one",
+      "input": {
+        "json": {
+          "has_examples": true,
+          "run_kind": "verification",
+          "path": "absent"
+        }
+      },
+      "expected": {
+        "result_file": "missing",
+        "diagnostics": [
+          {
+            "code": "result_missing",
+            "severity": "error",
+            "field": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "verifier-no-file",
+      "covers": "a verifier reports in its own result file",
+      "input": {
+        "json": {
+          "has_examples": false,
+          "run_kind": "verifier",
+          "path": "absent"
+        }
+      },
+      "expected": {
+        "result_file": "missing",
+        "diagnostics": [
+          {
+            "code": "result_missing",
+            "severity": "error",
+            "field": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "symbolic-link",
+      "covers": "a link at the path is read as absent, not followed",
+      "input": {
+        "json": {
+          "has_examples": true,
+          "run_kind": "ordinary",
+          "path": "symlink"
+        }
+      },
+      "expected": {
+        "result_file": "missing",
+        "diagnostics": [
+          {
+            "code": "result_missing",
+            "severity": "error",
+            "field": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "directory",
+      "covers": "a directory at the path is read as absent",
+      "input": {
+        "json": {
+          "has_examples": false,
+          "run_kind": "ordinary",
+          "path": "directory"
+        }
+      },
+      "expected": {
+        "result_file": "missing",
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "regular-file",
+      "covers": "a regular file is read",
+      "input": {
+        "json": {
+          "has_examples": true,
+          "run_kind": "ordinary",
+          "path": "regular"
+        }
+      },
+      "expected": {
+        "result_file": "valid",
+        "diagnostics": []
+      }
+    }
+  ]
+}

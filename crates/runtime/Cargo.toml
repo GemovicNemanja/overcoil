@@ -1,0 +1,56 @@
+[package]
+name = "overcoil-runtime"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "overcoil-runtime"
+path = "src/bin/overcoil-runtime.rs"
+
+[dependencies]
+overcoil-catalogue.workspace = true
+overcoil-engine.workspace = true
+overcoil-format.workspace = true
+overcoil-integrations.workspace = true
+overcoil-protocol.workspace = true
+overcoil-store.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# The user ID, the login user's record, and each run's session and process group signals come
+# from the C library, called from the platform module.
+libc.workspace = true
+# The endpoints are Unix domain sockets served to many sessions at once, the store's commits and
+# the child processes wait on the kernel, and the executor waits for slots and events.
+# A schedule's due instants come from its own time zone's rules (spec/scheduling/occurrences.md).
+jiff.workspace = true
+# A secret import's YAML file is an application's own config, read as YAML 1.2 for its values.
+saphyr-parser.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "io-util", "sync", "time", "macros", "signal", "fs"] }
+
+# The audit-token peer check of the approval endpoint, the helper's notifications, the
+# file-system events on registered roots and the power assertion that holds off idle sleep are
+# macOS code, behind the platform module's interfaces; every other platform refuses every peer,
+# posts nothing, watches nothing and keeps nothing awake.
+[target.'cfg(target_os = "macos")'.dependencies]
+overcoil-platform-macos = { workspace = true, features = ["notifications", "fsevents", "power"] }
+
+[dev-dependencies]
+overcoil-fixtures.workspace = true
+# The lockdown tests edit a policy record's row in the database file the way another program
+# would, with the runtime stopped.
+rusqlite.workspace = true
+# The timeout test of tests/it/cancellation.rs holds the engine's timeout on tokio's paused clock
+# until the run's family of processes exists.
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true
+
+# Named after the crate rather than its tests/it directory: every crate's executable would
+# otherwise be called `it`, and a tool that prunes target/ by executable name takes
+# same-named executables for older builds of one (ENGINEERING.md §6).
+[[test]]
+name = "runtime"
+path = "tests/it/main.rs"

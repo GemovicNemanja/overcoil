@@ -1,0 +1,49 @@
+{
+  "overcoil_schedule": 1,
+  "codes": [
+    {
+      "code": "schedule_refused",
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["approval"],
+      "next_step": "none",
+      "meaning": "A decision about a schedule does not satisfy the rules in schedules.md, and nothing was changed or appended.",
+      "details": {
+        "type": "object",
+        "required": ["reason"],
+        "properties": {
+          "reason": {
+            "enum": [
+              "generation_not_current",
+              "service_only",
+              "policy_not_allow_scoped",
+              "scope_does_not_cover",
+              "revision_stale",
+              "state_mismatch",
+              "allow_scoped_in_force",
+              "risk_forbids_allow_scoped",
+              "flow_waits_for_person",
+              "flow_not_unattended",
+              "file_changed",
+              "approval_differs"
+            ]
+          },
+          "entry": {
+            "description": "The refused schedule's entry by its place in its command's file, 1 for the first: the first entry that fails at a version's approval, or the decided schedule's (schedules.md, turning on and resuming). Absent for a refusal no entry decides.",
+            "type": "integer",
+            "minimum": 1
+          },
+          "step": {
+            "description": "For flow_waits_for_person, the first step with person: wait; for flow_not_unattended, the first step the unattended verdict names for any other reason, in written order (policy/flows.md, effective risk and unattended runs). Absent for every other reason, and when the flow's verdict couldn't be read.",
+            "type": "string"
+          },
+          "step_reason": {
+            "description": "What the verdict names step for, as policy/record.schema.json's unattended_reason gives it. Present exactly when step is.",
+            "enum": ["step_grant", "sensitive_parameter", "sub_flow", "waiting_step", "child_changed"]
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,349 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:overcoil:spec:format:flow:2",
+  "title": "Flow block, format version 2",
+  "description": "The value of a `flow` Run block, as the YAML subset in parsing.md resolves it. flows.md states what each member means, the rules that relate members and steps, and what a step may read; composition.md states the checks that need the commands a flow names; diagnostics.md maps each kind of failure to a code.",
+  "type": "object",
+  "required": ["steps"],
+  "additionalProperties": false,
+  "properties": {
+    "steps": {
+      "description": "The flow's top-level steps, in an order every `needs` follows.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": {"$ref": "#/$defs/step"}
+    },
+    "outputs": {
+      "description": "The flow's own outputs, each read from one of its steps.",
+      "type": "object",
+      "maxProperties": 32,
+      "propertyNames": {"$ref": "urn:overcoil:spec:format:frontmatter:2#/$defs/member_name"},
+      "additionalProperties": {"$ref": "#/$defs/source"}
+    },
+    "result": {
+      "description": "The step whose report becomes the flow's, or a list of steps: the first that ran gives the flow's task status and links, and the summaries of every one that ran, joined, give its summary (results/flows.md).",
+      "type": ["string", "array"],
+      "if": {"type": "string"},
+      "then": {"$ref": "#/$defs/step_id"},
+      "else": {
+        "minItems": 1,
+        "maxItems": 8,
+        "uniqueItems": true,
+        "items": {"$ref": "#/$defs/step_id"}
+      }
+    },
+    "keep": {
+      "description": "The steps whose deliverables outlive the flow.",
+      "type": "array",
+      "maxItems": 64,
+      "uniqueItems": true,
+      "default": [],
+      "items": {"$ref": "#/$defs/step_id"}
+    }
+  },
+  "$defs": {
+    "step_id": {
+      "description": "Names a step, a service, a fan-out item or a lease. Unique across the whole flow block.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "child": {
+      "description": "Another command, by its immutable ID. `name` is a display hint that the composition check compares with the command's name.",
+      "type": "object",
+      "required": ["id"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "urn:overcoil:spec:format:frontmatter:1#/properties/id"},
+        "name": {"$ref": "urn:overcoil:spec:format:frontmatter:1#/properties/name"}
+      }
+    },
+    "pointer": {
+      "description": "An RFC 6901 JSON Pointer into a value. The empty string is the whole value.",
+      "$ref": "urn:overcoil:spec:results:example:1#/$defs/assertion/properties/path"
+    },
+    "json_value": {
+      "description": "Any JSON value except null, with integers as its only numbers.",
+      "type": ["string", "integer", "boolean", "array", "object"],
+      "items": {"$ref": "#/$defs/json_value"},
+      "additionalProperties": {"$ref": "#/$defs/json_value"}
+    },
+    "binding": {
+      "description": "A child input: a string, integer, boolean or list written as itself, or a mapping that names where the value comes from.",
+      "type": ["string", "integer", "boolean", "array", "object"],
+      "if": {"type": "object"},
+      "then": {"$ref": "#/$defs/source"},
+      "else": {"$ref": "#/$defs/json_value"}
+    },
+    "source": {
+      "description": "One of the forms in flows.md, told apart by its members.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "literal": {"$ref": "#/$defs/json_value"},
+        "input": {"$ref": "urn:overcoil:spec:format:frontmatter:2#/$defs/parameter/properties/name"},
+        "from": {"$ref": "#/$defs/step_id"},
+        "output": {"$ref": "#/$defs/pointer"},
+        "collect": {"$ref": "#/$defs/pointer"},
+        "deliverable": {
+          "description": "A deliverable's label in the step's result file.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "each": {"$ref": "#/$defs/step_id"},
+        "path": {"$ref": "#/$defs/pointer"},
+        "service": {"$ref": "#/$defs/step_id"},
+        "ready": {"$ref": "#/$defs/pointer"},
+        "lease": {"$ref": "#/$defs/step_id"}
+      }
+    },
+    "inputs": {
+      "description": "One binding per child parameter the step sets, by the parameter's name.",
+      "type": "object",
+      "maxProperties": 32,
+      "propertyNames": {"$ref": "urn:overcoil:spec:format:frontmatter:2#/$defs/parameter/properties/name"},
+      "additionalProperties": {"$ref": "#/$defs/binding"}
+    },
+    "assertion": {
+      "description": "A saved-example assertion whose `path` points into the step's outputs. It never reads an artifact.",
+      "$ref": "urn:overcoil:spec:results:example:1#/$defs/assertion",
+      "properties": {
+        "artifact": false
+      }
+    },
+    "condition": {
+      "description": "One of the forms in flows.md, told apart by its members.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "all": {"$ref": "#/$defs/conditions"},
+        "any": {"$ref": "#/$defs/conditions"},
+        "not": {"$ref": "#/$defs/condition"},
+        "step": {"$ref": "#/$defs/step_id"},
+        "input": {"$ref": "urn:overcoil:spec:format:frontmatter:2#/$defs/parameter/properties/name"},
+        "process": {
+          "description": "Run states the step's run may have ended in.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/run_state"}
+        },
+        "task": {
+          "description": "Statuses the step's result file may report.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"$ref": "urn:overcoil:spec:results:result:1#/$defs/status"}
+        },
+        "assert": {"$ref": "#/$defs/assertion"}
+      }
+    },
+    "conditions": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": {"$ref": "#/$defs/condition"}
+    },
+    "service": {
+      "description": "A command declaring `lifetime: service`, started before a scope's steps and stopped when they settle.",
+      "type": "object",
+      "required": ["id", "command"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/step_id"},
+        "command": {"$ref": "#/$defs/child"},
+        "inputs": {"$ref": "#/$defs/inputs"}
+      }
+    },
+    "step_members": {
+      "description": "The members every step may have. flows.md states which combinations are allowed.",
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": {"$ref": "#/$defs/step_id"},
+        "command": {"$ref": "#/$defs/child"},
+        "flow": {"$ref": "#/$defs/child"},
+        "inputs": {"$ref": "#/$defs/inputs"},
+        "needs": {
+          "description": "Steps of the same list this step follows. Absent means the step written before it, if any.",
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/step_id"}
+        },
+        "when": {"$ref": "#/$defs/condition"},
+        "on_failure": {
+          "type": "string",
+          "enum": ["stop", "continue"],
+          "default": "stop"
+        },
+        "always": {
+          "description": "A clean-up step: it runs once the other steps of its list settle, whatever they did.",
+          "type": "boolean",
+          "default": false
+        },
+        "for_each": {
+          "type": "object",
+          "required": ["over", "as", "max_items"],
+          "additionalProperties": false,
+          "properties": {
+            "over": {"$ref": "#/$defs/source"},
+            "as": {"$ref": "#/$defs/step_id"},
+            "max_items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "max_parallel": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8,
+              "default": 1
+            }
+          }
+        },
+        "poll": {
+          "type": "object",
+          "required": ["every_seconds", "max_seconds", "until"],
+          "additionalProperties": false,
+          "properties": {
+            "every_seconds": {
+              "type": "integer",
+              "minimum": 10,
+              "maximum": 3600
+            },
+            "max_seconds": {
+              "type": "integer",
+              "minimum": 10,
+              "maximum": 86400
+            },
+            "until": {"$ref": "#/$defs/assertion"}
+          }
+        },
+        "retry": {
+          "type": "object",
+          "required": ["attempts", "states"],
+          "additionalProperties": false,
+          "properties": {
+            "attempts": {
+              "description": "How many more times the child runs after an attempt ends in one of the listed states.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3
+            },
+            "states": {
+              "description": "The run states after which the child runs again. `on` would be an ambiguous plain scalar as a key (parsing.md).",
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": ["failed", "timed_out"]
+              }
+            },
+            "delay_seconds": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3600,
+              "default": 0
+            }
+          }
+        },
+        "person": {
+          "description": "Puts a person in front of the child. The policy area defines what each value does.",
+          "type": "string",
+          "enum": ["wait", "offer", "skip"]
+        },
+        "wait_seconds": {
+          "description": "How long a waiting step stays parked before it settles as skipped.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400
+        },
+        "offer_seconds": {
+          "description": "How long an offer the step makes stays open: one its `person: offer` makes, or one its hand-off makes over a cap.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 604800,
+          "default": 86400
+        },
+        "detach": {
+          "type": "object",
+          "required": ["dedupe_key", "max_live", "max_per_day"],
+          "additionalProperties": false,
+          "properties": {
+            "dedupe_key": {"$ref": "#/$defs/source"},
+            "max_live": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8
+            },
+            "max_per_day": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "person": {"const": "wait"}
+        },
+        "required": ["person"]
+      },
+      "then": {
+        "required": ["wait_seconds"]
+      }
+    },
+    "step": {
+      "description": "A top-level step: a step, or a scope that holds steps and may start services and lease numbers.",
+      "$ref": "#/$defs/step_members",
+      "properties": {
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {"$ref": "#/$defs/inner_step"}
+        },
+        "services": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {"$ref": "#/$defs/service"}
+        },
+        "leases": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 4,
+          "propertyNames": {"$ref": "#/$defs/step_id"},
+          "additionalProperties": {
+            "type": "object",
+            "required": ["range"],
+            "additionalProperties": false,
+            "properties": {
+              "range": {
+                "description": "The lowest and highest integer the lease hands out, inclusive.",
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535
+                }
+              }
+            }
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "inner_step": {
+      "description": "A step inside a scope. Scopes don't nest.",
+      "$ref": "#/$defs/step_members",
+      "unevaluatedProperties": false
+    }
+  }
+}

@@ -1,0 +1,328 @@
+{
+  "description": "Proposal objects against schedule.schema.json and the rules schedules.md states beside it. A test validates the input, applies the two rules the schema can't hold, and compares the verdict; field is the JSON Pointer of the member at fault. The time zone rule is checked against tz database 2026c.",
+  "cases": [
+    {
+      "name": "daily-two-times",
+      "covers": "a proposal with a calendar timing, saved inputs and no missed member is accepted, with missed defaulting to skip",
+      "input": {
+        "json": {
+          "overcoil_schedule": 1,
+          "timing": { "kind": "daily", "times": ["09:00", "17:30"], "time_zone": "Europe/Belgrade" },
+          "inputs": { "folder": "reports", "days": 7, "verbose": false }
+        }
+      },
+      "expected": { "verdict": "accepted", "code": null, "field": null, "missed": { "policy": "skip" } }
+    },
+    {
+      "name": "weekly-two-days",
+      "covers": "a weekly timing names its days and times",
+      "input": {
+        "json": {
+          "overcoil_schedule": 1,
+          "timing": {
+            "kind": "weekly",
+            "days": ["monday", "friday"],
+            "times": ["08:00"],
+            "time_zone": "America/New_York"
+          },
+          "inputs": {}
+        }
+      },
+      "expected": { "verdict": "accepted", "code": null, "field": null, "missed": { "policy": "skip" } }
+    },
+    {
+      "name": "once-in-a-fold",
+      "covers": "a one-time schedule at a local time that happens twice is accepted; it is due once, at the earlier instant",
+      "input": {
+        "json": {
+          "overcoil_schedule": 1,
+          "timing": { "kind": "once", "local": "2026-10-25T02:30:00", "time_zone": "Europe/Belgrade" },
+          "inputs": {}
+        }
+      },
+      "expected": { "verdict": "accepted", "code": null, "field": null, "missed": { "policy": "skip" } }
+    },
+    {
+      "name": "once-in-a-gap",
+      "covers": "a one-time schedule at a local time its zone skips could never have an occurrence, so it is refused",
+      "input": {
+        "json": {
+          "overcoil_schedule": 1,
+          "timing": { "kind": "once", "local": "2026-03-29T02:30:00", "time_zone": "Europe/Belgrade" },
+          "inputs": {}
+        }
+      },
+      "expected": { "verdict": "refused", "code": "invalid_params", "field": "/timing/local", "missed": null }
+    },
+    {
+      "name": "unknown-time-zone",
+      "covers": "a zone the tz database does not know is refused",
+      "input": {
+        "json": {
+          "overcoil_schedule": 1,
+          "timing": { "kind": "daily", "times": ["09:00"], "time_zone": "Europe/Atlantis" },
+          "inputs": {}
+        }
+      },
+      "expected": { "verdict": "refused", "code": "invalid_params", "field": "/timing/time_zone", "missed": null }
+    },
+    {
+      "name": "interval-one-second-longer-than-the-grace-period",
+      "covers": "an interval must be longer than the grace period: 61 seconds is the shortest accepted",
+      "input": {
+        "json": {
+          "overcoil_schedule": 1,
+          "timing": { "kind": "interval", "anchor": "2026-06-01T00:00:00Z", "every_seconds": 61 },
+          "inputs": {},
+          "missed": { "policy": "run_latest", "max_lateness_seconds": 61 }
+        }
+      },
+      "expected": {
+        "verdict": "accepted",
+        "code": null,
+        "field": null,
+        "missed": { "policy": "run_latest", "max_lateness_seconds": 61 }
+      }
+    },
+    {
+      "name": "interval-equal-to-the-grace-period",
+      "covers": "an interval of exactly the grace period is refused",
+      "input": {
+        "json": {
+          "overcoil_schedule": 1,
+          "timing": { "kind": "interval", "anchor": "2026-06-01T00:00:00Z", "every_seconds": 60 },
+          "inputs": {}
+        }
+      },
+      "expected": {
+        "verdict": "refused",
+        "code": "invalid_params",
+        "field": "/timing/every_seconds",
+        "missed": null
+      }
+    },
+    {
+      "name": "interval-of-366-days",
+      "covers": "the longest interval is 366 days",
+      "input": {
+        "json": {
+          "overcoil_schedule": 1,
+          "timing": { "kind": "interval", "anchor": "2026-06-01T00:00:00Z", "every_seconds": 31622400 },
+          "inputs": {}
+        }
+      },
+      "expected": { "verdict": "accepted", "code": null, "field": null, "missed": { "policy": "skip" } }
+    },
+    {
+      "name": "interval-one-second-over-366-days",
+      "covers": "an interval past the longest is refused",
+      "input": {
+        "json": {
+          "overcoil_schedule": 1,
+          "timing": { "kind": "interval", "anchor": "2026-06-01T00:00:00Z", "every_seconds": 31622401 },
+          "inputs": {}
+        }
+      },
+      "expected": {
+        "verdict": "refused",
+        "code": "invalid_params",
+        "field": "/timing/every_seconds",
+        "missed": null
+      }
+    },
+    {
+      "name": "maximum-lateness-equal-to-the-grace-period",
+      "covers": "a maximum lateness that does not exceed the grace period would never allow anything the grace period does not, so it is refused",
+      "input": {
+        "json": {
+          "overcoil_schedule": 1,
+          "timing": { "kind": "daily", "times": ["09:00"], "time_zone": "Europe/Belgrade" },
+          "inputs": {},
+          "missed": { "policy": "run_latest", "max_lateness_seconds": 60 }
+        }
+      },
+      "expected": {
+        "verdict": "refused",
+        "code": "invalid_params",
+        "field": "/missed/max_lateness_seconds",
+        "missed": null
+      }
+    },
+    {
+      "name": "twenty-four-times-a-day",
+      "covers": "a calendar timing lists at most 24 times, and 24 distinct ones are accepted",
+      "input": {
+        "json": {
+          "overcoil_schedule": 1,
+          "timing": {
+            "kind": "daily",
+            "times": [
+              "00:00", "01:00", "02:00", "03:00", "04:00", "05:00", "06:00", "07:00",
+              "08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00",
+              "16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00"
+            ],
+            "time_zone": "Asia/Kolkata"
+          },
+          "inputs": {}
+        }
+      },
+      "expected": { "verdict": "accepted", "code": null, "field": null, "missed": { "policy": "skip" } }
+    },
+    {
+      "name": "twenty-five-times-a-day",
+      "covers": "a twenty-fifth time is refused",
+      "input": {
+        "json": {
+          "overcoil_schedule": 1,
+          "timing": {
+            "kind": "daily",
+            "times": [
+              "00:00", "01:00", "02:00", "03:00", "04:00", "05:00", "06:00", "07:00",
+              "08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00",
+              "16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00", "23:30"
+            ],
+            "time_zone": "Asia/Kolkata"
+          },
+          "inputs": {}
+        }
+      },
+      "expected": { "verdict": "refused", "code": "invalid_params", "field": "/timing/times", "missed": null }
+    },
+    {
+      "name": "repeated-time",
+      "covers": "times are distinct",
+      "input": {
+        "json": {
+          "overcoil_schedule": 1,
+          "timing": { "kind": "daily", "times": ["09:00", "09:00"], "time_zone": "Europe/Belgrade" },
+          "inputs": {}
+        }
+      },
+      "expected": { "verdict": "refused", "code": "invalid_params", "field": "/timing/times", "missed": null }
+    },
+    {
+      "name": "repeated-weekday",
+      "covers": "weekdays are distinct",
+      "input": {
+        "json": {
+          "overcoil_schedule": 1,
+          "timing": {
+            "kind": "weekly",
+            "days": ["monday", "monday"],
+            "times": ["09:00"],
+            "time_zone": "Europe/Belgrade"
+          },
+          "inputs": {}
+        }
+      },
+      "expected": { "verdict": "refused", "code": "invalid_params", "field": "/timing/days", "missed": null }
+    },
+    {
+      "name": "time-of-day-past-midnight",
+      "covers": "a time of day is HH:MM on a 24-hour clock, so 24:00 is refused",
+      "input": {
+        "json": {
+          "overcoil_schedule": 1,
+          "timing": { "kind": "daily", "times": ["24:00"], "time_zone": "Europe/Belgrade" },
+          "inputs": {}
+        }
+      },
+      "expected": {
+        "verdict": "refused",
+        "code": "invalid_params",
+        "field": "/timing/times/0",
+        "missed": null
+      }
+    },
+    {
+      "name": "saved-input-with-an-invalid-name",
+      "covers": "saved inputs are keyed by parameter names",
+      "input": {
+        "json": {
+          "overcoil_schedule": 1,
+          "timing": { "kind": "daily", "times": ["09:00"], "time_zone": "Europe/Belgrade" },
+          "inputs": { "Folder": "reports" }
+        }
+      },
+      "expected": { "verdict": "refused", "code": "invalid_params", "field": "/inputs/Folder", "missed": null }
+    },
+    {
+      "name": "saved-json-input",
+      "covers": "a json parameter's saved value is its JSON value, whose every number is a whole number",
+      "input": {
+        "json": {
+          "overcoil_schedule": 1,
+          "timing": { "kind": "daily", "times": ["09:00"], "time_zone": "Europe/Belgrade" },
+          "inputs": { "areas": [{ "path": "caches", "days": 7 }, "worktrees"] }
+        }
+      },
+      "expected": { "verdict": "accepted", "code": null, "field": null, "missed": { "policy": "skip" } }
+    },
+    {
+      "name": "saved-json-input-with-a-null-within",
+      "covers": "a json parameter's saved value may hold null within it; whether its schema declares that member is binding's to check",
+      "input": {
+        "json": {
+          "overcoil_schedule": 1,
+          "timing": { "kind": "daily", "times": ["09:00"], "time_zone": "Europe/Belgrade" },
+          "inputs": { "areas": [{ "path": "caches", "days": null }] }
+        }
+      },
+      "expected": { "verdict": "accepted", "code": null, "field": null, "missed": { "policy": "skip" } }
+    },
+    {
+      "name": "saved-input-that-is-null",
+      "covers": "a saved value is never null itself",
+      "input": {
+        "json": {
+          "overcoil_schedule": 1,
+          "timing": { "kind": "daily", "times": ["09:00"], "time_zone": "Europe/Belgrade" },
+          "inputs": { "areas": null }
+        }
+      },
+      "expected": { "verdict": "refused", "code": "invalid_params", "field": "/inputs/areas", "missed": null }
+    },
+    {
+      "name": "saved-json-input-with-a-fraction",
+      "covers": "a saved value's every number is a whole number, at any depth",
+      "input": {
+        "json": {
+          "overcoil_schedule": 1,
+          "timing": { "kind": "daily", "times": ["09:00"], "time_zone": "Europe/Belgrade" },
+          "inputs": { "areas": { "caches": 0.5 } }
+        }
+      },
+      "expected": { "verdict": "refused", "code": "invalid_params", "field": "/inputs/areas", "missed": null }
+    },
+    {
+      "name": "unknown-member",
+      "covers": "a proposal carries only the members the schema names",
+      "input": {
+        "json": {
+          "overcoil_schedule": 1,
+          "timing": { "kind": "daily", "times": ["09:00"], "time_zone": "Europe/Belgrade" },
+          "inputs": {},
+          "enabled": true
+        }
+      },
+      "expected": { "verdict": "refused", "code": "invalid_params", "field": "/enabled", "missed": null }
+    },
+    {
+      "name": "other-version",
+      "covers": "only version 1 exists",
+      "input": {
+        "json": {
+          "overcoil_schedule": 2,
+          "timing": { "kind": "daily", "times": ["09:00"], "time_zone": "Europe/Belgrade" },
+          "inputs": {}
+        }
+      },
+      "expected": {
+        "verdict": "refused",
+        "code": "invalid_params",
+        "field": "/overcoil_schedule",
+        "missed": null
+      }
+    }
+  ]
+}

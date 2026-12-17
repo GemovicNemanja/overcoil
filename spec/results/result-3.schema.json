@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:overcoil:spec:results:result:3",
+  "title": "Result file, version 3",
+  "description": "Version 2 of the result file with `outputs` added. Every member version 2 defines keeps its shape, referenced from result-2.schema.json and result.schema.json. result-file.md states where the file is written, its byte rules, its limits, how it is read, and how outputs are checked against the command's declaration. Every value here is routine-reported: nothing in this file is an engine-observed fact.",
+  "$ref": "#/$defs/file",
+  "$defs": {
+    "file": {
+      "description": "What a command may write. A member version 3 doesn't define, at any depth, is dropped with the warning result_field_unknown before this schema applies.",
+      "type": "object",
+      "required": ["overcoil_result", "status"],
+      "additionalProperties": false,
+      "properties": {
+        "overcoil_result": {"const": 3},
+        "status": {"$ref": "urn:overcoil:spec:results:result:1#/$defs/status"},
+        "summary": {"$ref": "urn:overcoil:spec:results:result:1#/$defs/summary"},
+        "deliverables": {"$ref": "urn:overcoil:spec:results:result:1#/$defs/deliverables"},
+        "checks": {"$ref": "urn:overcoil:spec:results:result:1#/$defs/checks"},
+        "findings": {"$ref": "urn:overcoil:spec:results:result:1#/$defs/value"},
+        "links": {"$ref": "urn:overcoil:spec:results:result:2#/$defs/links"},
+        "outputs": {
+          "description": "The typed values the routine reports, which the Outputs stage checks against the `outputs` its command declares (result-file.md, outputs). Any JSON value is the right shape here, so outputs that break the declaration never make the file invalid.",
+          "$ref": "urn:overcoil:spec:results:result:1#/$defs/value"
+        }
+      }
+    },
+    "normalized": {
+      "description": "What a reader returns for a valid version 3 file: every member present, absent members replaced by their defaults, unknown members dropped, every link the Links stage refused removed, and `outputs` null unless the Outputs stage accepted them.",
+      "type": "object",
+      "required": ["overcoil_result", "status", "summary", "deliverables", "checks", "findings", "links", "outputs"],
+      "additionalProperties": false,
+      "properties": {
+        "overcoil_result": {"const": 3},
+        "status": {"$ref": "urn:overcoil:spec:results:result:1#/$defs/status"},
+        "summary": {"$ref": "urn:overcoil:spec:results:result:1#/$defs/summary"},
+        "deliverables": {"$ref": "urn:overcoil:spec:results:result:1#/$defs/deliverables"},
+        "checks": {"$ref": "urn:overcoil:spec:results:result:1#/$defs/checks"},
+        "findings": {"$ref": "urn:overcoil:spec:results:result:1#/$defs/value"},
+        "links": {"$ref": "urn:overcoil:spec:results:result:2#/$defs/links"},
+        "outputs": {"$ref": "#/$defs/accepted_outputs"}
+      }
+    },
+    "accepted_outputs": {
+      "description": "Outputs the Outputs stage accepted, which are always an object since every declaration has the type object; null when it accepted none.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": {"$ref": "urn:overcoil:spec:results:result:1#/$defs/value"}
+        },
+        {"type": "null"}
+      ]
+    }
+  }
+}

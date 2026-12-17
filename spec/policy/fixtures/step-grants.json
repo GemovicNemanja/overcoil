@@ -1,0 +1,532 @@
+{
+  "declarations": {
+    "target": {
+      "type": "text"
+    },
+    "count": {
+      "type": "integer",
+      "min": 1,
+      "max": 100
+    },
+    "dry_run": {
+      "type": "boolean"
+    }
+  },
+  "cases": [
+    {
+      "name": "mixed-grant-inside-an-any-valid-child",
+      "covers": "a dynamic edge lies within a child that allows every schema-valid input, and the mixed scope covers any valid value on it",
+      "input": {
+        "json": {
+          "child": {
+            "policy": "allow_scoped",
+            "target": null,
+            "scope": {
+              "kind": "any_valid"
+            }
+          },
+          "grant": {
+            "policy": "allow_scoped",
+            "target": null,
+            "scope": {
+              "kind": "mixed",
+              "exact": {
+                "count": 7,
+                "dry_run": true
+              },
+              "any_valid": [
+                "target"
+              ]
+            }
+          },
+          "inputs": {
+            "target": "anything-else",
+            "count": 7,
+            "dry_run": true
+          }
+        }
+      },
+      "expected": {
+        "lies_within": true,
+        "reason": null,
+        "policy": "allow_scoped",
+        "target": null,
+        "needs_confirmation": false,
+        "derived_policy": "allow_scoped"
+      }
+    },
+    {
+      "name": "mixed-grant-refuses-a-changed-literal",
+      "covers": "a mixed scope's exact members compare the bound value byte for byte on its string form",
+      "input": {
+        "json": {
+          "child": {
+            "policy": "allow_scoped",
+            "target": null,
+            "scope": {
+              "kind": "any_valid"
+            }
+          },
+          "grant": {
+            "policy": "allow_scoped",
+            "target": null,
+            "scope": {
+              "kind": "mixed",
+              "exact": {
+                "count": 7,
+                "dry_run": true
+              },
+              "any_valid": [
+                "target"
+              ]
+            }
+          },
+          "inputs": {
+            "target": "reports",
+            "count": 8,
+            "dry_run": true
+          }
+        }
+      },
+      "expected": {
+        "lies_within": true,
+        "reason": null,
+        "policy": "allow_scoped",
+        "target": null,
+        "needs_confirmation": true,
+        "derived_policy": "allow_scoped"
+      }
+    },
+    {
+      "name": "literal-only-grant-inside-an-exact-child",
+      "covers": "a grant whose every member is the child's saved input lies within an exact scope",
+      "input": {
+        "json": {
+          "child": {
+            "policy": "allow_scoped",
+            "target": null,
+            "scope": {
+              "kind": "exact",
+              "inputs": {
+                "target": "reports",
+                "count": 7,
+                "dry_run": true
+              }
+            }
+          },
+          "grant": {
+            "policy": "allow_scoped",
+            "target": null,
+            "scope": {
+              "kind": "mixed",
+              "exact": {
+                "target": "reports",
+                "count": 7,
+                "dry_run": true
+              },
+              "any_valid": []
+            }
+          },
+          "inputs": {
+            "target": "reports",
+            "count": 7,
+            "dry_run": true
+          }
+        }
+      },
+      "expected": {
+        "lies_within": true,
+        "reason": null,
+        "policy": "allow_scoped",
+        "target": null,
+        "needs_confirmation": false,
+        "derived_policy": "allow_scoped"
+      }
+    },
+    {
+      "name": "literal-differing-from-the-exact-child",
+      "covers": "an exact child covers no literal it didn't save",
+      "input": {
+        "json": {
+          "child": {
+            "policy": "allow_scoped",
+            "target": null,
+            "scope": {
+              "kind": "exact",
+              "inputs": {
+                "target": "reports",
+                "count": 7,
+                "dry_run": true
+              }
+            }
+          },
+          "grant": {
+            "policy": "allow_scoped",
+            "target": null,
+            "scope": {
+              "kind": "mixed",
+              "exact": {
+                "target": "reports",
+                "count": 8,
+                "dry_run": true
+              },
+              "any_valid": []
+            }
+          },
+          "inputs": {
+            "target": "reports",
+            "count": 8,
+            "dry_run": true
+          }
+        }
+      },
+      "expected": {
+        "lies_within": false,
+        "reason": "scope",
+        "policy": "allow_scoped",
+        "target": null,
+        "needs_confirmation": true,
+        "derived_policy": "allow_scoped"
+      }
+    },
+    {
+      "name": "dynamic-edge-over-an-exact-child-falls-back-to-its-scope",
+      "covers": "a grant outside its child runs under the child's own policy in force, whose exact scope still covers its saved inputs",
+      "input": {
+        "json": {
+          "child": {
+            "policy": "allow_scoped",
+            "target": null,
+            "scope": {
+              "kind": "exact",
+              "inputs": {
+                "target": "reports",
+                "count": 7,
+                "dry_run": true
+              }
+            }
+          },
+          "grant": {
+            "policy": "allow_scoped",
+            "target": null,
+            "scope": {
+              "kind": "mixed",
+              "exact": {
+                "count": 7,
+                "dry_run": true
+              },
+              "any_valid": [
+                "target"
+              ]
+            }
+          },
+          "inputs": {
+            "target": "reports",
+            "count": 7,
+            "dry_run": true
+          }
+        }
+      },
+      "expected": {
+        "lies_within": false,
+        "reason": "scope",
+        "policy": "allow_scoped",
+        "target": null,
+        "needs_confirmation": false,
+        "derived_policy": "allow_scoped"
+      }
+    },
+    {
+      "name": "dynamic-edge-outside-an-exact-child-asks-for-a-confirmation",
+      "covers": "a value the child's own scope doesn't cover needs a confirmation, whatever the grant says",
+      "input": {
+        "json": {
+          "child": {
+            "policy": "allow_scoped",
+            "target": null,
+            "scope": {
+              "kind": "exact",
+              "inputs": {
+                "target": "reports",
+                "count": 7,
+                "dry_run": true
+              }
+            }
+          },
+          "grant": {
+            "policy": "allow_scoped",
+            "target": null,
+            "scope": {
+              "kind": "mixed",
+              "exact": {
+                "count": 7,
+                "dry_run": true
+              },
+              "any_valid": [
+                "target"
+              ]
+            }
+          },
+          "inputs": {
+            "target": "other",
+            "count": 7,
+            "dry_run": true
+          }
+        }
+      },
+      "expected": {
+        "lies_within": false,
+        "reason": "scope",
+        "policy": "allow_scoped",
+        "target": null,
+        "needs_confirmation": true,
+        "derived_policy": "allow_scoped"
+      }
+    },
+    {
+      "name": "allow-scoped-grant-over-a-confirm-child",
+      "covers": "a grant never runs unprompted a child its own approval asks about",
+      "input": {
+        "json": {
+          "child": {
+            "policy": "confirm",
+            "target": null,
+            "scope": null
+          },
+          "grant": {
+            "policy": "allow_scoped",
+            "target": null,
+            "scope": {
+              "kind": "mixed",
+              "exact": {
+                "count": 7,
+                "dry_run": true
+              },
+              "any_valid": [
+                "target"
+              ]
+            }
+          },
+          "inputs": {
+            "target": "reports",
+            "count": 7,
+            "dry_run": true
+          }
+        }
+      },
+      "expected": {
+        "lies_within": false,
+        "reason": "policy",
+        "policy": "confirm",
+        "target": null,
+        "needs_confirmation": true,
+        "derived_policy": "confirm"
+      }
+    },
+    {
+      "name": "confirm-grant-inside-an-allow-scoped-child",
+      "covers": "a stricter grant, recorded before grants were derived, lies within its child and asks every time",
+      "input": {
+        "json": {
+          "child": {
+            "policy": "allow_scoped",
+            "target": null,
+            "scope": {
+              "kind": "any_valid"
+            }
+          },
+          "grant": {
+            "policy": "confirm",
+            "target": null,
+            "scope": null
+          },
+          "inputs": {
+            "target": "reports",
+            "count": 7,
+            "dry_run": true
+          }
+        }
+      },
+      "expected": {
+        "lies_within": true,
+        "reason": null,
+        "policy": "confirm",
+        "target": null,
+        "needs_confirmation": true,
+        "derived_policy": "allow_scoped"
+      }
+    },
+    {
+      "name": "confirm-target-grant-keeps-the-childs-target",
+      "covers": "a confirm_target child's target is the grant's",
+      "input": {
+        "json": {
+          "child": {
+            "policy": "confirm_target",
+            "target": {
+              "kind": "inputs",
+              "params": [
+                "target"
+              ]
+            },
+            "scope": null
+          },
+          "grant": {
+            "policy": "confirm_target",
+            "target": {
+              "kind": "inputs",
+              "params": [
+                "target"
+              ]
+            },
+            "scope": null
+          },
+          "inputs": {
+            "target": "reports",
+            "count": 7,
+            "dry_run": true
+          }
+        }
+      },
+      "expected": {
+        "lies_within": true,
+        "reason": null,
+        "policy": "confirm_target",
+        "target": {
+          "kind": "inputs",
+          "params": [
+            "target"
+          ]
+        },
+        "needs_confirmation": true,
+        "derived_policy": "confirm_target"
+      }
+    },
+    {
+      "name": "confirm-target-grant-with-another-target",
+      "covers": "a grant can't swap the target the child's approval names on its Touch ID page",
+      "input": {
+        "json": {
+          "child": {
+            "policy": "confirm_target",
+            "target": {
+              "kind": "inputs",
+              "params": [
+                "target"
+              ]
+            },
+            "scope": null
+          },
+          "grant": {
+            "policy": "confirm_target",
+            "target": {
+              "kind": "label",
+              "text": "reports"
+            },
+            "scope": null
+          },
+          "inputs": {
+            "target": "reports",
+            "count": 7,
+            "dry_run": true
+          }
+        }
+      },
+      "expected": {
+        "lies_within": false,
+        "reason": "target",
+        "policy": "confirm_target",
+        "target": {
+          "kind": "inputs",
+          "params": [
+            "target"
+          ]
+        },
+        "needs_confirmation": true,
+        "derived_policy": "confirm_target"
+      }
+    },
+    {
+      "name": "confirm-target-grant-over-a-confirm-child-names-its-own",
+      "covers": "a grant recorded stricter than a confirm child keeps the target it was recorded with",
+      "input": {
+        "json": {
+          "child": {
+            "policy": "confirm",
+            "target": null,
+            "scope": null
+          },
+          "grant": {
+            "policy": "confirm_target",
+            "target": {
+              "kind": "inputs",
+              "params": [
+                "count"
+              ]
+            },
+            "scope": null
+          },
+          "inputs": {
+            "target": "reports",
+            "count": 7,
+            "dry_run": true
+          }
+        }
+      },
+      "expected": {
+        "lies_within": true,
+        "reason": null,
+        "policy": "confirm_target",
+        "target": {
+          "kind": "inputs",
+          "params": [
+            "count"
+          ]
+        },
+        "needs_confirmation": true,
+        "derived_policy": "confirm"
+      }
+    },
+    {
+      "name": "confirm-grant-over-a-confirm-target-child",
+      "covers": "a grant can't drop the target its child's approval names, so the step runs under the child's own policy",
+      "input": {
+        "json": {
+          "child": {
+            "policy": "confirm_target",
+            "target": {
+              "kind": "inputs",
+              "params": [
+                "target"
+              ]
+            },
+            "scope": null
+          },
+          "grant": {
+            "policy": "confirm",
+            "target": null,
+            "scope": null
+          },
+          "inputs": {
+            "target": "reports",
+            "count": 7,
+            "dry_run": true
+          }
+        }
+      },
+      "expected": {
+        "lies_within": false,
+        "reason": "policy",
+        "policy": "confirm_target",
+        "target": {
+          "kind": "inputs",
+          "params": [
+            "target"
+          ]
+        },
+        "needs_confirmation": true,
+        "derived_policy": "confirm_target"
+      }
+    }
+  ]
+}

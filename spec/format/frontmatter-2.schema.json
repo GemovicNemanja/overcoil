@@ -1,0 +1,324 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:overcoil:spec:format:frontmatter:2",
+  "title": "Command file frontmatter, format version 2",
+  "description": "The frontmatter mapping of a version 2 file, as the YAML subset in parsing.md resolves it. A member version 1 also has keeps its version 1 declaration, referenced from frontmatter.schema.json. runners.md says which members each runner and lifetime accepts or requires, parameters.md and value-schemas.md state the rules that relate several members, and diagnostics.md maps each kind of failure to a code.",
+  "type": "object",
+  "required": ["overcoil", "id", "name", "title", "risk"],
+  "additionalProperties": false,
+  "properties": {
+    "overcoil": {
+      "description": "The format version.",
+      "type": "integer",
+      "const": 2
+    },
+    "id": {"$ref": "urn:overcoil:spec:format:frontmatter:1#/properties/id"},
+    "name": {"$ref": "urn:overcoil:spec:format:frontmatter:1#/properties/name"},
+    "title": {"$ref": "urn:overcoil:spec:format:frontmatter:1#/properties/title"},
+    "description": {"$ref": "urn:overcoil:spec:format:frontmatter:1#/properties/description"},
+    "tags": {"$ref": "urn:overcoil:spec:format:frontmatter:1#/properties/tags"},
+    "risk": {"$ref": "urn:overcoil:spec:format:frontmatter:1#/properties/risk"},
+    "run": {"$ref": "urn:overcoil:spec:format:frontmatter:1#/properties/run"},
+    "schedule": {"$ref": "urn:overcoil:spec:format:frontmatter:1#/properties/schedule"},
+    "buttons": {"$ref": "urn:overcoil:spec:format:frontmatter:1#/properties/buttons"},
+    "params": {
+      "description": "Input declarations, in the order the input form presents them.",
+      "type": "array",
+      "maxItems": 32,
+      "default": [],
+      "items": {"$ref": "#/$defs/parameter"}
+    },
+    "cwd": {
+      "description": "Required by every runner but `flow`, which refuses it (runners.md).",
+      "$ref": "urn:overcoil:spec:format:frontmatter:1#/properties/cwd"
+    },
+    "env": {"$ref": "urn:overcoil:spec:format:frontmatter:1#/properties/env"},
+    "profiles": {"$ref": "urn:overcoil:spec:format:frontmatter:1#/properties/profiles"},
+    "timeout_seconds": {
+      "description": "A process's limit, or a flow's deadline. Above 3,600 only on a flow or a service, and required on both (runners.md). A machine may apply a lower cap.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 86400,
+      "default": 60
+    },
+    "success_exit_codes": {"$ref": "urn:overcoil:spec:format:frontmatter:1#/properties/success_exit_codes"},
+    "enabled": {"$ref": "urn:overcoil:spec:format:frontmatter:1#/properties/enabled"},
+    "metadata": {"$ref": "urn:overcoil:spec:format:frontmatter:1#/properties/metadata"},
+    "aliases": {"$ref": "urn:overcoil:spec:format:frontmatter:1#/properties/aliases"},
+    "cssclasses": {"$ref": "urn:overcoil:spec:format:frontmatter:1#/properties/cssclasses"},
+    "outputs": {
+      "description": "The typed values the command reports in its result file. A flow declares its outputs in its flow block instead (flows.md).",
+      "$ref": "#/$defs/object_schema"
+    },
+    "lifetime": {
+      "description": "`service` marks a command that serves until its flow scope stops it, and runs only inside a flow's service scope (runners.md).",
+      "type": "string",
+      "enum": ["run", "service"],
+      "default": "run"
+    },
+    "ready": {
+      "description": "What a service writes to its readiness file once it serves.",
+      "$ref": "#/$defs/object_schema"
+    },
+    "ready_timeout_seconds": {
+      "description": "How long a service may take to report ready.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1800,
+      "default": 60
+    },
+    "stop_grace_seconds": {
+      "description": "How long a service the runtime stops has between SIGTERM and SIGKILL.",
+      "type": "integer",
+      "minimum": 2,
+      "maximum": 60,
+      "default": 2
+    },
+    "exclusive": {
+      "description": "Names of one-at-a-time resources. The runtime never runs two commands that share a name at once.",
+      "type": "array",
+      "maxItems": 8,
+      "uniqueItems": true,
+      "default": [],
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,31}$"
+      }
+    },
+    "effects": {
+      "description": "The author's statement of what the command changes: nothing, only this Mac, or something outside it. Overcoil doesn't check it.",
+      "type": "string",
+      "enum": ["none", "local", "external"],
+      "default": "local"
+    },
+    "max_parallel": {
+      "description": "How many of a flow's steps may be live at once.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 8,
+      "default": 1
+    }
+  },
+  "if": {
+    "properties": {
+      "lifetime": {"const": "service"}
+    },
+    "required": ["lifetime"]
+  },
+  "then": {
+    "required": ["ready", "timeout_seconds"]
+  },
+  "$defs": {
+    "parameter": {
+      "type": "object",
+      "required": ["name", "type"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,47}$",
+          "description": "Binds `OC_` plus the name in uppercase. The reserved names would collide with the run's own variables.",
+          "not": {
+            "enum": ["run_id", "result", "artifact_dir", "state_dir", "input_dir", "flow_dir", "ready", "parent_run_id"]
+          }
+        },
+        "type": {
+          "type": "string",
+          "enum": ["text", "enum", "integer", "boolean", "path", "json"]
+        },
+        "description": {"$ref": "urn:overcoil:spec:format:frontmatter:1#/$defs/parameter/properties/description"},
+        "sensitive": {"$ref": "urn:overcoil:spec:format:frontmatter:1#/$defs/parameter/properties/sensitive"},
+        "default": {
+          "description": "A valid value for the declaration (parameters.md)."
+        }
+      },
+      "allOf": [
+        {"$ref": "urn:overcoil:spec:format:frontmatter:1#/$defs/parameter/allOf/0"},
+        {"$ref": "urn:overcoil:spec:format:frontmatter:1#/$defs/parameter/allOf/1"},
+        {"$ref": "urn:overcoil:spec:format:frontmatter:1#/$defs/parameter/allOf/2"},
+        {"$ref": "urn:overcoil:spec:format:frontmatter:1#/$defs/parameter/allOf/3"},
+        {"$ref": "urn:overcoil:spec:format:frontmatter:1#/$defs/parameter/allOf/4"},
+        {
+          "if": {
+            "properties": {
+              "type": {"const": "path"}
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "properties": {
+              "within": {
+                "description": "Roots the resolved path must lie under, each written as `cwd` is. Checked when a run binds the value and again at dispatch; it confines nothing a command does.",
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 16,
+                "items": {"$ref": "urn:overcoil:spec:format:frontmatter:1#/properties/cwd"}
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {"const": "json"}
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "required": ["schema"],
+            "properties": {
+              "schema": {"$ref": "#/$defs/value_schema"},
+              "sensitive": {
+                "description": "A json value is delivered as a file, which display and retention rules for sensitive values don't cover.",
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "name": {"const": "dry_run"}
+            },
+            "required": ["name"]
+          },
+          "then": {
+            "properties": {
+              "type": {
+                "description": "Verification binds `dry_run` to `true`, so the name is reserved for a boolean.",
+                "const": "boolean"
+              }
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "value_schema": {
+      "description": "A value schema: the bounded subset of JSON Schema that value-schemas.md defines. Every schema names exactly one type, and only the keywords of that type are allowed.",
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["string", "integer", "boolean", "array", "object"]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {"const": "string"}
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "properties": {
+              "enum": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 64,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "maxLength": 4096
+                }
+              },
+              "minLength": {"$ref": "#/$defs/length"},
+              "maxLength": {"$ref": "#/$defs/length"},
+              "pattern": {
+                "description": "The pattern syntax in parameters.md, matching the whole value.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {"const": "integer"}
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "properties": {
+              "enum": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 64,
+                "uniqueItems": true,
+                "items": {"type": "integer"}
+              },
+              "minimum": {"type": "integer"},
+              "maximum": {"type": "integer"}
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {"const": "array"}
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "required": ["items", "maxItems"],
+            "properties": {
+              "items": {"$ref": "#/$defs/value_schema"},
+              "minItems": {"$ref": "#/$defs/item_bound"},
+              "maxItems": {"$ref": "#/$defs/item_bound"}
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {"const": "object"}
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "properties": {
+              "properties": {
+                "type": "object",
+                "maxProperties": 64,
+                "propertyNames": {"$ref": "#/$defs/member_name"},
+                "additionalProperties": {"$ref": "#/$defs/value_schema"}
+              },
+              "required": {
+                "type": "array",
+                "maxItems": 64,
+                "uniqueItems": true,
+                "items": {"$ref": "#/$defs/member_name"}
+              }
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "object_schema": {
+      "description": "A value schema whose type is `object`.",
+      "$ref": "#/$defs/value_schema",
+      "properties": {
+        "type": {"const": "object"}
+      }
+    },
+    "member_name": {
+      "description": "Plain names, so a JSON Pointer into a value needs no escapes.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    },
+    "length": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1048576
+    },
+    "item_bound": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000
+    }
+  }
+}

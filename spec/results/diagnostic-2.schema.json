@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:overcoil:spec:results:diagnostic:2",
+  "title": "Results diagnostic, with the codes of typed outputs, readiness and flow cases",
+  "description": "A fault this area found: one with a code diagnostic.schema.json lists, shaped by it, or one with a code this schema adds for version 3 result files, a service's readiness value and version 2 example cases. Each added code is stated beside its rule, in result-file.md, flows.md or examples.md, and keeps the order those documents give.",
+  "oneOf": [
+    {"$ref": "urn:overcoil:spec:results:diagnostic:1"},
+    {
+      "type": "object",
+      "required": ["code", "severity", "field"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "enum": [
+            "outputs_missing",
+            "outputs_redacted",
+            "outputs_invalid",
+            "outputs_undeclared",
+            "ready_invalid",
+            "ready_redacted",
+            "verification_has_effects",
+            "example_kind_mismatch",
+            "example_stub_unknown",
+            "example_stub_missing",
+            "example_stub_invalid"
+          ]
+        },
+        "severity": {"$ref": "urn:overcoil:spec:results:diagnostic:1#/properties/severity"},
+        "field": {"$ref": "urn:overcoil:spec:results:diagnostic:1#/properties/field"},
+        "message": {"$ref": "urn:overcoil:spec:results:diagnostic:1#/properties/message"}
+      },
+      "if": {
+        "properties": {
+          "code": {"const": "outputs_undeclared"}
+        }
+      },
+      "then": {
+        "properties": {
+          "severity": {"const": "warning"}
+        }
+      },
+      "else": {
+        "properties": {
+          "severity": {"const": "error"}
+        }
+      }
+    }
+  ]
+}

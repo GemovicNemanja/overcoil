@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:overcoil:spec:results:verification:1",
+  "title": "Verification record, version 1",
+  "description": "What one completed verification recorded: what it ran against, and every repetition's outcome with its evidence. verification.md states how a repetition is evaluated, how outcomes aggregate and when a record becomes historical. This is the object the protocol's verify.status carries in `record`.",
+  "type": "object",
+  "required": [
+    "overcoil_verification",
+    "verification_id",
+    "command_id",
+    "full_file_revision",
+    "executable_digest",
+    "examples_revision",
+    "started_at",
+    "completed_at",
+    "state",
+    "cases"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "overcoil_verification": {"const": 1},
+    "verification_id": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/verification_id"},
+    "command_id": {"$ref": "#/$defs/command_id"},
+    "full_file_revision": {
+      "description": "The command file the verification ran, byte for byte.",
+      "$ref": "#/$defs/digest"
+    },
+    "executable_digest": {
+      "description": "What the record is about: another file with this digest behaves the same, so the record still applies to it.",
+      "$ref": "#/$defs/digest"
+    },
+    "examples_revision": {"$ref": "#/$defs/digest"},
+    "started_at": {"$ref": "#/$defs/time"},
+    "completed_at": {"$ref": "#/$defs/time"},
+    "state": {
+      "description": "passed when every case passed; failed when at least one case failed; incomplete when no case failed but at least one repetition was never evaluated.",
+      "enum": ["passed", "failed", "incomplete"]
+    },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["case", "passed", "repetitions"],
+        "additionalProperties": false,
+        "properties": {
+          "case": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/case_name"},
+          "passed": {
+            "description": "True when every repetition passed, false when one failed, null when none failed and one was never evaluated.",
+            "type": ["boolean", "null"]
+          },
+          "repetitions": {
+            "type": "array",
+            "minItems": 1,
+            "items": {"$ref": "#/$defs/repetition"}
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "command_id": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id"},
+    "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "time": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time"},
+    "repetition": {
+      "type": "object",
+      "required": ["run_id", "state", "passed", "assertions", "verifier", "diagnostics"],
+      "additionalProperties": false,
+      "properties": {
+        "run_id": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/run_id"},
+        "state": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/run_state"},
+        "passed": {
+          "description": "Engine-resolved. Null means the repetition was never evaluated, and `state` and `diagnostics` say why.",
+          "type": ["boolean", "null"]
+        },
+        "assertions": {
+          "description": "One outcome per assertion, in the order example.json writes them. Empty when the repetition wasn't evaluated.",
+          "type": "array",
+          "items": {"$ref": "#/$defs/assertion_outcome"}
+        },
+        "verifier": {
+          "oneOf": [{"$ref": "#/$defs/verifier_outcome"}, {"type": "null"}]
+        },
+        "diagnostics": {
+          "type": "array",
+          "items": {"$ref": "urn:overcoil:spec:results:diagnostic:2"}
+        }
+      }
+    },
+    "assertion_outcome": {
+      "type": "object",
+      "required": ["check", "path", "artifact", "passed", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "check": {"enum": ["exists", "equals", "not_equals", "contains", "count", "matches"]},
+        "path": {"type": "string", "maxLength": 1024},
+        "artifact": {"type": ["string", "null"], "maxLength": 1024},
+        "passed": {"type": "boolean"},
+        "reason": {
+          "description": "Null when the assertion held. Otherwise why it didn't, as examples.md states for each check.",
+          "oneOf": [
+            {
+              "enum": [
+                "document_unreadable",
+                "path_unresolved",
+                "not_equal",
+                "equal",
+                "not_contained",
+                "type_not_searchable",
+                "out_of_bounds",
+                "type_not_countable",
+                "no_match",
+                "not_a_string"
+              ]
+            },
+            {"type": "null"}
+          ]
+        }
+      }
+    },
+    "verifier_outcome": {
+      "description": "What the verifier's own run produced. `status` is the verifier's statement; `passed` is the engine's reading of it, as verification.md defines.",
+      "type": "object",
+      "required": ["command_id", "executable_digest", "run_id", "state", "status", "passed"],
+      "additionalProperties": false,
+      "properties": {
+        "command_id": {"$ref": "#/$defs/command_id"},
+        "executable_digest": {"$ref": "#/$defs/digest"},
+        "run_id": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/run_id"},
+        "state": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/run_state"},
+        "status": {"enum": ["complete", "incomplete", "failed", null]},
+        "passed": {"type": ["boolean", "null"]}
+      }
+    }
+  }
+}

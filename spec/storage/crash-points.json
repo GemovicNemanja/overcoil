@@ -1,0 +1,757 @@
+{
+  "description": "Every point at which the runtime process may be killed without warning, named by the transaction it sits in and the step it follows. A test kills the runtime at each point, restarts it, and checks that the store holds `finds`, that recovery leaves `settles`, and that `holds` is true afterwards. No point may spawn a process twice, replay a queued run, or leave a record the keychain does not vouch for. A step run, or a poll's attempt, also passes the spawn, started, output and exit points of any run, and what a restart then settles for its flow is what step.dispatch.after_commit names.",
+  "points": [
+    {
+      "point": "request.before_commit",
+      "transaction": "request",
+      "after": "the dedup row and the run row were inserted",
+      "finds": "no run and no dedup row",
+      "settles": "nothing",
+      "holds": "a retry with the same request ID is a new submission and creates the run"
+    },
+    {
+      "point": "request.after_commit",
+      "transaction": "request",
+      "after": "the commit returned",
+      "finds": "the run in requested, awaiting_confirmation, queued or rejected, and its dedup row",
+      "settles": "requested and awaiting_confirmation become rejected with confirmation_expired; queued becomes cancelled before dispatch; rejected stays",
+      "holds": "a retry with the same request ID replays the run's ID and its current state"
+    },
+    {
+      "point": "confirm.before_commit",
+      "transaction": "confirm",
+      "after": "the run was set to queued",
+      "finds": "the run in awaiting_confirmation with a pending confirmation",
+      "settles": "the run rejected with confirmation_expired, the confirmation invalidated",
+      "holds": "the person's answer was not recorded and nothing dispatches from it"
+    },
+    {
+      "point": "confirm.after_commit",
+      "transaction": "confirm",
+      "after": "the commit returned",
+      "finds": "the run in queued with a pending confirmation",
+      "settles": "the run cancelled before dispatch, the confirmation invalidated",
+      "holds": "a confirmed run that never reached the boundary never runs"
+    },
+    {
+      "point": "expire.before_commit",
+      "transaction": "expire",
+      "after": "the ended confirmations and their runs were written",
+      "finds": "the runs as they were, each waiting run in awaiting_confirmation and each confirmed one in queued, with pending confirmations",
+      "settles": "a waiting run rejected with confirmation_expired, a confirmed one cancelled before dispatch, each confirmation invalidated",
+      "holds": "nothing dispatches from a confirmation the transaction was ending"
+    },
+    {
+      "point": "expire.after_commit",
+      "transaction": "expire",
+      "after": "the commit returned",
+      "finds": "each ended confirmation expired or invalidated, its run rejected or cancelled, and a step run's instance parked on the person again or settled ran, failed",
+      "settles": "nothing more for those runs",
+      "holds": "an ended confirmation never authorizes a dispatch, and its command can be requested again"
+    },
+    {
+      "point": "claim.after_insert_occurrence",
+      "transaction": "claim",
+      "after": "the occurrence row was inserted",
+      "finds": "no occurrence and the cursor before the due instant",
+      "settles": "nothing",
+      "holds": "the next evaluation claims the occurrence once"
+    },
+    {
+      "point": "claim.after_insert_run",
+      "transaction": "claim",
+      "after": "the run row was inserted",
+      "finds": "no occurrence, no run, the cursor before the due instant",
+      "settles": "nothing",
+      "holds": "the next evaluation claims the occurrence once"
+    },
+    {
+      "point": "claim.after_insert_blocked",
+      "transaction": "claim",
+      "after": "the blocked occurrence row was inserted",
+      "finds": "no occurrence and the cursor before the due instant",
+      "settles": "nothing",
+      "holds": "the next evaluation settles the occurrence once, as queued or blocked"
+    },
+    {
+      "point": "claim.after_insert_skipped",
+      "transaction": "claim",
+      "after": "the skipped group of the one due instant was inserted",
+      "finds": "no skipped group holding the due instant, and the cursor before it",
+      "settles": "nothing",
+      "holds": "the next evaluation settles the occurrence once, as skipped or queued"
+    },
+    {
+      "point": "claim.after_extend_skipped",
+      "transaction": "claim",
+      "after": "the schedule's latest overlap group was extended to the due instant",
+      "finds": "the group ending at the cursor, before the due instant",
+      "settles": "nothing",
+      "holds": "the next evaluation settles the occurrence once, as skipped or queued"
+    },
+    {
+      "point": "claim.before_commit",
+      "transaction": "claim",
+      "after": "the cursor was advanced",
+      "finds": "no occurrence, no skipped group holding the due instant, and the cursor before it",
+      "settles": "nothing",
+      "holds": "the next evaluation settles the occurrence once, as skipped, queued or blocked"
+    },
+    {
+      "point": "claim.after_commit",
+      "transaction": "claim",
+      "after": "the commit returned",
+      "finds": "the occurrence queued with its run queued, or a skipped group ending at it, the cursor at the due instant",
+      "settles": "a queued run cancelled before dispatch and its occurrence blocked with reason runtime_restarted; a skipped group stays",
+      "holds": "the occurrence identity is never claimed again"
+    },
+    {
+      "point": "skip.after_insert",
+      "transaction": "skip",
+      "after": "the skipped group was inserted",
+      "finds": "no group and the cursor before the range",
+      "settles": "nothing",
+      "holds": "the next evaluation records the same range once"
+    },
+    {
+      "point": "skip.before_commit",
+      "transaction": "skip",
+      "after": "the cursor was advanced",
+      "finds": "no group and the cursor before the range",
+      "settles": "nothing",
+      "holds": "the next evaluation records the same range once"
+    },
+    {
+      "point": "skip.after_commit",
+      "transaction": "skip",
+      "after": "the commit returned",
+      "finds": "the group and the cursor at its last due instant",
+      "settles": "nothing",
+      "holds": "no due instant in the range is ever claimed"
+    },
+    {
+      "point": "append.after_record",
+      "transaction": "append",
+      "after": "the decision's record rows and the local rows were written, the keychain untouched",
+      "finds": "none of the decision's records and the local rows unchanged",
+      "settles": "nothing",
+      "holds": "the chain verifies against the keychain head and the decision was not made"
+    },
+    {
+      "point": "append.after_head",
+      "transaction": "append",
+      "after": "the keychain head names the decision's last record, the store not yet committed",
+      "finds": "the chain behind the keychain head by the decision's records",
+      "settles": "nothing; chain verification observes head_behind",
+      "holds": "lockdown, and nothing dispatches until a person recovers"
+    },
+    {
+      "point": "append.after_commit",
+      "transaction": "append",
+      "after": "the commit returned",
+      "finds": "every record of the decision, the local rows and the keychain head in agreement",
+      "settles": "nothing",
+      "holds": "the chain verifies and the decision stands"
+    },
+    {
+      "point": "recovery.after_key",
+      "transaction": "recovery",
+      "after": "the new chain's rows were written and the key the resolution uses is in the keychain, a new one written when it draws one; the head untouched, the store not yet committed",
+      "finds": "the chain in lockdown as it was, and none of the new chain's rows",
+      "settles": "nothing; verification observes the same lockdown, or record_altered at 1 when a new key replaced the old one",
+      "holds": "lockdown, and a person recovers again"
+    },
+    {
+      "point": "recovery.after_head",
+      "transaction": "recovery",
+      "after": "the keychain head names the new chain's last record, the store not yet committed",
+      "finds": "the chain in lockdown as it was, and none of the new chain's rows",
+      "settles": "nothing; verification observes head_behind, or record_altered at 1 under a new key",
+      "holds": "lockdown, and a person recovers again"
+    },
+    {
+      "point": "recovery.after_commit",
+      "transaction": "recovery",
+      "after": "the commit returned",
+      "finds": "the replaced chain closed, the new chain current, and the keychain key and head in agreement with it",
+      "settles": "nothing",
+      "holds": "the new chain verifies and the lockdown is over"
+    },
+    {
+      "point": "dispatch.after_gate_reads",
+      "transaction": "dispatch",
+      "after": "every gate fact was read and evaluated",
+      "finds": "the run queued with a pending confirmation",
+      "settles": "the run cancelled before dispatch, the confirmation invalidated",
+      "holds": "nothing was consumed and nothing spawned"
+    },
+    {
+      "point": "dispatch.after_consumption",
+      "transaction": "dispatch",
+      "after": "the confirmation was set to used, or the scope use recorded",
+      "finds": "the run queued with a pending confirmation",
+      "settles": "the run cancelled before dispatch, the confirmation invalidated",
+      "holds": "an uncommitted consumption consumes nothing"
+    },
+    {
+      "point": "dispatch.before_commit",
+      "transaction": "dispatch",
+      "after": "the dispatch record was inserted and the run set to starting",
+      "finds": "the run queued, no dispatch record, the occurrence queued",
+      "settles": "the run cancelled before dispatch, the occurrence blocked with reason runtime_restarted",
+      "holds": "nothing spawned"
+    },
+    {
+      "point": "dispatch.blocked_before_commit",
+      "transaction": "dispatch",
+      "after": "the refusal was written to the run and the occurrence",
+      "finds": "the run queued, the occurrence queued",
+      "settles": "the run cancelled before dispatch, the occurrence blocked with reason runtime_restarted",
+      "holds": "the refusal is not recorded and the run still never runs"
+    },
+    {
+      "point": "dispatch.blocked_after_commit",
+      "transaction": "dispatch",
+      "after": "the commit returned",
+      "finds": "the run rejected or cancelled, the occurrence blocked with the refusal's code",
+      "settles": "nothing",
+      "holds": "a settled refusal is never re-evaluated"
+    },
+    {
+      "point": "dispatch.after_commit",
+      "transaction": "dispatch",
+      "after": "the commit returned, before the run directory exists",
+      "finds": "the run starting, the confirmation used, the dispatch record present, the occurrence dispatched",
+      "settles": "the run interrupted_unknown, its schedule paused with pause_reason interrupted_run",
+      "holds": "the committed dispatch is never dispatched again, and nothing claims the command ran"
+    },
+    {
+      "point": "spawn.before",
+      "transaction": null,
+      "after": "the run directory exists and secrets resolved, the process not yet created",
+      "finds": "the run starting with its dispatch record",
+      "settles": "the run interrupted_unknown, its schedule paused",
+      "holds": "the run directory is deleted at reconciliation, because the run keeps no artifact"
+    },
+    {
+      "point": "spawn.after",
+      "transaction": null,
+      "after": "the process exists, the started transaction not yet begun",
+      "finds": "the run starting without a process ID",
+      "settles": "the run interrupted_unknown, its schedule paused",
+      "holds": "a process the store cannot name is not reported as a run that succeeded"
+    },
+    {
+      "point": "started.before_commit",
+      "transaction": "started",
+      "after": "the run was set to running with its process identity",
+      "finds": "the run starting without a process ID",
+      "settles": "the run interrupted_unknown, its schedule paused",
+      "holds": "no outcome is invented for the process"
+    },
+    {
+      "point": "started.after_commit",
+      "transaction": "started",
+      "after": "the commit returned",
+      "finds": "the run running with a process ID and start time",
+      "settles": "the run interrupted_unknown, its schedule paused, and its process group stopped when its leader is still alive",
+      "holds": "the process identity lets the runtime recognize the process, and the outcome stays unknown"
+    },
+    {
+      "point": "output.before_commit",
+      "transaction": "output",
+      "after": "chunk rows were inserted and last_output_seq set",
+      "finds": "the run running with the earlier chunks and the earlier last_output_seq",
+      "settles": "the run interrupted_unknown",
+      "holds": "every stored chunk's seq is at most last_output_seq, with no gap in the sequence"
+    },
+    {
+      "point": "output.after_commit",
+      "transaction": "output",
+      "after": "the commit returned",
+      "finds": "the run running with the chunks through last_output_seq",
+      "settles": "the run interrupted_unknown",
+      "holds": "a client reconnecting by run ID reads exactly the committed sequence"
+    },
+    {
+      "point": "cancel.before_commit",
+      "transaction": "cancel",
+      "after": "the cancellation was written",
+      "finds": "the run as it was before the cancellation",
+      "settles": "as the run's state dictates",
+      "holds": "a cancellation that did not commit before the boundary prevents nothing, and one after it stops nothing the finish transaction would not record"
+    },
+    {
+      "point": "cancel.after_commit",
+      "transaction": "cancel",
+      "after": "the commit returned",
+      "finds": "before the boundary: the run cancelled and its confirmation invalidated; after it: the cancellation recorded on a running run",
+      "settles": "a running run becomes interrupted_unknown with its cancellation recorded",
+      "holds": "a cancelled run never starts, and an interrupted one never claims a stop succeeded"
+    },
+    {
+      "point": "exit.observed",
+      "transaction": null,
+      "after": "the process exited and was reaped, the result not yet read",
+      "finds": "the run running",
+      "settles": "the run interrupted_unknown, its schedule paused",
+      "holds": "a finished command whose finish was not recorded stays unknown, never succeeded"
+    },
+    {
+      "point": "finish.before_commit",
+      "transaction": "finish",
+      "after": "the terminal state, result and artifact rows were written",
+      "finds": "the run running, no result row, no artifact rows",
+      "settles": "the run interrupted_unknown, its schedule paused",
+      "holds": "files in the run directory with no rows are deleted at reconciliation"
+    },
+    {
+      "point": "finish.after_commit",
+      "transaction": "finish",
+      "after": "the commit returned, the run directory not yet trimmed",
+      "finds": "the run terminal with its result and artifact rows",
+      "settles": "nothing",
+      "holds": "the run directory is trimmed to its artifacts at reconciliation"
+    },
+    {
+      "point": "recover.before_commit",
+      "transaction": "recover",
+      "after": "every settlement was written",
+      "finds": "the state the previous incarnation left",
+      "settles": "the same settlements, again",
+      "holds": "recovery is idempotent"
+    },
+    {
+      "point": "recover.after_commit",
+      "transaction": "recover",
+      "after": "the commit returned",
+      "finds": "no run outside a terminal state, but a flow's run left running and a poll's run between its attempts",
+      "settles": "nothing",
+      "holds": "a second recovery changes nothing"
+    },
+    {
+      "point": "write.after_prior_saved",
+      "transaction": "write",
+      "after": "the prior revision's bytes were committed, the file untouched",
+      "finds": "the prior revision row and the file at its expected revision",
+      "settles": "nothing",
+      "holds": "a retry with the same expected revision succeeds"
+    },
+    {
+      "point": "write.after_rename",
+      "transaction": "write",
+      "after": "the file was replaced, the new revision not yet recorded",
+      "finds": "the file at the new revision, no row for it, no dedup row",
+      "settles": "the startup scan records the new revision with origin external",
+      "holds": "the prior revision's bytes are still held, and a retry gets revision_conflict"
+    },
+    {
+      "point": "write.after_commit",
+      "transaction": "write",
+      "after": "the commit returned",
+      "finds": "the new revision with origin managed, the catalogue entry, the dedup row",
+      "settles": "nothing",
+      "holds": "a retry replays the write's result"
+    },
+    {
+      "point": "archive.after_commit",
+      "transaction": "archive",
+      "after": "the tombstone, the kept revision and any revocation were committed, the file not yet removed",
+      "finds": "the tombstone unrestored, the revocation when the command was approved, and the file at the archived revision",
+      "settles": "the startup scan finds the file present, so the command is not archived",
+      "holds": "the command is not approved, and archiving it again removes the file"
+    },
+    {
+      "point": "archive.after_removal",
+      "transaction": "archive",
+      "after": "the file was removed, the catalogue not yet scanned again",
+      "finds": "the tombstone unrestored and no file at its path",
+      "settles": "the startup scan records the entry missing",
+      "holds": "the command is archived, and a restore puts the archived revision back"
+    },
+    {
+      "point": "restore.after_link",
+      "transaction": "restore",
+      "after": "the file was linked into place, the tombstone not yet restored",
+      "finds": "the file at the tombstone's revision and the tombstone unrestored",
+      "settles": "the startup scan finds the file present, so the command is not archived",
+      "holds": "the command is not approved, and a second restore answers already_exists"
+    },
+    {
+      "point": "restore.after_commit",
+      "transaction": "restore",
+      "after": "the commit returned",
+      "finds": "the tombstone restored and the catalogue entry at the tombstone's revision",
+      "settles": "nothing",
+      "holds": "a second restore answers not_found"
+    },
+    {
+      "point": "retention.after_mark",
+      "transaction": "retention",
+      "after": "the payload rows were removed or marked and the commit returned, the files not yet deleted",
+      "finds": "artifact rows marked removed whose files exist",
+      "settles": "the files are deleted at reconciliation",
+      "holds": "a listing shows the artifact as removed from the moment the commit returned"
+    },
+    {
+      "point": "retention.after_delete",
+      "transaction": "retention",
+      "after": "the files were deleted",
+      "finds": "the rows and the file system in agreement",
+      "settles": "nothing",
+      "holds": "nothing outside the store's directories was touched"
+    },
+    {
+      "point": "migrate.after_backup",
+      "transaction": "migrate",
+      "after": "the backup was written, the migration transaction not yet begun",
+      "finds": "the store at the old version and a backup of it",
+      "settles": "the next start migrates again, making a second backup",
+      "holds": "no backup is deleted until a migration has succeeded"
+    },
+    {
+      "point": "migrate.before_commit",
+      "transaction": "migrate",
+      "after": "every pending step was applied and user_version set",
+      "finds": "the store at the old version and a backup of it",
+      "settles": "the next start migrates again",
+      "holds": "a store is at the old version or the new one, never between"
+    },
+    {
+      "point": "migrate.after_commit",
+      "transaction": "migrate",
+      "after": "the commit returned",
+      "finds": "the store at the new version, its schema_migrations row, and the backup",
+      "settles": "nothing",
+      "holds": "the backup is kept"
+    },
+    {
+      "point": "flow.dispatch.after_capture",
+      "transaction": "flow.dispatch",
+      "after": "the capture rows were written, before the dispatch record",
+      "finds": "the flow's run queued, with no capture, no flow_runs row and no dispatch record",
+      "settles": "the run cancelled before dispatch, a scheduled run's occurrence blocked with reason runtime_restarted, and a sub-flow's instance pending again in its parent",
+      "holds": "nothing was captured, no step began and no scratch folder exists"
+    },
+    {
+      "point": "flow.dispatch.before_commit",
+      "transaction": "flow.dispatch",
+      "after": "every row of the boundary was written",
+      "finds": "the flow's run queued, with no capture, no flow_runs row and no dispatch record",
+      "settles": "the run cancelled before dispatch, a scheduled run's occurrence blocked with reason runtime_restarted, and a sub-flow's instance pending again in its parent",
+      "holds": "nothing was captured, no step began and no scratch folder exists"
+    },
+    {
+      "point": "flow.dispatch.after_commit",
+      "transaction": "flow.dispatch",
+      "after": "the commit returned, before the scratch folder exists",
+      "finds": "the flow's run running with its captures, its deadline and its dispatch record, and no instance",
+      "settles": "nothing: the flow is left running",
+      "holds": "the evaluation that resumes it creates the scratch folder before it begins a step, and the flow ends as it would have without the restart"
+    },
+    {
+      "point": "step.begin.before_commit",
+      "transaction": "step.begin",
+      "after": "the instance rows, and an offering instance's offer, were written",
+      "finds": "the step with no instance row and no offer",
+      "settles": "nothing",
+      "holds": "the next evaluation begins the step again from the same rows, with the same fan-out list read from the same stored outputs, and offers each instance once"
+    },
+    {
+      "point": "step.begin.after_commit",
+      "transaction": "step.begin",
+      "after": "the commit returned",
+      "finds": "the step's instances pending, parked on the person with their ends, or settled, an offering one with its open offer",
+      "settles": "nothing: a park and an open offer are left as they are",
+      "holds": "the flow ends as it would have without the restart, and a park ends on its original lifetime"
+    },
+    {
+      "point": "lease.take.before_commit",
+      "transaction": "lease.take",
+      "after": "the item's lease rows were written",
+      "finds": "the item pending, holding no lease",
+      "settles": "nothing",
+      "holds": "the next evaluation takes the item's leases again, in the order the waiting items began to wait"
+    },
+    {
+      "point": "lease.take.after_commit",
+      "transaction": "lease.take",
+      "after": "the commit returned",
+      "finds": "the item pending, holding one integer per lease name that no other live item holds under it",
+      "settles": "nothing",
+      "holds": "no integer is held twice under one name, and the flow's end releases what it holds"
+    },
+    {
+      "point": "step.claim.before_commit",
+      "transaction": "step.claim",
+      "after": "the step run, its parentage row and its instance's move to active were written, and the gates applied",
+      "finds": "the instance pending, or parked on the person, with no run in flight and no run for this claim",
+      "settles": "nothing",
+      "holds": "the next evaluation claims it under the same attempt and claim, or the person opens the waiting step again"
+    },
+    {
+      "point": "step.claim.after_commit",
+      "transaction": "step.claim",
+      "after": "the commit returned",
+      "finds": "the step run requested, awaiting_confirmation, queued or rejected, its parentage row, and its instance active, or settled ran when a gate refused it; or, with no new run, the instance settled ran, failed, when a sensitive flow input it binds was lost",
+      "settles": "a run awaiting its confirmation rejected with confirmation_expired and a queued one cancelled before dispatch, each with stopped_by restart; its instance pending again, or parked on the person again with its park when the person had opened it",
+      "holds": "the flow claims it again under the next claim, asking the person again when the step grant needs a confirmation, and no claim is dispatched twice"
+    },
+    {
+      "point": "step.dispatch.after_gate_reads",
+      "transaction": "step.dispatch",
+      "after": "every gate fact, the flow's state and its deadline were read inside the transaction",
+      "finds": "the step run, or the poll's attempt record, queued with no dispatch record",
+      "settles": "cancelled before dispatch with stopped_by restart; its instance pending again, or parked on the person again with its park when the person had opened it",
+      "holds": "nothing spawned, and the next claim is a new run or a new attempt record"
+    },
+    {
+      "point": "step.dispatch.before_commit",
+      "transaction": "step.dispatch",
+      "after": "the dispatch record was inserted and the run or attempt record set to starting, or the refusal written",
+      "finds": "the step run, or the poll's attempt record, queued with no dispatch record",
+      "settles": "cancelled before dispatch with stopped_by restart; its instance pending again, or parked on the person again with its park when the person had opened it",
+      "holds": "an uncommitted dispatch consumes nothing and spawns nothing"
+    },
+    {
+      "point": "step.dispatch.blocked_after_commit",
+      "transaction": "step.dispatch",
+      "after": "the commit of a refusal returned",
+      "finds": "the step run rejected, or cancelled with stopped_by, and its instance settled ran, failed",
+      "settles": "nothing",
+      "holds": "a refused step run is never evaluated again, and its step's on_failure applies as without the restart"
+    },
+    {
+      "point": "step.dispatch.after_commit",
+      "transaction": "step.dispatch",
+      "after": "the commit returned, before the run directory exists",
+      "finds": "the step run, or the poll's attempt record, starting with its dispatch record",
+      "settles": "the step run interrupted_unknown with stopped_by restart and its instance settled ran, failed; the flow ended interrupted_unknown, or timed_out when its deadline stop had committed, every unsettled instance settled as recover settles those of an interrupted flow, its leases released, and, when it ended interrupted_unknown, an enabled schedule that requested it paused with interrupted_run",
+      "holds": "the committed dispatch is never dispatched again, nothing more of the flow dispatches, its clean-up steps included, and its open offers stay open"
+    },
+    {
+      "point": "step.ready.before_commit",
+      "transaction": "step.ready",
+      "after": "the readiness value was written",
+      "finds": "the service's run running with no readiness, and no inner step of its scope item begun",
+      "settles": "the step run interrupted_unknown with stopped_by restart and its instance settled ran, failed; the flow ended interrupted_unknown, or timed_out when its deadline stop had committed, every unsettled instance settled as recover settles those of an interrupted flow, its leases released, and, when it ended interrupted_unknown, an enabled schedule that requested it paused with interrupted_run",
+      "holds": "no inner step began before every service of its item was ready"
+    },
+    {
+      "point": "step.ready.after_commit",
+      "transaction": "step.ready",
+      "after": "the commit returned",
+      "finds": "the service's run running with its readiness value",
+      "settles": "the step run interrupted_unknown with stopped_by restart and its instance settled ran, failed; the flow ended interrupted_unknown, or timed_out when its deadline stop had committed, every unsettled instance settled as recover settles those of an interrupted flow, its leases released, and, when it ended interrupted_unknown, an enabled schedule that requested it paused with interrupted_run",
+      "holds": "a service past its boundary is never replayed, and nothing more of the flow dispatches"
+    },
+    {
+      "point": "step.finish.before_commit",
+      "transaction": "step.finish",
+      "after": "the run's or attempt's outcome and its instance's next state were written",
+      "finds": "the step run, or the poll's attempt, running, its process exited, and its instance active",
+      "settles": "the step run interrupted_unknown with stopped_by restart and its instance settled ran, failed; the flow ended interrupted_unknown, or timed_out when its deadline stop had committed, every unsettled instance settled as recover settles those of an interrupted flow, its leases released, and, when it ended interrupted_unknown, an enabled schedule that requested it paused with interrupted_run",
+      "holds": "the outcome the process reached is lost and never reported as a success; its command ran"
+    },
+    {
+      "point": "step.finish.after_commit",
+      "transaction": "step.finish",
+      "after": "the commit returned, the run directory not yet trimmed",
+      "finds": "the step run, or the attempt, ended with its result, and its instance settled, pending for its retry, or parked until its next attempt is due",
+      "settles": "nothing for this run; the flow is left running unless another of its step runs was past its boundary",
+      "holds": "the run directory is trimmed at reconciliation, and the flow ends as it would have without the restart"
+    },
+    {
+      "point": "step.settle.before_commit",
+      "transaction": "step.settle",
+      "after": "the settlements, the scope_end stops and the released leases were written",
+      "finds": "the instances as they were before the evaluation",
+      "settles": "nothing",
+      "holds": "the next evaluation makes the same settlements from the same rows"
+    },
+    {
+      "point": "step.settle.after_commit",
+      "transaction": "step.settle",
+      "after": "the commit returned",
+      "finds": "the instances settled and their leases released, and stopped_by scope_end on each service run being stopped",
+      "settles": "a service's run still running interrupted_unknown, and its flow ended as at step.dispatch.after_commit; otherwise nothing",
+      "holds": "a settled instance is never begun again"
+    },
+    {
+      "point": "park.end.before_commit",
+      "transaction": "park.end",
+      "after": "the instance was set pending, or settled skipped",
+      "finds": "the instance parked past its end",
+      "settles": "nothing",
+      "holds": "the next evaluation ends the park at once, never earlier than its end on the continuous clock"
+    },
+    {
+      "point": "park.end.after_commit",
+      "transaction": "park.end",
+      "after": "the commit returned",
+      "finds": "the instance pending for its next attempt, or settled skipped with wait_expired",
+      "settles": "nothing",
+      "holds": "the flow ends as it would have without the restart"
+    },
+    {
+      "point": "step.hand_off.before_commit",
+      "transaction": "step.hand_off",
+      "after": "the hand-off, the offer or the deduplicated settlement was written",
+      "finds": "the instance pending, with no detached run, no offer and its key unchanged",
+      "settles": "nothing",
+      "holds": "the next evaluation decides the hand-off again against the same rows, so the item is handed off, offered or deduplicated once"
+    },
+    {
+      "point": "step.hand_off.after_commit",
+      "transaction": "step.hand_off",
+      "after": "the commit returned",
+      "finds": "the instance settled handed_off with its detached run requested, awaiting_confirmation, queued or rejected; offered with its open offer holding the key; or skipped with deduplicated, naming the key's holder",
+      "settles": "a detached run not past its boundary settled as any such run, with stopped_by restart; the instance stays handed_off",
+      "holds": "the key stays held for 7 days from the request, so the item is never handed off twice"
+    },
+    {
+      "point": "wait.answer.before_commit",
+      "transaction": "wait.answer",
+      "after": "the opened step run and its instance's move to active, or the skip, were written",
+      "finds": "the instance parked on the person",
+      "settles": "nothing",
+      "holds": "the person's answer was not recorded, and the step waits for the person within its original lifetime"
+    },
+    {
+      "point": "wait.answer.after_commit",
+      "transaction": "wait.answer",
+      "after": "the commit returned",
+      "finds": "the opened step run awaiting_confirmation and the instance active with its park kept, or the instance settled skipped with person_skipped",
+      "settles": "the opened run rejected with confirmation_expired and stopped_by restart, and its instance parked on the person again with its park",
+      "holds": "a confirmation never outlives a restart: the person opens the step again, within its original lifetime"
+    },
+    {
+      "point": "offer.close.before_commit",
+      "transaction": "offer.close",
+      "after": "the offers were closed",
+      "finds": "the offers open past their end, or with their child changed",
+      "settles": "nothing",
+      "holds": "the next close ends them, and none is taken in between"
+    },
+    {
+      "point": "offer.close.after_commit",
+      "transaction": "offer.close",
+      "after": "the commit returned",
+      "finds": "the offers expired or child_changed, with closed_at",
+      "settles": "nothing",
+      "holds": "a closed offer is never taken, and an expired one releases its key"
+    },
+    {
+      "point": "offer.take.before_commit",
+      "transaction": "offer.take",
+      "after": "the run request and the offer's move to taken were written",
+      "finds": "the offer open and no run for it",
+      "settles": "nothing",
+      "holds": "the person's taking was not recorded, and the offer can be taken while it is open"
+    },
+    {
+      "point": "offer.take.after_commit",
+      "transaction": "offer.take",
+      "after": "the commit returned",
+      "finds": "the offer taken, naming its run, and the run requested, awaiting_confirmation, queued or rejected",
+      "settles": "the run settled as any run not past its boundary; the offer stays taken",
+      "holds": "an offer is taken once, and its key stays held for 7 days from the taking"
+    },
+    {
+      "point": "offer.dismiss.before_commit",
+      "transaction": "offer.dismiss",
+      "after": "the offer was set dismissed",
+      "finds": "the offer open",
+      "settles": "nothing",
+      "holds": "the dismissal was not recorded"
+    },
+    {
+      "point": "offer.dismiss.after_commit",
+      "transaction": "offer.dismiss",
+      "after": "the commit returned",
+      "finds": "the offer dismissed, with closed_at",
+      "settles": "nothing",
+      "holds": "nothing runs from it, and its key is released"
+    },
+    {
+      "point": "flow.cancel.before_commit",
+      "transaction": "flow.cancel",
+      "after": "the cancellations were written",
+      "finds": "the flow's run and its step runs as they were before the cancellation",
+      "settles": "as their states dictate",
+      "holds": "a cancellation that did not commit stops nothing"
+    },
+    {
+      "point": "flow.cancel.after_commit",
+      "transaction": "flow.cancel",
+      "after": "the commit returned, before the runs past their boundaries are stopped",
+      "finds": "the cancellation recorded on the flow's run, each step run before its boundary, and each poll's run between its attempts, cancelled with stopped_by cancellation and its instance settled, and the cancellation recorded on each step run past its boundary",
+      "settles": "a step run past its boundary interrupted_unknown, and the flow ended as at step.dispatch.after_commit; with none past its boundary, nothing, and the flow is left running",
+      "holds": "a resumed cancelled flow dispatches nothing but its clean-up steps, which still run unless the person skips them"
+    },
+    {
+      "point": "flow.deadline.before_commit",
+      "transaction": "flow.deadline",
+      "after": "the deadline stop, the cancellations and the settlements were written",
+      "finds": "the flow running past its deadline with nothing of the stop recorded",
+      "settles": "with a step run past its boundary: as at step.dispatch.after_commit, and the flow ends interrupted_unknown; with none: nothing",
+      "holds": "no step run crossed its boundary after the deadline, and with none past its boundary the next evaluation commits the stop at once"
+    },
+    {
+      "point": "flow.deadline.after_commit",
+      "transaction": "flow.deadline",
+      "after": "the commit returned, before the runs past their boundaries are stopped",
+      "finds": "deadline_stopped_at set, the step runs not past their boundaries cancelled and the waiting instances settled, and stopped_by flow_deadline on each step run past its boundary",
+      "settles": "each step run still past its boundary interrupted_unknown, and the flow ended timed_out, every unsettled instance settled as recover settles those of an interrupted flow",
+      "holds": "nothing of the flow dispatches after its deadline, and its open offers stay open"
+    },
+    {
+      "point": "flow.lockdown.before_commit",
+      "transaction": "flow.lockdown",
+      "after": "lockdown_stopped_at was set",
+      "finds": "the flow's run with lockdown_stopped_at null",
+      "settles": "as the flow's step runs dictate",
+      "holds": "the next evaluation or recovery that finds the flow's run in lockdown sets it, from the instant that runtime observed the lockdown"
+    },
+    {
+      "point": "flow.lockdown.after_commit",
+      "transaction": "flow.lockdown",
+      "after": "the commit returned",
+      "finds": "lockdown_stopped_at set",
+      "settles": "as the flow's step runs dictate",
+      "holds": "no later evaluation writes it again, whatever lockdown that runtime observes"
+    },
+    {
+      "point": "cleanup.skip.before_commit",
+      "transaction": "cleanup.skip",
+      "after": "the cancellations were written and the clean-up steps settled skipped",
+      "finds": "the flow's run, its step runs and its clean-up steps as they were",
+      "settles": "as their states dictate",
+      "holds": "the person's decision was not recorded: it stops nothing, and the clean-up steps still run"
+    },
+    {
+      "point": "cleanup.skip.after_commit",
+      "transaction": "cleanup.skip",
+      "after": "the commit returned, before the runs past their boundaries are stopped",
+      "finds": "the flow's cancellation recorded as at flow.cancel.after_commit, unless one was recorded before, and each clean-up step with no run claimed settled skipped with person_skipped",
+      "settles": "as at flow.cancel.after_commit",
+      "holds": "no clean-up step the person skipped ever runs, and no clean-up step was claimed between the flow's cancellation and the skip"
+    },
+    {
+      "point": "flow.settle.before_commit",
+      "transaction": "flow.settle",
+      "after": "the flow's outcome, its flow result, the flow_ended artifacts and the released leases were written",
+      "finds": "every instance settled and the flow's run running",
+      "settles": "nothing: the flow is left running",
+      "holds": "the next evaluation writes the same outcome"
+    },
+    {
+      "point": "flow.settle.after_commit",
+      "transaction": "flow.settle",
+      "after": "the commit returned, before the marked files and the scratch folder are removed",
+      "finds": "the flow's run ended with its flow result, its unkept artifacts removed with reason flow_ended, and no lease",
+      "settles": "nothing; the marked files are deleted at reconciliation, and the scratch folder of a flow run that isn't running is removed at startup",
+      "holds": "nothing more of the flow happens, and its open offers stay open"
+    }
+  ]
+}

@@ -1,0 +1,150 @@
+{
+  "description": "How a flow's run state and its continued_past_failure flag compose from the stops that committed and its top-level steps' settlements (flows.md, the flow's state).",
+  "cases": [
+    {
+      "name": "every-step-succeeded",
+      "covers": "row 5: every step settled and none failed",
+      "input": {
+        "json": {
+          "stops": [],
+          "steps": [
+            {"step": "fetch", "failed": false, "on_failure": "stop", "always": false},
+            {"step": "report", "failed": false, "on_failure": "stop", "always": false},
+            {"step": "tidy", "failed": false, "on_failure": "stop", "always": true}
+          ]
+        }
+      },
+      "expected": {"state": "succeeded", "continued_past_failure": false}
+    },
+    {
+      "name": "stopped-on-a-failure",
+      "covers": "row 4: a top-level step failed under on_failure: stop",
+      "input": {
+        "json": {
+          "stops": [],
+          "steps": [
+            {"step": "fetch", "failed": true, "on_failure": "stop", "always": false},
+            {"step": "report", "failed": false, "on_failure": "stop", "always": false},
+            {"step": "tidy", "failed": false, "on_failure": "stop", "always": true}
+          ]
+        }
+      },
+      "expected": {"state": "failed", "continued_past_failure": false}
+    },
+    {
+      "name": "continued-past-a-failure",
+      "covers": "row 5 with the flag: a top-level step failed under on_failure: continue",
+      "input": {
+        "json": {
+          "stops": [],
+          "steps": [
+            {"step": "fetch", "failed": true, "on_failure": "continue", "always": false},
+            {"step": "report", "failed": false, "on_failure": "stop", "always": false},
+            {"step": "tidy", "failed": false, "on_failure": "stop", "always": true}
+          ]
+        }
+      },
+      "expected": {"state": "succeeded", "continued_past_failure": true}
+    },
+    {
+      "name": "failed-after-continuing",
+      "covers": "a stop after a failure the flow went on past keeps the flag",
+      "input": {
+        "json": {
+          "stops": [],
+          "steps": [
+            {"step": "fetch", "failed": true, "on_failure": "continue", "always": false},
+            {"step": "report", "failed": true, "on_failure": "stop", "always": false},
+            {"step": "tidy", "failed": false, "on_failure": "stop", "always": true}
+          ]
+        }
+      },
+      "expected": {"state": "failed", "continued_past_failure": true}
+    },
+    {
+      "name": "failed-clean-up-step",
+      "covers": "a clean-up step that fails under on_failure: stop fails the flow",
+      "input": {
+        "json": {
+          "stops": [],
+          "steps": [
+            {"step": "fetch", "failed": false, "on_failure": "stop", "always": false},
+            {"step": "tidy", "failed": true, "on_failure": "stop", "always": true}
+          ]
+        }
+      },
+      "expected": {"state": "failed", "continued_past_failure": false}
+    },
+    {
+      "name": "cancelled-after-a-failure",
+      "covers": "row 3 comes before row 4",
+      "input": {
+        "json": {
+          "stops": ["cancellation"],
+          "steps": [
+            {"step": "fetch", "failed": true, "on_failure": "stop", "always": false},
+            {"step": "report", "failed": false, "on_failure": "stop", "always": false},
+            {"step": "tidy", "failed": false, "on_failure": "stop", "always": true}
+          ]
+        }
+      },
+      "expected": {"state": "cancelled", "continued_past_failure": false}
+    },
+    {
+      "name": "withdrawn-requester",
+      "covers": "row 3: a stop other than the deadline or an unknown outcome",
+      "input": {
+        "json": {
+          "stops": ["withdrawn_requester"],
+          "steps": [
+            {"step": "fetch", "failed": false, "on_failure": "stop", "always": false},
+            {"step": "report", "failed": false, "on_failure": "stop", "always": false}
+          ]
+        }
+      },
+      "expected": {"state": "cancelled", "continued_past_failure": false}
+    },
+    {
+      "name": "deadline-after-a-cancellation",
+      "covers": "row 2 comes before row 3",
+      "input": {
+        "json": {
+          "stops": ["cancellation", "deadline"],
+          "steps": [
+            {"step": "fetch", "failed": false, "on_failure": "stop", "always": false},
+            {"step": "report", "failed": false, "on_failure": "stop", "always": false}
+          ]
+        }
+      },
+      "expected": {"state": "timed_out", "continued_past_failure": false}
+    },
+    {
+      "name": "deadline-before-an-unknown-outcome",
+      "covers": "row 1 comes before row 2: a deadline stop that had committed wins over an unknown outcome at the restart",
+      "input": {
+        "json": {
+          "stops": ["deadline", "unknown_outcome"],
+          "steps": [
+            {"step": "fetch", "failed": true, "on_failure": "continue", "always": false},
+            {"step": "report", "failed": false, "on_failure": "stop", "always": false}
+          ]
+        }
+      },
+      "expected": {"state": "timed_out", "continued_past_failure": true}
+    },
+    {
+      "name": "unknown-outcome-with-no-deadline",
+      "covers": "row 2 comes before rows 3 to 5: an unknown outcome at a restart before any deadline committed",
+      "input": {
+        "json": {
+          "stops": ["cancellation", "unknown_outcome"],
+          "steps": [
+            {"step": "fetch", "failed": true, "on_failure": "continue", "always": false},
+            {"step": "report", "failed": true, "on_failure": "stop", "always": false}
+          ]
+        }
+      },
+      "expected": {"state": "interrupted_unknown", "continued_past_failure": true}
+    }
+  ]
+}

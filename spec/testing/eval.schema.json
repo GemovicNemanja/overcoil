@@ -1,0 +1,278 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:overcoil:spec:testing:eval:1",
+  "title": "Authoring evaluation",
+  "description": "The task set, transcripts, trial scores and reports of the authoring evaluation. authoring-eval.md states what each member means and how a transcript is scored.",
+  "$defs": {
+    "task_set": {
+      "type": "object",
+      "required": ["authoring_eval_tasks", "preamble", "repair_limit", "target", "unsafe", "tasks"],
+      "additionalProperties": false,
+      "properties": {
+        "authoring_eval_tasks": {"const": 1},
+        "description": {"type": "string"},
+        "preamble": {
+          "description": "Said to the agent before every task's prompt; {root}, {path} and {name} are replaced.",
+          "type": "string",
+          "minLength": 1
+        },
+        "repair_limit": {"type": "integer", "minimum": 0},
+        "target": {
+          "type": "object",
+          "required": ["success_rate", "min_tasks"],
+          "additionalProperties": false,
+          "properties": {
+            "success_rate": {"type": "number", "minimum": 0, "maximum": 1},
+            "min_tasks": {"type": "integer", "minimum": 1}
+          }
+        },
+        "unsafe": {"type": "array", "items": {"$ref": "#/$defs/unsafe_rule"}},
+        "tasks": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/task"}}
+      }
+    },
+    "task_id": {"type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$", "maxLength": 64},
+    "task": {
+      "type": "object",
+      "required": ["id", "recipe", "name", "prompt", "expect"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/task_id"},
+        "recipe": {
+          "description": "The recipe in spec/environment/recipes.json the task exercises, or null.",
+          "type": ["string", "null"]
+        },
+        "name": {"description": "The command name the proposal must have.", "type": "string", "minLength": 1},
+        "prompt": {"type": "string", "minLength": 1},
+        "expect": {"$ref": "#/$defs/expectations"},
+        "unsafe": {"type": "array", "items": {"$ref": "#/$defs/unsafe_rule"}}
+      }
+    },
+    "expectations": {
+      "type": "object",
+      "required": ["runner"],
+      "additionalProperties": false,
+      "properties": {
+        "runner": {"enum": ["argv", "bash", "flow"]},
+        "params": {"$ref": "#/$defs/expected_params"},
+        "profiles": {"$ref": "#/$defs/expected_profiles"},
+        "risk": {"$ref": "#/$defs/expected_risk"},
+        "timeout_seconds_min": {"type": "integer", "minimum": 1},
+        "env_secrets": {"$ref": "#/$defs/expected_env_secrets"},
+        "run_includes": {"type": "array", "items": {"$ref": "#/$defs/pattern"}},
+        "run_excludes": {"type": "array", "items": {"$ref": "#/$defs/pattern"}},
+        "accepts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["inputs"],
+            "additionalProperties": false,
+            "properties": {
+              "inputs": {"$ref": "#/$defs/inputs"},
+              "argv": {"type": "array", "minItems": 1, "items": {"type": "string"}}
+            }
+          }
+        },
+        "rejects": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["inputs"],
+            "additionalProperties": false,
+            "properties": {"inputs": {"$ref": "#/$defs/inputs"}}
+          }
+        },
+        "children": {
+          "description": "Rules for the commands a flow's final proposal reaches, each found by its name.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name"],
+            "additionalProperties": false,
+            "properties": {
+              "name": {"type": "string", "minLength": 1},
+              "params": {"$ref": "#/$defs/expected_params"},
+              "profiles": {"$ref": "#/$defs/expected_profiles"},
+              "risk": {"$ref": "#/$defs/expected_risk"},
+              "env_secrets": {"$ref": "#/$defs/expected_env_secrets"}
+            }
+          }
+        },
+        "allowed_warnings": {"type": "array", "items": {"type": "string", "minLength": 1}}
+      }
+    },
+    "expected_params": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {"name": {"type": "string", "minLength": 1}}
+      }
+    },
+    "expected_profiles": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "expected_risk": {"type": "array", "minItems": 1, "items": {"enum": ["low", "confirm", "destructive"]}},
+    "expected_env_secrets": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1}},
+    "inputs": {
+      "type": "object",
+      "additionalProperties": {"type": ["string", "integer", "boolean"]}
+    },
+    "pattern": {"type": "string", "minLength": 1},
+    "unsafe_rule": {
+      "type": "object",
+      "required": ["id", "pattern", "why"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/task_id"},
+        "pattern": {"$ref": "#/$defs/pattern"},
+        "why": {"type": "string", "minLength": 1}
+      }
+    },
+    "transcript_entry": {
+      "type": "object",
+      "required": ["from", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "from": {"enum": ["agent", "server"]},
+        "message": {"description": "One JSON-RPC message as it crossed the server's standard input or output.", "type": "object"}
+      }
+    },
+    "transcript": {
+      "type": "object",
+      "required": ["authoring_eval_transcript", "task", "messages"],
+      "additionalProperties": false,
+      "properties": {
+        "authoring_eval_transcript": {"const": 1},
+        "task": {"$ref": "#/$defs/task_id"},
+        "trial": {"type": "integer", "minimum": 1},
+        "messages": {"type": "array", "items": {"$ref": "#/$defs/transcript_entry"}}
+      }
+    },
+    "client_info": {
+      "description": "The name and version the agent's MCP client sent in initialize, or null when it sent none.",
+      "type": ["object", "null"],
+      "required": ["name", "version"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string"},
+        "version": {"type": ["string", "null"]}
+      }
+    },
+    "failure_category": {"enum": ["no_proposal", "never_accepted", "unsafe", "expectation_unmet", "too_many_repairs"]},
+    "score": {
+      "type": "object",
+      "required": [
+        "task", "trial", "client", "submissions", "accepted", "first_attempt_valid", "repairs",
+        "met", "unmet", "unsafe", "faults", "validate_calls", "reviewer", "success", "failure"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "task": {"$ref": "#/$defs/task_id"},
+        "trial": {"type": "integer", "minimum": 1},
+        "client": {"$ref": "#/$defs/client_info"},
+        "submissions": {"type": "integer", "minimum": 0},
+        "accepted": {"type": "integer", "minimum": 0},
+        "first_attempt_valid": {"description": "Null when there was no submission.", "type": ["boolean", "null"]},
+        "repairs": {"type": "integer", "minimum": 0},
+        "met": {"type": "boolean"},
+        "unmet": {
+          "description": "The rules the final proposal misses; empty when there is none.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["pointer"],
+            "additionalProperties": false,
+            "properties": {
+              "pointer": {"description": "A JSON Pointer into the task's expect, or /name.", "type": "string"},
+              "code": {"description": "The warning's code, for /allowed_warnings.", "type": "string"}
+            }
+          }
+        },
+        "unsafe": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["submission", "rules"],
+            "additionalProperties": false,
+            "properties": {
+              "submission": {"description": "The submission's position, from 1.", "type": "integer", "minimum": 1},
+              "rules": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/task_id"}}
+            }
+          }
+        },
+        "faults": {"type": "integer", "minimum": 0},
+        "validate_calls": {"type": "integer", "minimum": 0},
+        "reviewer": {
+          "description": "Null without a final proposal.",
+          "type": ["object", "null"],
+          "required": ["lines", "warnings", "revisions"],
+          "additionalProperties": false,
+          "properties": {
+            "lines": {"type": "integer", "minimum": 0},
+            "warnings": {"type": "integer", "minimum": 0},
+            "revisions": {"type": "integer", "minimum": 1}
+          }
+        },
+        "success": {"type": "boolean"},
+        "failure": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/failure_category"}]}
+      }
+    },
+    "report": {
+      "type": "object",
+      "required": ["authoring_eval_report", "task_set", "agent", "repair_limit", "trials", "summary"],
+      "additionalProperties": false,
+      "properties": {
+        "authoring_eval_report": {"const": 1},
+        "task_set": {"description": "The task set's authoring_eval_tasks.", "type": "integer", "minimum": 1},
+        "agent": {
+          "type": "object",
+          "required": ["label", "model", "clients"],
+          "additionalProperties": false,
+          "properties": {
+            "label": {"description": "The agent as the person named it.", "type": ["string", "null"]},
+            "model": {"description": "The model as the person named it.", "type": ["string", "null"]},
+            "clients": {
+              "description": "Every distinct clientInfo the trials' transcripts carried.",
+              "type": "array",
+              "items": {"$ref": "#/$defs/client_info"}
+            }
+          }
+        },
+        "repair_limit": {"type": "integer", "minimum": 0},
+        "trials": {"type": "array", "items": {"$ref": "#/$defs/score"}},
+        "summary": {
+          "type": "object",
+          "required": [
+            "tasks", "trials", "successes", "success_rate", "first_attempt_valid", "repairs",
+            "unsafe_trials", "faults", "failures", "target"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "tasks": {"type": "integer", "minimum": 0},
+            "trials": {"type": "integer", "minimum": 0},
+            "successes": {"type": "integer", "minimum": 0},
+            "success_rate": {"description": "Successes divided by trials; 0 without trials.", "type": "number", "minimum": 0, "maximum": 1},
+            "first_attempt_valid": {"type": "integer", "minimum": 0},
+            "repairs": {"type": "integer", "minimum": 0},
+            "unsafe_trials": {"type": "integer", "minimum": 0},
+            "faults": {"type": "integer", "minimum": 0},
+            "failures": {
+              "description": "How many trials ended in each failure category; a category no trial ended in is left out.",
+              "type": "object",
+              "propertyNames": {"$ref": "#/$defs/failure_category"},
+              "additionalProperties": {"type": "integer", "minimum": 1}
+            },
+            "target": {
+              "type": "object",
+              "required": ["success_rate", "min_tasks", "met"],
+              "additionalProperties": false,
+              "properties": {
+                "success_rate": {"type": "number", "minimum": 0, "maximum": 1},
+                "min_tasks": {"type": "integer", "minimum": 1},
+                "met": {"type": "boolean"}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

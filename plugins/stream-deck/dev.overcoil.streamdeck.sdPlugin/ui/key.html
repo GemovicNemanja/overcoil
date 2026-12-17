@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Overcoil</title>
+    <!-- The design's Stream Deck Key Settings artboards (spec/design/core-screens.md), in the
+         Graphite pages' `graphite/*` tokens and Inter, which the plugin carries in its fonts
+         folder. Every word comes from the plugin in its view; the page holds none of its own. -->
+    <style>
+      @font-face { font-family: "Inter"; font-weight: 400; src: url("../fonts/Inter-Regular.otf") format("opentype"); }
+      @font-face { font-family: "Inter"; font-weight: 500; src: url("../fonts/Inter-Medium.otf") format("opentype"); }
+      @font-face { font-family: "Inter"; font-weight: 600; src: url("../fonts/Inter-SemiBold.otf") format("opentype"); }
+      :root {
+        --canvas: #12151b;
+        --surface: #1a1e26;
+        --inset: #151820;
+        --edge: #313745;
+        --control-edge: #6b7389;
+        --ink: #eef1f8;
+        --body: #d2d7e4;
+        --muted: #99a1b7;
+        --raised: #262b36;
+        --action: #dfe3f0;
+        --action-text: #161a22;
+        --warn: #f59e42;
+        --warn-bg: #f59e4229;
+        --font: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+        --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--surface); color: var(--ink); font: 13px/1.45 var(--font); }
+      [hidden] { display: none !important; }
+      .head { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--edge); }
+      .preview { width: 40px; height: 40px; border: 1px solid var(--edge); border-radius: 8px; display: flex; align-items: center; justify-content: center; background: var(--canvas); color: var(--ink); flex-shrink: 0; }
+      .preview svg { width: 24px; height: 24px; }
+      .titles { display: flex; flex-direction: column; gap: 2px; }
+      .brand { display: flex; align-items: center; gap: 6px; }
+      .brand-mark { display: flex; flex-shrink: 0; color: var(--ink); }
+      .brand-mark svg { width: 16px; height: 16px; }
+      .title { font-size: 13px; font-weight: 600; color: var(--ink); }
+      .quiet { font-size: 12px; color: var(--muted); }
+      .fields { display: flex; flex-direction: column; gap: 16px; padding: 16px; }
+      .fields.tight { gap: 12px; }
+      .fields:empty { display: none; }
+      .field { display: flex; flex-direction: column; gap: 8px; }
+      .label { font-size: 13px; font-weight: 500; color: var(--body); }
+      select { appearance: none; height: 36px; padding: 0 34px 0 12px; border: 1px solid var(--control-edge); border-radius: 6px; background: var(--inset); color: var(--ink); font: 13px var(--font); background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'><path fill='%2399a1b7' d='M 10.646 6.646 C 10.842 6.451 11.158 6.451 11.354 6.646 C 11.549 6.842 11.549 7.158 11.354 7.353 L 8.353 10.354 C 8.158 10.549 7.842 10.549 7.646 10.354 L 4.646 7.353 C 4.451 7.158 4.451 6.842 4.646 6.646 C 4.842 6.451 5.158 6.451 5.353 6.646 L 8 9.293 L 10.646 6.646Z'/></svg>"); background-repeat: no-repeat; background-position: right 12px center; }
+      .line { font-size: 12px; color: var(--muted); }
+      .note { font-size: 12px; color: var(--muted); padding-top: 12px; border-top: 1px solid var(--edge); }
+      .note.plain { padding-top: 0; border-top: 0; }
+      .toggle { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+      .toggle-text { display: flex; flex-direction: column; gap: 2px; }
+      .toggle-title { font-size: 13px; font-weight: 500; color: var(--ink); }
+      .switch { position: relative; width: 32px; height: 18px; margin-top: 2px; flex-shrink: 0; }
+      .switch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+      .track { position: absolute; inset: 0; border: 1px solid var(--edge); border-radius: 9px; background: var(--raised); padding: 0 2px; display: flex; align-items: center; justify-content: flex-start; pointer-events: none; }
+      .knob { width: 12px; height: 12px; border-radius: 6px; background: var(--muted); }
+      .switch input:checked + .track { border-color: var(--action); background: var(--action); padding: 0 1px; justify-content: flex-end; }
+      .switch input:checked + .track .knob { width: 14px; height: 14px; border-radius: 7px; background: var(--action-text); }
+      .refused { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid var(--edge); border-radius: 6px; background: var(--warn-bg); font-size: 12px; color: var(--body); }
+      .dot { width: 8px; height: 8px; margin-top: 5px; border-radius: 4px; background: var(--warn); flex-shrink: 0; }
+      .code { display: flex; justify-content: center; padding: 12px 0; border: 1px solid var(--edge); border-radius: 6px; background: var(--inset); color: var(--ink); font: 600 20px/1.2 var(--mono); letter-spacing: 2px; }
+      button { height: 36px; padding: 0 12px; border: 1px solid var(--action); border-radius: 6px; background: var(--action); color: var(--action-text); font: 500 13px var(--font); cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <div class="head">
+      <div id="preview" class="preview">
+        <svg viewBox="0 0 16 16" fill="none"><path fill="currentColor" d="M 12 5.5 C 12 4.948 11.552 4.5 11 4.5 H 5 C 4.448 4.5 4 4.948 4 5.5 L 4 9.5 C 4 10.052 4.448 10.5 5 10.5 H 6 C 6.276 10.5 6.5 10.724 6.5 11 V 11.959 L 8.188 10.609 C 8.276 10.538 8.387 10.5 8.5 10.5 H 11 C 11.553 10.5 12 10.052 12 9.5 L 12 5.5ZM 13 9.5 C 13 10.605 12.105 11.5 11 11.5 H 8.676 L 6.313 13.391 C 6.163 13.511 5.957 13.534 5.783 13.45 C 5.61 13.367 5.5 13.192 5.5 13 V 11.5 H 5 C 3.896 11.5 3 10.605 3 9.5 L 3 5.5 C 3 4.395 3.895 3.5 5 3.5 H 11 C 12.105 3.5 13 4.395 13 5.5 L 13 9.5Z" /></svg>
+      </div>
+      <div class="titles">
+        <div class="brand">
+          <span id="brand-mark" class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M 5 5.5 C 5 3.8 19 3.8 19 5.5" stroke-opacity="0.4" /><path d="M 5 9.3 C 5 11 19 11 19 12.7" stroke-opacity="0.4" /><path d="M 5 16.5 C 5 18.2 19 18.2 19 19.9" stroke-opacity="0.4" /><path d="M 19 5.5 C 19 7.2 5 7.6 5 9.3" /><path d="M 19 12.7 C 19 14.4 5 14.8 5 16.5" /></svg></span>
+          <div id="title" class="title"></div>
+        </div>
+        <div id="subtitle" class="quiet"></div>
+      </div>
+    </div>
+    <div id="fields" class="fields">
+      <button id="connect" type="button" hidden></button>
+      <div id="code" class="code" hidden></div>
+      <div id="command-field" class="field" hidden>
+        <label id="command-label" class="label" for="command"></label>
+        <select id="command"></select>
+        <div id="command-line" class="line" hidden></div>
+      </div>
+      <div id="empty" class="line" hidden></div>
+      <div id="show-run-field" class="toggle" hidden>
+        <div class="toggle-text">
+          <div id="show-run-title" class="toggle-title"></div>
+          <div id="show-run-detail" class="quiet"></div>
+        </div>
+        <label class="switch"><input id="show-run" type="checkbox" /><span class="track"><span class="knob"></span></span></label>
+      </div>
+      <div id="refused" class="refused" hidden><span class="dot"></span><span id="refused-text"></span></div>
+      <div id="note" class="note" hidden></div>
+    </div>
+    <script src="key.js"></script>
+  </body>
+</html>

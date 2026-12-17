@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:overcoil:spec:format:diagnostic:1",
+  "title": "Command file diagnostic",
+  "description": "diagnostics.md defines spans, stages and order; each code is stated beside its rule.",
+  "type": "object",
+  "required": ["code", "severity", "span", "field"],
+  "additionalProperties": false,
+  "properties": {
+    "code": {
+      "type": "string",
+      "enum": ["file_too_large", "encoding_invalid", "frontmatter_invalid", "format_version_unsupported", "yaml_syntax", "yaml_unsupported", "yaml_duplicate_key", "yaml_ambiguous_scalar", "yaml_number_out_of_range", "field_missing", "field_unknown", "field_type", "value_range", "value_length", "item_count", "list_duplicate", "value_not_allowed", "value_format", "param_conflict", "param_default_invalid", "pattern_invalid", "limit_exceeded", "run_block_missing", "run_section_duplicate", "run_section_content", "run_fence_invalid", "run_runner_unsupported", "run_heading_ignored", "argv_json_invalid", "argv_shape_invalid", "argv_program_invalid", "argv_param_undeclared"]
+    },
+    "severity": {
+      "description": "An error makes the file invalid; a warning never does.",
+      "type": "string",
+      "enum": ["error", "warning"]
+    },
+    "span": {
+      "description": "Half-open byte offsets into the original file bytes.",
+      "type": "object",
+      "required": ["start", "end"],
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "field": {
+      "description": "A JSON Pointer naming the value a rule is about, as diagnostics.md defines; null otherwise.",
+      "type": ["string", "null"]
+    },
+    "message": {
+      "description": "Text for a person. Conformance tests don't compare it.",
+      "type": "string"
+    }
+  },
+  "if": {
+    "properties": {
+      "code": {
+        "const": "run_heading_ignored"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "severity": {
+        "const": "warning"
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "severity": {
+        "const": "error"
+      }
+    }
+  }
+}

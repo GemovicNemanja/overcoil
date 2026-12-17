@@ -1,0 +1,94 @@
+{
+  "run_settings": [
+    {
+      "run": "automatic",
+      "policy": "allow_scoped",
+      "scope": "any_valid"
+    },
+    {
+      "run": "touch_id",
+      "policy": "confirm",
+      "scope": null
+    }
+  ],
+  "recorded": [
+    {
+      "policy": "allow_scoped",
+      "scope": "any_valid",
+      "inside_scope": "automatic",
+      "outside_scope": "touch_id"
+    },
+    {
+      "policy": "allow_scoped",
+      "scope": "exact",
+      "inside_scope": "automatic",
+      "outside_scope": "touch_id"
+    },
+    {
+      "policy": "allow_scoped",
+      "scope": "mixed",
+      "inside_scope": "automatic",
+      "outside_scope": "touch_id"
+    },
+    {
+      "policy": "confirm",
+      "scope": null,
+      "inside_scope": null,
+      "outside_scope": "touch_id"
+    },
+    {
+      "policy": "confirm_target",
+      "scope": null,
+      "inside_scope": null,
+      "outside_scope": "touch_id"
+    }
+  ],
+  "strictness": ["allow_scoped", "confirm", "confirm_target"],
+  "risk": [
+    {
+      "risk": "low",
+      "allowed": ["allow_scoped", "confirm", "confirm_target"],
+      "proposed": "confirm"
+    },
+    {
+      "risk": "confirm",
+      "allowed": ["confirm", "confirm_target"],
+      "proposed": "confirm"
+    },
+    {
+      "risk": "destructive",
+      "allowed": ["confirm_target"],
+      "proposed": "confirm_target"
+    }
+  ],
+  "new_generation_triggers": [
+    {
+      "trigger": "executable_digest_changed",
+      "meaning": "The command's canonical form changed, so its behavior fields did."
+    },
+    {
+      "trigger": "scope_widened",
+      "meaning": "A policy change would cover an invocation the current one does not, including any change to allow_scoped."
+    },
+    {
+      "trigger": "profile_definition_changed",
+      "meaning": "A profile the admission names has a new revision."
+    },
+    {
+      "trigger": "root_registration_changed",
+      "meaning": "The root registration the admission names was superseded or revoked."
+    },
+    {
+      "trigger": "secret_grant_added",
+      "meaning": "A slot and variable the admission does not name would be injected."
+    },
+    {
+      "trigger": "button_added",
+      "meaning": "The file lists a button the admission does not record (approval.md, buttons); until an approval records it, runs are refused with the reason button_not_approved."
+    },
+    {
+      "trigger": "child_definition_changed",
+      "meaning": "A child a flow's admission pins has a new admission generation, or the pinned generation was revoked (flows.md)."
+    }
+  ]
+}

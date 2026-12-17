@@ -1,0 +1,141 @@
+{
+  "description": "The findings this area contributes to check, which command.show also returns for the review, and the doctor checks and probes it names. A finding is a warning or a note; a note states something about the run and asks for no change. A finding with a `group` is the one a required_flags group of that id produces; the set of groups is closed by this list. checks.md states how an invocation is detected and how each finding is placed.",
+  "findings": [
+    {
+      "code": "env_name_protected",
+      "severity": "warning",
+      "field": null,
+      "reports": "The command’s env names a variable protected-names.json protects; the field is that env member’s JSON Pointer. Preparing a run refuses the same file with command_invalid, so the command cannot run while the name is there."
+    },
+    {
+      "code": "agent_cli_non_interactive",
+      "severity": "warning",
+      "field": null,
+      "group": "non_interactive",
+      "reports": "A detected agent CLI invocation carries none of the alternatives in its recipe’s non_interactive required_flags group, so the CLI would open an interactive session or never return."
+    },
+    {
+      "code": "agent_cli_machine_output",
+      "severity": "warning",
+      "field": null,
+      "group": "machine_output",
+      "reports": "A detected agent CLI invocation carries none of the alternatives in its recipe’s machine_output required_flags group, so the CLI would write prose a check cannot read."
+    },
+    {
+      "code": "agent_cli_never_waits",
+      "severity": "warning",
+      "field": null,
+      "group": "never_waits",
+      "reports": "A detected agent CLI invocation carries none of the alternatives in its recipe’s never_waits required_flags group, so something needing a person would block the run instead of failing."
+    },
+    {
+      "code": "agent_cli_declared_sandbox",
+      "severity": "warning",
+      "field": null,
+      "group": "declared_sandbox",
+      "reports": "A detected agent CLI invocation carries none of the alternatives in its recipe’s declared_sandbox required_flags group, so the sandbox the agent’s own commands run under is left to configuration rather than written in the reviewed script."
+    },
+    {
+      "code": "agent_cli_prompting_flag",
+      "severity": "warning",
+      "field": null,
+      "reports": "A detected agent CLI invocation carries a flag from its recipe’s prompting_flags, which can leave the run waiting for a person who is not there."
+    },
+    {
+      "code": "agent_cli_profile_missing",
+      "severity": "warning",
+      "field": "/profiles",
+      "reports": "A detected agent CLI invocation’s recipe names a profile the file’s profiles member does not list, so the program is not on the run’s PATH."
+    },
+    {
+      "code": "agent_cli_output_uncaptured",
+      "severity": "warning",
+      "field": null,
+      "reports": "A detected agent CLI invocation’s result goes nowhere a check can read it: standard output is neither redirected nor consumed, or the recipe’s output flag is absent."
+    },
+    {
+      "code": "agent_write_mode",
+      "severity": "warning",
+      "field": null,
+      "group": "read_only",
+      "reports": "A detected agent CLI invocation carries none of the alternatives in its recipe’s read_only required_flags group, so the agent runs in a mode in which it can change files. Found in the script’s text: what the agent changes is not traced."
+    },
+    {
+      "code": "agent_unrestricted",
+      "severity": "warning",
+      "field": null,
+      "reports": "A detected agent CLI invocation carries a flag from its recipe’s unrestricted_flags, which turns off the permission checks or the sandbox the agent’s own tools run under. Found in the script’s text: what the agent does is not traced."
+    },
+    {
+      "code": "reads_external_file",
+      "severity": "warning",
+      "field": null,
+      "group": "own_configuration",
+      "reports": "A detected agent CLI invocation reads instructions or configuration the approval doesn’t pin, from a file, a directory, a URL or the CLI’s own configuration: it carries none of the alternatives in one of its recipe’s own_configuration required_flags groups, carries a flag from its recipe’s external_file_flags, takes standard input from a file, or starts its prompt with a slash command its recipe’s slash_commands reads from a file. Found in the script’s text: which files the agent reads is not traced."
+    },
+    {
+      "code": "secret_in_mcp_args",
+      "severity": "warning",
+      "field": null,
+      "reports": "An args list in the Run block, as an MCP server configuration writes one, refers to a variable the file’s env binds to a secret, so the secret’s value would be a program’s argument. Found in the script’s text: where the value goes is not traced."
+    },
+    {
+      "code": "secret_in_url",
+      "severity": "warning",
+      "field": null,
+      "reports": "A URL in the Run block holds, before the @ that ends its user part, a variable the file’s env binds to a secret, as a git remote URL with a token in it does, so the secret’s value would be a program’s argument, and git keeps a cloned remote’s URL in the repository’s configuration. Found in the script’s text: where the value goes is not traced."
+    },
+    {
+      "code": "agent_shell_unpinned",
+      "severity": "warning",
+      "field": null,
+      "reports": "A detected agent CLI invocation whose recipe has an agent_shell leaves its variable unset: neither the file’s env nor the Run block before the invocation’s command word assigns it, so the CLI runs the agent’s commands in the login user’s shell, which sources that user’s rc file inside the run. Found in the script’s text: which shell runs is not traced."
+    },
+    {
+      "code": "nesting_too_deep",
+      "severity": "warning",
+      "field": null,
+      "reports": "A bash Run block opens one construct more than the scan’s bound inside the ones already open, so the scan stopped there: the commands from that place to the end of the block were not read, and get no findings and no advisories about the programs they run."
+    },
+    {
+      "code": "agent_instruction_files",
+      "severity": "note",
+      "field": null,
+      "reports": "A detected agent CLI invocation that passes none of its recipe’s instruction_files.off flags: the CLI also reads any files named instruction_files.name where instruction_files.where says, which the approval doesn’t cover. Found in the script’s text: which files the agent reads is not traced."
+    }
+  ],
+  "doctor": [
+    {
+      "check": "environment.session_snapshot",
+      "kind": "passive",
+      "reports": "How the runtime was started, and therefore which login-session variables a profile’s pass can find."
+    },
+    {
+      "check": "environment.profile_paths",
+      "kind": "passive",
+      "reports": "For each stored profile, the path_prepend directories that are not directories on this machine, and those in a protected location left unread without Full Disk Access."
+    },
+    {
+      "check": "environment.command_executables",
+      "kind": "passive",
+      "reports": "For each command whose approval is in force, an argv block’s program that its granted profiles’ PATH does not resolve, and one whose resolution would look inside a protected location without Full Disk Access."
+    },
+    {
+      "check": "environment.developer_tools",
+      "kind": "passive",
+      "reports": "Whether the macOS command line developer tools are installed, which the developer programs in /usr/bin need."
+    },
+    {
+      "check": "environment.agent_cli_version",
+      "kind": "probe",
+      "runs": "Each recipe’s version argv, for every recipe whose profile is stored.",
+      "reports": "The installed version, whether the recipe was demonstrated against it, whether it is newer than every version it was, and whether the program resolved at all."
+    },
+    {
+      "check": "environment.agent_cli_sign_in",
+      "kind": "probe",
+      "runs": "Each recipe’s sign_in probe argv, for every recipe whose profile is stored.",
+      "reports": "Whether the CLI is signed in and by which method. Nothing identifying the account is stored, logged or shown."
+    }
+  ]
+}

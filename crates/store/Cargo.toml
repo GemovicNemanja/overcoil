@@ -1,0 +1,29 @@
+[package]
+name = "overcoil-store"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+overcoil-format.workspace = true
+overcoil-protocol.workspace = true
+libc.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# The chain's codes are HMAC-SHA256 and its record hashes SHA-256 (spec/policy/chain.md).
+sha2.workspace = true
+
+[dev-dependencies]
+overcoil-fixtures.workspace = true
+
+[lints]
+workspace = true
+
+# Named after the crate rather than its tests/it directory: every crate's executable would
+# otherwise be called `it`, and a tool that prunes target/ by executable name takes
+# same-named executables for older builds of one (ENGINEERING.md §6).
+[[test]]
+name = "store"
+path = "tests/it/main.rs"

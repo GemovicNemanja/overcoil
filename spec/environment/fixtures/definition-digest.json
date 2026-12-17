@@ -1,0 +1,28 @@
+{
+  "cases": [
+    {
+      "name": "escaped-strings",
+      "covers": "the definition digest is the SHA-256 of the canonical bytes: members and set names sorted, no whitespace, a quotation mark and a backslash escaped, and a slash, non-ASCII text and U+2028 written as their UTF-8 bytes",
+      "input": {
+        "json": {
+          "overcoil_profile": 1,
+          "path_prepend": [
+            "/opt/tools/bin",
+            "~/.local/bin"
+          ],
+          "pass": [
+            "SSH_AUTH_SOCK"
+          ],
+          "set": {
+            "REPORT_TITLE": "Caf\u00e9 \"weekly\" C:\\reports\u2028end",
+            "LANG": "de_DE.UTF-8"
+          }
+        }
+      },
+      "expected": {
+        "canonical": "{\"overcoil_profile\":1,\"pass\":[\"SSH_AUTH_SOCK\"],\"path_prepend\":[\"/opt/tools/bin\",\"~/.local/bin\"],\"set\":{\"LANG\":\"de_DE.UTF-8\",\"REPORT_TITLE\":\"Caf\u00e9 \\\"weekly\\\" C:\\\\reports\u2028end\"}}",
+        "definition_digest": "b1118f7edcd57ddb16a97196b1e9c3ddbe1091a3bcc5e848bc9b72b4adc38e5d"
+      }
+    }
+  ]
+}

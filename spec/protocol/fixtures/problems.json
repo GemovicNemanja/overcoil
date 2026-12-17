@@ -1,0 +1,186 @@
+{
+  "protocol": 1,
+  "description": "The problem log (operations.md, problems). Each case's input has check: record, resolve or read. A record case gives one event: a run that ended ({run: {requested_by, state, rejection or failure, flow_step}}, requested_by one of principal, schedule, flow, verification; a scheduled run's rejection also blocks its occurrence with the rejection's code), an occurrence that was blocked with no run refused ({occurrence: {reason, cause}}), or a refusal on the approval endpoint ({refusal: {operation, params, error}}), where operation is the operation sent and params what it carried. Its expected gives recorded, how many problems the event recorded, and for one recorded the members a test compares: kind, code, reason, next_step's action, decision, and whether run_id, flow_step, occurrence and failure are set; never_stored lists strings that must appear nowhere in the stored row or the served problem. A resolve case gives one problem by its kind, command and, for a refused decision, operation, then events after it in order: a run of a command requested before or after the problem that ends in a state, an admission of a command, an archive, or a decision an operation commits about a command or none; expected is resolved_by, or null when none resolves it. A read case gives a principal by kind and capabilities, the commands its kind sees when it is a button client, and the problems the store holds, each named by what it is about; expected is what problem.list lists with state all, or what problem.show answers.",
+  "cases": [
+    {
+      "name": "refused-run-records-its-rejection",
+      "covers": "run_rejected reads code, reason and next step from the run's rejection",
+      "input": {"json": {"check": "record", "event": {"run": {"requested_by": "principal", "state": "rejected", "rejection": {"code": "not_approved", "details": {"reason": "changed_since_approval"}}}}}},
+      "expected": {"recorded": 1, "kind": "run_rejected", "code": "not_approved", "reason": "changed_since_approval", "next_step": "review_command", "decision": null, "run_id": true, "flow_step": false, "occurrence": false, "failure": false}
+    },
+    {
+      "name": "declined-run-is-the-persons-answer",
+      "covers": "a run the person declined records no problem",
+      "input": {"json": {"check": "record", "event": {"run": {"requested_by": "principal", "state": "rejected", "rejection": {"code": "confirmation_declined", "details": {}}}}}},
+      "expected": {"recorded": 0}
+    },
+    {
+      "name": "failed-run-has-no-code",
+      "covers": "run_failed: code null, reason the run's state, next step fix_file, failure read from the run",
+      "input": {"json": {"check": "record", "event": {"run": {"requested_by": "principal", "state": "failed", "failure": {"exit_code": 2, "signal": null, "spawn_error": null}}}}},
+      "expected": {"recorded": 1, "kind": "run_failed", "code": null, "reason": "failed", "next_step": "fix_file", "decision": null, "run_id": true, "flow_step": false, "occurrence": false, "failure": true}
+    },
+    {
+      "name": "timed-out-run-fails",
+      "covers": "a run that timed out is a failed run whose reason is timed_out",
+      "input": {"json": {"check": "record", "event": {"run": {"requested_by": "principal", "state": "timed_out", "failure": {"exit_code": null, "signal": "SIGKILL", "spawn_error": null}}}}},
+      "expected": {"recorded": 1, "kind": "run_failed", "code": null, "reason": "timed_out", "next_step": "fix_file", "decision": null, "run_id": true, "flow_step": false, "occurrence": false, "failure": true}
+    },
+    {
+      "name": "cancelled-run-is-no-problem",
+      "covers": "a cancelled run records no problem",
+      "input": {"json": {"check": "record", "event": {"run": {"requested_by": "principal", "state": "cancelled"}}}},
+      "expected": {"recorded": 0}
+    },
+    {
+      "name": "refused-scheduled-run-is-its-occurrence",
+      "covers": "a run a schedule requested that is refused records one problem, its occurrence's, which names the run and reads its rejection",
+      "input": {"json": {"check": "record", "event": {"run": {"requested_by": "schedule", "state": "rejected", "rejection": {"code": "full_disk_access_missing", "details": {"location": "/Users/example/Library/Mail", "named_by": "working_directory"}}}}}},
+      "expected": {"recorded": 1, "kind": "occurrence_blocked", "code": "full_disk_access_missing", "reason": "full_disk_access_missing", "next_step": "grant_full_disk_access", "decision": null, "run_id": true, "flow_step": false, "occurrence": true, "failure": false}
+    },
+    {
+      "name": "step-run-of-a-scheduled-flow-names-its-step",
+      "covers": "a step run has no occurrence of its own, so its failure is a run_failed problem naming its flow run and step",
+      "input": {"json": {"check": "record", "event": {"run": {"requested_by": "flow", "state": "failed", "failure": {"exit_code": 1, "signal": null, "spawn_error": null}, "flow_step": {"step": "fetch", "origin": "schedule"}}}}},
+      "expected": {"recorded": 1, "kind": "run_failed", "code": null, "reason": "failed", "next_step": "fix_file", "decision": null, "run_id": true, "flow_step": true, "occurrence": false, "failure": true}
+    },
+    {
+      "name": "verification-run-is-the-verifications",
+      "covers": "a run whose origin a verification requested records no problem",
+      "input": {"json": {"check": "record", "event": {"run": {"requested_by": "verification", "state": "failed", "failure": {"exit_code": 1, "signal": null, "spawn_error": null}}}}},
+      "expected": {"recorded": 0}
+    },
+    {
+      "name": "overlap-is-quiet",
+      "covers": "an occurrence blocked for overlap records no problem",
+      "input": {"json": {"check": "record", "event": {"occurrence": {"reason": "overlap", "cause": null}}}},
+      "expected": {"recorded": 0}
+    },
+    {
+      "name": "paused-by-the-person-is-quiet",
+      "covers": "an occurrence blocked because the person paused its schedule records no problem",
+      "input": {"json": {"check": "record", "event": {"occurrence": {"reason": "paused", "cause": "person"}}}},
+      "expected": {"recorded": 0}
+    },
+    {
+      "name": "paused-after-an-interrupted-run-is-a-problem",
+      "covers": "an occurrence blocked with a reason the scheduling area owns has no code and no next step",
+      "input": {"json": {"check": "record", "event": {"occurrence": {"reason": "paused", "cause": "interrupted_run"}}}},
+      "expected": {"recorded": 1, "kind": "occurrence_blocked", "code": null, "reason": "paused", "next_step": null, "decision": null, "run_id": true, "flow_step": false, "occurrence": true, "failure": false}
+    },
+    {
+      "name": "touch-id-retried-on-the-spot-records-nothing",
+      "covers": "presence_required with reason expired records no problem",
+      "input": {"json": {"check": "record", "event": {"refusal": {"operation": "decision.admit", "params": {"decision": {"command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0"}}, "error": {"code": "presence_required", "details": {"reason": "expired"}}}}}},
+      "expected": {"recorded": 0}
+    },
+    {
+      "name": "changed-after-the-person-looked-is-a-problem",
+      "covers": "presence_required with reason decision_mismatch records a refused decision about the command it names",
+      "input": {"json": {"check": "record", "event": {"refusal": {"operation": "decision.admit", "params": {"decision": {"command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0"}}, "error": {"code": "presence_required", "details": {"reason": "decision_mismatch"}}}}}},
+      "expected": {"recorded": 1, "kind": "decision_refused", "code": "presence_required", "reason": "decision_mismatch", "next_step": "none", "decision": {"operation": "decision.admit", "stage": "decision"}, "run_id": false, "flow_step": false, "occurrence": false, "failure": false}
+    },
+    {
+      "name": "refused-challenge-names-the-decision-it-binds",
+      "covers": "a refused decision.challenge is recorded under the operation its one member names, at stage challenge",
+      "input": {"json": {"check": "record", "event": {"refusal": {"operation": "decision.challenge", "params": {"decision": {"command_id": "5b0f3c7e-2d4a-4e6b-8f1c-9a7d3e5b1c20"}}, "error": {"code": "reacknowledgment_refused", "details": {"command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "reason": "flow_needs_review"}}}}}},
+      "expected": {"recorded": 1, "kind": "decision_refused", "code": "reacknowledgment_refused", "reason": "flow_needs_review", "next_step": "none", "decision": {"operation": "decision.admit", "stage": "challenge"}, "run_id": false, "flow_step": false, "occurrence": false, "failure": false}
+    },
+    {
+      "name": "refused-secret-keeps-no-value",
+      "covers": "a refused decision stores only its error object, never the decision's parameters",
+      "input": {"json": {"check": "record", "event": {"refusal": {"operation": "decision.secret_set", "params": {"slot": "fake-slot", "value": "fake-secret-value-0001"}, "error": {"code": "presence_required", "details": {"reason": "decision_mismatch"}}}}}},
+      "expected": {"recorded": 1, "kind": "decision_refused", "code": "presence_required", "reason": "decision_mismatch", "next_step": "none", "decision": {"operation": "decision.secret_set", "stage": "decision"}, "run_id": false, "flow_step": false, "occurrence": false, "failure": false, "never_stored": ["fake-secret-value-0001"]}
+    },
+    {
+      "name": "lockdown-refusal-records-nothing",
+      "covers": "a refusal before the decision is read records no problem",
+      "input": {"json": {"check": "record", "event": {"refusal": {"operation": "decision.admit", "params": {"decision": {"command_id": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0"}}, "error": {"code": "integrity_lockdown", "details": {"cause": "head_behind"}}}}}},
+      "expected": {"recorded": 0}
+    },
+    {
+      "name": "preference-write-records-nothing",
+      "covers": "settings.set decides nothing, so its refusal records no problem",
+      "input": {"json": {"check": "record", "event": {"refusal": {"operation": "settings.set", "params": {}, "error": {"code": "settings_file_unwritable", "details": {"reason": "write_failed"}}}}}},
+      "expected": {"recorded": 0}
+    },
+    {
+      "name": "later-success-resolves",
+      "covers": "later_success: a run of the command requested after the problem ends succeeded",
+      "input": {"json": {"check": "resolve", "problem": {"kind": "run_failed", "command": "a"}, "events": [{"run": {"command": "a", "requested": "after", "state": "succeeded"}}]}},
+      "expected": {"resolved_by": "later_success"}
+    },
+    {
+      "name": "run-requested-before-resolves-nothing",
+      "covers": "a run requested before the problem was recorded doesn't resolve it, whenever it ends",
+      "input": {"json": {"check": "resolve", "problem": {"kind": "run_failed", "command": "a"}, "events": [{"run": {"command": "a", "requested": "before", "state": "succeeded"}}]}},
+      "expected": {"resolved_by": null}
+    },
+    {
+      "name": "another-commands-success-resolves-nothing",
+      "covers": "resolution is per command",
+      "input": {"json": {"check": "resolve", "problem": {"kind": "run_rejected", "command": "a"}, "events": [{"run": {"command": "b", "requested": "after", "state": "succeeded"}}]}},
+      "expected": {"resolved_by": null}
+    },
+    {
+      "name": "approval-resolves-an-occurrence",
+      "covers": "approved: an admission of the command resolves its open problems",
+      "input": {"json": {"check": "resolve", "problem": {"kind": "occurrence_blocked", "command": "a"}, "events": [{"admission": {"command": "a"}}]}},
+      "expected": {"resolved_by": "approved"}
+    },
+    {
+      "name": "archive-resolves",
+      "covers": "archived: archiving the command resolves its open problems",
+      "input": {"json": {"check": "resolve", "problem": {"kind": "run_rejected", "command": "a"}, "events": [{"archive": {"command": "a"}}]}},
+      "expected": {"resolved_by": "archived"}
+    },
+    {
+      "name": "refused-approval-ignores-runs-and-resolves-as-approved",
+      "covers": "a later success never resolves a refused decision, and an admission that is also the same decision resolves it as approved, the earlier in the list",
+      "input": {"json": {"check": "resolve", "problem": {"kind": "decision_refused", "command": "a", "operation": "decision.admit"}, "events": [{"run": {"command": "a", "requested": "after", "state": "succeeded"}}, {"decision": {"operation": "decision.admit", "command": "a"}}, {"admission": {"command": "a"}}]}},
+      "expected": {"resolved_by": "approved"}
+    },
+    {
+      "name": "same-decision-about-the-same-command-resolves",
+      "covers": "decided: the same operation about another command resolves nothing, about the same command it resolves",
+      "input": {"json": {"check": "resolve", "problem": {"kind": "decision_refused", "command": "a", "operation": "decision.disable_command"}, "events": [{"decision": {"operation": "decision.disable_command", "command": "b"}}, {"decision": {"operation": "decision.disable_command", "command": "a"}}]}},
+      "expected": {"resolved_by": "decided"}
+    },
+    {
+      "name": "refusal-about-no-command-resolves-on-the-operation",
+      "covers": "decided: a refused decision that names no command resolves on any decision of its operation",
+      "input": {"json": {"check": "resolve", "problem": {"kind": "decision_refused", "command": null, "operation": "decision.enroll_client"}, "events": [{"decision": {"operation": "decision.retention", "command": null}}, {"decision": {"operation": "decision.enroll_client", "command": null}}]}},
+      "expected": {"resolved_by": "decided"}
+    },
+    {
+      "name": "agent-reads-its-own-and-refusals-about-commands",
+      "covers": "an agent without grants reads its own runs' problems and refused decisions about commands it sees",
+      "input": {"json": {"check": "read", "principal": {"kind": "mcp", "capabilities": ["catalogue.read", "proposals.write", "runs.request", "runs.observe_own", "runs.cancel_own", "repair.read_shared", "diagnostics.read", "exports.write"]}, "problems": ["own_run", "other_run", "scheduled_run", "occurrence", "decision_about_command", "decision_about_no_command"]}},
+      "expected": {"listed": ["own_run", "decision_about_command"]}
+    },
+    {
+      "name": "scheduled-grant-adds-scheduled-problems",
+      "covers": "runs.observe_scheduled adds scheduled runs' problems and occurrences' problems, and nothing else",
+      "input": {"json": {"check": "read", "principal": {"kind": "mcp", "capabilities": ["catalogue.read", "proposals.write", "runs.request", "runs.observe_own", "runs.cancel_own", "repair.read_shared", "diagnostics.read", "exports.write", "runs.observe_scheduled"]}, "problems": ["own_run", "other_run", "scheduled_run", "occurrence", "decision_about_command", "decision_about_no_command"]}},
+      "expected": {"listed": ["own_run", "scheduled_run", "occurrence", "decision_about_command"]}
+    },
+    {
+      "name": "access-to-every-run-reads-every-problem",
+      "covers": "runs.observe_all reads every problem, refused decisions that name no command included",
+      "input": {"json": {"check": "read", "principal": {"kind": "cli", "capabilities": ["catalogue.read", "proposals.write", "runs.request", "runs.observe_own", "runs.cancel_all", "repair.build", "repair.read_shared", "repair.read_own", "app.open", "diagnostics.read", "diagnostics.probe", "exports.write", "runs.observe_all"]}, "problems": ["own_run", "other_run", "scheduled_run", "occurrence", "decision_about_command", "decision_about_no_command"]}},
+      "expected": {"listed": ["own_run", "other_run", "scheduled_run", "occurrence", "decision_about_command", "decision_about_no_command"]}
+    },
+    {
+      "name": "button-client-reads-only-its-buttons-commands",
+      "covers": "a button client reads refused decisions only about the commands its button lists",
+      "input": {"json": {"check": "read", "principal": {"kind": "raycast", "capabilities": ["catalogue.read", "runs.request", "runs.observe_own", "runs.cancel_own", "app.open"], "sees": ["button_command"]}, "problems": ["own_run", "decision_about_button_command", "decision_about_command"]}},
+      "expected": {"listed": ["own_run", "decision_about_button_command"]}
+    },
+    {
+      "name": "unreadable-problem-is-not-found",
+      "covers": "problem.show answers not_found with resource problem for a problem the principal may not read",
+      "input": {"json": {"check": "read", "principal": {"kind": "mcp", "capabilities": ["catalogue.read", "proposals.write", "runs.request", "runs.observe_own", "runs.cancel_own", "repair.read_shared", "diagnostics.read", "exports.write"]}, "problems": ["decision_about_no_command"], "operation": "problem.show"}},
+      "expected": {"code": "not_found", "resource": "problem"}
+    }
+  ]
+}

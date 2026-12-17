@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:overcoil:spec:environment:profile:1",
+  "title": "Environment profile",
+  "description": "Version 1 of the profile object. profiles.md states the rules between members, composition and revisions; protected-names.json states which names a profile may not offer.",
+  "type": "object",
+  "required": ["overcoil_profile", "path_prepend", "pass", "set"],
+  "additionalProperties": false,
+  "properties": {
+    "overcoil_profile": {"const": 1},
+    "path_prepend": {
+      "description": "Directories added to PATH after the bundled Bash directory, in this order.",
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": {"$ref": "#/$defs/profile_path"}
+    },
+    "pass": {
+      "description": "Names copied from the login-session snapshot when it holds them.",
+      "type": "array",
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": {"$ref": "#/$defs/variable_name"}
+    },
+    "set": {
+      "description": "Literal, non-secret values.",
+      "type": "object",
+      "maxProperties": 64,
+      "propertyNames": {"$ref": "#/$defs/variable_name"},
+      "additionalProperties": {"$ref": "#/$defs/literal_value"}
+    }
+  },
+  "$defs": {
+    "profile_name": {
+      "description": "A profile's name, in the form a command file's `profiles` member writes.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "profile_path": {
+      "description": "An absolute path, or a path under the home directory written with a leading `~/`. No relative, `.` or `..` segment, no trailing separator, no control character.",
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 4096,
+      "pattern": "^(/|~/)([^/\\u0000-\\u001F\\u007F]+/)*[^/\\u0000-\\u001F\\u007F]+$",
+      "not": {"pattern": "(^|/)\\.{1,2}(/|$)"}
+    },
+    "variable_name": {
+      "description": "An environment variable name. Whether the name is protected is decided by protected-names.json, not by this pattern.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+    },
+    "literal_value": {
+      "description": "A non-secret value. Control characters are excluded so a value can be shown in review and in a log line unchanged.",
+      "type": "string",
+      "maxLength": 4096,
+      "pattern": "^[^\\u0000-\\u001F\\u007F]*$"
+    }
+  }
+}

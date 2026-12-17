@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:overcoil:spec:results:result:1",
+  "title": "Result file, version 1",
+  "description": "The document a command may write to the path in OC_RESULT. result-file.md states where it is written, its byte rules, its limits and how it is read. Every value here is routine-reported: nothing in this file is an engine-observed fact.",
+  "$ref": "#/$defs/file",
+  "$defs": {
+    "file": {
+      "description": "What a command may write: `overcoil_result` and `status`, and whatever else it has to say. A member version 1 doesn't define, at any depth, is dropped with the warning result_field_unknown before this schema applies, so a later version can add one without breaking a reader.",
+      "type": "object",
+      "required": ["overcoil_result", "status"],
+      "additionalProperties": false,
+      "properties": {
+        "overcoil_result": {"const": 1},
+        "status": {"$ref": "#/$defs/status"},
+        "summary": {"$ref": "#/$defs/summary"},
+        "deliverables": {"$ref": "#/$defs/deliverables"},
+        "checks": {"$ref": "#/$defs/checks"},
+        "findings": {"$ref": "#/$defs/value"}
+      }
+    },
+    "normalized": {
+      "description": "What a reader returns for a valid file, and what the protocol's result.get carries in `result`: every member present, absent members replaced by the default below, and unknown members dropped.",
+      "type": "object",
+      "required": ["overcoil_result", "status", "summary", "deliverables", "checks", "findings"],
+      "additionalProperties": false,
+      "properties": {
+        "overcoil_result": {"const": 1},
+        "status": {"$ref": "#/$defs/status"},
+        "summary": {"$ref": "#/$defs/summary"},
+        "deliverables": {"$ref": "#/$defs/deliverables"},
+        "checks": {"$ref": "#/$defs/checks"},
+        "findings": {"$ref": "#/$defs/value"}
+      }
+    },
+    "status": {
+      "description": "The routine's own verdict on its task, which says nothing about how the process exited.",
+      "enum": ["complete", "incomplete", "failed"]
+    },
+    "summary": {
+      "description": "One line for a person, in the routine's words.",
+      "type": "string",
+      "maxLength": 4096,
+      "default": ""
+    },
+    "deliverables": {
+      "description": "Files the routine claims it produced. The engine resolves each path and reports whether it exists (result-file.md).",
+      "type": "array",
+      "maxItems": 64,
+      "default": [],
+      "items": {
+        "type": "object",
+        "required": ["path"],
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "description": "Relative to the run's artifact directory, or absolute inside a registered output folder.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "pattern": "^[^\\u0000]+$"
+          },
+          "label": {"type": "string", "maxLength": 200, "default": ""}
+        }
+      }
+    },
+    "checks": {
+      "description": "Checks the routine says it made. They are the routine's statements, never engine-resolved facts, and assertions never read them as verdicts.",
+      "type": "array",
+      "maxItems": 256,
+      "default": [],
+      "items": {
+        "type": "object",
+        "required": ["name", "ok"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string", "minLength": 1, "maxLength": 200},
+          "ok": {"type": "boolean"},
+          "evidence": {"type": "string", "maxLength": 2000, "default": ""}
+        }
+      }
+    },
+    "value": {
+      "description": "Routine-defined JSON, such as an agent's output. Assertions target it by JSON Pointer. Every number is an integer within the range the protocol carries, so a result never has to be rounded to reach a client.",
+      "default": null,
+      "oneOf": [
+        {"type": "string"},
+        {"type": "boolean"},
+        {"type": "null"},
+        {"type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991},
+        {"type": "array", "items": {"$ref": "#/$defs/value"}},
+        {"type": "object", "additionalProperties": {"$ref": "#/$defs/value"}}
+      ]
+    }
+  }
+}

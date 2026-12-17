@@ -1,0 +1,451 @@
+{
+  "worlds": {
+    "retrusted": {
+      "command_id": "00000000-0000-4000-8000-000000000001",
+      "recovery": {
+        "resolution": "retrust",
+        "key": "kept"
+      },
+      "replaced_chain": [
+        {
+          "seq": 3,
+          "verifies": true,
+          "recorded_at": "2026-09-12T08:00:00Z",
+          "payload": {
+            "kind": "admission",
+            "command_id": "00000000-0000-4000-8000-000000000001",
+            "generation": 2,
+            "source": {
+              "root": "work",
+              "path": "weekly-report.md"
+            },
+            "full_file_revision": "3333333333333333333333333333333333333333333333333333333333333333",
+            "executable_digest": "1111111111111111111111111111111111111111111111111111111111111111",
+            "schema_digest": "2222222222222222222222222222222222222222222222222222222222222222",
+            "policy": "allow_scoped",
+            "target": null,
+            "scope": {
+              "kind": "exact",
+              "inputs": {
+                "folder": "reports"
+              }
+            },
+            "profiles": [
+              {
+                "name": "local-bin",
+                "revision": 1
+              }
+            ],
+            "secret_grants": [
+              {
+                "slot": "report-token",
+                "variable": "REPORT_TOKEN"
+              }
+            ],
+            "root": "root_01j8x3m0a2b4c6d8e0f2g4h6j8"
+          }
+        },
+        {
+          "seq": 4,
+          "verifies": true,
+          "recorded_at": "2026-09-12T08:01:00Z",
+          "payload": {
+            "kind": "schedule_enablement",
+            "schedule_id": "sch_01j8x3k9m2p4q6r8s0t2v4w6y8",
+            "command_id": "00000000-0000-4000-8000-000000000001",
+            "generation": 2,
+            "enabled": true
+          }
+        }
+      ],
+      "current_chain": {
+        "admits_command": false,
+        "root_registered": true
+      },
+      "file": {
+        "present_files": 1,
+        "valid": true,
+        "flow": false,
+        "archived": false,
+        "source": {
+          "root": "work",
+          "path": "weekly-report.md"
+        },
+        "executable_digest": "1111111111111111111111111111111111111111111111111111111111111111",
+        "schema_digest": "2222222222222222222222222222222222222222222222222222222222222222"
+      },
+      "profiles_now": [
+        {
+          "name": "local-bin",
+          "revision": 1
+        }
+      ],
+      "examples_status": "passed",
+      "schedules": [
+        {
+          "schedule_id": "sch_01j8x3k9m2p4q6r8s0t2v4w6y8"
+        }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "unchanged-after-a-re-trust",
+      "covers": "a verified approval in force at the end of the replaced chain, over the same file, root and profile revisions, is offered, naming no schedule to reconnect since the re-approval turns on its file's",
+      "input": {
+        "json": {
+          "world": {
+            "base": "retrusted",
+            "edits": []
+          }
+        }
+      },
+      "expected": {
+        "prior_approval": {
+          "generation": 2,
+          "recorded_at": "2026-09-12T08:00:00Z",
+          "policy": "allow_scoped",
+          "target": null,
+          "scope": {
+            "kind": "exact",
+            "inputs": {
+              "folder": "reports"
+            }
+          },
+          "profiles": [
+            {
+              "name": "local-bin",
+              "revision": 1
+            }
+          ],
+          "secret_grants": [
+            {
+              "slot": "report-token",
+              "variable": "REPORT_TOKEN"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "nothing-after-a-reset",
+      "covers": "a reset offers nothing",
+      "input": {
+        "json": {
+          "world": {
+            "base": "retrusted",
+            "edits": [
+              {
+                "set": "/recovery/resolution",
+                "value": "reset"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "prior_approval": null
+      }
+    },
+    {
+      "name": "nothing-under-a-new-key",
+      "covers": "a re-trust that had to generate a new key verifies no replaced record, so it offers nothing",
+      "input": {
+        "json": {
+          "world": {
+            "base": "retrusted",
+            "edits": [
+              {
+                "set": "/recovery/key",
+                "value": "new"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "prior_approval": null
+      }
+    },
+    {
+      "name": "the-admission-does-not-verify",
+      "covers": "an admission record whose code doesn't verify under the key in force is never a basis",
+      "input": {
+        "json": {
+          "world": {
+            "base": "retrusted",
+            "edits": [
+              {
+                "set": "/replaced_chain/0/verifies",
+                "value": false
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "prior_approval": null
+      }
+    },
+    {
+      "name": "another-record-of-the-command-does-not-verify",
+      "covers": "any stored record naming the command or one of its schedules that fails leaves it with no prior approval, never an earlier one",
+      "input": {
+        "json": {
+          "world": {
+            "base": "retrusted",
+            "edits": [
+              {
+                "set": "/replaced_chain/1/verifies",
+                "value": false
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "prior_approval": null
+      }
+    },
+    {
+      "name": "revoked-before-the-lockdown",
+      "covers": "an approval a verified revocation withdrew in the replaced chain is not offered",
+      "input": {
+        "json": {
+          "world": {
+            "base": "retrusted",
+            "edits": [
+              {
+                "set": "/replaced_chain/1",
+                "value": {
+                  "seq": 4,
+                  "verifies": true,
+                  "recorded_at": "2026-09-20T08:00:00Z",
+                  "payload": {
+                    "kind": "revocation",
+                    "subject": "admission",
+                    "command_id": "00000000-0000-4000-8000-000000000001",
+                    "generation": 2
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "prior_approval": null
+      }
+    },
+    {
+      "name": "narrowed-by-a-run-policy",
+      "covers": "a verified run policy for the generation decides the policy offered",
+      "input": {
+        "json": {
+          "world": {
+            "base": "retrusted",
+            "edits": [
+              {
+                "set": "/replaced_chain/1",
+                "value": {
+                  "seq": 4,
+                  "verifies": true,
+                  "recorded_at": "2026-09-20T08:00:00Z",
+                  "payload": {
+                    "kind": "run_policy",
+                    "command_id": "00000000-0000-4000-8000-000000000001",
+                    "generation": 2,
+                    "policy": "confirm",
+                    "target": null,
+                    "scope": null
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "prior_approval": {
+          "generation": 2,
+          "recorded_at": "2026-09-12T08:00:00Z",
+          "policy": "confirm",
+          "target": null,
+          "scope": null,
+          "profiles": [
+            {
+              "name": "local-bin",
+              "revision": 1
+            }
+          ],
+          "secret_grants": [
+            {
+              "slot": "report-token",
+              "variable": "REPORT_TOKEN"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "approved-again-since",
+      "covers": "once the current chain holds an admission for the command, nothing is offered",
+      "input": {
+        "json": {
+          "world": {
+            "base": "retrusted",
+            "edits": [
+              {
+                "set": "/current_chain/admits_command",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "prior_approval": null
+      }
+    },
+    {
+      "name": "the-root-is-no-longer-registered",
+      "covers": "the admission's root must be a current registration in the current chain",
+      "input": {
+        "json": {
+          "world": {
+            "base": "retrusted",
+            "edits": [
+              {
+                "set": "/current_chain/root_registered",
+                "value": false
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "prior_approval": null
+      }
+    },
+    {
+      "name": "the-file-changed",
+      "covers": "a file whose executable digest differs from the one approved is not unchanged",
+      "input": {
+        "json": {
+          "world": {
+            "base": "retrusted",
+            "edits": [
+              {
+                "set": "/file/executable_digest",
+                "value": "4444444444444444444444444444444444444444444444444444444444444444"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "prior_approval": null
+      }
+    },
+    {
+      "name": "the-file-moved",
+      "covers": "the same content at another path is not the file that was approved",
+      "input": {
+        "json": {
+          "world": {
+            "base": "retrusted",
+            "edits": [
+              {
+                "set": "/file/source/path",
+                "value": "reports/weekly-report.md"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "prior_approval": null
+      }
+    },
+    {
+      "name": "two-files-claim-the-command",
+      "covers": "the command's identity must be unambiguous",
+      "input": {
+        "json": {
+          "world": {
+            "base": "retrusted",
+            "edits": [
+              {
+                "set": "/file/present_files",
+                "value": 2
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "prior_approval": null
+      }
+    },
+    {
+      "name": "a-profile-changed",
+      "covers": "every profile must resolve now at the revision the approval named",
+      "input": {
+        "json": {
+          "world": {
+            "base": "retrusted",
+            "edits": [
+              {
+                "set": "/profiles_now/0/revision",
+                "value": 2
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "prior_approval": null
+      }
+    },
+    {
+      "name": "the-examples-last-failed",
+      "covers": "a command whose examples last failed on the digest needs a review with an override",
+      "input": {
+        "json": {
+          "world": {
+            "base": "retrusted",
+            "edits": [
+              {
+                "set": "/examples_status",
+                "value": "failed"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "prior_approval": null
+      }
+    },
+    {
+      "name": "a-flow",
+      "covers": "a flow is reviewed on its own, since its admission pins generations of its children in the replaced chain",
+      "input": {
+        "json": {
+          "world": {
+            "base": "retrusted",
+            "edits": [
+              {
+                "set": "/file/flow",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "prior_approval": null
+      }
+    }
+  ]
+}

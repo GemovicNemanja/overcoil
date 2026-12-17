@@ -1,0 +1,450 @@
+{
+  "cases": [
+    {
+      "name": "own-run-without-the-grant",
+      "covers": "runs.observe_own reads the principal's own run",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write"
+          ],
+          "run": "own",
+          "operation": "run.status"
+        }
+      },
+      "expected": {
+        "served": true,
+        "code": null,
+        "capability": null,
+        "output_events": null
+      }
+    },
+    {
+      "name": "scheduled-run-without-the-grant",
+      "covers": "without the grant a scheduled run is as unknown as any run the principal doesn't observe",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write"
+          ],
+          "run": "scheduled",
+          "operation": "run.status"
+        }
+      },
+      "expected": {
+        "served": false,
+        "code": "run_not_found",
+        "capability": null,
+        "output_events": null
+      }
+    },
+    {
+      "name": "scheduled-status-with-the-grant",
+      "covers": "the grant reads a scheduled run's record and both outcomes",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write",
+            "runs.observe_scheduled"
+          ],
+          "run": "scheduled",
+          "operation": "run.status"
+        }
+      },
+      "expected": {
+        "served": true,
+        "code": null,
+        "capability": null,
+        "output_events": null
+      }
+    },
+    {
+      "name": "scheduled-result-with-the-grant",
+      "covers": "the grant reads a scheduled run's result, links included",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write",
+            "runs.observe_scheduled"
+          ],
+          "run": "scheduled",
+          "operation": "result.get"
+        }
+      },
+      "expected": {
+        "served": true,
+        "code": null,
+        "capability": null,
+        "output_events": null
+      }
+    },
+    {
+      "name": "scheduled-watch-sends-no-output",
+      "covers": "run.watch follows a scheduled run's state and sends it no output, whatever include_output says",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write",
+            "runs.observe_scheduled"
+          ],
+          "run": "scheduled",
+          "operation": "run.watch",
+          "include_output": true
+        }
+      },
+      "expected": {
+        "served": true,
+        "code": null,
+        "capability": null,
+        "output_events": false
+      }
+    },
+    {
+      "name": "own-watch-sends-output",
+      "covers": "the output rule is the grant's: the principal's own run still streams its output",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write",
+            "runs.observe_scheduled"
+          ],
+          "run": "own",
+          "operation": "run.watch",
+          "include_output": true
+        }
+      },
+      "expected": {
+        "served": true,
+        "code": null,
+        "capability": null,
+        "output_events": true
+      }
+    },
+    {
+      "name": "scheduled-output-denied",
+      "covers": "a scheduled run's output needs runs.observe_all",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write",
+            "runs.observe_scheduled"
+          ],
+          "run": "scheduled",
+          "operation": "run.output"
+        }
+      },
+      "expected": {
+        "served": false,
+        "code": "capability_denied",
+        "capability": "runs.observe_all",
+        "output_events": null
+      }
+    },
+    {
+      "name": "scheduled-artifact-list-denied",
+      "covers": "a scheduled run's files need runs.observe_all",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write",
+            "runs.observe_scheduled"
+          ],
+          "run": "scheduled",
+          "operation": "artifact.list"
+        }
+      },
+      "expected": {
+        "served": false,
+        "code": "capability_denied",
+        "capability": "runs.observe_all",
+        "output_events": null
+      }
+    },
+    {
+      "name": "scheduled-artifact-read-denied",
+      "covers": "reading a scheduled run's artifact needs runs.observe_all",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write",
+            "runs.observe_scheduled"
+          ],
+          "run": "scheduled",
+          "operation": "artifact.read"
+        }
+      },
+      "expected": {
+        "served": false,
+        "code": "capability_denied",
+        "capability": "runs.observe_all",
+        "output_events": null
+      }
+    },
+    {
+      "name": "own-run-cancel",
+      "covers": "runs.cancel_own stops the principal's own run",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write"
+          ],
+          "run": "own",
+          "operation": "run.cancel"
+        }
+      },
+      "expected": {
+        "served": true,
+        "code": null,
+        "capability": null,
+        "output_events": null
+      }
+    },
+    {
+      "name": "scheduled-cancel-denied",
+      "covers": "the grant never stops a scheduled run",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write",
+            "runs.observe_scheduled"
+          ],
+          "run": "scheduled",
+          "operation": "run.cancel"
+        }
+      },
+      "expected": {
+        "served": false,
+        "code": "capability_denied",
+        "capability": "runs.cancel_all",
+        "output_events": null
+      }
+    },
+    {
+      "name": "other-principals-run-with-the-grant",
+      "covers": "the grant reads no run another client or the app requested",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write",
+            "runs.observe_scheduled"
+          ],
+          "run": "other",
+          "operation": "run.status"
+        }
+      },
+      "expected": {
+        "served": false,
+        "code": "run_not_found",
+        "capability": null,
+        "output_events": null
+      }
+    },
+    {
+      "name": "verification-run-with-the-grant",
+      "covers": "the grant reads no verification run",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write",
+            "runs.observe_scheduled"
+          ],
+          "run": "verification",
+          "operation": "result.get"
+        }
+      },
+      "expected": {
+        "served": false,
+        "code": "run_not_found",
+        "capability": null,
+        "output_events": null
+      }
+    },
+    {
+      "name": "scheduled-output-with-observe-all",
+      "covers": "runs.observe_all still reads a scheduled run's output",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_all",
+            "repair.build",
+            "repair.read_shared",
+            "repair.read_own",
+            "app.open",
+            "diagnostics.read",
+            "diagnostics.probe",
+            "exports.write",
+            "runs.observe_all"
+          ],
+          "run": "scheduled",
+          "operation": "run.output"
+        }
+      },
+      "expected": {
+        "served": true,
+        "code": null,
+        "capability": null,
+        "output_events": null
+      }
+    },
+    {
+      "name": "history-with-the-grant",
+      "covers": "history.list adds scheduled runs and schedule occurrences, and nothing else",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write",
+            "runs.observe_scheduled"
+          ],
+          "operation": "history.list",
+          "runs": [
+            "own",
+            "scheduled",
+            "other",
+            "verification"
+          ],
+          "occurrences": true
+        }
+      },
+      "expected": {
+        "listed": [
+          "own",
+          "scheduled",
+          "schedule_occurrence"
+        ]
+      }
+    },
+    {
+      "name": "history-without-the-grant",
+      "covers": "history.list without the grant lists the principal's own runs",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write"
+          ],
+          "operation": "history.list",
+          "runs": [
+            "own",
+            "scheduled",
+            "other",
+            "verification"
+          ],
+          "occurrences": true
+        }
+      },
+      "expected": {
+        "listed": [
+          "own"
+        ]
+      }
+    }
+  ]
+}

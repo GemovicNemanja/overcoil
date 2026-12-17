@@ -1,0 +1,55 @@
+[package]
+name = "overcoil-platform-macos"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+overcoil-protocol.workspace = true
+
+# Everything below is macOS code: the Security framework for the peer's code signature, the
+# C library for the audit token and the process's user, LocalAuthentication through objc2 for
+# the presence dialog, and UserNotifications through objc2 for the helper's notifications.
+# None of it is compiled on another platform.
+[target.'cfg(target_os = "macos")'.dependencies]
+libc.workspace = true
+# SecCode, SecStaticCode and SecRequirement: the peer's code signature judged from the kernel's
+# record of the connection. Links the Security framework.
+security-framework = "3.7"
+core-foundation = "0.10"
+# LAContext for the presence assertion. The reply arrives in a block.
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSError", "NSString", "NSObject", "NSBundle", "NSURL", "NSFileManager"] }
+objc2-local-authentication = { version = "0.3", default-features = false, features = ["std", "LAContext", "LAError", "LAPublicDefines", "block2"] }
+block2 = "0.6"
+# UNUserNotificationCenter for the runtime helper's notifications (decision 0009), behind the
+# `notifications` feature, which only the runtime enables. Links the UserNotifications framework;
+# nothing reaches it outside the helper's bundle.
+objc2-user-notifications = { version = "0.3", optional = true, default-features = false, features = ["std", "block2", "bitflags", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationTrigger", "UNUserNotificationCenter"] }
+
+[dev-dependencies]
+overcoil-fixtures.workspace = true
+
+[features]
+# The runtime helper's login item (decision 0004), behind the `background` feature, which only the
+# app enables: only the process whose bundle holds the helper can register it. Links the
+# ServiceManagement framework, which the runtime and the CLI never call.
+background = []
+# The runtime helper's notifications. The app posts none (decision 0009), so its static library,
+# which the shell links, carries neither the module nor the frameworks it needs.
+notifications = ["dep:objc2-user-notifications"]
+# The runtime's file-system events on registered roots, through FSEvents, which only the runtime
+# enables, so the app's static library carries none of the bindings. It links CoreServices, which
+# the runtime and the CLI already link through `notifications`.
+fsevents = []
+# The IOKit power assertion that holds off idle sleep while runs are held, and the reading of a
+# dark wake the scheduler counts as sleep, which only the runtime enables, so the app's static
+# library neither carries them nor links IOKit.
+power = []
+# Launch Services' default handlers and installed applications for Fix with, which only the app
+# enables. Links AppKit and UniformTypeIdentifiers, which the app's shell links anyway.
+handlers = []
+
+[lints]
+workspace = true

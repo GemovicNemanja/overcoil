@@ -1,0 +1,236 @@
+{
+  "bases": {
+    "base-flow": {
+      "input": {"file": "files/base-flow.md"},
+      "revision": "4bab3cea8846b10666da0e8213479dadd2bbea3daf87c1e43ef2156940508171",
+      "canonical": "{\"canonicalization\":2,\"cwd\":null,\"effects\":null,\"env\":null,\"exclusive\":null,\"format\":2,\"id\":\"ac6d5b7f-2a8e-4d4f-b1b2-6e7f8091a2b3\",\"lifetime\":null,\"max_parallel\":1,\"outputs\":null,\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":null,\"ready\":null,\"ready_timeout_seconds\":null,\"risk\":\"low\",\"run\":{\"flow\":{\"steps\":[{\"command\":{\"id\":\"9b5c4a6e-1f7d-4c3e-a0a1-5d6e7f809102\"},\"id\":\"first\",\"inputs\":{\"word\":{\"input\":\"word\"}}},{\"command\":{\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\"},\"id\":\"second\",\"inputs\":{\"word\":{\"from\":\"first\",\"output\":\"/word\"}}}]},\"runner\":\"flow\"},\"success_exit_codes\":null,\"timeout_seconds\":600}",
+      "executable_digest": "4759651ec77872c85ff8c5f9c06759616a5ede375340fcc4da7ca0883f0d91f9",
+      "schema_digest": "2a960846f9d6371a19bdc3c512c0b306cccfff286de7faf851f353d1de02288e"
+    },
+    "base-typed": {
+      "input": {"file": "files/base-2.md"},
+      "revision": "ead8cc35ceb69ba74d79f7d5a0e5aa5357dfb8c326fbabdf6e6a8b670bffc786",
+      "canonical": "{\"canonicalization\":2,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"effects\":\"local\",\"env\":{},\"exclusive\":[],\"format\":2,\"id\":\"9b5c4a6e-1f7d-4c3e-a0a1-5d6e7f809102\",\"lifetime\":\"run\",\"max_parallel\":null,\"outputs\":{\"properties\":{\"word\":{\"maxLength\":64,\"type\":\"string\"}},\"required\":[\"word\"],\"type\":\"object\"},\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"ready\":null,\"ready_timeout_seconds\":null,\"risk\":\"low\",\"run\":{\"runner\":\"bash\",\"source\":\"set -euo pipefail\\njq -n --arg w \\\"$OC_WORD\\\" '{overcoil_result: 3, status: \\\"complete\\\", outputs: {word: $w}}' > \\\"$OC_RESULT\\\"\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "9af4767d0d07b8a58b2b1a0688d2f042ef093ac50326a71884bdbc7b29d76679",
+      "schema_digest": "2a960846f9d6371a19bdc3c512c0b306cccfff286de7faf851f353d1de02288e"
+    },
+    "base-service": {
+      "input": {"file": "files/service-command.md"},
+      "revision": "7dc247eef9c5ca06a007746efc53e3de79c2567a696fb0acaceb4675046ad139",
+      "canonical": "{\"canonicalization\":2,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"effects\":\"local\",\"env\":{},\"exclusive\":[],\"format\":2,\"id\":\"6e2f1d3b-8c4a-4fab-9d7e-2a3b4c5d6e7f\",\"lifetime\":\"service\",\"max_parallel\":null,\"outputs\":null,\"params\":[{\"default\":null,\"kind\":\"directory\",\"must_exist\":true,\"name\":\"folder\",\"sensitive\":false,\"type\":\"path\",\"within\":null},{\"default\":null,\"max\":5190,\"min\":5181,\"name\":\"port\",\"sensitive\":false,\"type\":\"integer\"}],\"profiles\":[],\"ready\":{\"properties\":{\"port\":{\"maximum\":5190,\"minimum\":5181,\"type\":\"integer\"}},\"required\":[\"port\"],\"type\":\"object\"},\"ready_timeout_seconds\":120,\"risk\":\"low\",\"run\":{\"runner\":\"bash\",\"source\":\"set -euo pipefail\\npython3 -m http.server \\\"$OC_PORT\\\" --bind 127.0.0.1 --directory \\\"$OC_FOLDER\\\" > /dev/null 2>&1 &\\nfor _ in $(seq 1 50); do curl -sf \\\"http://127.0.0.1:$OC_PORT/\\\" > /dev/null && break; sleep 0.2; done\\nprintf '{\\\"port\\\":%s}\\\\n' \\\"$OC_PORT\\\" > \\\"$OC_READY\\\"\\nwait\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":86400}",
+      "executable_digest": "1da5645f80c0c5000b6060f0540d6e102eb03e897b4a76aad5e8c7f7c6a274a4",
+      "schema_digest": "e11a507a4fc812683faef80e5daeb73e15b10d43e3b773be4e1071d3ee9e5836"
+    }
+  },
+  "cases": [
+    {
+      "name": "flow-block-restyled",
+      "covers": "reformatting a flow block's YAML, reordering keys and adding comments",
+      "before": "base-flow",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "    command: {id: \"9b5c4a6e-1f7d-4c3e-a0a1-5d6e7f809102\", name: base-typed}\n    inputs: {word: {input: word}}\n", "with": "    # the typed command\n    inputs:\n      word:\n        input: word\n    command:\n      name: base-typed\n      id: \"9b5c4a6e-1f7d-4c3e-a0a1-5d6e7f809102\"\n"}]},
+      "revision": "531f1956dccd99017cf5bce1d82961bb4caf4a8bb5418c724e0507d05fc487b6",
+      "executable_digest": "4759651ec77872c85ff8c5f9c06759616a5ede375340fcc4da7ca0883f0d91f9",
+      "schema_digest": "2a960846f9d6371a19bdc3c512c0b306cccfff286de7faf851f353d1de02288e",
+      "executable_digest_changed": false,
+      "schema_digest_changed": false
+    },
+    {
+      "name": "flow-child-name-hint",
+      "covers": "a child's name hint is left out of the digest",
+      "before": "base-flow",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "name: base-command}", "with": "name: renamed-command}"}]},
+      "revision": "e019c6caa9f71975424009defb0016cf5f48550828a46dd23617f23de7bf7599",
+      "executable_digest": "4759651ec77872c85ff8c5f9c06759616a5ede375340fcc4da7ca0883f0d91f9",
+      "schema_digest": "2a960846f9d6371a19bdc3c512c0b306cccfff286de7faf851f353d1de02288e",
+      "executable_digest_changed": false,
+      "schema_digest_changed": false
+    },
+    {
+      "name": "flow-block-default-written",
+      "covers": "a flow block is taken as written, so writing a default changes the digest",
+      "before": "base-flow",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "  - id: second\n", "with": "  - id: second\n    on_failure: stop\n"}]},
+      "revision": "1fd996376f7b5818d70c433429ffdcecab8c05c1b34abb88cd508f187f440e10",
+      "canonical": "{\"canonicalization\":2,\"cwd\":null,\"effects\":null,\"env\":null,\"exclusive\":null,\"format\":2,\"id\":\"ac6d5b7f-2a8e-4d4f-b1b2-6e7f8091a2b3\",\"lifetime\":null,\"max_parallel\":1,\"outputs\":null,\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":null,\"ready\":null,\"ready_timeout_seconds\":null,\"risk\":\"low\",\"run\":{\"flow\":{\"steps\":[{\"command\":{\"id\":\"9b5c4a6e-1f7d-4c3e-a0a1-5d6e7f809102\"},\"id\":\"first\",\"inputs\":{\"word\":{\"input\":\"word\"}}},{\"command\":{\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\"},\"id\":\"second\",\"inputs\":{\"word\":{\"from\":\"first\",\"output\":\"/word\"}},\"on_failure\":\"stop\"}]},\"runner\":\"flow\"},\"success_exit_codes\":null,\"timeout_seconds\":600}",
+      "executable_digest": "4fc9f6d3fc12e057ad38f08d4877865242dd011e2a755816c39bdcae26843d42",
+      "schema_digest": "2a960846f9d6371a19bdc3c512c0b306cccfff286de7faf851f353d1de02288e",
+      "executable_digest_changed": true,
+      "schema_digest_changed": false
+    },
+    {
+      "name": "flow-step-added",
+      "covers": "adding a step",
+      "before": "base-flow",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "```\n", "with": "  - {id: third, command: {id: \"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\"}, inputs: {word: bye}}\n```\n"}]},
+      "revision": "1b0b8aa31023d13ebfb05291296105ca3e5dfba40399ce6cc31e3d2606c2f93a",
+      "canonical": "{\"canonicalization\":2,\"cwd\":null,\"effects\":null,\"env\":null,\"exclusive\":null,\"format\":2,\"id\":\"ac6d5b7f-2a8e-4d4f-b1b2-6e7f8091a2b3\",\"lifetime\":null,\"max_parallel\":1,\"outputs\":null,\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":null,\"ready\":null,\"ready_timeout_seconds\":null,\"risk\":\"low\",\"run\":{\"flow\":{\"steps\":[{\"command\":{\"id\":\"9b5c4a6e-1f7d-4c3e-a0a1-5d6e7f809102\"},\"id\":\"first\",\"inputs\":{\"word\":{\"input\":\"word\"}}},{\"command\":{\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\"},\"id\":\"second\",\"inputs\":{\"word\":{\"from\":\"first\",\"output\":\"/word\"}}},{\"command\":{\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\"},\"id\":\"third\",\"inputs\":{\"word\":\"bye\"}}]},\"runner\":\"flow\"},\"success_exit_codes\":null,\"timeout_seconds\":600}",
+      "executable_digest": "1232a1a44322feb24a17564ac37bf208f8fb759149373fc9ad1de52a114fd6a0",
+      "schema_digest": "2a960846f9d6371a19bdc3c512c0b306cccfff286de7faf851f353d1de02288e",
+      "executable_digest_changed": true,
+      "schema_digest_changed": false
+    },
+    {
+      "name": "flow-frontmatter-default-written",
+      "covers": "a frontmatter default written or left out",
+      "before": "base-flow",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "timeout_seconds: 600\n", "with": "timeout_seconds: 600\nmax_parallel: 1\n"}]},
+      "revision": "d011e981ae014c23b8fed11981bc2dd0d04688b2ecdda4c69ec52023071f4fa5",
+      "executable_digest": "4759651ec77872c85ff8c5f9c06759616a5ede375340fcc4da7ca0883f0d91f9",
+      "schema_digest": "2a960846f9d6371a19bdc3c512c0b306cccfff286de7faf851f353d1de02288e",
+      "executable_digest_changed": false,
+      "schema_digest_changed": false
+    },
+    {
+      "name": "flow-max-parallel",
+      "covers": "max_parallel is behavior",
+      "before": "base-flow",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "timeout_seconds: 600\n", "with": "timeout_seconds: 600\nmax_parallel: 2\n"}]},
+      "revision": "87c1f91ab3c430445dfe09c7ceb013e0ea27ec75008acb577aca1b588c1ec7ab",
+      "canonical": "{\"canonicalization\":2,\"cwd\":null,\"effects\":null,\"env\":null,\"exclusive\":null,\"format\":2,\"id\":\"ac6d5b7f-2a8e-4d4f-b1b2-6e7f8091a2b3\",\"lifetime\":null,\"max_parallel\":2,\"outputs\":null,\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":null,\"ready\":null,\"ready_timeout_seconds\":null,\"risk\":\"low\",\"run\":{\"flow\":{\"steps\":[{\"command\":{\"id\":\"9b5c4a6e-1f7d-4c3e-a0a1-5d6e7f809102\"},\"id\":\"first\",\"inputs\":{\"word\":{\"input\":\"word\"}}},{\"command\":{\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\"},\"id\":\"second\",\"inputs\":{\"word\":{\"from\":\"first\",\"output\":\"/word\"}}}]},\"runner\":\"flow\"},\"success_exit_codes\":null,\"timeout_seconds\":600}",
+      "executable_digest": "0429c277b12a446ca91ce56462d126cec9f26b81194b677d547de5694236bd09",
+      "schema_digest": "2a960846f9d6371a19bdc3c512c0b306cccfff286de7faf851f353d1de02288e",
+      "executable_digest_changed": true,
+      "schema_digest_changed": false
+    },
+    {
+      "name": "version-2-defaults-written",
+      "covers": "effects, exclusive and lifetime written at their defaults",
+      "before": "base-typed",
+      "input": {"base": "files/base-2.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\neffects: local\nexclusive: []\nlifetime: run\n"}]},
+      "revision": "a141578d030ae72c59081926d0d00699776bb832704f4c91b6be641d4642d74b",
+      "executable_digest": "9af4767d0d07b8a58b2b1a0688d2f042ef093ac50326a71884bdbc7b29d76679",
+      "schema_digest": "2a960846f9d6371a19bdc3c512c0b306cccfff286de7faf851f353d1de02288e",
+      "executable_digest_changed": false,
+      "schema_digest_changed": false
+    },
+    {
+      "name": "value-schema-bound-added",
+      "covers": "a value schema is taken as written, so an implied bound changes the digest",
+      "before": "base-typed",
+      "input": {"base": "files/base-2.md", "edits": [{"replace": "{type: string, maxLength: 64}", "with": "{type: string, minLength: 0, maxLength: 64}"}]},
+      "revision": "6491216b42316f7e6e1bfb08971ad5f93d2e5398e2774e1bda4c82c95e9d5fc0",
+      "canonical": "{\"canonicalization\":2,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"effects\":\"local\",\"env\":{},\"exclusive\":[],\"format\":2,\"id\":\"9b5c4a6e-1f7d-4c3e-a0a1-5d6e7f809102\",\"lifetime\":\"run\",\"max_parallel\":null,\"outputs\":{\"properties\":{\"word\":{\"maxLength\":64,\"minLength\":0,\"type\":\"string\"}},\"required\":[\"word\"],\"type\":\"object\"},\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"ready\":null,\"ready_timeout_seconds\":null,\"risk\":\"low\",\"run\":{\"runner\":\"bash\",\"source\":\"set -euo pipefail\\njq -n --arg w \\\"$OC_WORD\\\" '{overcoil_result: 3, status: \\\"complete\\\", outputs: {word: $w}}' > \\\"$OC_RESULT\\\"\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "e10d9841fca44110c25cacec1b6e17940484595e2c0d053d7b2ff9097f55e9c5",
+      "schema_digest": "2a960846f9d6371a19bdc3c512c0b306cccfff286de7faf851f353d1de02288e",
+      "executable_digest_changed": true,
+      "schema_digest_changed": false
+    },
+    {
+      "name": "exclusive-name-added",
+      "covers": "exclusive is behavior",
+      "before": "base-typed",
+      "input": {"base": "files/base-2.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nexclusive: [one_at_a_time]\n"}]},
+      "revision": "1cfddf65cdf5fb9a8efa7dc2e7819e7b5c8044fbdde2147a9f1b43967c83c2c8",
+      "canonical": "{\"canonicalization\":2,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"effects\":\"local\",\"env\":{},\"exclusive\":[\"one_at_a_time\"],\"format\":2,\"id\":\"9b5c4a6e-1f7d-4c3e-a0a1-5d6e7f809102\",\"lifetime\":\"run\",\"max_parallel\":null,\"outputs\":{\"properties\":{\"word\":{\"maxLength\":64,\"type\":\"string\"}},\"required\":[\"word\"],\"type\":\"object\"},\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"ready\":null,\"ready_timeout_seconds\":null,\"risk\":\"low\",\"run\":{\"runner\":\"bash\",\"source\":\"set -euo pipefail\\njq -n --arg w \\\"$OC_WORD\\\" '{overcoil_result: 3, status: \\\"complete\\\", outputs: {word: $w}}' > \\\"$OC_RESULT\\\"\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "c9b0b2840555e04847e9a0f9a0c1d870b426ae73750bc4dd68813b0a7ecedee1",
+      "schema_digest": "2a960846f9d6371a19bdc3c512c0b306cccfff286de7faf851f353d1de02288e",
+      "executable_digest_changed": true,
+      "schema_digest_changed": false
+    },
+    {
+      "name": "json-parameter-added",
+      "covers": "a json parameter changes both digests",
+      "before": "base-typed",
+      "input": {"base": "files/base-2.md", "edits": [{"replace": "    default: hello\n", "with": "    default: hello\n  - {name: items, type: json, default: [], schema: {type: array, maxItems: 4, items: {type: string}}}\n"}]},
+      "revision": "faf2b907d75881e28736d2dc56666e7f04f611ef3ddd18a2e05e6863b8c1a712",
+      "canonical": "{\"canonicalization\":2,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"effects\":\"local\",\"env\":{},\"exclusive\":[],\"format\":2,\"id\":\"9b5c4a6e-1f7d-4c3e-a0a1-5d6e7f809102\",\"lifetime\":\"run\",\"max_parallel\":null,\"outputs\":{\"properties\":{\"word\":{\"maxLength\":64,\"type\":\"string\"}},\"required\":[\"word\"],\"type\":\"object\"},\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"},{\"default\":[],\"name\":\"items\",\"schema\":{\"items\":{\"type\":\"string\"},\"maxItems\":4,\"type\":\"array\"},\"sensitive\":false,\"type\":\"json\"}],\"profiles\":[],\"ready\":null,\"ready_timeout_seconds\":null,\"risk\":\"low\",\"run\":{\"runner\":\"bash\",\"source\":\"set -euo pipefail\\njq -n --arg w \\\"$OC_WORD\\\" '{overcoil_result: 3, status: \\\"complete\\\", outputs: {word: $w}}' > \\\"$OC_RESULT\\\"\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "ce13768fe2a2eba36a09cb72f640ee4e85c2f64a019d49b322ac2827789e857f",
+      "schema_digest": "e78ff20401e8dd917a50fb2bc85a7586ca8f4d2e5eb2ac698ab41adad608be29",
+      "executable_digest_changed": true,
+      "schema_digest_changed": true
+    },
+    {
+      "name": "json-schema-changed",
+      "covers": "a json parameter's schema is part of its declaration",
+      "before": "base-typed",
+      "input": {"base": "files/base-2.md", "edits": [{"replace": "    default: hello\n", "with": "    default: hello\n  - {name: items, type: json, default: [], schema: {type: array, maxItems: 5, items: {type: string}}}\n"}]},
+      "revision": "ffacabded1040de0a934cb6c9cba7a303161b19cd99c11e3f59827741c4a3d40",
+      "canonical": "{\"canonicalization\":2,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"effects\":\"local\",\"env\":{},\"exclusive\":[],\"format\":2,\"id\":\"9b5c4a6e-1f7d-4c3e-a0a1-5d6e7f809102\",\"lifetime\":\"run\",\"max_parallel\":null,\"outputs\":{\"properties\":{\"word\":{\"maxLength\":64,\"type\":\"string\"}},\"required\":[\"word\"],\"type\":\"object\"},\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"},{\"default\":[],\"name\":\"items\",\"schema\":{\"items\":{\"type\":\"string\"},\"maxItems\":5,\"type\":\"array\"},\"sensitive\":false,\"type\":\"json\"}],\"profiles\":[],\"ready\":null,\"ready_timeout_seconds\":null,\"risk\":\"low\",\"run\":{\"runner\":\"bash\",\"source\":\"set -euo pipefail\\njq -n --arg w \\\"$OC_WORD\\\" '{overcoil_result: 3, status: \\\"complete\\\", outputs: {word: $w}}' > \\\"$OC_RESULT\\\"\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "66ac2aca2e748e6571f24cb16af7506dee87c16fdcbb8e94f15470760339602f",
+      "schema_digest": "56b4b7772d84f5d110d15a37109d642d875b070cceda00c5b81e759e3c33de2f",
+      "executable_digest_changed": true,
+      "schema_digest_changed": true
+    },
+    {
+      "name": "service-stop-grace-default-written",
+      "covers": "a service's stop_grace_seconds written at its default leaves the canonical form without the member",
+      "before": "base-service",
+      "input": {"base": "files/service-command.md", "edits": [{"replace": "ready_timeout_seconds: 120\n", "with": "ready_timeout_seconds: 120\nstop_grace_seconds: 2\n"}]},
+      "revision": "4e62025a8a154d9b3c83c249f0a4bd98d2fc1e918a3a6361d78275bc317dc5c2",
+      "executable_digest": "1da5645f80c0c5000b6060f0540d6e102eb03e897b4a76aad5e8c7f7c6a274a4",
+      "schema_digest": "e11a507a4fc812683faef80e5daeb73e15b10d43e3b773be4e1071d3ee9e5836",
+      "executable_digest_changed": false,
+      "schema_digest_changed": false
+    },
+    {
+      "name": "service-stop-grace",
+      "covers": "a service's stop_grace_seconds above its default is behavior and a member of the canonical form",
+      "before": "base-service",
+      "input": {"base": "files/service-command.md", "edits": [{"replace": "ready_timeout_seconds: 120\n", "with": "ready_timeout_seconds: 120\nstop_grace_seconds: 60\n"}]},
+      "revision": "d0f6ac11354b7a3e1773f39cb1a5251c636d0d420a7c87726df10cc3b95b653e",
+      "canonical": "{\"canonicalization\":2,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"effects\":\"local\",\"env\":{},\"exclusive\":[],\"format\":2,\"id\":\"6e2f1d3b-8c4a-4fab-9d7e-2a3b4c5d6e7f\",\"lifetime\":\"service\",\"max_parallel\":null,\"outputs\":null,\"params\":[{\"default\":null,\"kind\":\"directory\",\"must_exist\":true,\"name\":\"folder\",\"sensitive\":false,\"type\":\"path\",\"within\":null},{\"default\":null,\"max\":5190,\"min\":5181,\"name\":\"port\",\"sensitive\":false,\"type\":\"integer\"}],\"profiles\":[],\"ready\":{\"properties\":{\"port\":{\"maximum\":5190,\"minimum\":5181,\"type\":\"integer\"}},\"required\":[\"port\"],\"type\":\"object\"},\"ready_timeout_seconds\":120,\"risk\":\"low\",\"run\":{\"runner\":\"bash\",\"source\":\"set -euo pipefail\\npython3 -m http.server \\\"$OC_PORT\\\" --bind 127.0.0.1 --directory \\\"$OC_FOLDER\\\" > /dev/null 2>&1 &\\nfor _ in $(seq 1 50); do curl -sf \\\"http://127.0.0.1:$OC_PORT/\\\" > /dev/null && break; sleep 0.2; done\\nprintf '{\\\"port\\\":%s}\\\\n' \\\"$OC_PORT\\\" > \\\"$OC_READY\\\"\\nwait\\n\"},\"stop_grace_seconds\":60,\"success_exit_codes\":[0],\"timeout_seconds\":86400}",
+      "executable_digest": "278da667f9728b30a7cc0e726dbbc03189dbe05873ba866546f3774a683d6750",
+      "schema_digest": "e11a507a4fc812683faef80e5daeb73e15b10d43e3b773be4e1071d3ee9e5836",
+      "executable_digest_changed": true,
+      "schema_digest_changed": false
+    },
+    {
+      "name": "run-touch-id-version-2",
+      "covers": "run: touch_id with risk low is behavior and the canonical member run_setting in version 2",
+      "before": "base-typed",
+      "input": {"base": "files/base-2.md", "edits": [{"replace": "risk: low\n", "with": "risk: low\nrun: touch_id\n"}]},
+      "revision": "28adde39062e8c94161d41c032c54d364a14ab0dda83ebc9082a9a013ea40e4f",
+      "canonical": "{\"canonicalization\":2,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"effects\":\"local\",\"env\":{},\"exclusive\":[],\"format\":2,\"id\":\"9b5c4a6e-1f7d-4c3e-a0a1-5d6e7f809102\",\"lifetime\":\"run\",\"max_parallel\":null,\"outputs\":{\"properties\":{\"word\":{\"maxLength\":64,\"type\":\"string\"}},\"required\":[\"word\"],\"type\":\"object\"},\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"ready\":null,\"ready_timeout_seconds\":null,\"risk\":\"low\",\"run\":{\"runner\":\"bash\",\"source\":\"set -euo pipefail\\njq -n --arg w \\\"$OC_WORD\\\" '{overcoil_result: 3, status: \\\"complete\\\", outputs: {word: $w}}' > \\\"$OC_RESULT\\\"\\n\"},\"run_setting\":\"touch_id\",\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "da78df423bbb9e8b058d8edc04cefb579d4e9b8ed0daee85c2621cc8120ce135",
+      "schema_digest": "2a960846f9d6371a19bdc3c512c0b306cccfff286de7faf851f353d1de02288e",
+      "executable_digest_changed": true,
+      "schema_digest_changed": false
+    },
+    {
+      "name": "flow-run-default-written",
+      "covers": "a flow's run written at its default leaves the canonical form",
+      "before": "base-flow",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "risk: low\n", "with": "risk: low\nrun: automatic\n"}]},
+      "revision": "7835325d13fd27d56fc65cbcbea5b178eff706893832b807030a83e91f363dc8",
+      "executable_digest": "4759651ec77872c85ff8c5f9c06759616a5ede375340fcc4da7ca0883f0d91f9",
+      "schema_digest": "2a960846f9d6371a19bdc3c512c0b306cccfff286de7faf851f353d1de02288e",
+      "executable_digest_changed": false,
+      "schema_digest_changed": false
+    },
+    {
+      "name": "schedule-version-2",
+      "covers": "a version 2 work command's schedule is the canonical member schedule, every member as written",
+      "before": "base-typed",
+      "input": {"base": "files/base-2.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nschedule:\n  - timing: {kind: weekly, days: [monday, friday], times: [\"08:15\"], time_zone: UTC}\n    inputs: {word: hi}\n    missed: {policy: run_latest, max_lateness_seconds: 900}\n    overlap: skip_quietly\n"}]},
+      "revision": "2f2ee425072fcfac941a982247efa7990fb34ce0f3a1e762621b6214896ff0ab",
+      "canonical": "{\"canonicalization\":2,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"effects\":\"local\",\"env\":{},\"exclusive\":[],\"format\":2,\"id\":\"9b5c4a6e-1f7d-4c3e-a0a1-5d6e7f809102\",\"lifetime\":\"run\",\"max_parallel\":null,\"outputs\":{\"properties\":{\"word\":{\"maxLength\":64,\"type\":\"string\"}},\"required\":[\"word\"],\"type\":\"object\"},\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"ready\":null,\"ready_timeout_seconds\":null,\"risk\":\"low\",\"run\":{\"runner\":\"bash\",\"source\":\"set -euo pipefail\\njq -n --arg w \\\"$OC_WORD\\\" '{overcoil_result: 3, status: \\\"complete\\\", outputs: {word: $w}}' > \\\"$OC_RESULT\\\"\\n\"},\"schedule\":[{\"inputs\":{\"word\":\"hi\"},\"missed\":{\"max_lateness_seconds\":900,\"policy\":\"run_latest\"},\"overlap\":\"skip_quietly\",\"timing\":{\"days\":[\"monday\",\"friday\"],\"kind\":\"weekly\",\"time_zone\":\"UTC\",\"times\":[\"08:15\"]}}],\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "35703406b796ec04d53d1d09d9b5b4d1765a20fa7274ef40095b0680a32538bb",
+      "schema_digest": "2a960846f9d6371a19bdc3c512c0b306cccfff286de7faf851f353d1de02288e",
+      "executable_digest_changed": true,
+      "schema_digest_changed": false
+    },
+    {
+      "name": "flow-schedule",
+      "covers": "a flow takes a schedule, and its canonical form holds it",
+      "before": "base-flow",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "timeout_seconds: 600\n", "with": "timeout_seconds: 600\nschedule:\n  - timing: {kind: interval, anchor: \"2026-11-24T08:00:00Z\", every_seconds: 3600}\n"}]},
+      "revision": "554c4d24f452a35694ed21df2a37fd70ddabb7957b989f923024fa25270bbb42",
+      "canonical": "{\"canonicalization\":2,\"cwd\":null,\"effects\":null,\"env\":null,\"exclusive\":null,\"format\":2,\"id\":\"ac6d5b7f-2a8e-4d4f-b1b2-6e7f8091a2b3\",\"lifetime\":null,\"max_parallel\":1,\"outputs\":null,\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":null,\"ready\":null,\"ready_timeout_seconds\":null,\"risk\":\"low\",\"run\":{\"flow\":{\"steps\":[{\"command\":{\"id\":\"9b5c4a6e-1f7d-4c3e-a0a1-5d6e7f809102\"},\"id\":\"first\",\"inputs\":{\"word\":{\"input\":\"word\"}}},{\"command\":{\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\"},\"id\":\"second\",\"inputs\":{\"word\":{\"from\":\"first\",\"output\":\"/word\"}}}]},\"runner\":\"flow\"},\"schedule\":[{\"inputs\":{},\"missed\":{\"policy\":\"skip\"},\"overlap\":\"block\",\"timing\":{\"anchor\":\"2026-11-24T08:00:00Z\",\"every_seconds\":3600,\"kind\":\"interval\"}}],\"success_exit_codes\":null,\"timeout_seconds\":600}",
+      "executable_digest": "03d3d5a808370256a373fdab8bc066335430cddd7ca07ff05ad23e64ef0d6a3b",
+      "schema_digest": "2a960846f9d6371a19bdc3c512c0b306cccfff286de7faf851f353d1de02288e",
+      "executable_digest_changed": true,
+      "schema_digest_changed": false
+    },
+    {
+      "name": "flow-buttons",
+      "covers": "a flow takes buttons, outside the version 2 executable digest",
+      "before": "base-flow",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "timeout_seconds: 600\n", "with": "timeout_seconds: 600\nbuttons: [stream_deck]\n"}]},
+      "revision": "b54c1efe612bd0bb92c1a0fb063c534924e03cae8f8045ec0ab00a168c26ca55",
+      "executable_digest": "4759651ec77872c85ff8c5f9c06759616a5ede375340fcc4da7ca0883f0d91f9",
+      "schema_digest": "2a960846f9d6371a19bdc3c512c0b306cccfff286de7faf851f353d1de02288e",
+      "executable_digest_changed": false,
+      "schema_digest_changed": false
+    }
+  ]
+}

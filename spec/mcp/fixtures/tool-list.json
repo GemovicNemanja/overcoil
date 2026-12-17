@@ -1,0 +1,182 @@
+{
+  "tool_surface": 1,
+  "cases": [
+    {
+      "name": "greeted-session-before-enrollment",
+      "covers": "a session that has not authenticated offers only what it may call, plus the tools that need no operation",
+      "input": {
+        "json": {
+          "operations": [
+            "session.authenticate",
+            "client.enroll.begin",
+            "client.enroll.status",
+            "runtime.status"
+          ]
+        }
+      },
+      "expected": {
+        "tools": [
+          "client_enroll_status",
+          "command_validate",
+          "guidance_get",
+          "runtime_status"
+        ],
+        "next_cursor": null
+      }
+    },
+    {
+      "name": "every-operation",
+      "covers": "a session that may call every operation offers every tool, and the internal operations still have none",
+      "input": {
+        "json": {
+          "operations": [
+            "app.open",
+            "artifact.list",
+            "artifact.read",
+            "client.enroll.begin",
+            "client.enroll.status",
+            "client.list",
+            "command.dependents",
+            "command.graph",
+            "command.list",
+            "command.revisions",
+            "command.show",
+            "command.source",
+            "doctor.probe",
+            "doctor.report",
+            "events.watch",
+            "example.list",
+            "example.put",
+            "example.remove",
+            "export.raycast",
+            "export.status",
+            "history.list",
+            "key.record",
+            "log.read",
+            "offer.list",
+            "problem.list",
+            "problem.show",
+            "profile.delete",
+            "profile.list",
+            "profile.save",
+            "profile.show",
+            "proposal.adopt",
+            "proposal.archive",
+            "proposal.create",
+            "proposal.update",
+            "repair.build",
+            "repair.get",
+            "request.create",
+            "request.status",
+            "result.get",
+            "retention.show",
+            "root.list",
+            "run.cancel",
+            "run.output",
+            "run.preview",
+            "run.request",
+            "run.status",
+            "run.steps",
+            "run.watch",
+            "runtime.status",
+            "schedule.list",
+            "schedule.show",
+            "secret.add", "secret.import", "secret.list",
+            "session.authenticate",
+            "session.hello",
+            "state.list",
+            "state.read",
+            "subscription.cancel",
+            "verify.request",
+            "verify.status"
+          ]
+        }
+      },
+      "expected": {
+        "tools": [
+          "app_open",
+          "artifact_list",
+          "artifact_read",
+          "client_enroll_status",
+          "client_list",
+          "command_dependents",
+          "command_graph",
+          "command_list",
+          "command_revisions",
+          "command_show",
+          "command_source",
+          "command_validate",
+          "doctor_probe",
+          "doctor_report",
+          "example_list",
+          "example_put",
+          "example_remove",
+          "export_raycast",
+          "export_status",
+          "guidance_get",
+          "history_list",
+          "log_read",
+          "offer_list",
+          "problem_list",
+          "problem_show",
+          "profile_delete",
+          "profile_list",
+          "profile_save",
+          "profile_show",
+          "proposal_adopt",
+          "proposal_archive",
+          "proposal_create",
+          "proposal_update",
+          "repair_build",
+          "repair_get",
+          "request_create",
+          "request_status",
+          "result_get",
+          "retention_show",
+          "root_list",
+          "run_cancel",
+          "run_output",
+          "run_preview",
+          "run_request",
+          "run_status",
+          "run_steps",
+          "runtime_status",
+          "schedule_list",
+          "schedule_show",
+          "secret_import", "secret_list",
+          "state_list",
+          "state_read",
+          "verify_request",
+          "verify_status"
+        ],
+        "next_cursor": null
+      }
+    },
+    {
+      "name": "operation-the-registry-does-not-know",
+      "covers": "an operation a newer runtime added, which the registry does not know, adds no tool",
+      "input": {
+        "json": {
+          "operations": [
+            "command.list",
+            "command.show",
+            "run.request",
+            "run.status",
+            "future.operation"
+          ]
+        }
+      },
+      "expected": {
+        "tools": [
+          "command_list",
+          "command_show",
+          "command_validate",
+          "guidance_get",
+          "run_request",
+          "run_status"
+        ],
+        "next_cursor": null
+      }
+    }
+  ]
+}

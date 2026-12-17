@@ -1,0 +1,66 @@
+[package]
+name = "overcoil-cli"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "overcoil"
+path = "src/bin/overcoil.rs"
+
+# The authoring evaluation harness behind `make eval` (spec/testing/authoring-eval.md). It is
+# never bundled, and nothing in `make check` or CI starts the agent it drives.
+[[bin]]
+name = "overcoil-eval"
+path = "src/bin/overcoil-eval.rs"
+
+[dependencies]
+overcoil-format.workspace = true
+# `check` composes a version 2 flow with the files given beside it through the catalogue's pure
+# composition check, which reads declarations alone; nothing here scans a root.
+overcoil-catalogue.workspace = true
+# `check` adds the environment area's findings, which the engine computes from the file's bytes
+# and its embedded registries; `doctor` renders the findings the engine's probes feed.
+overcoil-engine.workspace = true
+overcoil-protocol.workspace = true
+# `mcp` serves the tool surface the integrations crate derives from the protocol's shapes.
+overcoil-integrations.workspace = true
+# `serve` runs the runtime in this process, and the client reuses the runtime's pure helpers: the
+# session proof, base64, the support paths, the diagnostic spans and the user lookup behind its
+# platform module. The offline commands never call into it at run time.
+overcoil-runtime.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# The authoring evaluation matches its tasks' and unsafe rules' patterns, which use word
+# boundaries, character classes and case-insensitive matching the format's pattern engine
+# refuses; `\s`, `\b` and `(?i)` need the crate's Unicode class and case tables, which are data,
+# with no build script.
+regex = { workspace = true, features = ["unicode-perl", "unicode-case"] }
+# The client speaks to the runtime over a Unix socket with a handshake timeout, and a waiting
+# `run` polls the runtime while it listens for an interrupt.
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "net", "io-util", "time", "signal", "macros"] }
+
+[dev-dependencies]
+overcoil-fixtures.workspace = true
+# The integration tests admit a fixture command the way the runtime's own tests do, through the
+# store's API with an in-memory keychain, before running the CLI against a runtime in this process. The
+# end-to-end test admits one the way the app does instead, through the approval-channel client,
+# so the loop from proposal to result runs through the channel that owns human decisions.
+overcoil-store.workspace = true
+overcoil-app.workspace = true
+
+# The signed end-to-end test on macOS gives the runtime a keychain file of its own, so no test
+# writes the login keychain.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+overcoil-platform-macos.workspace = true
+
+[lints]
+workspace = true
+
+# Named after the crate rather than its tests/it directory: every crate's executable would
+# otherwise be called `it`, and a tool that prunes target/ by executable name takes
+# same-named executables for older builds of one (ENGINEERING.md §6).
+[[test]]
+name = "cli"
+path = "tests/it/main.rs"

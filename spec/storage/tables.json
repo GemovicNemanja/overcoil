@@ -1,0 +1,486 @@
+{
+  "store_schema": 27,
+  "categories": {
+    "authoritative": "The only source of a fact that grants or withholds something. Losing or altering it fails closed.",
+    "evidence": "A record of something that happened. Not reconstructible from files; its rows are never deleted, and only its payload columns follow retention.",
+    "configuration": "A human-owned setting the chain does not carry. Changed only through the app.",
+    "rebuildable": "A cache of what the registered roots hold. Rebuilding it changes no approval.",
+    "transient": "Bookkeeping with a lifetime of its own. Rows are removed when that lifetime ends."
+  },
+  "tables": [
+    {
+      "table": "schema_migrations",
+      "owner": "store",
+      "area": "storage",
+      "category": "evidence",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {}
+    },
+    {
+      "table": "policy_chains",
+      "owner": "store",
+      "area": "policy",
+      "category": "authoritative",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {}
+    },
+    {
+      "table": "policy_records",
+      "owner": "store",
+      "area": "policy",
+      "category": "authoritative",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {
+        "record_json": "urn:overcoil:spec:policy:record:1#/$defs/record"
+      }
+    },
+    {
+      "table": "presence_challenges",
+      "owner": "store",
+      "area": "policy",
+      "category": "transient",
+      "pruned": "rows",
+      "payload_columns": [],
+      "json_columns": {}
+    },
+    {
+      "table": "principals",
+      "owner": "runtime",
+      "area": "protocol",
+      "category": "configuration",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {
+        "claimed_info_json": "urn:overcoil:spec:protocol:operations:1#/$defs/operations/client.enroll.begin/params/properties/claimed_info"
+      }
+    },
+    {
+      "table": "enrollments",
+      "owner": "runtime",
+      "area": "protocol",
+      "category": "evidence",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {
+        "proposed_json": "urn:overcoil:spec:protocol:operations:1#/$defs/principal"
+      }
+    },
+    {
+      "table": "client_requests",
+      "owner": "runtime",
+      "area": "protocol",
+      "category": "evidence",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {
+        "decision_json": "urn:overcoil:spec:protocol:operations:1#/$defs/client_request_decision, the decision member for the row's kind",
+        "failures_json": "an array of urn:overcoil:spec:policy:decisions:1#/$defs/secret_import_failure, for a decided secret_import, or NULL"
+      }
+    },
+    {
+      "table": "request_dedup",
+      "owner": "runtime",
+      "area": "protocol",
+      "category": "transient",
+      "pruned": "rows",
+      "payload_columns": [],
+      "json_columns": {
+        "result_json": "urn:overcoil:spec:protocol:operations:1, the result of the row's op",
+        "error_json": "urn:overcoil:spec:protocol:envelope:1#/$defs/error"
+      }
+    },
+    {
+      "table": "catalogue_entries",
+      "owner": "catalogue",
+      "area": null,
+      "category": "rebuildable",
+      "pruned": "rows",
+      "payload_columns": [],
+      "json_columns": {
+        "tags_json": "spec/format/frontmatter.schema.json#/properties/tags",
+        "diagnostics_json": "spec/format/diagnostic.schema.json for a version 1 file and spec/format/diagnostic-2.schema.json for a version 2 file, as an array"
+      }
+    },
+    {
+      "table": "command_revisions",
+      "owner": "catalogue",
+      "area": "format",
+      "category": "evidence",
+      "pruned": "payload",
+      "payload_columns": [
+        "source"
+      ],
+      "json_columns": {}
+    },
+    {
+      "table": "tombstones",
+      "owner": "catalogue",
+      "area": null,
+      "category": "evidence",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {}
+    },
+    {
+      "table": "review_notes",
+      "owner": "runtime",
+      "area": "policy",
+      "category": "evidence",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {}
+    },
+    {
+      "table": "settings",
+      "owner": "runtime",
+      "area": "storage",
+      "category": "configuration",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {}
+    },
+    {
+      "table": "command_settings",
+      "owner": "runtime",
+      "area": "storage",
+      "category": "configuration",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {}
+    },
+    {
+      "table": "routine_state",
+      "owner": "runtime",
+      "area": "results",
+      "category": "rebuildable",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {}
+    },
+    {
+      "table": "workspaces",
+      "owner": "runtime",
+      "area": "environment",
+      "category": "configuration",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {}
+    },
+    {
+      "table": "output_folders",
+      "owner": "runtime",
+      "area": "results",
+      "category": "configuration",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {}
+    },
+    {
+      "table": "profiles",
+      "owner": "runtime",
+      "area": "environment",
+      "category": "configuration",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {}
+    },
+    {
+      "table": "profile_revisions",
+      "owner": "runtime",
+      "area": "environment",
+      "category": "evidence",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {
+        "definition_json": "urn:overcoil:spec:environment:profile:1"
+      }
+    },
+    {
+      "table": "secret_slots",
+      "owner": "runtime",
+      "area": "policy",
+      "category": "configuration",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {}
+    },
+    {
+      "table": "runs",
+      "owner": "runtime",
+      "area": "protocol",
+      "category": "evidence",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {
+        "inputs_json": "urn:overcoil:spec:protocol:operations:1#/$defs/bound_inputs",
+        "rejection_json": "urn:overcoil:spec:protocol:envelope:1#/$defs/error",
+        "accepted_exit_codes_json": "urn:overcoil:spec:protocol:operations:1#/$defs/run/properties/accepted_exit_codes"
+      }
+    },
+    {
+      "table": "confirmations",
+      "owner": "runtime",
+      "area": "policy",
+      "category": "evidence",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {
+        "target_json": "urn:overcoil:spec:policy:record:1#/$defs/target"
+      }
+    },
+    {
+      "table": "dispatch_records",
+      "owner": "runtime",
+      "area": "policy",
+      "category": "evidence",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {
+        "basis_json": "urn:overcoil:spec:policy:invocation:1#/$defs/basis",
+        "invocation_json": "urn:overcoil:spec:policy:invocation:1#/$defs/prepared_invocation"
+      }
+    },
+    {
+      "table": "output_chunks",
+      "owner": "engine",
+      "area": "protocol",
+      "category": "evidence",
+      "pruned": "rows",
+      "payload_columns": [
+        "data"
+      ],
+      "json_columns": {}
+    },
+    {
+      "table": "run_results",
+      "owner": "engine",
+      "area": "results",
+      "category": "evidence",
+      "pruned": "payload",
+      "payload_columns": [
+        "result_json"
+      ],
+      "json_columns": {
+        "result_json": "urn:overcoil:spec:results:result:1#/$defs/normalized, urn:overcoil:spec:results:result:2#/$defs/normalized or urn:overcoil:spec:results:result:3#/$defs/normalized, as the file's version, or JSON null for a missing or invalid file; urn:overcoil:spec:results:flow-result:1 for a flow's run",
+        "diagnostics_json": "urn:overcoil:spec:results:diagnostic:2, as an array"
+      }
+    },
+    {
+      "table": "artifacts",
+      "owner": "engine",
+      "area": "results",
+      "category": "evidence",
+      "pruned": "payload",
+      "payload_columns": [],
+      "json_columns": {}
+    },
+    {
+      "table": "verifications",
+      "owner": "runtime",
+      "area": "results",
+      "category": "evidence",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {
+        "record_json": "urn:overcoil:spec:results:verification:1",
+        "rejection_json": "urn:overcoil:spec:protocol:envelope:1#/$defs/error"
+      }
+    },
+    {
+      "table": "repair_packages",
+      "owner": "runtime",
+      "area": "results",
+      "category": "evidence",
+      "pruned": "payload",
+      "payload_columns": [
+        "package_json"
+      ],
+      "json_columns": {
+        "package_json": "urn:overcoil:spec:results:repair-package:1",
+        "shared_json": "urn:overcoil:spec:protocol:operations:1#/$defs/principal_id, as an array"
+      }
+    },
+    {
+      "table": "schedules",
+      "owner": "runtime",
+      "area": "scheduling",
+      "category": "configuration",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {
+        "definition_json": "urn:overcoil:spec:scheduling:schedule:1#/$defs/proposal"
+      }
+    },
+    {
+      "table": "occurrences",
+      "owner": "runtime",
+      "area": "scheduling",
+      "category": "evidence",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {}
+    },
+    {
+      "table": "skipped_occurrences",
+      "owner": "runtime",
+      "area": "scheduling",
+      "category": "evidence",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {}
+    },
+    {
+      "table": "flow_runs",
+      "owner": "runtime",
+      "area": "protocol",
+      "category": "evidence",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {}
+    },
+    {
+      "table": "flow_captures",
+      "owner": "runtime",
+      "area": "policy",
+      "category": "evidence",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {}
+    },
+    {
+      "table": "flow_steps",
+      "owner": "runtime",
+      "area": "protocol",
+      "category": "evidence",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {
+        "items_json": "urn:overcoil:spec:protocol:operations:1#/$defs/items_path"
+      }
+    },
+    {
+      "table": "flow_step_runs",
+      "owner": "runtime",
+      "area": "protocol",
+      "category": "evidence",
+      "pruned": "payload",
+      "payload_columns": [
+        "ready_json",
+        "outputs_json",
+        "deliverables_json"
+      ],
+      "json_columns": {
+        "items_json": "urn:overcoil:spec:protocol:operations:1#/$defs/items_path",
+        "ready_json": "spec/format/value-schemas.md, a value valid against the service's ready",
+        "outputs_json": "urn:overcoil:spec:results:result:3#/$defs/accepted_outputs",
+        "deliverables_json": "urn:overcoil:spec:results:result:1#/$defs/deliverables"
+      }
+    },
+    {
+      "table": "poll_attempts",
+      "owner": "runtime",
+      "area": "protocol",
+      "category": "evidence",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {
+        "rejection_json": "urn:overcoil:spec:protocol:envelope:1#/$defs/error"
+      }
+    },
+    {
+      "table": "offers",
+      "owner": "runtime",
+      "area": "policy",
+      "category": "evidence",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {
+        "items_json": "urn:overcoil:spec:protocol:operations:1#/$defs/items_path",
+        "inputs_json": "urn:overcoil:spec:policy:invocation:1#/$defs/bound_inputs"
+      }
+    },
+    {
+      "table": "flow_leases",
+      "owner": "runtime",
+      "area": "results",
+      "category": "transient",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {
+        "items_json": "urn:overcoil:spec:protocol:operations:1#/$defs/items_path"
+      }
+    },
+    {
+      "table": "raycast_exports",
+      "owner": "integrations",
+      "area": null,
+      "category": "configuration",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {}
+    },
+    {
+      "table": "schedule_moves",
+      "owner": "runtime",
+      "area": "scheduling",
+      "category": "authoritative",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {}
+    },
+    {
+      "table": "schedule_moves_left",
+      "owner": "runtime",
+      "area": "scheduling",
+      "category": "authoritative",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {}
+    },
+    {
+      "table": "raycast_moves",
+      "owner": "runtime",
+      "area": "policy",
+      "category": "evidence",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {}
+    },
+    {
+      "table": "setting_lines",
+      "owner": "runtime",
+      "area": "policy",
+      "category": "evidence",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {
+        "line_json": "urn:overcoil:spec:policy:record:1#/$defs/setting_value",
+        "asked_json": "urn:overcoil:spec:policy:record:1#/$defs/setting_value",
+        "in_force_json": "urn:overcoil:spec:policy:record:1#/$defs/setting_value"
+      }
+    },
+    {
+      "table": "key_records",
+      "owner": "runtime",
+      "area": "export",
+      "category": "evidence",
+      "pruned": "never",
+      "payload_columns": [],
+      "json_columns": {}
+    },
+    {
+      "table": "problems",
+      "owner": "runtime",
+      "area": "protocol",
+      "category": "transient",
+      "pruned": "rows",
+      "payload_columns": [],
+      "json_columns": {
+        "error_json": "urn:overcoil:spec:protocol:envelope:1#/$defs/error, the error a refused decision answered, or NULL"
+      }
+    }
+  ]
+}

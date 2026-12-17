@@ -1,0 +1,268 @@
+{
+  "command_id": "3f2a1c44-5b6d-4e7f-8a9b-0c1d2e3f4a5b",
+  "declarations": {
+    "target": {
+      "type": "string"
+    },
+    "count": {
+      "type": "integer",
+      "min": 1,
+      "max": 100
+    },
+    "dry_run": {
+      "type": "boolean"
+    },
+    "token": {
+      "type": "string",
+      "sensitive": true
+    }
+  },
+  "commitment_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+  "commitments": [
+    {
+      "param": "token",
+      "value": "fake-token-value",
+      "commitment": "3hDPBw4mBsVBVolDWQDpqaCOKMpl_lSeO2vcJtpTqKY"
+    },
+    {
+      "param": "token",
+      "value": "another-fake-token",
+      "commitment": "jBXBz45ZUzxgkmdOVqPuFeBdwTKF_3eslZ6WQNTpiJs"
+    }
+  ],
+  "cases": [
+    {
+      "name": "any-valid-covers-every-schema-valid-input",
+      "covers": "an explicit any_valid scope covers every value the declarations allow",
+      "input": {
+        "json": {
+          "scope": {
+            "kind": "any_valid"
+          },
+          "current": true,
+          "inputs": {
+            "target": "other",
+            "count": 100,
+            "dry_run": false,
+            "token": "fake-token-value"
+          }
+        }
+      },
+      "expected": {
+        "covered": true,
+        "re_entry": []
+      }
+    },
+    {
+      "name": "exact-covers-the-saved-inputs",
+      "covers": "an exact scope covers the invocation it was saved from",
+      "input": {
+        "json": {
+          "scope": {
+            "kind": "exact",
+            "inputs": {
+              "target": "acme",
+              "count": 7,
+              "dry_run": true,
+              "token": {
+                "commitment": "3hDPBw4mBsVBVolDWQDpqaCOKMpl_lSeO2vcJtpTqKY"
+              }
+            }
+          },
+          "current": true,
+          "inputs": {
+            "target": "acme",
+            "count": 7,
+            "dry_run": true,
+            "token": "fake-token-value"
+          }
+        }
+      },
+      "expected": {
+        "covered": true,
+        "re_entry": [
+          "token"
+        ]
+      }
+    },
+    {
+      "name": "exact-refuses-one-changed-value",
+      "covers": "an exact scope covers nothing else",
+      "input": {
+        "json": {
+          "scope": {
+            "kind": "exact",
+            "inputs": {
+              "target": "acme",
+              "count": 7,
+              "dry_run": true,
+              "token": {
+                "commitment": "3hDPBw4mBsVBVolDWQDpqaCOKMpl_lSeO2vcJtpTqKY"
+              }
+            }
+          },
+          "current": true,
+          "inputs": {
+            "target": "acme",
+            "count": 8,
+            "dry_run": true,
+            "token": "fake-token-value"
+          }
+        }
+      },
+      "expected": {
+        "covered": false,
+        "re_entry": [
+          "token"
+        ]
+      }
+    },
+    {
+      "name": "exact-compares-the-string-form-byte-for-byte",
+      "covers": "no trimming, case folding or normalization",
+      "input": {
+        "json": {
+          "scope": {
+            "kind": "exact",
+            "inputs": {
+              "target": "acme",
+              "count": 7,
+              "dry_run": true,
+              "token": {
+                "commitment": "3hDPBw4mBsVBVolDWQDpqaCOKMpl_lSeO2vcJtpTqKY"
+              }
+            }
+          },
+          "current": true,
+          "inputs": {
+            "target": "Acme ",
+            "count": 7,
+            "dry_run": true,
+            "token": "fake-token-value"
+          }
+        }
+      },
+      "expected": {
+        "covered": false,
+        "re_entry": [
+          "token"
+        ]
+      }
+    },
+    {
+      "name": "exact-refuses-a-sensitive-value-that-was-not-the-saved-one",
+      "covers": "a commitment recognizes the value without storing it",
+      "input": {
+        "json": {
+          "scope": {
+            "kind": "exact",
+            "inputs": {
+              "target": "acme",
+              "count": 7,
+              "dry_run": true,
+              "token": {
+                "commitment": "3hDPBw4mBsVBVolDWQDpqaCOKMpl_lSeO2vcJtpTqKY"
+              }
+            }
+          },
+          "current": true,
+          "inputs": {
+            "target": "acme",
+            "count": 7,
+            "dry_run": true,
+            "token": "another-fake-token"
+          }
+        }
+      },
+      "expected": {
+        "covered": false,
+        "re_entry": [
+          "token"
+        ]
+      }
+    },
+    {
+      "name": "exact-refuses-a-sensitive-input-that-was-not-supplied",
+      "covers": "a scope authorizes but never supplies a value",
+      "input": {
+        "json": {
+          "scope": {
+            "kind": "exact",
+            "inputs": {
+              "target": "acme",
+              "count": 7,
+              "dry_run": true,
+              "token": {
+                "commitment": "3hDPBw4mBsVBVolDWQDpqaCOKMpl_lSeO2vcJtpTqKY"
+              }
+            }
+          },
+          "current": true,
+          "inputs": {
+            "target": "acme",
+            "count": 7,
+            "dry_run": true
+          }
+        }
+      },
+      "expected": {
+        "covered": false,
+        "re_entry": [
+          "token"
+        ]
+      }
+    },
+    {
+      "name": "no-scope-covers-nothing",
+      "covers": "a command under confirm has no scope to fall inside",
+      "input": {
+        "json": {
+          "scope": null,
+          "current": true,
+          "inputs": {
+            "target": "acme",
+            "count": 7,
+            "dry_run": true,
+            "token": "fake-token-value"
+          }
+        }
+      },
+      "expected": {
+        "covered": false,
+        "re_entry": []
+      }
+    },
+    {
+      "name": "superseded-scope-covers-nothing",
+      "covers": "a scope that is no longer current never authorizes an unattended run",
+      "input": {
+        "json": {
+          "scope": {
+            "kind": "exact",
+            "inputs": {
+              "target": "acme",
+              "count": 7,
+              "dry_run": true,
+              "token": {
+                "commitment": "3hDPBw4mBsVBVolDWQDpqaCOKMpl_lSeO2vcJtpTqKY"
+              }
+            }
+          },
+          "current": false,
+          "inputs": {
+            "target": "acme",
+            "count": 7,
+            "dry_run": true,
+            "token": "fake-token-value"
+          }
+        }
+      },
+      "expected": {
+        "covered": false,
+        "re_entry": [
+          "token"
+        ]
+      }
+    }
+  ]
+}

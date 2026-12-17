@@ -1,0 +1,51 @@
+{
+  "cases": [
+    {
+      "name": "one-frame",
+      "covers": "a 4-byte big-endian length prefix followed by that many payload bytes",
+      "input": {
+        "text": "\u0000\u0000\u0000J{\"protocol\":1,\"type\":\"request\",\"id\":\"1\",\"op\":\"runtime.status\",\"params\":{}}"
+      },
+      "expected": {"frames": [{"protocol": 1, "type": "request", "id": "1", "op": "runtime.status", "params": {}}]}
+    },
+    {
+      "name": "consecutive-frames",
+      "covers": "frames follow each other with no separator",
+      "input": {
+        "text": "\u0000\u0000\u0000J{\"protocol\":1,\"type\":\"request\",\"id\":\"1\",\"op\":\"runtime.status\",\"params\":{}}\u0000\u0000\u0000J{\"protocol\":1,\"type\":\"request\",\"id\":\"1\",\"op\":\"runtime.status\",\"params\":{}}"
+      },
+      "expected": {
+        "frames": [
+          {"protocol": 1, "type": "request", "id": "1", "op": "runtime.status", "params": {}},
+          {"protocol": 1, "type": "request", "id": "1", "op": "runtime.status", "params": {}}
+        ]
+      }
+    },
+    {
+      "name": "frame-at-limit",
+      "covers": "a payload of exactly 8 MiB is accepted",
+      "input": {
+        "generate": {
+          "prefix": {"file": "files/frame-at-limit-head.bin"},
+          "repeat": " ",
+          "suffix": {"text": "\n"},
+          "length": 8388612,
+          "sha256": "7513ff9bdfc57f26a45a1e80b3f8fd473269bd82dda99afb7b8e79f67b41ddcf"
+        }
+      },
+      "expected": {"frames": [{"protocol": 1, "type": "request", "id": "1", "op": "runtime.status", "params": {}}]}
+    },
+    {
+      "name": "length-over-limit",
+      "covers": "a length above 8 MiB is invalid_frame, and the payload isn't read",
+      "input": {"file": "files/length-prefix-over-limit.bin"},
+      "expected": {"error": "invalid_frame", "reads_payload": false}
+    },
+    {
+      "name": "length-zero",
+      "covers": "a length of 0 is invalid_frame",
+      "input": {"text": "\u0000\u0000\u0000\u0000"},
+      "expected": {"error": "invalid_frame", "reads_payload": false}
+    }
+  ]
+}

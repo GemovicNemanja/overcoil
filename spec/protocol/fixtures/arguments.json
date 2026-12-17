@@ -1,0 +1,420 @@
+{
+  "cases": [
+    {
+      "name": "text-kept-verbatim",
+      "covers": "text keeps its characters",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "message", "type": "text"}],
+          "arguments": ["--param", "message=  two  spaces\nand a line  "],
+          "inputs_json": null
+        }
+      },
+      "expected": {"inputs": {"message": "  two  spaces\nand a line  "}}
+    },
+    {
+      "name": "text-splits-at-first-equals",
+      "covers": "the value starts after the first =",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "message", "type": "text"}],
+          "arguments": ["--param", "message=a=b"],
+          "inputs_json": null
+        }
+      },
+      "expected": {"inputs": {"message": "a=b"}}
+    },
+    {
+      "name": "text-empty-value",
+      "covers": "name= gives an empty string",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "message", "type": "text"}],
+          "arguments": ["--param", "message="],
+          "inputs_json": null
+        }
+      },
+      "expected": {"inputs": {"message": ""}}
+    },
+    {
+      "name": "text-option-like-value",
+      "covers": "option-like values are ordinary text",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "message", "type": "text"}],
+          "arguments": ["--param", "message=--force"],
+          "inputs_json": null
+        }
+      },
+      "expected": {"inputs": {"message": "--force"}}
+    },
+    {
+      "name": "text-no-unicode-normalization",
+      "covers": "no Unicode normalization",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "message", "type": "text"}],
+          "arguments": ["--param", "message=e\u0301"],
+          "inputs_json": null
+        }
+      },
+      "expected": {"inputs": {"message": "e\u0301"}}
+    },
+    {
+      "name": "enum-passed-unchanged",
+      "covers": "enum strings pass unchanged; the runtime checks membership",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "level", "type": "enum", "values": ["info", "warn"]}],
+          "arguments": ["--param", "level=WARN"],
+          "inputs_json": null
+        }
+      },
+      "expected": {"inputs": {"level": "WARN"}}
+    },
+    {
+      "name": "path-kept-unresolved",
+      "covers": "paths are neither expanded nor resolved",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "file", "type": "path"}],
+          "arguments": ["--param", "file=~/logs/../app.log"],
+          "inputs_json": null
+        }
+      },
+      "expected": {"inputs": {"file": "~/logs/../app.log"}}
+    },
+    {
+      "name": "integer-largest-safe",
+      "covers": "integers up to 2^53-1",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "count", "type": "integer"}],
+          "arguments": ["--param", "count=9007199254740991"],
+          "inputs_json": null
+        }
+      },
+      "expected": {"inputs": {"count": 9007199254740991}}
+    },
+    {
+      "name": "integer-beyond-safe-range",
+      "covers": "integers beyond 2^53-1 are refused",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "count", "type": "integer"}],
+          "arguments": ["--param", "count=9007199254740992"],
+          "inputs_json": null
+        }
+      },
+      "expected": {"code": "invalid_input", "field": "/params/inputs/count", "constraint": "type"}
+    },
+    {
+      "name": "integer-negative",
+      "covers": "negative integers",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "count", "type": "integer"}],
+          "arguments": ["--param", "count=-42"],
+          "inputs_json": null
+        }
+      },
+      "expected": {"inputs": {"count": -42}}
+    },
+    {
+      "name": "integer-leading-zero",
+      "covers": "only the canonical decimal form converts",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "count", "type": "integer"}],
+          "arguments": ["--param", "count=007"],
+          "inputs_json": null
+        }
+      },
+      "expected": {"code": "invalid_input", "field": "/params/inputs/count", "constraint": "type"}
+    },
+    {
+      "name": "integer-plus-sign",
+      "covers": "only the canonical decimal form converts",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "count", "type": "integer"}],
+          "arguments": ["--param", "count=+1"],
+          "inputs_json": null
+        }
+      },
+      "expected": {"code": "invalid_input", "field": "/params/inputs/count", "constraint": "type"}
+    },
+    {
+      "name": "integer-exponent",
+      "covers": "only the canonical decimal form converts",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "count", "type": "integer"}],
+          "arguments": ["--param", "count=1e3"],
+          "inputs_json": null
+        }
+      },
+      "expected": {"code": "invalid_input", "field": "/params/inputs/count", "constraint": "type"}
+    },
+    {
+      "name": "boolean-true",
+      "covers": "true and false convert",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "dry_run", "type": "boolean"}],
+          "arguments": ["--param", "dry_run=true"],
+          "inputs_json": null
+        }
+      },
+      "expected": {"inputs": {"dry_run": true}}
+    },
+    {
+      "name": "boolean-capitalized",
+      "covers": "any other boolean string is refused",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "dry_run", "type": "boolean"}],
+          "arguments": ["--param", "dry_run=True"],
+          "inputs_json": null
+        }
+      },
+      "expected": {"code": "invalid_input", "field": "/params/inputs/dry_run", "constraint": "type"}
+    },
+    {
+      "name": "boolean-yes",
+      "covers": "any other boolean string is refused",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "dry_run", "type": "boolean"}],
+          "arguments": ["--param", "dry_run=yes"],
+          "inputs_json": null
+        }
+      },
+      "expected": {"code": "invalid_input", "field": "/params/inputs/dry_run", "constraint": "type"}
+    },
+    {
+      "name": "unknown-name",
+      "covers": "undeclared names are unknown_input",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "message", "type": "text"}],
+          "arguments": ["--param", "nope=1"],
+          "inputs_json": null
+        }
+      },
+      "expected": {"code": "unknown_input", "field": "/params/inputs/nope"}
+    },
+    {
+      "name": "sensitive-in-argument-list",
+      "covers": "sensitive values can't be given with --param",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "token", "type": "text", "sensitive": true}],
+          "arguments": ["--param", "token=fake-token-value"],
+          "inputs_json": null
+        }
+      },
+      "expected": {"code": "sensitive_input_in_argv", "field": "/params/inputs/token"}
+    },
+    {
+      "name": "sensitive-through-inputs-json",
+      "covers": "sensitive values go through --inputs-json",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "token", "type": "text", "sensitive": true}],
+          "arguments": ["--inputs-json", "-"],
+          "inputs_json": {"token": "fake-token-value"}
+        }
+      },
+      "expected": {"inputs": {"token": "fake-token-value"}}
+    },
+    {
+      "name": "inputs-json-not-converted",
+      "covers": "--inputs-json values pass through without conversion",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "count", "type": "integer"}],
+          "arguments": ["--inputs-json", "-"],
+          "inputs_json": {"count": "5"}
+        }
+      },
+      "expected": {"inputs": {"count": "5"}}
+    },
+    {
+      "name": "duplicate-name",
+      "covers": "a name given twice is a usage error",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "message", "type": "text"}],
+          "arguments": ["--param", "message=a", "--param", "message=b"],
+          "inputs_json": null
+        }
+      },
+      "expected": {"code": "usage_error", "field": null}
+    },
+    {
+      "name": "duplicate-across-options",
+      "covers": "a name given in both options is a usage error",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "count", "type": "integer"}],
+          "arguments": ["--param", "count=5", "--inputs-json", "-"],
+          "inputs_json": {"count": 5}
+        }
+      },
+      "expected": {"code": "usage_error", "field": null}
+    },
+    {
+      "name": "missing-separator",
+      "covers": "--param needs name=value",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "message", "type": "text"}],
+          "arguments": ["--param", "message"],
+          "inputs_json": null
+        }
+      },
+      "expected": {"code": "usage_error", "field": null}
+    },
+    {
+      "name": "positional-argument",
+      "covers": "positional arguments never become inputs",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "message", "type": "text"}],
+          "arguments": ["hello"],
+          "inputs_json": null
+        }
+      },
+      "expected": {"code": "usage_error", "field": null}
+    },
+    {
+      "name": "inputs-json-not-an-object",
+      "covers": "--inputs-json holds an object",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "count", "type": "integer"}],
+          "arguments": ["--inputs-json", "-"],
+          "inputs_json": [5]
+        }
+      },
+      "expected": {"code": "usage_error", "field": null}
+    },
+    {
+      "name": "missing-input-left-to-runtime",
+      "covers": "missing inputs are the runtime's to report",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "message", "type": "text"}, {"name": "count", "type": "integer"}],
+          "arguments": ["--param", "message=hi"],
+          "inputs_json": null
+        }
+      },
+      "expected": {"inputs": {"message": "hi"}}
+    },
+    {
+      "name": "json-array",
+      "covers": "a json parameter's string is read as one JSON text",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "kinds", "type": "json", "schema": {"type": "array", "maxItems": 8, "items": {"type": "string"}}}],
+          "arguments": ["--param", "kinds=[\"log\", \"tmp\"]"],
+          "inputs_json": null
+        }
+      },
+      "expected": {"inputs": {"kinds": ["log", "tmp"]}}
+    },
+    {
+      "name": "json-string",
+      "covers": "a JSON string is written with its quotes",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "label", "type": "json", "schema": {"type": "string"}}],
+          "arguments": ["--param", "label=\"weekly\""],
+          "inputs_json": null
+        }
+      },
+      "expected": {"inputs": {"label": "weekly"}}
+    },
+    {
+      "name": "json-schema-left-to-runtime",
+      "covers": "the schema is the runtime's to check, so a value it rejects is still sent",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "kinds", "type": "json", "schema": {"type": "array", "maxItems": 8, "items": {"type": "string"}}}],
+          "arguments": ["--param", "kinds={\"a\": 1}"],
+          "inputs_json": null
+        }
+      },
+      "expected": {"inputs": {"kinds": {"a": 1}}}
+    },
+    {
+      "name": "json-not-a-json-text",
+      "covers": "a string that isn't one JSON text is refused",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "kinds", "type": "json", "schema": {"type": "array", "maxItems": 8, "items": {"type": "string"}}}],
+          "arguments": ["--param", "kinds=log, tmp"],
+          "inputs_json": null
+        }
+      },
+      "expected": {"code": "invalid_input", "field": "/params/inputs/kinds", "constraint": "type"}
+    },
+    {
+      "name": "json-null",
+      "covers": "null is no value a json parameter takes",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "kinds", "type": "json", "schema": {"type": "array", "maxItems": 8, "items": {"type": "string"}}}],
+          "arguments": ["--param", "kinds=null"],
+          "inputs_json": null
+        }
+      },
+      "expected": {"code": "invalid_input", "field": "/params/inputs/kinds", "constraint": "type"}
+    },
+    {
+      "name": "json-fraction",
+      "covers": "a number that isn't an integer has no string form",
+      "input": {
+        "json": {
+          "overcoil_cli": 1,
+          "params": [{"name": "limit", "type": "json", "schema": {"type": "integer"}}],
+          "arguments": ["--param", "limit=2.5"],
+          "inputs_json": null
+        }
+      },
+      "expected": {"code": "invalid_input", "field": "/params/inputs/limit", "constraint": "type"}
+    }
+  ]
+}

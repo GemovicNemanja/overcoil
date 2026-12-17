@@ -1,0 +1,79 @@
+{
+  "protocol": 1,
+  "proposed": [
+    {
+      "kind": "cli",
+      "capabilities": [
+        "catalogue.read",
+        "proposals.write",
+        "runs.request",
+        "runs.observe_own",
+        "runs.cancel_all",
+        "repair.build",
+        "repair.read_shared",
+        "repair.read_own",
+        "app.open",
+        "diagnostics.read",
+        "diagnostics.probe",
+        "exports.write"
+      ]
+    },
+    {
+      "kind": "mcp",
+      "capabilities": [
+        "catalogue.read",
+        "proposals.write",
+        "runs.request",
+        "runs.observe_own",
+        "runs.cancel_own",
+        "repair.read_shared",
+        "diagnostics.read",
+        "exports.write"
+      ]
+    },
+    {
+      "kind": "raycast",
+      "capabilities": [
+        "catalogue.read",
+        "runs.request",
+        "runs.observe_own",
+        "runs.cancel_own",
+        "app.open"
+      ]
+    },
+    {
+      "kind": "stream_deck",
+      "capabilities": [
+        "catalogue.read",
+        "runs.request",
+        "runs.observe_own",
+        "keys.record"
+      ]
+    }
+  ],
+  "retired": ["schedules.propose"],
+  "narrowed": [
+    {"capability": "runs.observe_all", "to": ["runs.observe_own"]},
+    {"capability": "repair.read_all", "to": ["repair.read_shared", "repair.read_own"]}
+  ],
+  "granted_by_decision": [
+    {
+      "capability": "runs.observe_scheduled",
+      "kinds": ["cli", "mcp"],
+      "requires": ["runs.observe_own"],
+      "requestable": true
+    },
+    {
+      "capability": "runs.observe_all",
+      "kinds": ["cli"],
+      "requires": ["runs.observe_own", "proposals.write"],
+      "requestable": true
+    },
+    {
+      "capability": "runs.without_approval",
+      "kinds": ["mcp"],
+      "requires": ["runs.request"],
+      "requestable": false
+    }
+  ]
+}

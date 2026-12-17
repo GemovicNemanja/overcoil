@@ -1,0 +1,31 @@
+{
+  "cases": [
+    {
+      "name": "embedded-script-with-defaults",
+      "covers": "an embedded script keeps its body after the `#!` line byte for byte, and its adapter hands it the arguments it reads as `$1` and `$2`; a parameter whose default is the script's own fallback stands for an argument left out",
+      "input": {"file": "files/adopt-backup-name.md"},
+      "original": {"file": "files/adopt-backup-name.sh"},
+      "inputs": {"project": "notes"},
+      "arguments": ["notes"],
+      "environment": {},
+      "stdout": "notes-undated.tar.gz\n"
+    },
+    {
+      "name": "embedded-script-with-every-input",
+      "covers": "the adapter hands an embedded script every positional argument and every variable it read from the terminal",
+      "input": {"file": "files/adopt-backup-name.md"},
+      "original": {"file": "files/adopt-backup-name.sh"},
+      "inputs": {"project": "notes", "stamp": "2026-09-28", "prefix": "home-"},
+      "arguments": ["notes", "2026-09-28"],
+      "environment": {"BACKUP_PREFIX": "home-"},
+      "stdout": "home-notes-2026-09-28.tar.gz\n"
+    },
+    {
+      "name": "called-script",
+      "covers": "an `argv` block that calls a script where it stands expands to the command line the person typed, each parameter one whole argument in the position the script reads it",
+      "input": {"file": "files/adopt-disk-report.md"},
+      "inputs": {"folder": "/Volumes/Data"},
+      "command_line": ["/usr/bin/python3", "/Users/Shared/scripts/report.py", "/Volumes/Data", "--top", "10"]
+    }
+  ]
+}

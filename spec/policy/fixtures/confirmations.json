@@ -1,0 +1,413 @@
+{
+  "lifetime_seconds": 300,
+  "cases": [
+    {
+      "name": "confirmed-then-dispatched",
+      "covers": "a confirmation used inside its lifetime dispatches the run",
+      "input": {
+        "json": {
+          "created_at": "2026-03-02T10:00:00Z",
+          "initial_state": "pending",
+          "events": [
+            {
+              "at": "2026-03-02T10:00:10Z",
+              "event": "confirmed"
+            }
+          ],
+          "dispatch": {
+            "at": "2026-03-02T10:00:20Z",
+            "run_matches": true,
+            "fingerprint_matches": true
+          }
+        }
+      },
+      "expected": {
+        "state": "used",
+        "dispatched": true,
+        "code": null
+      }
+    },
+    {
+      "name": "dispatched-at-the-last-second-of-the-lifetime",
+      "covers": "a confirmation is live through its expiry instant",
+      "input": {
+        "json": {
+          "created_at": "2026-03-02T10:00:00Z",
+          "initial_state": "pending",
+          "events": [
+            {
+              "at": "2026-03-02T10:00:10Z",
+              "event": "confirmed"
+            }
+          ],
+          "dispatch": {
+            "at": "2026-03-02T10:05:00Z",
+            "run_matches": true,
+            "fingerprint_matches": true
+          }
+        }
+      },
+      "expected": {
+        "state": "used",
+        "dispatched": true,
+        "code": null
+      }
+    },
+    {
+      "name": "dispatched-one-second-late",
+      "covers": "the lifetime is 300 seconds from creation",
+      "input": {
+        "json": {
+          "created_at": "2026-03-02T10:00:00Z",
+          "initial_state": "pending",
+          "events": [
+            {
+              "at": "2026-03-02T10:00:10Z",
+              "event": "confirmed"
+            }
+          ],
+          "dispatch": {
+            "at": "2026-03-02T10:05:01Z",
+            "run_matches": true,
+            "fingerprint_matches": true
+          }
+        }
+      },
+      "expected": {
+        "state": "expired",
+        "dispatched": false,
+        "code": "confirmation_expired"
+      }
+    },
+    {
+      "name": "person-declined",
+      "covers": "declining refuses the run",
+      "input": {
+        "json": {
+          "created_at": "2026-03-02T10:00:00Z",
+          "initial_state": "pending",
+          "events": [
+            {
+              "at": "2026-03-02T10:00:10Z",
+              "event": "declined"
+            }
+          ],
+          "dispatch": {
+            "at": "2026-03-02T10:00:20Z",
+            "run_matches": true,
+            "fingerprint_matches": true
+          }
+        }
+      },
+      "expected": {
+        "state": "declined",
+        "dispatched": false,
+        "code": "confirmation_declined"
+      }
+    },
+    {
+      "name": "file-edited-before-dispatch",
+      "covers": "an edit of any kind changes the fingerprint and invalidates the confirmation",
+      "input": {
+        "json": {
+          "created_at": "2026-03-02T10:00:00Z",
+          "initial_state": "pending",
+          "events": [
+            {
+              "at": "2026-03-02T10:00:10Z",
+              "event": "confirmed"
+            },
+            {
+              "at": "2026-03-02T10:00:15Z",
+              "event": "file_edited"
+            }
+          ],
+          "dispatch": {
+            "at": "2026-03-02T10:00:20Z",
+            "run_matches": true,
+            "fingerprint_matches": true
+          }
+        }
+      },
+      "expected": {
+        "state": "invalidated",
+        "dispatched": false,
+        "code": "confirmation_expired"
+      }
+    },
+    {
+      "name": "profile-revised-before-dispatch",
+      "covers": "a configuration change the invocation relies on invalidates the confirmation",
+      "input": {
+        "json": {
+          "created_at": "2026-03-02T10:00:00Z",
+          "initial_state": "pending",
+          "events": [
+            {
+              "at": "2026-03-02T10:00:10Z",
+              "event": "confirmed"
+            },
+            {
+              "at": "2026-03-02T10:00:15Z",
+              "event": "profile_revised"
+            }
+          ],
+          "dispatch": {
+            "at": "2026-03-02T10:00:20Z",
+            "run_matches": true,
+            "fingerprint_matches": true
+          }
+        }
+      },
+      "expected": {
+        "state": "invalidated",
+        "dispatched": false,
+        "code": "confirmation_expired"
+      }
+    },
+    {
+      "name": "admission-superseded-before-dispatch",
+      "covers": "a new generation invalidates confirmations prepared against the old one",
+      "input": {
+        "json": {
+          "created_at": "2026-03-02T10:00:00Z",
+          "initial_state": "pending",
+          "events": [
+            {
+              "at": "2026-03-02T10:00:10Z",
+              "event": "confirmed"
+            },
+            {
+              "at": "2026-03-02T10:00:15Z",
+              "event": "admission_superseded"
+            }
+          ],
+          "dispatch": {
+            "at": "2026-03-02T10:00:20Z",
+            "run_matches": true,
+            "fingerprint_matches": true
+          }
+        }
+      },
+      "expected": {
+        "state": "invalidated",
+        "dispatched": false,
+        "code": "confirmation_expired"
+      }
+    },
+    {
+      "name": "command-disabled-before-dispatch",
+      "covers": "a disable committed before the boundary prevents the run",
+      "input": {
+        "json": {
+          "created_at": "2026-03-02T10:00:00Z",
+          "initial_state": "pending",
+          "events": [
+            {
+              "at": "2026-03-02T10:00:10Z",
+              "event": "confirmed"
+            },
+            {
+              "at": "2026-03-02T10:00:15Z",
+              "event": "command_disabled"
+            }
+          ],
+          "dispatch": {
+            "at": "2026-03-02T10:00:20Z",
+            "run_matches": true,
+            "fingerprint_matches": true
+          }
+        }
+      },
+      "expected": {
+        "state": "invalidated",
+        "dispatched": false,
+        "code": "confirmation_expired"
+      }
+    },
+    {
+      "name": "cancelled-before-dispatch",
+      "covers": "cancellation before the boundary invalidates the confirmation",
+      "input": {
+        "json": {
+          "created_at": "2026-03-02T10:00:00Z",
+          "initial_state": "pending",
+          "events": [
+            {
+              "at": "2026-03-02T10:00:10Z",
+              "event": "confirmed"
+            },
+            {
+              "at": "2026-03-02T10:00:15Z",
+              "event": "cancelled"
+            }
+          ],
+          "dispatch": {
+            "at": "2026-03-02T10:00:20Z",
+            "run_matches": true,
+            "fingerprint_matches": true
+          }
+        }
+      },
+      "expected": {
+        "state": "invalidated",
+        "dispatched": false,
+        "code": null
+      }
+    },
+    {
+      "name": "runtime-restarted",
+      "covers": "a restart drops pending preparations and cancels a confirmed run before its boundary, as the recovery table settles a queued run",
+      "input": {
+        "json": {
+          "created_at": "2026-03-02T10:00:00Z",
+          "initial_state": "pending",
+          "events": [
+            {
+              "at": "2026-03-02T10:00:10Z",
+              "event": "confirmed"
+            },
+            {
+              "at": "2026-03-02T10:00:15Z",
+              "event": "runtime_restarted"
+            }
+          ],
+          "dispatch": {
+            "at": "2026-03-02T10:00:20Z",
+            "run_matches": true,
+            "fingerprint_matches": true
+          }
+        }
+      },
+      "expected": {
+        "state": "invalidated",
+        "dispatched": false,
+        "code": null
+      }
+    },
+    {
+      "name": "mac-woke-from-sleep",
+      "covers": "confirmations expire on wake",
+      "input": {
+        "json": {
+          "created_at": "2026-03-02T10:00:00Z",
+          "initial_state": "pending",
+          "events": [
+            {
+              "at": "2026-03-02T10:00:10Z",
+              "event": "confirmed"
+            },
+            {
+              "at": "2026-03-02T10:00:15Z",
+              "event": "woke_from_sleep"
+            }
+          ],
+          "dispatch": {
+            "at": "2026-03-02T10:00:20Z",
+            "run_matches": true,
+            "fingerprint_matches": true
+          }
+        }
+      },
+      "expected": {
+        "state": "invalidated",
+        "dispatched": false,
+        "code": "confirmation_expired"
+      }
+    },
+    {
+      "name": "replayed-after-use",
+      "covers": "a confirmation authorizes exactly one dispatch",
+      "input": {
+        "json": {
+          "created_at": "2026-03-02T10:00:00Z",
+          "initial_state": "used",
+          "events": [],
+          "dispatch": {
+            "at": "2026-03-02T10:00:20Z",
+            "run_matches": true,
+            "fingerprint_matches": true
+          }
+        }
+      },
+      "expected": {
+        "state": "used",
+        "dispatched": false,
+        "code": "confirmation_expired"
+      }
+    },
+    {
+      "name": "fingerprint-differs-at-the-boundary",
+      "covers": "the fingerprint is recomputed from current state at the boundary",
+      "input": {
+        "json": {
+          "created_at": "2026-03-02T10:00:00Z",
+          "initial_state": "pending",
+          "events": [
+            {
+              "at": "2026-03-02T10:00:10Z",
+              "event": "confirmed"
+            }
+          ],
+          "dispatch": {
+            "at": "2026-03-02T10:00:20Z",
+            "run_matches": true,
+            "fingerprint_matches": false
+          }
+        }
+      },
+      "expected": {
+        "state": "invalidated",
+        "dispatched": false,
+        "code": "confirmation_expired"
+      }
+    },
+    {
+      "name": "presented-for-another-run",
+      "covers": "a confirmation is bound to one run ID",
+      "input": {
+        "json": {
+          "created_at": "2026-03-02T10:00:00Z",
+          "initial_state": "pending",
+          "events": [
+            {
+              "at": "2026-03-02T10:00:10Z",
+              "event": "confirmed"
+            }
+          ],
+          "dispatch": {
+            "at": "2026-03-02T10:00:20Z",
+            "run_matches": false,
+            "fingerprint_matches": true
+          }
+        }
+      },
+      "expected": {
+        "state": "pending",
+        "dispatched": false,
+        "code": "confirmation_expired"
+      }
+    },
+    {
+      "name": "never-confirmed",
+      "covers": "a confirmation nobody answered authorizes nothing",
+      "input": {
+        "json": {
+          "created_at": "2026-03-02T10:00:00Z",
+          "initial_state": "pending",
+          "events": [],
+          "dispatch": {
+            "at": "2026-03-02T10:05:01Z",
+            "run_matches": true,
+            "fingerprint_matches": true
+          }
+        }
+      },
+      "expected": {
+        "state": "expired",
+        "dispatched": false,
+        "code": "confirmation_expired"
+      }
+    }
+  ]
+}

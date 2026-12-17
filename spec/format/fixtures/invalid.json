@@ -1,0 +1,1258 @@
+{
+  "cases": [
+    {
+      "name": "file-too-large",
+      "covers": "file_too_large: one byte past the limit",
+      "input": {"generate": {"prefix": {"base": "files/base.md", "edits": [{"replace": "```\n", "with": "```\n\n## Padding\n\n"}]}, "repeat": "Padding text for the file size limit case.\n", "suffix": {"text": "\n"}, "length": 1048577, "sha256": "e10c82b27a65500855f10c409fd64ccfdf4abb95bfeba7e8e14dd8392625f67d"}},
+      "revision": "e10c82b27a65500855f10c409fd64ccfdf4abb95bfeba7e8e14dd8392625f67d",
+      "diagnostics": [
+        {"code": "file_too_large", "severity": "error", "field": null, "span": {"start": 1048576, "end": 1048577}}
+      ]
+    },
+    {
+      "name": "encoding-invalid-byte",
+      "covers": "encoding_invalid: a byte that is never UTF-8",
+      "input": {"file": "files/invalid-utf8.md"},
+      "revision": "4081ea7ba0fbb668f33f7e53a114e95080c7cdc3f59dfe83679103e498942971",
+      "diagnostics": [
+        {"code": "encoding_invalid", "severity": "error", "field": null, "span": {"start": 90, "end": 91}}
+      ]
+    },
+    {
+      "name": "encoding-invalid-encoded-surrogate",
+      "covers": "encoding_invalid: an encoded surrogate",
+      "input": {"file": "files/invalid-utf8-surrogate.md"},
+      "revision": "518d47e98ca1fd312f220ec86e14402fabbd5016dcebceb08dde0f595dbc384f",
+      "diagnostics": [
+        {"code": "encoding_invalid", "severity": "error", "field": null, "span": {"start": 90, "end": 91}}
+      ]
+    },
+    {
+      "name": "encoding-invalid-byte-order-mark",
+      "covers": "encoding_invalid: a byte-order mark",
+      "input": {"file": "files/bom.md"},
+      "revision": "3120472bce6abed18626d8f94bc051b9f3285d5614f27eb8cc21bd03363e85dd",
+      "diagnostics": [
+        {"code": "encoding_invalid", "severity": "error", "field": null, "span": {"start": 0, "end": 3}}
+      ]
+    },
+    {
+      "name": "encoding-invalid-nul",
+      "covers": "encoding_invalid: a NUL byte",
+      "input": {"file": "files/nul.md"},
+      "revision": "a67784a7c28b3bd14f094ddee8fb2e265e32dad88beac0208c147b033072c57f",
+      "diagnostics": [
+        {"code": "encoding_invalid", "severity": "error", "field": null, "span": {"start": 226, "end": 227}}
+      ]
+    },
+    {
+      "name": "encoding-invalid-bare-cr",
+      "covers": "encoding_invalid: a CR without LF",
+      "input": {"file": "files/bare-cr.md"},
+      "revision": "6277822f65d3aeca271b263d2b16d99c0f3869410403694f19dbcaec73c768de",
+      "diagnostics": [
+        {"code": "encoding_invalid", "severity": "error", "field": null, "span": {"start": 226, "end": 227}}
+      ]
+    },
+    {
+      "name": "encoding-invalid-lowest-offset-only",
+      "covers": "encoding_invalid: only the lowest offset is reported",
+      "input": {"file": "files/bare-cr-before-nul.md"},
+      "revision": "52eed2b9b4177347435dfdf97e012fa95f3ab2b3b97844b1ebd5219c7b0d4878",
+      "diagnostics": [
+        {"code": "encoding_invalid", "severity": "error", "field": null, "span": {"start": 89, "end": 90}}
+      ]
+    },
+    {
+      "name": "frontmatter-invalid-missing-opening",
+      "covers": "frontmatter_invalid: the first line is not ---",
+      "input": {"base": "files/base.md", "edits": [{"replace": "---\novercoil", "with": "# Base\n\n---\novercoil"}]},
+      "revision": "01720ba366bd9aac12269fbe17232b0af224645c13727b5bd1cbb2c1e2363ba9",
+      "diagnostics": [
+        {"code": "frontmatter_invalid", "severity": "error", "field": null, "span": {"start": 0, "end": 6}}
+      ]
+    },
+    {
+      "name": "frontmatter-invalid-empty-file",
+      "covers": "frontmatter_invalid: an empty file",
+      "input": {"text": ""},
+      "revision": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "diagnostics": [
+        {"code": "frontmatter_invalid", "severity": "error", "field": null, "span": {"start": 0, "end": 0}}
+      ]
+    },
+    {
+      "name": "frontmatter-invalid-unclosed",
+      "covers": "frontmatter_invalid: no closing line",
+      "input": {"base": "files/base.md", "edits": [{"replace": "---\n\n# Base command", "with": "\n# Base command"}]},
+      "revision": "5aa825a09f4c0eae90962bd83d9668732a50e4f6e1334ca7f97f51e473bbbaf7",
+      "diagnostics": [
+        {"code": "frontmatter_invalid", "severity": "error", "field": null, "span": {"start": 0, "end": 3}}
+      ]
+    },
+    {
+      "name": "format-version-unsupported",
+      "covers": "format_version_unsupported",
+      "input": {"base": "files/base.md", "edits": [{"replace": "overcoil: 1", "with": "overcoil: 3"}]},
+      "revision": "2861bd891b60c90fe070c1750e696f90eed8c350a8e7f11b79e6891321adff07",
+      "diagnostics": [
+        {"code": "format_version_unsupported", "severity": "error", "field": null, "span": {"start": 14, "end": 15}}
+      ]
+    },
+    {
+      "name": "format-version-unsupported-leading-zero",
+      "covers": "format_version_unsupported",
+      "input": {"base": "files/base.md", "edits": [{"replace": "overcoil: 1", "with": "overcoil: 01"}]},
+      "revision": "8929dba0a91beb55d5a4f408ed9f7ed3a8b7dfff273a47bbc30df97e9e3d7909",
+      "diagnostics": [
+        {"code": "format_version_unsupported", "severity": "error", "field": null, "span": {"start": 14, "end": 16}}
+      ]
+    },
+    {
+      "name": "format-version-unsupported-before-yaml-errors",
+      "covers": "format_version_unsupported: detected before the YAML subset applies",
+      "input": {"base": "files/base.md", "edits": [{"replace": "overcoil: 1", "with": "overcoil: 3"}, {"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nmetadata: &a {x: 1}\nunknown: *a\n"}]},
+      "revision": "a8cdda2cec1011f954f9cd9c970f65a9cece02484e5df094b290a207f9a397f2",
+      "diagnostics": [
+        {"code": "format_version_unsupported", "severity": "error", "field": null, "span": {"start": 14, "end": 15}}
+      ]
+    },
+    {
+      "name": "yaml-syntax-unclosed-flow-sequence",
+      "covers": "yaml_syntax",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\ntags: [a, b\n"}]},
+      "revision": "cc73f0cb2fe3298891dc8ee30456df3679ebf5e695be1f7c00663b9c1fbcf958",
+      "diagnostics": [
+        {"code": "yaml_syntax", "severity": "error", "field": null, "span": {"start": 4, "end": 207}}
+      ]
+    },
+    {
+      "name": "yaml-syntax-tab-indentation",
+      "covers": "yaml_syntax",
+      "input": {"base": "files/base.md", "edits": [{"replace": "cwd: /tmp", "with": "cwd:\n\tworkspace: home\n\tpath: ."}]},
+      "revision": "0ba3a2687fd376c58b5e75c96f896f3c8ac78cc4dee31709e2b0d15ca4492b1d",
+      "diagnostics": [
+        {"code": "yaml_syntax", "severity": "error", "field": null, "span": {"start": 4, "end": 216}}
+      ]
+    },
+    {
+      "name": "yaml-unsupported-directive",
+      "covers": "yaml_unsupported",
+      "input": {"base": "files/base.md", "edits": [{"replace": "---\novercoil", "with": "---\n%YAML 1.2\novercoil"}]},
+      "revision": "46cb456551e48c0091ffe42899d4ac5204f432e8220d5a866376b4eb9c12d2d9",
+      "diagnostics": [
+        {"code": "yaml_unsupported", "severity": "error", "field": null, "span": {"start": 4, "end": 13}}
+      ]
+    },
+    {
+      "name": "yaml-unsupported-document-marker",
+      "covers": "yaml_unsupported",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\n...\n"}]},
+      "revision": "372ffa936103b3f14da4b3957fc46dc400d4556ba5e69d1037d989e58c3af139",
+      "diagnostics": [
+        {"code": "yaml_unsupported", "severity": "error", "field": null, "span": {"start": 138, "end": 141}}
+      ]
+    },
+    {
+      "name": "yaml-unsupported-anchor",
+      "covers": "yaml_unsupported",
+      "input": {"base": "files/base.md", "edits": [{"replace": "cwd: /tmp", "with": "cwd: &where /tmp"}]},
+      "revision": "292b5184d99df24783941afb4be04fd457c457acabec53f8a9b75a595551bd71",
+      "diagnostics": [
+        {"code": "yaml_unsupported", "severity": "error", "field": null, "span": {"start": 113, "end": 119}}
+      ]
+    },
+    {
+      "name": "yaml-unsupported-alias",
+      "covers": "yaml_unsupported",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nmetadata: {copy: *where}\n"}]},
+      "revision": "6d0858079073e6cff5f459287a36873d37ec558ce130f87795a93d1ecbf6eece",
+      "diagnostics": [
+        {"code": "yaml_unsupported", "severity": "error", "field": null, "span": {"start": 155, "end": 161}}
+      ]
+    },
+    {
+      "name": "yaml-unsupported-tag",
+      "covers": "yaml_unsupported",
+      "input": {"base": "files/base.md", "edits": [{"replace": "title: Base command", "with": "title: !!str Base command"}]},
+      "revision": "7d49c95e799c412238bf8b382029bd26539c59aa8d657d59c9fda766f9b08754",
+      "diagnostics": [
+        {"code": "yaml_unsupported", "severity": "error", "field": null, "span": {"start": 85, "end": 90}}
+      ]
+    },
+    {
+      "name": "yaml-unsupported-merge-key",
+      "covers": "yaml_unsupported",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nmetadata:\n  <<: {a: 1}\n"}]},
+      "revision": "fd68b4f519dec245b946c7f524bd9e4473a287d140911405a0dae6d34809881a",
+      "diagnostics": [
+        {"code": "yaml_unsupported", "severity": "error", "field": null, "span": {"start": 150, "end": 152}}
+      ]
+    },
+    {
+      "name": "yaml-unsupported-complex-key",
+      "covers": "yaml_unsupported",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nmetadata:\n  ? complex\n  : value\n"}]},
+      "revision": "e8bbfb6f37e6db5fa4192ce1ea1dddb8ba0e3547235f087eeff17c3c19a039e7",
+      "diagnostics": [
+        {"code": "yaml_unsupported", "severity": "error", "field": null, "span": {"start": 150, "end": 151}}
+      ]
+    },
+    {
+      "name": "yaml-unsupported-block-scalar-indicator",
+      "covers": "yaml_unsupported",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\ndescription: |2\n   indented text\n"}]},
+      "revision": "03a7a81d305307906403c5d3c299a865b79805c89f0fa375386b9754ba22637f",
+      "diagnostics": [
+        {"code": "yaml_unsupported", "severity": "error", "field": null, "span": {"start": 151, "end": 153}}
+      ]
+    },
+    {
+      "name": "yaml-unsupported-nul-escape",
+      "covers": "yaml_unsupported",
+      "input": {"base": "files/base.md", "edits": [{"replace": "title: Base command", "with": "title: \"a\\0b\""}]},
+      "revision": "e6bddfebbd288bc8bbfa67d1e6aaf5fae20057307f17a778a0b1e9577c515e6a",
+      "diagnostics": [
+        {"code": "yaml_unsupported", "severity": "error", "field": null, "span": {"start": 85, "end": 91}}
+      ]
+    },
+    {
+      "name": "yaml-unsupported-surrogate-escape",
+      "covers": "yaml_unsupported",
+      "input": {"base": "files/base.md", "edits": [{"replace": "title: Base command", "with": "title: \"\\ud800\""}]},
+      "revision": "5d42316d24a9e1a6d7fd5d1b9b4fb26868d022e782264fa93571d1255ee78ec2",
+      "diagnostics": [
+        {"code": "yaml_unsupported", "severity": "error", "field": null, "span": {"start": 85, "end": 93}}
+      ]
+    },
+    {
+      "name": "yaml-duplicate-key",
+      "covers": "yaml_duplicate_key",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\ntitle: Second title\n"}]},
+      "revision": "aba88ad2c5139d9218b0dbf6cef4ce68abe1b9a016f4179f1cf592756f431ad5",
+      "diagnostics": [
+        {"code": "yaml_duplicate_key", "severity": "error", "field": null, "span": {"start": 138, "end": 143}}
+      ]
+    },
+    {
+      "name": "yaml-duplicate-key-quoted",
+      "covers": "yaml_duplicate_key: quoting doesn't make a key different",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\n\"name\": other\n"}]},
+      "revision": "79e8d2c15e9c42522cef8dd1b46ef16988f4ca98670588ee66956259fe0e6f71",
+      "diagnostics": [
+        {"code": "yaml_duplicate_key", "severity": "error", "field": null, "span": {"start": 138, "end": 144}}
+      ]
+    },
+    {
+      "name": "yaml-ambiguous-scalar-yes",
+      "covers": "yaml_ambiguous_scalar",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nenabled: yes\n"}]},
+      "revision": "ed073b4208be415f3aade6235986196442df517958b99a2e858dcc6ea5fc183d",
+      "diagnostics": [
+        {"code": "yaml_ambiguous_scalar", "severity": "error", "field": null, "span": {"start": 147, "end": 150}}
+      ]
+    },
+    {
+      "name": "yaml-ambiguous-scalar-octal-looking",
+      "covers": "yaml_ambiguous_scalar",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10", "with": "timeout_seconds: 0755"}]},
+      "revision": "29f4c080682bea9a55e43e7d1f22c27413106beaee43617f45862994125aa97d",
+      "diagnostics": [
+        {"code": "yaml_ambiguous_scalar", "severity": "error", "field": null, "span": {"start": 135, "end": 139}}
+      ]
+    },
+    {
+      "name": "yaml-ambiguous-scalar-unquoted-uuid",
+      "covers": "yaml_ambiguous_scalar",
+      "input": {"base": "files/base.md", "edits": [{"replace": "id: \"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\"", "with": "id: 4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d"}]},
+      "revision": "e3119f1a4bc6199658ca72682268b7dc0c3cf431bff21002a6596600db496144",
+      "diagnostics": [
+        {"code": "yaml_ambiguous_scalar", "severity": "error", "field": null, "span": {"start": 20, "end": 56}}
+      ]
+    },
+    {
+      "name": "yaml-ambiguous-scalar-integer-key",
+      "covers": "yaml_ambiguous_scalar",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nmetadata:\n  1: one\n"}]},
+      "revision": "b927b587e06f406e6ffc89818cff13188870a4331570d1379b0e9aa5c3e18409",
+      "diagnostics": [
+        {"code": "yaml_ambiguous_scalar", "severity": "error", "field": null, "span": {"start": 150, "end": 151}}
+      ]
+    },
+    {
+      "name": "yaml-ambiguous-scalar-tilde",
+      "covers": "yaml_ambiguous_scalar",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\ndescription: ~\n"}]},
+      "revision": "137e13a33b15facf15db21cf4003835c27620f4a91bf5a03305d8aa5e13802f0",
+      "diagnostics": [
+        {"code": "yaml_ambiguous_scalar", "severity": "error", "field": null, "span": {"start": 151, "end": 152}}
+      ]
+    },
+    {
+      "name": "yaml-ambiguous-scalar-date",
+      "covers": "yaml_ambiguous_scalar",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\ntags: [2026-09-15]\n"}]},
+      "revision": "773902daf75cea42080d727d92c5a6648aa23c97188787650c4b610917a3dabc",
+      "diagnostics": [
+        {"code": "yaml_ambiguous_scalar", "severity": "error", "field": null, "span": {"start": 145, "end": 155}}
+      ]
+    },
+    {
+      "name": "yaml-ambiguous-scalar-infinity",
+      "covers": "yaml_ambiguous_scalar",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nmetadata: {limit: .inf}\n"}]},
+      "revision": "8f8c40e2e225857bb2aac8fe4d33288f74320a804a63fc6eb2e20a187bfde6c5",
+      "diagnostics": [
+        {"code": "yaml_ambiguous_scalar", "severity": "error", "field": null, "span": {"start": 156, "end": 160}}
+      ]
+    },
+    {
+      "name": "yaml-number-out-of-range",
+      "covers": "yaml_number_out_of_range",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10", "with": "timeout_seconds: 9007199254740992"}]},
+      "revision": "7f715d615755e3d68c59afda69b38f22c14b6bd8a4d4380437893c27a4e8a44e",
+      "diagnostics": [
+        {"code": "yaml_number_out_of_range", "severity": "error", "field": null, "span": {"start": 135, "end": 151}}
+      ]
+    },
+    {
+      "name": "yaml-number-out-of-range-exponent",
+      "covers": "yaml_number_out_of_range",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nmetadata: {big: 1e999}\n"}]},
+      "revision": "03c9932119ff26f6dde5ac586ce90b7c7b8cc6a771d44a8ff672fdfee161916e",
+      "diagnostics": [
+        {"code": "yaml_number_out_of_range", "severity": "error", "field": null, "span": {"start": 154, "end": 159}}
+      ]
+    },
+    {
+      "name": "limit-exceeded-yaml-depth",
+      "covers": "limit_exceeded: YAML nesting of 9 levels",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nmetadata: {a: {b: {c: {d: {e: {f: {g: {h: done}}}}}}}}\n"}]},
+      "revision": "ef5cd31652d3fa0f1aa043c48d3d9c4eb3af93b1cc418a2bead2c66215dd74ed",
+      "diagnostics": [
+        {"code": "limit_exceeded", "severity": "error", "field": null, "span": {"start": 176, "end": 177}}
+      ]
+    },
+    {
+      "name": "field-type-frontmatter-not-a-mapping",
+      "covers": "field_type: the frontmatter is a sequence",
+      "input": {"text": "---\n- a\n- b\n---\n\n## Run\n\n```argv\n[\"/usr/bin/true\"]\n```\n"},
+      "revision": "d7267ace4f4b260dcc7c67509596a3daeb3070c2e6802a22e90021f0bf4cf713",
+      "diagnostics": [
+        {"code": "field_type", "severity": "error", "field": "", "span": {"start": 4, "end": 11}}
+      ]
+    },
+    {
+      "name": "field-type-frontmatter-empty",
+      "covers": "field_type: empty frontmatter is null",
+      "input": {"text": "---\n---\n\n## Run\n\n```argv\n[\"/usr/bin/true\"]\n```\n"},
+      "revision": "09d3a6bf20d14d5ef34718411c253e5bc096804a7da54478b69d86665bdcbd8b",
+      "diagnostics": [
+        {"code": "field_type", "severity": "error", "field": "", "span": {"start": 4, "end": 4}}
+      ]
+    },
+    {
+      "name": "field-missing",
+      "covers": "field_missing: a required top-level member",
+      "input": {"base": "files/base.md", "edits": [{"replace": "title: Base command\n", "with": ""}]},
+      "revision": "d023774556bf8240a9a2f1684c91d5d3eb4f0ddba3babdf7869882e2e2fefa67",
+      "diagnostics": [
+        {"code": "field_missing", "severity": "error", "field": "/title", "span": {"start": 0, "end": 3}}
+      ]
+    },
+    {
+      "name": "field-missing-nested",
+      "covers": "field_missing: a required member of a nested mapping",
+      "input": {"base": "files/base.md", "edits": [{"replace": "cwd: /tmp", "with": "cwd:\n  workspace: home"}]},
+      "revision": "163966a4a0afd005c9eb483efa8c6e0be88fa4547fde095007e3e034e4686efc",
+      "diagnostics": [
+        {"code": "field_missing", "severity": "error", "field": "/cwd/path", "span": {"start": 115, "end": 130}}
+      ]
+    },
+    {
+      "name": "field-missing-by-parameter-type",
+      "covers": "field_missing: values is required for enum",
+      "input": {"base": "files/base.md", "edits": [{"replace": "  - name: word\n    type: text\n    default: hello\n", "with": "  - name: word\n    type: enum\n"}]},
+      "revision": "298996dfec5a21d9dd8da5d03d9b1ae6d594aa42b6d660bb263fa0fa84bf2132",
+      "diagnostics": [
+        {"code": "field_missing", "severity": "error", "field": "/params/0/values", "span": {"start": 150, "end": 175}}
+      ]
+    },
+    {
+      "name": "field-unknown",
+      "covers": "field_unknown",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\ntimeout: 10\n"}]},
+      "revision": "8813f8ce2ce8295a3bbff9f9e6ac387829e640e8606d1ae95ee95831a51a874d",
+      "diagnostics": [
+        {"code": "field_unknown", "severity": "error", "field": "/timeout", "span": {"start": 138, "end": 145}}
+      ]
+    },
+    {
+      "name": "field-unknown-version-2-member-in-version-1",
+      "covers": "field_unknown: a version 1 file keeps version 1's members",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\neffects: none\n"}]},
+      "revision": "3ecce5f2821d05d6631636dafa393ee8bee0ec5ea6b08d1104a7fca8ce736c00",
+      "diagnostics": [
+        {"code": "field_unknown", "severity": "error", "field": "/effects", "span": {"start": 138, "end": 145}}
+      ]
+    },
+    {
+      "name": "field-unknown-crlf-offsets",
+      "covers": "field_unknown: spans count CR bytes",
+      "input": {"file": "files/crlf-unknown-field.md"},
+      "revision": "9f9d0b59ba29159988fd0d2d5873cc1fe7de3a562b67175d6ff213599cbab8bc",
+      "diagnostics": [
+        {"code": "field_unknown", "severity": "error", "field": "/timeout", "span": {"start": 146, "end": 153}}
+      ]
+    },
+    {
+      "name": "field-unknown-key-of-another-parameter-type",
+      "covers": "field_unknown: min is not a text key",
+      "input": {"base": "files/base.md", "edits": [{"replace": "    default: hello\n", "with": "    default: hello\n    min: 1\n"}]},
+      "revision": "bb50faf20be24074f1ada46c1ed3b373d633504048ca31b1f5e8162110b5b799",
+      "diagnostics": [
+        {"code": "field_unknown", "severity": "error", "field": "/params/0/min", "span": {"start": 199, "end": 202}}
+      ]
+    },
+    {
+      "name": "field-unknown-in-secret-reference",
+      "covers": "field_unknown: a secret reference holds only secret",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nenv: {TOKEN: {slot: fake_slot}}\n"}]},
+      "revision": "5748b5313c73bef2fe3fc0e11c05f53006d593896a77eaf584afdeaa865b4d96",
+      "diagnostics": [
+        {"code": "field_unknown", "severity": "error", "field": "/env/TOKEN/slot", "span": {"start": 152, "end": 156}}
+      ]
+    },
+    {
+      "name": "field-type",
+      "covers": "field_type",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10", "with": "timeout_seconds: \"10\""}]},
+      "revision": "4ef750ed13d7ff5cd2869b90172ad6cd9231d206b9b5c070126fcf2e23cefe52",
+      "diagnostics": [
+        {"code": "field_type", "severity": "error", "field": "/timeout_seconds", "span": {"start": 135, "end": 139}}
+      ]
+    },
+    {
+      "name": "field-type-null",
+      "covers": "field_type: an empty value is null",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\ndescription:\n"}]},
+      "revision": "f296cd51513876d94a3ea60255b2d06cc2f076a299a9d7c8f0076311e742d237",
+      "diagnostics": [
+        {"code": "field_type", "severity": "error", "field": "/description", "span": {"start": 150, "end": 150}}
+      ]
+    },
+    {
+      "name": "field-type-number-with-fraction",
+      "covers": "field_type: 10.0 is not an integer",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10", "with": "timeout_seconds: 10.0"}]},
+      "revision": "7e4e0580428fcea72a453951b6ca83fba0789935c6afcdbff4757ac5c1bad8f3",
+      "diagnostics": [
+        {"code": "field_type", "severity": "error", "field": "/timeout_seconds", "span": {"start": 135, "end": 139}}
+      ]
+    },
+    {
+      "name": "field-type-default-by-parameter-type",
+      "covers": "field_type: an integer parameter's default must be an integer",
+      "input": {"base": "files/base.md", "edits": [{"replace": "  - name: word\n    type: text\n    default: hello\n", "with": "  - name: word\n    type: integer\n    default: \"5\"\n"}]},
+      "revision": "6fdbc61b4ad6d95c3d09dfaedb851dc8d41bed26bb4874a48499215fc73569a6",
+      "diagnostics": [
+        {"code": "field_type", "severity": "error", "field": "/params/0/default", "span": {"start": 192, "end": 195}}
+      ]
+    },
+    {
+      "name": "value-range-timeout-zero",
+      "covers": "value_range: below the minimum",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10", "with": "timeout_seconds: 0"}]},
+      "revision": "fdfa867a62f475760b4c132e65381af8834a239bc2120089f4aceacce3ede175",
+      "diagnostics": [
+        {"code": "value_range", "severity": "error", "field": "/timeout_seconds", "span": {"start": 135, "end": 136}}
+      ]
+    },
+    {
+      "name": "value-range-timeout-too-large",
+      "covers": "value_range: above the maximum",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10", "with": "timeout_seconds: 3601"}]},
+      "revision": "2e9c566d44d23168c46a111bf36cd6f986985f6664691e4655962c16d25b4d23",
+      "diagnostics": [
+        {"code": "value_range", "severity": "error", "field": "/timeout_seconds", "span": {"start": 135, "end": 139}}
+      ]
+    },
+    {
+      "name": "value-range-list-item",
+      "covers": "value_range: an item of a list",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nsuccess_exit_codes: [0, 256]\n"}]},
+      "revision": "8ce402905f720e565d16e0a2a1a8a0f7f059fd24f3751cec59c3e8cd8ba7d8bc",
+      "diagnostics": [
+        {"code": "value_range", "severity": "error", "field": "/success_exit_codes/1", "span": {"start": 162, "end": 165}}
+      ]
+    },
+    {
+      "name": "value-length-title-too-long",
+      "covers": "value_length: 81 scalar values",
+      "input": {"base": "files/base.md", "edits": [{"replace": "title: Base command", "with": "title: \"\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\""}]},
+      "revision": "9682aa47045201ddd6987d2fe822b7e10da21b7a582acc6922394d33b3e71bfc",
+      "diagnostics": [
+        {"code": "value_length", "severity": "error", "field": "/title", "span": {"start": 85, "end": 249}}
+      ]
+    },
+    {
+      "name": "value-length-reported-before-format",
+      "covers": "value_length: an empty name fails its length before its pattern",
+      "input": {"base": "files/base.md", "edits": [{"replace": "name: base-command", "with": "name: \"\""}]},
+      "revision": "f7a5f85c06b51d96820b5dab47f89b2dc8a0e0b3b1185ddb1bd5393d2920094d",
+      "diagnostics": [
+        {"code": "value_length", "severity": "error", "field": "/name", "span": {"start": 65, "end": 67}}
+      ]
+    },
+    {
+      "name": "value-length-path-bytes",
+      "covers": "value_length: a cwd path over 4,096 bytes",
+      "input": {"base": "files/base.md", "edits": [{"replace": "cwd: /tmp", "with": "cwd: /\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9"}]},
+      "revision": "4d913166523eaf7f7ab6f5da586e442b9b2a02c705157fc11711aa183bf3e05d",
+      "diagnostics": [
+        {"code": "value_length", "severity": "error", "field": "/cwd", "span": {"start": 113, "end": 4210}}
+      ]
+    },
+    {
+      "name": "value-length-pattern-too-long",
+      "covers": "value_length: a pattern of 257 scalar values",
+      "input": {"base": "files/base.md", "edits": [{"replace": "    default: hello\n", "with": "    pattern: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'\n"}]},
+      "revision": "a70d23f8c8294202433cf858d460b65dac0b2771515ba6f3d52dd8eb6ee73d95",
+      "diagnostics": [
+        {"code": "value_length", "severity": "error", "field": "/params/0/pattern", "span": {"start": 189, "end": 448}}
+      ]
+    },
+    {
+      "name": "item-count-params-too-many",
+      "covers": "item_count: 33 parameters",
+      "input": {"base": "files/base.md", "edits": [{"replace": "  - name: word\n    type: text\n    default: hello\n", "with": "  - {name: flag_01, type: boolean, default: false}\n  - {name: flag_02, type: boolean, default: false}\n  - {name: flag_03, type: boolean, default: false}\n  - {name: flag_04, type: boolean, default: false}\n  - {name: flag_05, type: boolean, default: false}\n  - {name: flag_06, type: boolean, default: false}\n  - {name: flag_07, type: boolean, default: false}\n  - {name: flag_08, type: boolean, default: false}\n  - {name: flag_09, type: boolean, default: false}\n  - {name: flag_10, type: boolean, default: false}\n  - {name: flag_11, type: boolean, default: false}\n  - {name: flag_12, type: boolean, default: false}\n  - {name: flag_13, type: boolean, default: false}\n  - {name: flag_14, type: boolean, default: false}\n  - {name: flag_15, type: boolean, default: false}\n  - {name: flag_16, type: boolean, default: false}\n  - {name: flag_17, type: boolean, default: false}\n  - {name: flag_18, type: boolean, default: false}\n  - {name: flag_19, type: boolean, default: false}\n  - {name: flag_20, type: boolean, default: false}\n  - {name: flag_21, type: boolean, default: false}\n  - {name: flag_22, type: boolean, default: false}\n  - {name: flag_23, type: boolean, default: false}\n  - {name: flag_24, type: boolean, default: false}\n  - {name: flag_25, type: boolean, default: false}\n  - {name: flag_26, type: boolean, default: false}\n  - {name: flag_27, type: boolean, default: false}\n  - {name: flag_28, type: boolean, default: false}\n  - {name: flag_29, type: boolean, default: false}\n  - {name: flag_30, type: boolean, default: false}\n  - {name: flag_31, type: boolean, default: false}\n  - {name: flag_32, type: boolean, default: false}\n  - {name: flag_33, type: boolean, default: false}\n"}, {"replace": "[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n", "with": "[\"/usr/bin/true\"]\n"}]},
+      "revision": "851dd8df9cab2a3c19023e06c6cdcde04fa8af87feb0f005f8c6c1c4ed2704bb",
+      "diagnostics": [
+        {"code": "item_count", "severity": "error", "field": "/params", "span": {"start": 148, "end": 1828}}
+      ]
+    },
+    {
+      "name": "item-count-empty-list",
+      "covers": "item_count: success_exit_codes can't be empty",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nsuccess_exit_codes: []\n"}]},
+      "revision": "bc04a698aa6169832a2d102b6158a1026158860749bc2e363c4ba1e649590ec4",
+      "diagnostics": [
+        {"code": "item_count", "severity": "error", "field": "/success_exit_codes", "span": {"start": 158, "end": 160}}
+      ]
+    },
+    {
+      "name": "item-count-tags-too-many",
+      "covers": "item_count: 33 tags",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\ntags: [t01, t02, t03, t04, t05, t06, t07, t08, t09, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26, t27, t28, t29, t30, t31, t32, t33]\n"}]},
+      "revision": "7186c4ca475ac24c9a58593127703991b0ff3cf8ffb0d289b91a94341ce5128f",
+      "diagnostics": [
+        {"code": "item_count", "severity": "error", "field": "/tags", "span": {"start": 144, "end": 309}}
+      ]
+    },
+    {
+      "name": "list-duplicate",
+      "covers": "list_duplicate",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\ntags: [a, b, a]\n"}]},
+      "revision": "6362a7cee68ce6aea17deb9f03a39cc00b11726236ca45d26dcf732da6af533f",
+      "diagnostics": [
+        {"code": "list_duplicate", "severity": "error", "field": "/tags/2", "span": {"start": 151, "end": 152}}
+      ]
+    },
+    {
+      "name": "list-duplicate-parameter-name",
+      "covers": "list_duplicate: parameter names are distinct",
+      "input": {"base": "files/base.md", "edits": [{"replace": "  - name: word\n    type: text\n    default: hello\n", "with": "  - name: word\n    type: text\n    default: hello\n  - name: word\n    type: boolean\n"}]},
+      "revision": "e43841e6e49428d9b801efeb5e5bbd55f61298461950f209230c9131da097101",
+      "diagnostics": [
+        {"code": "list_duplicate", "severity": "error", "field": "/params/1/name", "span": {"start": 205, "end": 209}}
+      ]
+    },
+    {
+      "name": "value-not-allowed",
+      "covers": "value_not_allowed: outside the allowed set",
+      "input": {"base": "files/base.md", "edits": [{"replace": "risk: low", "with": "risk: medium"}]},
+      "revision": "7c26fc2c33406fe27f6e93628e218751bca518da8f3b8151d10a23ec94e883e7",
+      "diagnostics": [
+        {"code": "value_not_allowed", "severity": "error", "field": "/risk", "span": {"start": 104, "end": 110}}
+      ]
+    },
+    {
+      "name": "value-not-allowed-nil-id",
+      "covers": "value_not_allowed: the nil UUID",
+      "input": {"base": "files/base.md", "edits": [{"replace": "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d", "with": "00000000-0000-0000-0000-000000000000"}]},
+      "revision": "5249b83fd473e15584f158fd4c6f026abcb1334a58d30fcb70bc5877a99b9253",
+      "diagnostics": [
+        {"code": "value_not_allowed", "severity": "error", "field": "/id", "span": {"start": 20, "end": 58}}
+      ]
+    },
+    {
+      "name": "value-not-allowed-reserved-env-name",
+      "covers": "value_not_allowed: env names starting with OC_",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nenv: {OC_TOKEN: x}\n"}]},
+      "revision": "0f888a5c63b373a2825321aa33204d0bf256dc452813c25f5cb0bc665c80f369",
+      "diagnostics": [
+        {"code": "value_not_allowed", "severity": "error", "field": "/env/OC_TOKEN", "span": {"start": 144, "end": 152}}
+      ]
+    },
+    {
+      "name": "value-not-allowed-reserved-parameter-name",
+      "covers": "value_not_allowed: a parameter name that would bind a run variable",
+      "input": {"base": "files/base.md", "edits": [{"replace": "  - name: word", "with": "  - name: result"}, {"replace": "[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n", "with": "[\"/usr/bin/true\"]\n"}]},
+      "revision": "a316fd69062470dc9e9de9d18e5a7ca60a493341c37804103cce2cac4a1c3a60",
+      "diagnostics": [
+        {"code": "value_not_allowed", "severity": "error", "field": "/params/0/name", "span": {"start": 156, "end": 162}}
+      ]
+    },
+    {
+      "name": "value-format",
+      "covers": "value_format: a slug with uppercase letters",
+      "input": {"base": "files/base.md", "edits": [{"replace": "name: base-command", "with": "name: Base-Command"}]},
+      "revision": "2d1cbdc3892efbd0a2434bcbc5a86f0e8de9f2cdf330826c5117593c1cf34ec0",
+      "diagnostics": [
+        {"code": "value_format", "severity": "error", "field": "/name", "span": {"start": 65, "end": 77}}
+      ]
+    },
+    {
+      "name": "value-format-id-uppercase",
+      "covers": "value_format: an uppercase UUID",
+      "input": {"base": "files/base.md", "edits": [{"replace": "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d", "with": "4B3A2C1D-0E9F-4A8B-9C7D-6E5F4A3B2C1D"}]},
+      "revision": "b8a24da894dc2dec96528889896b38301fb5f25f7c0c1e94764519074ce2e5fe",
+      "diagnostics": [
+        {"code": "value_format", "severity": "error", "field": "/id", "span": {"start": 20, "end": 58}}
+      ]
+    },
+    {
+      "name": "value-format-control-character",
+      "covers": "value_format: a control character",
+      "input": {"base": "files/base.md", "edits": [{"replace": "title: Base command", "with": "title: \"Bell\\a\""}]},
+      "revision": "b0de2b40f9d6424b45bb642797ca8aa07fa161a48ee0e3e73d19f8fbb184c0dc",
+      "diagnostics": [
+        {"code": "value_format", "severity": "error", "field": "/title", "span": {"start": 85, "end": 93}}
+      ]
+    },
+    {
+      "name": "value-format-relative-cwd",
+      "covers": "value_format: the absolute form of cwd must start with /",
+      "input": {"base": "files/base.md", "edits": [{"replace": "cwd: /tmp", "with": "cwd: reports"}]},
+      "revision": "ba6b83fd831fc0844ba6ca006a7dd551dcd838eb29f08f89025d7fa3a82dafe1",
+      "diagnostics": [
+        {"code": "value_format", "severity": "error", "field": "/cwd", "span": {"start": 113, "end": 120}}
+      ]
+    },
+    {
+      "name": "value-format-absolute-workspace-path",
+      "covers": "value_format: a workspace path must be relative",
+      "input": {"base": "files/base.md", "edits": [{"replace": "cwd: /tmp", "with": "cwd: {workspace: home, path: /tmp}"}]},
+      "revision": "efdc37ed91f680673cfa42b4de068edc63144349c979b6340374b1054f89d430",
+      "diagnostics": [
+        {"code": "value_format", "severity": "error", "field": "/cwd/path", "span": {"start": 137, "end": 141}}
+      ]
+    },
+    {
+      "name": "stage-six-reports-every-problem",
+      "covers": "every stage 6 problem is reported, in span order",
+      "input": {"base": "files/base.md", "edits": [{"replace": "title: Base command", "with": "title: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}, {"replace": "risk: low", "with": "risk: medium"}]},
+      "revision": "6b2fd06d2cbb85fd3dcfde216093f4a00331f344a82eaab0914a07b35d332449",
+      "diagnostics": [
+        {"code": "value_length", "severity": "error", "field": "/title", "span": {"start": 85, "end": 166}},
+        {"code": "value_not_allowed", "severity": "error", "field": "/risk", "span": {"start": 173, "end": 179}}
+      ]
+    },
+    {
+      "name": "type-failure-stops-parameter-checks",
+      "covers": "an unknown parameter type suppresses that parameter's other checks and keeps its name declared",
+      "input": {"base": "files/base.md", "edits": [{"replace": "    type: text\n", "with": "    type: string\n    max_length: 10\n"}]},
+      "revision": "4c57af59110c02f20c6d20b1839a72d266db2a4f19124eb9eaf5a611908756d2",
+      "diagnostics": [
+        {"code": "value_not_allowed", "severity": "error", "field": "/params/0/type", "span": {"start": 171, "end": 177}}
+      ]
+    },
+    {
+      "name": "param-conflict-length-bounds",
+      "covers": "param_conflict: min_length above max_length",
+      "input": {"base": "files/base.md", "edits": [{"replace": "    default: hello\n", "with": "    min_length: 10\n    max_length: 5\n"}]},
+      "revision": "8ae5ed5a15d5017c2ddd8630368633ba94daa4a7e89cf0758833cae16da065f6",
+      "diagnostics": [
+        {"code": "param_conflict", "severity": "error", "field": "/params/0/min_length", "span": {"start": 192, "end": 194}}
+      ]
+    },
+    {
+      "name": "param-conflict-kind-and-must-exist",
+      "covers": "param_conflict: kind file with must_exist false",
+      "input": {"base": "files/base.md", "edits": [{"replace": "  - name: word\n    type: text\n    default: hello\n", "with": "  - name: word\n    type: path\n    kind: file\n    must_exist: false\n"}]},
+      "revision": "268bac6460f2f9daee881395874802adb28b09cf30244c58229fdf7bc08e3225",
+      "diagnostics": [
+        {"code": "param_conflict", "severity": "error", "field": "/params/0/must_exist", "span": {"start": 207, "end": 212}}
+      ]
+    },
+    {
+      "name": "param-conflict-sensitive-default",
+      "covers": "param_conflict: a sensitive parameter with a default",
+      "input": {"base": "files/base.md", "edits": [{"replace": "    default: hello\n", "with": "    sensitive: true\n    default: hello\n"}]},
+      "revision": "a0a1c788b5ccac9d041998a82cd21bcc7e2cd21fb4142c527f5b1a45a20b95c0",
+      "diagnostics": [
+        {"code": "param_conflict", "severity": "error", "field": "/params/0/default", "span": {"start": 209, "end": 214}}
+      ]
+    },
+    {
+      "name": "param-default-invalid-enum",
+      "covers": "param_default_invalid: not one of values",
+      "input": {"base": "files/base.md", "edits": [{"replace": "  - name: word\n    type: text\n    default: hello\n", "with": "  - name: word\n    type: enum\n    values: [debug, info]\n    default: trace\n"}]},
+      "revision": "76acee361092b21b5e55772b82afff907d2f3e79f322aae4f6521697a76b3209",
+      "diagnostics": [
+        {"code": "param_default_invalid", "severity": "error", "field": "/params/0/default", "span": {"start": 215, "end": 220}}
+      ]
+    },
+    {
+      "name": "param-default-invalid-pattern",
+      "covers": "param_default_invalid: doesn't match the pattern",
+      "input": {"base": "files/base.md", "edits": [{"replace": "    default: hello\n", "with": "    default: hello\n    pattern: '[0-9]+'\n"}]},
+      "revision": "aebaa43a18cddddefcd1063472d351b3061e287fe6b5568ee9312680457fca11",
+      "diagnostics": [
+        {"code": "param_default_invalid", "severity": "error", "field": "/params/0/default", "span": {"start": 189, "end": 194}}
+      ]
+    },
+    {
+      "name": "param-default-invalid-newline",
+      "covers": "param_default_invalid: a newline without multiline",
+      "input": {"base": "files/base.md", "edits": [{"replace": "    default: hello\n", "with": "    default: |-\n      one\n      two\n"}]},
+      "revision": "7f301b0388c3352a0214d55d09b6b4edbd65f18ec76e9024e0b1df1143e455ae",
+      "diagnostics": [
+        {"code": "param_default_invalid", "severity": "error", "field": "/params/0/default", "span": {"start": 189, "end": 211}}
+      ]
+    },
+    {
+      "name": "pattern-invalid-backreference",
+      "covers": "pattern_invalid",
+      "input": {"base": "files/base.md", "edits": [{"replace": "    default: hello\n", "with": "    pattern: '(a)\\1'\n"}]},
+      "revision": "2b6c8c1d3150f772ecc6f19bcd627102007b6aa84aa89d783554527c9c1f6427",
+      "diagnostics": [
+        {"code": "pattern_invalid", "severity": "error", "field": "/params/0/pattern", "span": {"start": 189, "end": 196}}
+      ]
+    },
+    {
+      "name": "pattern-invalid-unbalanced-group",
+      "covers": "pattern_invalid",
+      "input": {"base": "files/base.md", "edits": [{"replace": "    default: hello\n", "with": "    pattern: '(a'\n"}]},
+      "revision": "a307b003b3b044bcab879052ffdd094076856b4c3198ac146c9504100ca9ee27",
+      "diagnostics": [
+        {"code": "pattern_invalid", "severity": "error", "field": "/params/0/pattern", "span": {"start": 189, "end": 193}}
+      ]
+    },
+    {
+      "name": "pattern-invalid-anchor-in-middle",
+      "covers": "pattern_invalid",
+      "input": {"base": "files/base.md", "edits": [{"replace": "    default: hello\n", "with": "    pattern: 'a^b'\n"}]},
+      "revision": "7ab996ec399b0cf5cdc6b702cfa31a4ac149b0087b998bc523745cfc810b6e03",
+      "diagnostics": [
+        {"code": "pattern_invalid", "severity": "error", "field": "/params/0/pattern", "span": {"start": 189, "end": 194}}
+      ]
+    },
+    {
+      "name": "pattern-invalid-repetition-bound",
+      "covers": "pattern_invalid",
+      "input": {"base": "files/base.md", "edits": [{"replace": "    default: hello\n", "with": "    pattern: 'a{1001}'\n"}]},
+      "revision": "8d7f5584926d08697c192061542233dd635ed2e41b1742a42d5ef5c08a985924",
+      "diagnostics": [
+        {"code": "pattern_invalid", "severity": "error", "field": "/params/0/pattern", "span": {"start": 189, "end": 198}}
+      ]
+    },
+    {
+      "name": "pattern-invalid-repetition-weight",
+      "covers": "pattern_invalid",
+      "input": {"base": "files/base.md", "edits": [{"replace": "    default: hello\n", "with": "    pattern: '(a{10}){101}'\n"}]},
+      "revision": "69e68b3c7ae9daff95f4f5ee93c2c6420b1136c81860a124ce90e4c86cb08700",
+      "diagnostics": [
+        {"code": "pattern_invalid", "severity": "error", "field": "/params/0/pattern", "span": {"start": 189, "end": 203}}
+      ]
+    },
+    {
+      "name": "pattern-invalid-group-depth",
+      "covers": "pattern_invalid",
+      "input": {"base": "files/base.md", "edits": [{"replace": "    default: hello\n", "with": "    pattern: '(((((((((((((((((a)))))))))))))))))'\n"}]},
+      "revision": "17974b8bc694617a9efa05bb74484228f1a9363a0f5737ccc625625497ccbdea",
+      "diagnostics": [
+        {"code": "pattern_invalid", "severity": "error", "field": "/params/0/pattern", "span": {"start": 189, "end": 226}}
+      ]
+    },
+    {
+      "name": "pattern-invalid-lookahead",
+      "covers": "pattern_invalid",
+      "input": {"base": "files/base.md", "edits": [{"replace": "    default: hello\n", "with": "    pattern: '(?=a)a'\n"}]},
+      "revision": "f01c355ee5235841ea5e4176bda631be68cb411d1a491ccc3ec7dafb0bd29b39",
+      "diagnostics": [
+        {"code": "pattern_invalid", "severity": "error", "field": "/params/0/pattern", "span": {"start": 189, "end": 197}}
+      ]
+    },
+    {
+      "name": "pattern-invalid-inline-flag",
+      "covers": "pattern_invalid",
+      "input": {"base": "files/base.md", "edits": [{"replace": "    default: hello\n", "with": "    pattern: '(?i)abc'\n"}]},
+      "revision": "c682b39ca4d8627ecd143c6dcab755553f345463fe9ed2089c8da567e147e561",
+      "diagnostics": [
+        {"code": "pattern_invalid", "severity": "error", "field": "/params/0/pattern", "span": {"start": 189, "end": 198}}
+      ]
+    },
+    {
+      "name": "pattern-invalid-lazy-quantifier",
+      "covers": "pattern_invalid",
+      "input": {"base": "files/base.md", "edits": [{"replace": "    default: hello\n", "with": "    pattern: 'a*?'\n"}]},
+      "revision": "2519d17e8634e66f06311e2af0be7cac67b0fe76828b245666047b38d1c72fa3",
+      "diagnostics": [
+        {"code": "pattern_invalid", "severity": "error", "field": "/params/0/pattern", "span": {"start": 189, "end": 194}}
+      ]
+    },
+    {
+      "name": "pattern-invalid-word-boundary",
+      "covers": "pattern_invalid",
+      "input": {"base": "files/base.md", "edits": [{"replace": "    default: hello\n", "with": "    pattern: '\\bword'\n"}]},
+      "revision": "fac56c4059e996f0592f3e04d84e4a119253e74d13ad5e18702e524d1c6a8f85",
+      "diagnostics": [
+        {"code": "pattern_invalid", "severity": "error", "field": "/params/0/pattern", "span": {"start": 189, "end": 197}}
+      ]
+    },
+    {
+      "name": "pattern-invalid-empty-class",
+      "covers": "pattern_invalid",
+      "input": {"base": "files/base.md", "edits": [{"replace": "    default: hello\n", "with": "    pattern: '[]'\n"}]},
+      "revision": "7d533755560b0b2b8ecfd48d360da8175d46c1e6669ea72074460c7d1c48d2a5",
+      "diagnostics": [
+        {"code": "pattern_invalid", "severity": "error", "field": "/params/0/pattern", "span": {"start": 189, "end": 193}}
+      ]
+    },
+    {
+      "name": "pattern-invalid-unescaped-brace",
+      "covers": "pattern_invalid",
+      "input": {"base": "files/base.md", "edits": [{"replace": "    default: hello\n", "with": "    pattern: 'a{'\n"}]},
+      "revision": "c1e1c862e4e8392a5110f055bcd9d1cd4a9c7d0b471f1505e3b02eab705dd896",
+      "diagnostics": [
+        {"code": "pattern_invalid", "severity": "error", "field": "/params/0/pattern", "span": {"start": 189, "end": 193}}
+      ]
+    },
+    {
+      "name": "limit-exceeded-markdown-depth",
+      "covers": "limit_exceeded: block quotes nested 33 deep",
+      "input": {"base": "files/base.md", "edits": [{"replace": "Prints one word.\n", "with": "Prints one word.\n\n> > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > > Deep quote.\n"}]},
+      "revision": "a66419dbbbced0536d714e58b997b80fae08f12dbc816c25f8cf75232fa24344",
+      "diagnostics": [
+        {"code": "limit_exceeded", "severity": "error", "field": null, "span": {"start": 298, "end": 299}}
+      ]
+    },
+    {
+      "name": "run-block-missing",
+      "covers": "run_block_missing: no Run heading",
+      "input": {"base": "files/base.md", "edits": [{"replace": "## Run\n\n```argv\n[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n```\n", "with": "No Run section.\n"}]},
+      "revision": "5fdc13273c27e2bf48c7e03a11fb3d5066be139e89dc3b2ccfd64e54d46057b2",
+      "diagnostics": [
+        {"code": "run_block_missing", "severity": "error", "field": null, "span": {"start": 250, "end": 250}}
+      ]
+    },
+    {
+      "name": "run-block-missing-heading-only",
+      "covers": "run_block_missing: a Run section with blank lines only",
+      "input": {"base": "files/base.md", "edits": [{"replace": "```argv\n[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n```\n", "with": "\n## Next\n\nText.\n"}]},
+      "revision": "5a81c30aa02c5b7398b180f4b2d59499b37496f457d1d5cceca93c2cd69cec76",
+      "diagnostics": [
+        {"code": "run_block_missing", "severity": "error", "field": null, "span": {"start": 234, "end": 240}}
+      ]
+    },
+    {
+      "name": "run-block-missing-empty-block",
+      "covers": "run_block_missing: a Run block with blank content lines",
+      "input": {"base": "files/base.md", "edits": [{"replace": "[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n", "with": "\n  \t\n"}]},
+      "revision": "012d084e09d7a677e74cbc540c8c83c1222b2bf8bee221d493dbfb56aa51c5b4",
+      "diagnostics": [
+        {"code": "run_block_missing", "severity": "error", "field": null, "span": {"start": 242, "end": 249}}
+      ]
+    },
+    {
+      "name": "run-section-duplicate",
+      "covers": "run_section_duplicate",
+      "input": {"base": "files/base.md", "edits": [{"replace": "```argv\n[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n```\n", "with": "```argv\n[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n```\n\n## Run\n\n```argv\n[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n```\n"}]},
+      "revision": "45d68747aee6cc0de4caaae0ac1dd75d053833d1fd3115bfe088c878be19b017",
+      "diagnostics": [
+        {"code": "run_section_duplicate", "severity": "error", "field": null, "span": {"start": 300, "end": 306}}
+      ]
+    },
+    {
+      "name": "run-section-content",
+      "covers": "run_section_content: prose in the Run section",
+      "input": {"base": "files/base.md", "edits": [{"replace": "## Run\n\n", "with": "## Run\n\nNot allowed here.\n\n"}]},
+      "revision": "8393cf2a324908cd2396000c090aa3568f960ca1946bc1b9838795cd2fb56b81",
+      "diagnostics": [
+        {"code": "run_section_content", "severity": "error", "field": null, "span": {"start": 242, "end": 259}}
+      ]
+    },
+    {
+      "name": "run-section-content-second-block",
+      "covers": "run_section_content: a second fenced block",
+      "input": {"base": "files/base.md", "edits": [{"replace": "```argv\n[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n```\n", "with": "```argv\n[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n```\n\n```bash\ntrue\n```\n"}]},
+      "revision": "e2d5641f7f2fa5b8033074c0797e551f39a4b3805e6ee6da7548025dc5f03897",
+      "diagnostics": [
+        {"code": "run_section_content", "severity": "error", "field": null, "span": {"start": 300, "end": 307}}
+      ]
+    },
+    {
+      "name": "run-section-content-indented-code",
+      "covers": "run_section_content: an indented code block",
+      "input": {"base": "files/base.md", "edits": [{"replace": "```argv\n[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n```\n", "with": "```argv\n[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n```\n\n    indented code\n"}]},
+      "revision": "4b21097aa228ef98d06911c5fb873aae5e1881842c245b3301a07eecc4e0aa4a",
+      "diagnostics": [
+        {"code": "run_section_content", "severity": "error", "field": null, "span": {"start": 300, "end": 317}}
+      ]
+    },
+    {
+      "name": "run-fence-invalid-indented",
+      "covers": "run_fence_invalid: an indented opening fence",
+      "input": {"base": "files/base.md", "edits": [{"replace": "```argv\n[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n```\n", "with": " ```argv\n[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n ```\n"}]},
+      "revision": "ecda7a89b339b224291759b86268da98561468e159eec8d18a99710d40e1133d",
+      "diagnostics": [
+        {"code": "run_fence_invalid", "severity": "error", "field": null, "span": {"start": 242, "end": 250}}
+      ]
+    },
+    {
+      "name": "run-fence-invalid-unclosed",
+      "covers": "run_fence_invalid: no closing fence, even before a later heading",
+      "input": {"base": "files/base.md", "edits": [{"replace": "```\n", "with": "\n## Notes\n\nText.\n"}]},
+      "revision": "c9466177ad8609551dd807da7d459c65c44f01d1cf19bbf6784ae2211ef87408",
+      "diagnostics": [
+        {"code": "run_fence_invalid", "severity": "error", "field": null, "span": {"start": 242, "end": 249}}
+      ]
+    },
+    {
+      "name": "run-runner-unsupported",
+      "covers": "run_runner_unsupported",
+      "input": {"base": "files/base.md", "edits": [{"replace": "```argv\n", "with": "```sh\n"}]},
+      "revision": "339b524be58376c005b58a19d523faff766374a0edc93058a748ddc3bc3d74ba",
+      "diagnostics": [
+        {"code": "run_runner_unsupported", "severity": "error", "field": null, "span": {"start": 242, "end": 247}}
+      ]
+    },
+    {
+      "name": "run-runner-unsupported-space-before-info",
+      "covers": "run_runner_unsupported",
+      "input": {"base": "files/base.md", "edits": [{"replace": "```argv\n", "with": "``` argv\n"}]},
+      "revision": "12e38667c8845d444aaa39948b83fb4bb70fa8172c5a0118c36cc0d62891e6ae",
+      "diagnostics": [
+        {"code": "run_runner_unsupported", "severity": "error", "field": null, "span": {"start": 242, "end": 250}}
+      ]
+    },
+    {
+      "name": "run-runner-unsupported-empty-info",
+      "covers": "run_runner_unsupported",
+      "input": {"base": "files/base.md", "edits": [{"replace": "```argv\n", "with": "```\n"}]},
+      "revision": "d975f5de6a3457f43bb58c4b6940c94d7fd99e67ea4f8ec8128b20c269d1e55d",
+      "diagnostics": [
+        {"code": "run_runner_unsupported", "severity": "error", "field": null, "span": {"start": 242, "end": 245}}
+      ]
+    },
+    {
+      "name": "run-runner-unsupported-uppercase",
+      "covers": "run_runner_unsupported",
+      "input": {"base": "files/base.md", "edits": [{"replace": "```argv\n", "with": "```Bash\n"}]},
+      "revision": "246064ade1af8eb2eb6290f27714f8b736232e06810d532246e74976938d262c",
+      "diagnostics": [
+        {"code": "run_runner_unsupported", "severity": "error", "field": null, "span": {"start": 242, "end": 249}}
+      ]
+    },
+    {
+      "name": "run-runner-unsupported-flow-in-version-1",
+      "covers": "run_runner_unsupported: a flow block needs format version 2",
+      "input": {"base": "files/base.md", "edits": [{"replace": "```argv\n", "with": "```flow\n"}]},
+      "revision": "2244070f84e4afd901d1359228b7737b95561e365836d8ab82669a7b3d0b12b2",
+      "diagnostics": [
+        {"code": "run_runner_unsupported", "severity": "error", "field": null, "span": {"start": 242, "end": 249}}
+      ]
+    },
+    {
+      "name": "run-heading-ignored-without-run-section",
+      "covers": "a look-alike heading warns and doesn't count as a Run heading",
+      "input": {"base": "files/base.md", "edits": [{"replace": "## Run\n", "with": "## Run ##\n"}]},
+      "revision": "f282fde9bae0fc929b7130c0a8ac5a525d4179a2e74dbc76c9aeeac97b92f40a",
+      "diagnostics": [
+        {"code": "run_heading_ignored", "severity": "warning", "field": null, "span": {"start": 234, "end": 243}},
+        {"code": "run_block_missing", "severity": "error", "field": null, "span": {"start": 302, "end": 302}}
+      ]
+    },
+    {
+      "name": "argv-json-invalid-trailing-comma",
+      "covers": "argv_json_invalid",
+      "input": {"base": "files/base.md", "edits": [{"replace": "[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n", "with": "[\"/usr/bin/true\",]\n"}]},
+      "revision": "8bacafc4f767196e15e3a531bdd9bbdc6ebc5c7e16380a921163fe958fd67426",
+      "diagnostics": [
+        {"code": "argv_json_invalid", "severity": "error", "field": null, "span": {"start": 250, "end": 269}}
+      ]
+    },
+    {
+      "name": "argv-json-invalid-duplicate-key",
+      "covers": "argv_json_invalid",
+      "input": {"base": "files/base.md", "edits": [{"replace": "[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n", "with": "[\"/usr/bin/printf\", {\"param\": \"word\", \"param\": \"word\"}]\n"}]},
+      "revision": "91a7cc126e3ce7b2af470e1de6d395f30fcb8c136b00b02e636d0b8d095958e7",
+      "diagnostics": [
+        {"code": "argv_json_invalid", "severity": "error", "field": null, "span": {"start": 250, "end": 306}}
+      ]
+    },
+    {
+      "name": "argv-json-invalid-lone-surrogate",
+      "covers": "argv_json_invalid",
+      "input": {"base": "files/base.md", "edits": [{"replace": "[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n", "with": "[\"/usr/bin/printf\", \"\\ud800\"]\n"}]},
+      "revision": "96a0ad8dc478e134c35ecb17f4d1eb7939f5fcc246f6344e728e0c52329225e2",
+      "diagnostics": [
+        {"code": "argv_json_invalid", "severity": "error", "field": null, "span": {"start": 250, "end": 280}}
+      ]
+    },
+    {
+      "name": "argv-json-invalid-nul-escape",
+      "covers": "argv_json_invalid",
+      "input": {"base": "files/base.md", "edits": [{"replace": "[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n", "with": "[\"/usr/bin/printf\", \"a\\u0000b\"]\n"}]},
+      "revision": "d36850887a0fbdcd79643e9f7a54df5e419e2e96bdbbc496d242441217b56c5c",
+      "diagnostics": [
+        {"code": "argv_json_invalid", "severity": "error", "field": null, "span": {"start": 250, "end": 282}}
+      ]
+    },
+    {
+      "name": "limit-exceeded-json-depth",
+      "covers": "limit_exceeded: JSON nesting of 9 levels",
+      "input": {"base": "files/base.md", "edits": [{"replace": "[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n", "with": "[\"/usr/bin/printf\", [[[[[[[[\"x\"]]]]]]]]]\n"}]},
+      "revision": "d1623e09bd56cf0e732fc5328405b65d6f60ffd625ca8f639c9c375278f61a1e",
+      "diagnostics": [
+        {"code": "limit_exceeded", "severity": "error", "field": null, "span": {"start": 277, "end": 278}}
+      ]
+    },
+    {
+      "name": "argv-shape-invalid-json-depth-at-limit",
+      "covers": "argv_shape_invalid: nesting of 8 levels passes the limit but isn't an argument",
+      "input": {"base": "files/base.md", "edits": [{"replace": "[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n", "with": "[\"/usr/bin/printf\", [[[[[[[\"x\"]]]]]]]]\n"}]},
+      "revision": "5bbf1da6334bf86f85cdc5382b0c2d8d5cdec12785c651285167ef4fcdce7199",
+      "diagnostics": [
+        {"code": "argv_shape_invalid", "severity": "error", "field": null, "span": {"start": 270, "end": 287}}
+      ]
+    },
+    {
+      "name": "argv-shape-invalid-not-array",
+      "covers": "argv_shape_invalid",
+      "input": {"base": "files/base.md", "edits": [{"replace": "[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n", "with": "{\"program\": \"/usr/bin/true\"}\n"}]},
+      "revision": "41dbe5ed143c94aa3e23a02b98e15f49916273d9f6666bdc975f11cde27423a6",
+      "diagnostics": [
+        {"code": "argv_shape_invalid", "severity": "error", "field": null, "span": {"start": 250, "end": 278}}
+      ]
+    },
+    {
+      "name": "argv-shape-invalid-empty",
+      "covers": "argv_shape_invalid",
+      "input": {"base": "files/base.md", "edits": [{"replace": "[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n", "with": "[]\n"}]},
+      "revision": "f608cc87690844a44395c80b24af5bd396fa9da344c7617d79dd3bc742573d45",
+      "diagnostics": [
+        {"code": "argv_shape_invalid", "severity": "error", "field": null, "span": {"start": 250, "end": 252}}
+      ]
+    },
+    {
+      "name": "argv-shape-invalid-element-type",
+      "covers": "argv_shape_invalid",
+      "input": {"base": "files/base.md", "edits": [{"replace": "[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n", "with": "[\"/usr/bin/true\", 5]\n"}]},
+      "revision": "e95d9e2bdbd40af5c87b2ed38cb6f3e8f108bce7920d1f2d23cff2bc4c5adf41",
+      "diagnostics": [
+        {"code": "argv_shape_invalid", "severity": "error", "field": null, "span": {"start": 268, "end": 269}}
+      ]
+    },
+    {
+      "name": "argv-shape-invalid-reference-extra-member",
+      "covers": "argv_shape_invalid",
+      "input": {"base": "files/base.md", "edits": [{"replace": "[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n", "with": "[\"/usr/bin/printf\", {\"param\": \"word\", \"default\": \"x\"}]\n"}]},
+      "revision": "8f749dd3fbed0f4c06109a9c4fce6c5f6cf21803c025e1530678f1b3ebcf71dd",
+      "diagnostics": [
+        {"code": "argv_shape_invalid", "severity": "error", "field": null, "span": {"start": 270, "end": 303}}
+      ]
+    },
+    {
+      "name": "argv-shape-invalid-secret-reference",
+      "covers": "argv_shape_invalid",
+      "input": {"base": "files/base.md", "edits": [{"replace": "[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n", "with": "[\"/usr/bin/printf\", {\"secret\": \"fake_slot\"}]\n"}]},
+      "revision": "85af84a4754224b75c3b2264bb111763532d2affd9e2a80f579cb1ade1162e49",
+      "diagnostics": [
+        {"code": "argv_shape_invalid", "severity": "error", "field": null, "span": {"start": 270, "end": 293}}
+      ]
+    },
+    {
+      "name": "limit-exceeded-argv-elements",
+      "covers": "limit_exceeded: 257 argv elements",
+      "input": {"base": "files/base.md", "edits": [{"replace": "[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n", "with": "[\"/usr/bin/true\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\", \"x\"]\n"}]},
+      "revision": "d4db2b6ca3a7badccc646dc3c08e98a17f06576fac467acb359fcc0d3773a610",
+      "diagnostics": [
+        {"code": "limit_exceeded", "severity": "error", "field": null, "span": {"start": 1543, "end": 1546}}
+      ]
+    },
+    {
+      "name": "argv-program-invalid-relative",
+      "covers": "argv_program_invalid",
+      "input": {"base": "files/base.md", "edits": [{"replace": "[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n", "with": "[\"bin/tool\"]\n"}]},
+      "revision": "6bd0e540a60c83e6e1b8c25924402f28bc69a63c42d1edbe97beb6b4c6adfbb3",
+      "diagnostics": [
+        {"code": "argv_program_invalid", "severity": "error", "field": null, "span": {"start": 251, "end": 261}}
+      ]
+    },
+    {
+      "name": "argv-program-invalid-parameter",
+      "covers": "argv_program_invalid",
+      "input": {"base": "files/base.md", "edits": [{"replace": "[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n", "with": "[{\"param\": \"word\"}]\n"}]},
+      "revision": "4549a3cf45e11f6a0ec6026dae4dc88f9a8ae34da5b07eb17553c0fc62d1aa8c",
+      "diagnostics": [
+        {"code": "argv_program_invalid", "severity": "error", "field": null, "span": {"start": 251, "end": 268}}
+      ]
+    },
+    {
+      "name": "argv-program-invalid-not-a-string",
+      "covers": "argv_program_invalid",
+      "input": {"base": "files/base.md", "edits": [{"replace": "[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n", "with": "[42]\n"}]},
+      "revision": "b3b5a131121d4272c2989bda4dc7769da4a12d42bca93a91499a12fffb75efd7",
+      "diagnostics": [
+        {"code": "argv_program_invalid", "severity": "error", "field": null, "span": {"start": 251, "end": 253}}
+      ]
+    },
+    {
+      "name": "argv-program-invalid-dot-dot",
+      "covers": "argv_program_invalid",
+      "input": {"base": "files/base.md", "edits": [{"replace": "[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n", "with": "[\"..\"]\n"}]},
+      "revision": "4f4572ebf099d04ca5b462f2f563c7adee86a577cc828199c64228600548df14",
+      "diagnostics": [
+        {"code": "argv_program_invalid", "severity": "error", "field": null, "span": {"start": 251, "end": 255}}
+      ]
+    },
+    {
+      "name": "argv-program-invalid-empty",
+      "covers": "argv_program_invalid",
+      "input": {"base": "files/base.md", "edits": [{"replace": "[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n", "with": "[\"\"]\n"}]},
+      "revision": "d513348eb6116fba0e7a799c5020fea25e06c349cab1f838c2e4566d59b74136",
+      "diagnostics": [
+        {"code": "argv_program_invalid", "severity": "error", "field": null, "span": {"start": 251, "end": 253}}
+      ]
+    },
+    {
+      "name": "argv-program-invalid-dot",
+      "covers": "argv_program_invalid",
+      "input": {"base": "files/base.md", "edits": [{"replace": "[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n", "with": "[\".\"]\n"}]},
+      "revision": "016108febd129ad624ffe3d9ededf55e508a0b1a510f47a097f2dccac4bb0bac",
+      "diagnostics": [
+        {"code": "argv_program_invalid", "severity": "error", "field": null, "span": {"start": 251, "end": 254}}
+      ]
+    },
+    {
+      "name": "argv-param-undeclared",
+      "covers": "argv_param_undeclared",
+      "input": {"base": "files/base.md", "edits": [{"replace": "[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n", "with": "[\"/usr/bin/printf\", {\"param\": \"missing\"}]\n"}]},
+      "revision": "40f20d3bd5c7dec2a5be8586ce2d0af33ace797d5efb9946558d1a6a25c08fb1",
+      "diagnostics": [
+        {"code": "argv_param_undeclared", "severity": "error", "field": null, "span": {"start": 280, "end": 289}}
+      ]
+    },
+    {
+      "name": "argv-param-undeclared-case-differs",
+      "covers": "argv_param_undeclared: names are compared exactly",
+      "input": {"base": "files/base.md", "edits": [{"replace": "[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n", "with": "[\"/usr/bin/printf\", {\"param\": \"Word\"}]\n"}]},
+      "revision": "81775bcb9a1eab9074de6d5062e6f1821f336f461325c03ee9606017f97806ed",
+      "diagnostics": [
+        {"code": "argv_param_undeclared", "severity": "error", "field": null, "span": {"start": 280, "end": 286}}
+      ]
+    },
+    {
+      "name": "run-automatic-needs-low-risk",
+      "covers": "value_not_allowed: run: automatic with a risk other than low, spanning the value of run",
+      "input": {"base": "files/base.md", "edits": [{"replace": "risk: low\n", "with": "risk: confirm\nrun: automatic\n"}]},
+      "revision": "5d68acfa744468011a28e5672326b2134d3fa24d327ade1cc1175fc080fc9817",
+      "diagnostics": [
+        {"code": "value_not_allowed", "severity": "error", "field": "/run", "span": {"start": 117, "end": 126}}
+      ]
+    },
+    {
+      "name": "run-not-a-run-setting",
+      "covers": "value_not_allowed: run takes automatic or touch_id, never a run policy",
+      "input": {"base": "files/base.md", "edits": [{"replace": "risk: low\n", "with": "risk: low\nrun: confirm\n"}]},
+      "revision": "f96ead1f2138b3fe32f74ce6a9ecc3b00e331bf372a42ee1075ca81571a0588a",
+      "diagnostics": [
+        {"code": "value_not_allowed", "severity": "error", "field": "/run", "span": {"start": 113, "end": 120}}
+      ]
+    },
+    {
+      "name": "schedule-empty",
+      "covers": "item_count: a schedule holds one to 16 entries",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nschedule: []\n"}]},
+      "revision": "84e64b7b17067953acd07bf7c3e08059d9c09c4c4cef3ce49d8454e5630cd9b6",
+      "diagnostics": [
+        {"code": "item_count", "severity": "error", "field": "/schedule", "span": {"start": 148, "end": 150}}
+      ]
+    },
+    {
+      "name": "schedule-entry-overcoil-schedule",
+      "covers": "field_unknown: an entry has a proposal's members but overcoil_schedule, which the file's overcoil stands in for",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nschedule:\n  - overcoil_schedule: 1\n    timing: {kind: daily, times: [\"09:00\"], time_zone: UTC}\n"}]},
+      "revision": "801a4639e93b0701d8d93d6b74c20c1c60d8fedd18805ecb2424caff3148f441",
+      "diagnostics": [
+        {"code": "field_unknown", "severity": "error", "field": "/schedule/0/overcoil_schedule", "span": {"start": 152, "end": 169}}
+      ]
+    },
+    {
+      "name": "schedule-timing-kind-unknown",
+      "covers": "value_not_allowed: a timing's kind is once, interval, daily or weekly, and no other member of a timing with an unknown kind is judged",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nschedule:\n  - timing: {kind: hourly, every_seconds: 3600}\n"}]},
+      "revision": "02150a002ddaee20c5a90f1669f408cd2f8d6be27c1dcad1ca354d7afa7d70d9",
+      "diagnostics": [
+        {"code": "value_not_allowed", "severity": "error", "field": "/schedule/0/timing/kind", "span": {"start": 167, "end": 173}}
+      ]
+    },
+    {
+      "name": "schedule-interval-within-grace",
+      "covers": "value_range: every_seconds must be longer than the 60-second grace period",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nschedule:\n  - timing: {kind: interval, anchor: \"2026-11-24T08:00:00Z\", every_seconds: 60}\n"}]},
+      "revision": "584939896dde7b4e7ae979583806598a509dfc1430a434fb57065c324b41e62d",
+      "diagnostics": [
+        {"code": "value_range", "severity": "error", "field": "/schedule/0/timing/every_seconds", "span": {"start": 224, "end": 226}}
+      ]
+    },
+    {
+      "name": "schedule-input-undeclared",
+      "covers": "field_unknown: an input names a parameter the command doesn't declare, spanning the input's key",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nschedule:\n  - timing: {kind: daily, times: [\"09:00\", \"17:30\"], time_zone: Europe/Belgrade}\n    inputs: {wrd: hi}\n"}]},
+      "revision": "3cc758d3926ebf8cb173451bfef01c8c8f751def6bc2f5ace03c69ef17297ff5",
+      "diagnostics": [
+        {"code": "field_unknown", "severity": "error", "field": "/schedule/0/inputs/wrd", "span": {"start": 242, "end": 245}}
+      ]
+    },
+    {
+      "name": "schedule-input-not-valid",
+      "covers": "value_not_allowed: an input's value must be valid for its parameter's declaration, as a default's must, spanning the value",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nschedule:\n  - timing: {kind: daily, times: [\"09:00\", \"17:30\"], time_zone: Europe/Belgrade}\n    inputs: {word: 5}\n"}]},
+      "revision": "4cbd1507e28308bdec3974a2f45f2211771989ddd77236f1915421d8ac8d6097",
+      "diagnostics": [
+        {"code": "value_not_allowed", "severity": "error", "field": "/schedule/0/inputs/word", "span": {"start": 248, "end": 249}}
+      ]
+    },
+    {
+      "name": "schedule-input-missing",
+      "covers": "field_missing: a parameter with no default that an entry's inputs leave out, spanning the entry's inputs, or the entry when it has none",
+      "input": {"base": "files/base.md", "edits": [{"replace": "    default: hello\n", "with": ""}, {"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nschedule:\n  - timing: {kind: daily, times: [\"09:00\"], time_zone: UTC}\n    inputs: {}\n  - timing: {kind: daily, times: [\"10:00\"], time_zone: UTC}\n"}]},
+      "revision": "115dc1e4aec2e06f26e0644a281ddfeb9d288d5e1d2077ea6eddd06dbb99aae2",
+      "diagnostics": [
+        {"code": "field_missing", "severity": "error", "field": "/schedule/0/inputs/word", "span": {"start": 220, "end": 222}},
+        {"code": "field_missing", "severity": "error", "field": "/schedule/1/inputs/word", "span": {"start": 227, "end": 282}}
+      ]
+    },
+    {
+      "name": "schedule-sensitive-parameter",
+      "covers": "value_not_allowed: a command that declares a sensitive parameter can't have a schedule, spanning the value of schedule, and its entries' inputs aren't judged",
+      "input": {"base": "files/base.md", "edits": [{"replace": "    default: hello\n", "with": "    sensitive: true\n"}, {"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nschedule:\n  - timing: {kind: daily, times: [\"09:00\"], time_zone: UTC}\n"}]},
+      "revision": "7517cdf3caade53b7638890391726241ca612ca9a3bd2a60b6712d515d3e0dee",
+      "diagnostics": [
+        {"code": "value_not_allowed", "severity": "error", "field": "/schedule", "span": {"start": 150, "end": 207}}
+      ]
+    },
+    {
+      "name": "buttons-unknown-value",
+      "covers": "value_not_allowed: a value of buttons is a kind of button, at its item",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nbuttons: [hotkey]\n"}]},
+      "revision": "40a5b791f2fcf05cac7ee9242db8c353d804026cd2f2e7ccb1da6a9d7da81d31",
+      "diagnostics": [
+        {"code": "value_not_allowed", "severity": "error", "field": "/buttons/0", "span": {"start": 148, "end": 154}}
+      ]
+    }
+  ]
+}

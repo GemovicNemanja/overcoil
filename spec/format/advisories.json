@@ -1,0 +1,52 @@
+{
+  "advisories": 1,
+  "kinds": ["remote_host", "file_move", "file_delete", "credential_literal", "secret_print"],
+  "wrappers": ["sudo", "env", "nohup", "time", "command", "exec", "nice", "xargs"],
+  "remote_host": {
+    "url_schemes_excluded": ["file"],
+    "loopback": ["localhost", "127.0.0.1", "::1", "0.0.0.0"],
+    "first_operand": [
+      {
+        "program": "ssh",
+        "options_with_value": ["-B", "-b", "-c", "-D", "-E", "-e", "-F", "-I", "-i", "-J", "-L", "-l", "-m", "-O", "-o", "-p", "-Q", "-R", "-S", "-W", "-w"]
+      },
+      {"program": "sftp", "options_with_value": ["-B", "-b", "-c", "-D", "-F", "-i", "-J", "-l", "-o", "-P", "-R", "-S", "-s"]}
+    ],
+    "host_path_operands": ["scp", "rsync", "git"]
+  },
+  "file_move": {
+    "programs": ["mv"],
+    "flags": [
+      {"program": "rsync", "flag": "--remove-source-files", "prefix": false, "subject": "operands"}
+    ]
+  },
+  "file_delete": {
+    "programs": ["rm", "rmdir", "unlink", "shred", "srm"],
+    "flags": [
+      {"program": "rsync", "flag": "--delete", "prefix": true, "subject": "operands"},
+      {"program": "find", "flag": "-delete", "prefix": false, "subject": "leading_operands"}
+    ],
+    "subcommands": [
+      {"program": "git", "subcommand": "clean"}
+    ]
+  },
+  "secret_print": {
+    "programs": ["echo", "printf"],
+    "pipe_readers": ["curl"]
+  },
+  "credential_literal": {
+    "details": ["private_key", "url_password", "aws_access_key", "github_token", "slack_token", "secret_key", "jwt", "bearer_token", "named_assignment"],
+    "prefixed_tokens": [
+      {"detail": "aws_access_key", "prefixes": ["AKIA", "ASIA"], "alphabet": "upper_digit", "min_length": 16, "max_length": 16},
+      {"detail": "github_token", "prefixes": ["ghp_", "gho_", "ghu_", "ghs_", "ghr_"], "alphabet": "alnum", "min_length": 36, "max_length": null},
+      {"detail": "github_token", "prefixes": ["github_pat_"], "alphabet": "alnum_underscore", "min_length": 22, "max_length": null},
+      {"detail": "slack_token", "prefixes": ["xoxa-", "xoxb-", "xoxp-", "xoxr-", "xoxs-"], "alphabet": "alnum_dash", "min_length": 10, "max_length": null},
+      {"detail": "secret_key", "prefixes": ["sk-", "sk_live_", "rk_live_"], "alphabet": "alnum_dash_underscore", "min_length": 20, "max_length": null}
+    ],
+    "jwt_min_part_length": 8,
+    "bearer_min_length": 16,
+    "assignment_names": ["password", "passwd", "passphrase", "secret", "token", "api_key", "apikey", "access_key", "private_key"],
+    "assignment_min_length": 4,
+    "assignment_ignored_values": ["true", "false", "null", "none"]
+  }
+}

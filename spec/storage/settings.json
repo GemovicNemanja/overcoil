@@ -1,0 +1,3978 @@
+{
+  "settings_catalogue": 1,
+  "description": "Every default and decision of the settings file, ~/Overcoil/overcoil.yaml (settings-file.md). keys holds every configurable one: its class, how values from several scopes combine, for a safety key its strict direction and whether a stricter value waits for Touch ID too because it deletes kept data or revokes access (tighten_needs_presence), its type, default and scopes, whether it needs code before the runtime, which reads and checks every key, honours it as written here, with the default the runtime uses until then (default_today), the comment block the runtime writes above it, and where the decision comes from. fixed holds every value that can’t safely change, with the reason, which the generated reference lists and the file never holds.",
+  "sections": [
+    {
+      "section": "notifications",
+      "holds": "Which runs and pages post a notification, and how."
+    },
+    {
+      "section": "runs",
+      "holds": "How runs are paced, bounded and kept awake."
+    },
+    {
+      "section": "menu_bar",
+      "holds": "The menu bar icon, the shortcut that opens its menu and opening at login."
+    },
+    {
+      "section": "appearance",
+      "holds": "Light, dark or the Mac's."
+    },
+    {
+      "section": "app",
+      "holds": "How the app's windows and menu behave."
+    },
+    {
+      "section": "agent",
+      "holds": "The agent a run is handed to."
+    },
+    {
+      "section": "fix_failed_runs",
+      "holds": "Fix with."
+    },
+    {
+      "section": "authoring",
+      "holds": "Values agents write into new command files."
+    },
+    {
+      "section": "approval",
+      "holds": "What needs your approval."
+    },
+    {
+      "section": "presence",
+      "holds": "What takes Touch ID."
+    },
+    {
+      "section": "confirmations",
+      "holds": "Runs that wait for Touch ID."
+    },
+    {
+      "section": "secrets",
+      "holds": "Saved secrets."
+    },
+    {
+      "section": "scheduling",
+      "holds": "Schedules."
+    },
+    {
+      "section": "retention",
+      "holds": "How long output, results and files are kept."
+    },
+    {
+      "section": "problems",
+      "holds": "What went wrong, kept for your agents to read."
+    },
+    {
+      "section": "protected_locations",
+      "holds": "Folders runs reach only with Full Disk Access."
+    },
+    {
+      "section": "flows",
+      "holds": "Composed commands."
+    },
+    {
+      "section": "catalogue",
+      "holds": "Where commands are found."
+    },
+    {
+      "section": "verification",
+      "holds": "Saved examples."
+    },
+    {
+      "section": "connections",
+      "holds": "Connecting clients and their requests."
+    },
+    {
+      "section": "raycast",
+      "holds": "Raycast."
+    },
+    {
+      "section": "stream_deck",
+      "holds": "Stream Deck keys."
+    },
+    {
+      "section": "cli",
+      "holds": "The command line."
+    },
+    {
+      "section": "runtime",
+      "holds": "The runtime's own checks and its log."
+    },
+    {
+      "section": "auto_update",
+      "holds": "Keeping Overcoil up to date."
+    }
+  ],
+  "scopes": [
+    {
+      "scope": "global",
+      "section": null,
+      "named_by": null
+    },
+    {
+      "scope": "command",
+      "section": "commands",
+      "named_by": "The command's ID"
+    },
+    {
+      "scope": "folder",
+      "section": "folders",
+      "named_by": "The folder's name in the Commands window"
+    },
+    {
+      "scope": "client",
+      "section": "clients",
+      "named_by": "The name the Connections window shows"
+    },
+    {
+      "scope": "schedule",
+      "section": "schedules",
+      "named_by": "The schedule's ID"
+    }
+  ],
+  "keys": [
+    {
+      "key": "notifications.when_a_run_finishes",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "enum",
+        "values": [
+          "all",
+          "failures",
+          "none"
+        ]
+      },
+      "default": "failures",
+      "scopes": [
+        "global",
+        "command",
+        "folder",
+        "client",
+        "schedule"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Which finished runs post a notification: all, failures (a run that didn’t end well) or none.",
+        "example": "all, to hear about every run, the successful ones too.",
+        "why": "successful runs are quiet, so a notification always means something needs a look."
+      },
+      "source": [
+        "ARCHITECTURE.md §9.5",
+        "spec/storage/settings-file.md"
+      ]
+    },
+    {
+      "key": "notifications.when_something_needs_you",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether something new waiting in the decision window posts a notification.",
+        "example": "false, when you keep the menu open and watch its icon.",
+        "why": "a run waiting for Touch ID expires after 5 minutes, and nobody would see it in time otherwise."
+      },
+      "source": [
+        "ARCHITECTURE.md §9.5",
+        "spec/storage/settings-file.md"
+      ]
+    },
+    {
+      "key": "notifications.when_a_run_reports_findings",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global",
+        "command",
+        "schedule"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Whether a run whose result flags findings posts a notification, whatever when_a_run_finishes says.",
+        "example": "false, for a check that reports findings every day and you read them in its result.",
+        "why": "findings are what a routine exists to tell you; today they post whatever the file says."
+      },
+      "source": [
+        "spec/results/result-file.md",
+        "spec/decisions/0032-let-the-settings-file-ask-and-the-signed-chain-decide.md"
+      ]
+    },
+    {
+      "key": "notifications.sound",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "enum",
+        "values": [
+          "none",
+          "default"
+        ]
+      },
+      "default": "none",
+      "scopes": [
+        "global",
+        "command"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Whether a notification plays the system sound.",
+        "example": "default, to hear a failure from across the room.",
+        "why": "a quiet Mac by default; setup asks for sound only so this can be turned on."
+      },
+      "source": [
+        "ARCHITECTURE.md §9.5",
+        "spec/decisions/0009-post-from-the-helper-and-open-items-by-url.md"
+      ]
+    },
+    {
+      "key": "notifications.while_overcoil_is_in_front",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Whether a notification shows as a banner while an Overcoil window is in front.",
+        "example": "false, so only the window you are looking at tells you.",
+        "why": "the banner names what finished even when the window shows something else."
+      },
+      "source": [
+        "spec/decisions/0009-post-from-the-helper-and-open-items-by-url.md"
+      ]
+    },
+    {
+      "key": "notifications.quiet_hours",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "time_range",
+        "none": true
+      },
+      "default": "none",
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Hours in which notifications wait and post when the hours end, written 22:00-07:00. Nothing that needs you is dropped.",
+        "example": "22:00-07:00, so overnight schedules don’t wake you.",
+        "why": "none: Overcoil can’t know your hours."
+      },
+      "source": [
+        "spec/decisions/0032-let-the-settings-file-ask-and-the-signed-chain-decide.md"
+      ]
+    },
+    {
+      "key": "runs.at_the_same_time",
+      "class": "preference",
+      "combine": "smallest",
+      "type": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 8
+      },
+      "default": 4,
+      "scopes": [
+        "global",
+        "client"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "How many runs run at once. Others wait in the queue. For a client, how many of the runs it asked for run at once.",
+        "example": "2, on a laptop where two agent runs at once make it hot.",
+        "why": "four agent programs at once is a sane load on any Apple silicon Mac, and 8 matches a flow’s widest fan-out."
+      },
+      "source": [
+        "ARCHITECTURE.md §5.6",
+        "spec/policy/decisions.md#the-running-cap"
+      ]
+    },
+    {
+      "key": "runs.keep_mac_awake",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "boolean"
+      },
+      "default": false,
+      "scopes": [
+        "global",
+        "command",
+        "schedule"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Whether the Mac is kept out of idle sleep while a step runs. A flow that waits for you, a poll between attempts or an offer keeps nothing awake. A closed lid still sleeps.",
+        "example": "true, for overnight routines on a Mac that stays plugged in.",
+        "why": "off, so a laptop on battery sleeps as you set it; when on, only a running step holds it, never a flow that waits for up to a day."
+      },
+      "source": [
+        "ARCHITECTURE.md §5.6",
+        "spec/policy/decisions.md#keeping-the-mac-awake",
+        "spec/decisions/0032-let-the-settings-file-ask-and-the-signed-chain-decide.md"
+      ]
+    },
+    {
+      "key": "runs.queue_limit",
+      "class": "preference",
+      "combine": "smallest",
+      "type": {
+        "type": "integer",
+        "minimum": 16,
+        "maximum": 256
+      },
+      "default": 64,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "How many runs may wait for a free slot. Past it a request is refused with queue_full and a scheduled run is blocked.",
+        "example": "128, for flows that fan out wide.",
+        "why": "a flow has at most 8 live steps, so 64 leaves room for every surface at once."
+      },
+      "source": [
+        "ARCHITECTURE.md §5.6"
+      ]
+    },
+    {
+      "key": "runs.scheduled_and_confirmed_first",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "default_today": false,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Whether a scheduled run already due and a run you confirmed with Touch ID take the next free slot ahead of waiting requests.",
+        "example": "false, to start every run in the order it was asked for.",
+        "why": "otherwise a low cap skips scheduled runs after 60 seconds and lets a confirmed run expire after 5 minutes in the queue; when the cap still causes either, the record names it."
+      },
+      "source": [
+        "spec/decisions/0032-let-the-settings-file-ask-and-the-signed-chain-decide.md"
+      ]
+    },
+    {
+      "key": "runs.allow_parallel_runs",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "boolean"
+      },
+      "default": false,
+      "scopes": [
+        "global",
+        "command"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Whether a command may run again while a run of it is active. Off, a second request is refused with already_running.",
+        "example": "true, for a lookup command several agents call at once.",
+        "why": "one run per command stops an agent’s retried request from running twice."
+      },
+      "source": [
+        "ARCHITECTURE.md §5.6",
+        "spec/policy/decisions.md"
+      ]
+    },
+    {
+      "key": "runs.stop_grace_seconds",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "integer",
+        "minimum": 2,
+        "maximum": 20
+      },
+      "default": 2,
+      "scopes": [
+        "global",
+        "command"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Seconds a stopped or timed-out run has between the polite stop and the forced one.",
+        "example": "10, for a command that flushes a database on SIGTERM.",
+        "why": "no command so far needed longer; a service declares its own in its file."
+      },
+      "source": [
+        "ARCHITECTURE.md §5.6",
+        "spec/environment/baseline.md"
+      ]
+    },
+    {
+      "key": "runs.timeout_cap_seconds",
+      "class": "preference",
+      "combine": "smallest",
+      "type": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 3600,
+        "none": true
+      },
+      "default": "none",
+      "scopes": [
+        "global",
+        "command"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "The longest any process may run, below what its file allows: none, or seconds. Saved examples run under it too.",
+        "example": "600, so no run on this Mac outlives ten minutes.",
+        "why": "none: each file’s timeout_seconds is what its approval covers."
+      },
+      "source": [
+        "ARCHITECTURE.md §3.3"
+      ]
+    },
+    {
+      "key": "runs.invocation_size_limit",
+      "class": "preference",
+      "combine": "smallest",
+      "type": {
+        "type": "size",
+        "minimum": "16 KiB",
+        "maximum": "1 MiB"
+      },
+      "default": "256 KiB",
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "The largest a run’s arguments and environment may be together, checked after secrets are filled in.",
+        "example": "128 KiB, to leave more room for what your scripts start.",
+        "why": "fits the longest text parameter a file may declare with a typical environment, and leaves 768 KiB of macOS’s 1 MiB for the programs a script starts. A run passing many very large values can still be over it, and is refused with invocation_too_large, which names the size."
+      },
+      "source": [
+        "ARCHITECTURE.md §5.7",
+        "spec/decisions/0032-let-the-settings-file-ask-and-the-signed-chain-decide.md"
+      ]
+    },
+    {
+      "key": "runs.capture_per_stream",
+      "class": "preference",
+      "combine": "smallest",
+      "type": {
+        "type": "size",
+        "minimum": "64 KiB",
+        "maximum": "8 MiB"
+      },
+      "default": "1 MiB",
+      "scopes": [
+        "global",
+        "command"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "How much of each output stream a run keeps: the first and last halves when it says more.",
+        "example": "4 MiB, for a build whose log you read in full.",
+        "why": "the result file carries a run’s meaning, and output spends the shared output budget."
+      },
+      "source": [
+        "ARCHITECTURE.md §5.7",
+        "spec/protocol/envelopes.md"
+      ]
+    },
+    {
+      "key": "runs.request_dedup_hours",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "integer",
+        "minimum": 24,
+        "maximum": 168
+      },
+      "default": 24,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Hours a retried request with the same request ID returns the same run instead of a new one.",
+        "example": "72, for an agent that retries across a weekend.",
+        "why": "the protocol promises at least 24 hours, which covers an agent’s retries."
+      },
+      "source": [
+        "ARCHITECTURE.md §5.5",
+        "spec/protocol/envelopes.md"
+      ]
+    },
+    {
+      "key": "runs.disable_cancels_running",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "boolean"
+      },
+      "default": false,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Whether disabling or archiving a command also stops its runs that are going on.",
+        "example": "true, so Disable means stop now.",
+        "why": "disabling blocks what comes next; stopping work half done is a separate choice."
+      },
+      "source": [
+        "ARCHITECTURE.md §5.6"
+      ]
+    },
+    {
+      "key": "runs.scheduled_on_battery",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "enum",
+        "values": [
+          "run",
+          "skip"
+        ]
+      },
+      "default": "run",
+      "scopes": [
+        "global",
+        "command",
+        "schedule"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "What a scheduled run does when the Mac runs on battery: run, or skip and record why.",
+        "example": "skip, for a heavy nightly build on a laptop.",
+        "why": "a schedule runs when it says; skipping is your choice for work that can wait."
+      },
+      "source": [
+        "spec/decisions/0032-let-the-settings-file-ask-and-the-signed-chain-decide.md"
+      ]
+    },
+    {
+      "key": "runs.background_priority",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "boolean"
+      },
+      "default": false,
+      "scopes": [
+        "global",
+        "command",
+        "schedule"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Whether a run starts at background priority, so it never competes with what you are doing.",
+        "example": "true, for a backup that can take as long as it likes.",
+        "why": "runs start at the runtime’s own priority, so a run you asked for is as fast as it can be."
+      },
+      "source": [
+        "spec/decisions/0032-let-the-settings-file-ask-and-the-signed-chain-decide.md"
+      ]
+    },
+    {
+      "key": "menu_bar.show",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether the menu bar icon shows. Hidden, the decision window still opens by itself when something needs you.",
+        "example": "false, while a Stream Deck shows your runs.",
+        "why": "the menu bar is the app’s only surface."
+      },
+      "source": [
+        "ARCHITECTURE.md §9.7",
+        "spec/storage/settings-file.md"
+      ]
+    },
+    {
+      "key": "menu_bar.open_at_login",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether Overcoil opens at login, with no window, as its own login item.",
+        "example": "false, to open Overcoil yourself.",
+        "why": "the menu bar is the only surface, so without it nothing opens the decision window after a restart and a run waiting for Touch ID expires unseen."
+      },
+      "source": [
+        "ARCHITECTURE.md §9.7",
+        "spec/decisions/0015-host-the-menu-bar-extra-in-the-app-as-a-login-item.md",
+        "spec/decisions/0032-let-the-settings-file-ask-and-the-signed-chain-decide.md"
+      ]
+    },
+    {
+      "key": "menu_bar.show_running_count",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Whether the icon shows how many runs are running.",
+        "example": "false, for a quieter menu bar.",
+        "why": "a glance says whether something is still going on."
+      },
+      "source": [
+        "spec/design/core-screens.md"
+      ]
+    },
+    {
+      "key": "menu_bar.shortcut",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "shortcut",
+        "none": true
+      },
+      "default": "option+command+o",
+      "scopes": [
+        "global"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "The keyboard shortcut that opens the menu from any app, and closes it: the keys you hold, in the order control, option, shift, command, each followed by +, then a letter, a digit, f1 to f12 or space. It holds control, option or command. none turns it off.",
+        "example": "control+option+space, when another app already uses Option-Command-O.",
+        "why": "O for Overcoil, with Option and Command, so one press opens the menu wherever you are."
+      },
+      "source": [
+        "spec/decisions/0043-open-the-menu-by-a-shortcut-and-by-link.md",
+        "spec/design/core-screens.md"
+      ]
+    },
+    {
+      "key": "appearance",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "enum",
+        "values": [
+          "system",
+          "light",
+          "dark"
+        ]
+      },
+      "default": "system",
+      "scopes": [
+        "global"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether Overcoil’s windows and menu follow the Mac’s light or dark appearance, or always draw one.",
+        "example": "dark, to keep Overcoil dark in a light desktop.",
+        "why": "follows the Mac, as every app should unless you say otherwise."
+      },
+      "source": [
+        "ARCHITECTURE.md §9.1",
+        "spec/design/visual-system.md"
+      ]
+    },
+    {
+      "key": "app.decision_window_opens_itself",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "boolean"
+      },
+      "default": false,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether the decision window opens by itself when something new waits. With the menu bar icon hidden it always does.",
+        "example": "true, to have it come up by itself, without taking the keyboard, when something new waits.",
+        "why": "a window you didn’t open interrupts you; the menu bar icon and the notification say when something waits."
+      },
+      "source": [
+        "spec/design/core-screens.md"
+      ]
+    },
+    {
+      "key": "app.touch_id_when_you_open_a_run",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Whether opening a waiting run’s page yourself raises Touch ID at once. A window that opened by itself never raises it, and approvals and settings changes always wait for their button.",
+        "example": "false, to read the page before Touch ID asks.",
+        "why": "you opened the page to answer it, so it saves a press."
+      },
+      "source": [
+        "spec/design/core-screens.md",
+        "spec/decisions/0032-let-the-settings-file-ask-and-the-signed-chain-decide.md"
+      ]
+    },
+    {
+      "key": "app.time_format",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "enum",
+        "values": [
+          "system",
+          "24h",
+          "12h"
+        ]
+      },
+      "default": "system",
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "How times are written: as the Mac writes them, or always 24-hour or 12-hour.",
+        "example": "24h.",
+        "why": "follows the Mac."
+      },
+      "source": [
+        "spec/design/core-screens.md"
+      ]
+    },
+    {
+      "key": "app.recent_runs",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 20
+      },
+      "default": 5,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "How many ended runs the menu lists under Recent.",
+        "example": "10.",
+        "why": "five fit a menu without scrolling."
+      },
+      "source": [
+        "spec/design/core-screens.md"
+      ]
+    },
+    {
+      "key": "app.running_runs",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 20
+      },
+      "default": 5,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "How many running runs the menu lists before it says how many more there are.",
+        "example": "10.",
+        "why": "five fit a menu without scrolling."
+      },
+      "source": [
+        "spec/design/core-screens.md"
+      ]
+    },
+    {
+      "key": "app.result_tail_lines",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 50
+      },
+      "default": 3,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "How many of a run’s last output lines its result shows above Show the whole log.",
+        "example": "10.",
+        "why": "three lines say how most runs ended."
+      },
+      "source": [
+        "spec/design/core-screens.md"
+      ]
+    },
+    {
+      "key": "app.fold_output_on_success",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Whether a successful run’s output starts folded in its result.",
+        "example": "false, to see every run’s output at once.",
+        "why": "a successful run’s result says what you need; output matters when something went wrong."
+      },
+      "source": [
+        "spec/design/core-screens.md"
+      ]
+    },
+    {
+      "key": "app.remember_window_places",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "boolean"
+      },
+      "default": false,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Whether a window opens where you last left it, instead of centred.",
+        "example": "true.",
+        "why": "a centred window is where you look for it."
+      },
+      "source": [
+        "spec/design/core-screens.md"
+      ]
+    },
+    {
+      "key": "app.dock_icon",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "boolean"
+      },
+      "default": false,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Whether Overcoil shows in the Dock and the app switcher while a window is open.",
+        "example": "true, to switch to the decision window with Command-Tab.",
+        "why": "the menu bar is Overcoil’s home."
+      },
+      "source": [
+        "spec/decisions/0015-host-the-menu-bar-extra-in-the-app-as-a-login-item.md"
+      ]
+    },
+    {
+      "key": "app.status_poll_seconds",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 10
+      },
+      "default": 2,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Seconds between the app’s reads of what waits and what runs, while the icon shows or a window is open.",
+        "example": "5, to save a little power.",
+        "why": "a Touch ID run from Raycast or a Stream Deck needs its page within seconds."
+      },
+      "source": [
+        "spec/design/core-screens.md"
+      ]
+    },
+    {
+      "key": "agent.use",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "enum",
+        "values": [
+          "claude-code",
+          "codex"
+        ]
+      },
+      "default": null,
+      "scopes": [
+        "global",
+        "command",
+        "folder"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "The agent Fix with and every other hand-off of a run go to: claude-code or codex. Absent, a hand-off asks.",
+        "example": "codex, for a folder of commands Codex wrote.",
+        "why": "none until you connect one: setup writes the first agent you connect."
+      },
+      "source": [
+        "spec/policy/fix-handoff.md",
+        "spec/storage/settings-file.md"
+      ]
+    },
+    {
+      "key": "agent.open_in",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "enum",
+        "values": [
+          "terminal",
+          "app"
+        ]
+      },
+      "default": "terminal",
+      "scopes": [
+        "global",
+        "command",
+        "folder"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Where the agent opens: its program in a terminal, or its desktop app.",
+        "example": "app, to open the Claude or ChatGPT app instead.",
+        "why": "the hosts Overcoil connects are command-line programs."
+      },
+      "source": [
+        "spec/policy/fix-handoff.md",
+        "spec/storage/settings-file.md"
+      ]
+    },
+    {
+      "key": "agent.terminal",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "enum",
+        "values": [
+          "default",
+          "terminal",
+          "iterm",
+          "ghostty",
+          "kitty",
+          "warp"
+        ]
+      },
+      "default": "default",
+      "scopes": [
+        "global"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "The terminal the agent opens in: default, your default terminal found at each use, or a named one.",
+        "example": "iterm, to use iTerm whatever your default is.",
+        "why": "your default terminal is the one you chose."
+      },
+      "source": [
+        "spec/policy/fix-handoff.md",
+        "spec/storage/settings-file.md"
+      ]
+    },
+    {
+      "key": "agent.login_path_seconds",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 30
+      },
+      "default": 5,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Seconds your login shell gets to print its PATH when Fix with looks for an agent.",
+        "example": "15, for a shell that loads slowly.",
+        "why": "nvm, conda and oh-my-zsh shells start within a few seconds."
+      },
+      "source": [
+        "spec/policy/fix-handoff.md"
+      ]
+    },
+    {
+      "key": "fix_failed_runs.ask_each_time",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "boolean"
+      },
+      "default": false,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether Fix with’s main button opens the menu of agents instead of handing the run to agent.use.",
+        "example": "true, to pick an agent each time.",
+        "why": "one click is enough once you have picked."
+      },
+      "source": [
+        "spec/policy/fix-handoff.md",
+        "spec/storage/settings-file.md"
+      ]
+    },
+    {
+      "key": "fix_failed_runs.include_output",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global",
+        "command"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Whether the repair package handed to the agent carries the run’s output, redacted.",
+        "example": "false, for a command whose output you never show an agent.",
+        "why": "an agent fixes what it can see; leaving output out only narrows what it gets."
+      },
+      "source": [
+        "ARCHITECTURE.md §7.3",
+        "spec/results/corrections.md"
+      ]
+    },
+    {
+      "key": "fix_failed_runs.offer_on_success",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "boolean"
+      },
+      "default": false,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Whether Fix with also shows on a run that succeeded, to improve a working command.",
+        "example": "true.",
+        "why": "a failed run is what most often needs an agent."
+      },
+      "source": [
+        "spec/design/core-screens.md"
+      ]
+    },
+    {
+      "key": "authoring.timeout_seconds",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 3600
+      },
+      "default": 60,
+      "scopes": [
+        "global",
+        "folder"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "The timeout_seconds an agent writes into a new command. Agents write this into each new command file, where its approval covers it; it never changes a file already written.",
+        "example": "600, for a folder of agent routines that think for minutes.",
+        "why": "the format’s own default, written out so the file says it."
+      },
+      "source": [
+        "ARCHITECTURE.md §3.3",
+        "spec/decisions/0032-let-the-settings-file-ask-and-the-signed-chain-decide.md"
+      ]
+    },
+    {
+      "key": "authoring.missed",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "enum",
+        "values": [
+          "skip",
+          "run_latest"
+        ]
+      },
+      "default": "run_latest",
+      "scopes": [
+        "global",
+        "folder"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "What a new schedule does with a time it missed while the Mac slept or was off: run_latest runs the latest one late, skip records it. Agents write this into each new command file, where its approval covers it; it never changes a file already written.",
+        "example": "skip, for a schedule whose run is useless late.",
+        "why": "a laptop asleep at 09:00 still gets the 09:00 run when it wakes, as launchd does; approved commands keep theirs."
+      },
+      "source": [
+        "spec/decisions/0032-let-the-settings-file-ask-and-the-signed-chain-decide.md",
+        "spec/scheduling/missed-runs.md"
+      ]
+    },
+    {
+      "key": "authoring.max_lateness_seconds",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "integer",
+        "minimum": 61,
+        "maximum": 31622400
+      },
+      "default": 43200,
+      "scopes": [
+        "global",
+        "folder"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "How late a missed run may still start under run_latest. Agents write this into each new command file, where its approval covers it; it never changes a file already written.",
+        "example": "3600, so a missed run starts only within the hour.",
+        "why": "12 hours: a daily routine missed in the morning still runs that day, never twice."
+      },
+      "source": [
+        "spec/decisions/0032-let-the-settings-file-ask-and-the-signed-chain-decide.md",
+        "spec/scheduling/missed-runs.md"
+      ]
+    },
+    {
+      "key": "authoring.overlap",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "enum",
+        "values": [
+          "block",
+          "skip_quietly"
+        ]
+      },
+      "default": "block",
+      "scopes": [
+        "global",
+        "folder"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "What a new schedule does when its previous run is still going: block records it and tells you, skip_quietly only records it. Agents write this into each new command file, where its approval covers it; it never changes a file already written.",
+        "example": "skip_quietly, for a poll every few minutes that may run long.",
+        "why": "an overlap usually means something is stuck, so you hear about it."
+      },
+      "source": [
+        "spec/scheduling/occurrences.md",
+        "spec/decisions/0032-let-the-settings-file-ask-and-the-signed-chain-decide.md"
+      ]
+    },
+    {
+      "key": "authoring.time_zone",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "text",
+        "max_bytes": 64
+      },
+      "default": "system",
+      "scopes": [
+        "global",
+        "folder"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "The time_zone an agent writes into a new schedule: system, the Mac’s zone when the file is written, or a zone name. Agents write this into each new command file, where its approval covers it; it never changes a file already written.",
+        "example": "Europe/Belgrade, to keep schedules on home time while you travel.",
+        "why": "every schedule names its zone, and yours is the one you live in."
+      },
+      "source": [
+        "spec/scheduling/schedule.schema.json",
+        "spec/decisions/0032-let-the-settings-file-ask-and-the-signed-chain-decide.md"
+      ]
+    },
+    {
+      "key": "authoring.offer_seconds",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 604800
+      },
+      "default": 86400,
+      "scopes": [
+        "global",
+        "folder"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "How long an offer a new flow step makes stays open, written as offer_seconds. Agents write this into each new command file, where its approval covers it; it never changes a file already written.",
+        "example": "604800, for a weekly flow whose offers you answer on Mondays.",
+        "why": "a day covers a daily flow, and the format’s limit is a week."
+      },
+      "source": [
+        "spec/decisions/0022-let-a-step-set-its-offers-lifetime-within-format-version-2.md"
+      ]
+    },
+    {
+      "key": "authoring.dry_run",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global",
+        "folder"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Whether an agent gives a new routine that changes files a dry_run parameter that is true unless a run says otherwise. Agents write this into each new command file, where its approval covers it; it never changes a file already written.",
+        "example": "false, for routines whose every run is meant to act.",
+        "why": "a first run that only says what it would do is the cheapest check."
+      },
+      "source": [
+        "spec/results/guidance/results.md"
+      ]
+    },
+    {
+      "key": "authoring.examples_need_agreement",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global",
+        "folder"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Whether an agent asks you before saving an example case for a command.",
+        "example": "false, to let agents save the cases they test with.",
+        "why": "an example says what right looks like, which is yours to say."
+      },
+      "source": [
+        "spec/mcp/guidance/workflow.md"
+      ]
+    },
+    {
+      "key": "approval.needed_when.secret",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "true",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global",
+        "folder",
+        "client"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether a command that uses a saved secret needs your approval of its version. A looser value reaches commands not yet written, and its Touch ID page says so.",
+        "example": "true is the only safe value; false lets unreviewed code receive your secrets.",
+        "why": "a secret is handed only to code you reviewed."
+      },
+      "source": [
+        "ARCHITECTURE.md §4.3",
+        "spec/policy/approval.md",
+        "spec/decisions/0024-run-commands-as-an-engine-with-one-tap-per-change.md"
+      ]
+    },
+    {
+      "key": "approval.needed_when.button",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "true",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global",
+        "folder",
+        "client"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether a command on a Raycast or Stream Deck button needs your approval of its version. A looser value reaches commands not yet written, and its Touch ID page says so.",
+        "example": "false, if only you press those buttons and you read every command first.",
+        "why": "a key press shouldn’t run code nobody reviewed."
+      },
+      "source": [
+        "spec/policy/approval.md",
+        "spec/decisions/0027-place-what-the-main-window-held.md"
+      ]
+    },
+    {
+      "key": "approval.needed_when.risk_confirm",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "true",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "boolean"
+      },
+      "default": false,
+      "scopes": [
+        "global",
+        "folder",
+        "client"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether a command whose file says risk: confirm always needs your approval, as risk: destructive always does.",
+        "example": "true, for a folder where agents write commands that send email.",
+        "why": "confirm-risk work that uses nothing Overcoil adds is what the agent could do in its own session."
+      },
+      "source": [
+        "spec/policy/approval.md",
+        "spec/decisions/0032-let-the-settings-file-ask-and-the-signed-chain-decide.md"
+      ]
+    },
+    {
+      "key": "approval.needed_when.always",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "true",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "boolean"
+      },
+      "default": false,
+      "scopes": [
+        "global",
+        "folder",
+        "client"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether every command needs your approval, even one that uses nothing Overcoil adds.",
+        "example": "true for a synced or shared folder, so nothing in it runs unreviewed.",
+        "why": "a command that uses nothing Overcoil adds can do no more than the agent that wrote it."
+      },
+      "source": [
+        "ARCHITECTURE.md §4.3",
+        "spec/decisions/0032-let-the-settings-file-ask-and-the-signed-chain-decide.md"
+      ]
+    },
+    {
+      "key": "approval.button_add_needs_approval",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "true",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global",
+        "command"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether adding a button to an approved command needs that version’s Touch ID.",
+        "example": "false, to let an agent put approved commands on Raycast.",
+        "why": "a button lets a key press run the command."
+      },
+      "source": [
+        "spec/policy/approval.md",
+        "spec/decisions/0027-place-what-the-main-window-held.md"
+      ]
+    },
+    {
+      "key": "approval.decline_blocks_runs_without_approval",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "true",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global",
+        "command"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether a version you declined is refused even where it would need no approval.",
+        "example": "true.",
+        "why": "your decline wins."
+      },
+      "source": [
+        "spec/policy/approval.md"
+      ]
+    },
+    {
+      "key": "approval.failing_examples_need_override",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "true",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global",
+        "command"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether approving a command whose saved examples fail needs you to say so explicitly.",
+        "example": "true.",
+        "why": "an approval over failing examples is a choice you make on purpose."
+      },
+      "source": [
+        "ARCHITECTURE.md §7.3",
+        "spec/policy/decisions.md"
+      ]
+    },
+    {
+      "key": "approval.reacknowledge_flows_with_child",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "false",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global",
+        "command"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether a child’s approval can re-acknowledge the flows that pin it when nothing that matters for trust changed. False sends each flow to its own review.",
+        "example": "false, to review every flow again after any child changes.",
+        "why": "one tap for a fix that changes nothing a flow relies on."
+      },
+      "source": [
+        "ARCHITECTURE.md §4.9",
+        "spec/decisions/0020-carry-a-re-acknowledgment-up-to-the-flows-that-pin-a-flow.md"
+      ]
+    },
+    {
+      "key": "approval.offer_unchanged_after_recovery",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "false",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether, after a re-trust, unchanged commands are offered for approval together with one Touch ID.",
+        "example": "false, to approve each again on its own.",
+        "why": "nothing in them changed, and each is still its own new approval."
+      },
+      "source": [
+        "ARCHITECTURE.md §4.6",
+        "spec/decisions/0011-offer-unchanged-commands-for-re-approval-after-recovery.md"
+      ]
+    },
+    {
+      "key": "presence.approve_version",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "true",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether approving a version takes Touch ID. A looser value reaches commands not yet written, and its Touch ID page says so.",
+        "example": "true is the only safe value: without it, anything that can press the window’s button approves.",
+        "why": "the window proves the app, not a person."
+      },
+      "source": [
+        "ARCHITECTURE.md §4.7",
+        "spec/decisions/0024-run-commands-as-an-engine-with-one-tap-per-change.md"
+      ]
+    },
+    {
+      "key": "presence.secrets",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "true",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether saving, replacing or deleting a secret takes Touch ID.",
+        "example": "true.",
+        "why": "a secret is the most a command can be given, and a deleted one can’t come back."
+      },
+      "source": [
+        "ARCHITECTURE.md §4.7",
+        "ARCHITECTURE.md §8.4"
+      ]
+    },
+    {
+      "key": "presence.connect_client",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "true",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether connecting an agent host, Raycast or a Stream Deck takes Touch ID. A looser value reaches commands not yet written, and its Touch ID page says so.",
+        "example": "true.",
+        "why": "a connected client can ask for runs and read what it ran."
+      },
+      "source": [
+        "ARCHITECTURE.md §4.5"
+      ]
+    },
+    {
+      "key": "presence.add_folder",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "true",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether adding a command folder takes Touch ID.",
+        "example": "true.",
+        "why": "a folder’s files become commands an agent can run."
+      },
+      "source": [
+        "ARCHITECTURE.md §8.1"
+      ]
+    },
+    {
+      "key": "presence.profile_in_use",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "true",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether changing a profile an approved command uses takes Touch ID.",
+        "example": "true.",
+        "why": "an approved command’s environment changes with it."
+      },
+      "source": [
+        "ARCHITECTURE.md §5.3",
+        "spec/decisions/0027-place-what-the-main-window-held.md"
+      ]
+    },
+    {
+      "key": "presence.enable_or_restore",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "true",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether enabling a disabled command or restoring an archived one takes Touch ID.",
+        "example": "true.",
+        "why": "each lets a command run again."
+      },
+      "source": [
+        "spec/decisions/0027-place-what-the-main-window-held.md"
+      ]
+    },
+    {
+      "key": "presence.button_on",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "true",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether turning a Raycast or Stream Deck switch on takes Touch ID.",
+        "example": "true.",
+        "why": "a switch puts a command on a key."
+      },
+      "source": [
+        "spec/decisions/0027-place-what-the-main-window-held.md"
+      ]
+    },
+    {
+      "key": "presence.observe_scheduled",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "true",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether letting a client read what scheduled runs reported takes Touch ID.",
+        "example": "true.",
+        "why": "it lets a client read what it couldn’t before, with nobody watching."
+      },
+      "source": [
+        "spec/decisions/0016-grant-reading-scheduled-results-apart-from-enrollment.md"
+      ]
+    },
+    {
+      "key": "presence.also_ask_for",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "add",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "list",
+        "items": "decision",
+        "values": [
+          "disable",
+          "archive",
+          "pause_schedules",
+          "disconnect",
+          "withdraw_capability",
+          "skip_cleanup",
+          "take_offer",
+          "open_waiting_step",
+          "remove_folder"
+        ],
+        "max_items": 16
+      },
+      "default": [],
+      "scopes": [
+        "global"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Decisions that take Touch ID too, which don’t by default: disable, archive, pause_schedules, disconnect, withdraw_capability, skip_cleanup, take_offer, open_waiting_step, remove_folder.",
+        "example": "[take_offer, open_waiting_step], so every run a flow starts for you is a tap.",
+        "why": "each of these narrows reach or restores only what an approval covered."
+      },
+      "source": [
+        "spec/policy/presence.md",
+        "spec/decisions/0032-let-the-settings-file-ask-and-the-signed-chain-decide.md"
+      ]
+    },
+    {
+      "key": "presence.allow_password",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "false",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether your account password may stand in for Touch ID.",
+        "example": "false, so only your finger counts.",
+        "why": "Touch ID can fail with wet hands or a closed lid."
+      },
+      "source": [
+        "ARCHITECTURE.md §4.7"
+      ]
+    },
+    {
+      "key": "presence.challenge_seconds",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "lower",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "integer",
+        "minimum": 30,
+        "maximum": 300
+      },
+      "default": 120,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Seconds a Touch ID answer counts for after Overcoil asks for it.",
+        "example": "60.",
+        "why": "two minutes covers reading the page; a longer window lets an answer be used later."
+      },
+      "source": [
+        "spec/policy/presence.md"
+      ]
+    },
+    {
+      "key": "presence.dialog_seconds",
+      "class": "preference",
+      "combine": "smallest",
+      "type": {
+        "type": "integer",
+        "minimum": 20,
+        "maximum": 290
+      },
+      "default": 110,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Seconds the Touch ID dialog stays open. It must close before the answer stops counting, so it is at most presence.challenge_seconds less 10.",
+        "example": "60.",
+        "why": "below the 120-second challenge, so a tap never fails as too late."
+      },
+      "source": [
+        "spec/policy/presence.md",
+        "spec/decisions/0032-let-the-settings-file-ask-and-the-signed-chain-decide.md"
+      ]
+    },
+    {
+      "key": "confirmations.lifetime_seconds",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "lower",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "integer",
+        "minimum": 60,
+        "maximum": 900
+      },
+      "default": 300,
+      "scopes": [
+        "global",
+        "command",
+        "folder",
+        "client"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Seconds a run that asks for Touch ID waits for you before it is dropped. At least presence.challenge_seconds.",
+        "example": "120, so a run you didn’t answer soon after asking can’t be confirmed later by mistake.",
+        "why": "long enough to walk back to the Mac, short enough that what you confirm is what was just asked."
+      },
+      "source": [
+        "ARCHITECTURE.md §4.4",
+        "spec/policy/dispatch.md"
+      ]
+    },
+    {
+      "key": "confirmations.drop_on_screen_lock",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "true",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "boolean"
+      },
+      "default": false,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether locking the screen drops every run waiting for Touch ID.",
+        "example": "true, so nothing waits for you while you are away.",
+        "why": "a locked screen is often a short break."
+      },
+      "source": [
+        "ARCHITECTURE.md §5.6"
+      ]
+    },
+    {
+      "key": "secrets.replacing_needs_approval",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "true",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "boolean"
+      },
+      "default": false,
+      "scopes": [
+        "global",
+        "command"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether replacing a saved secret’s value sends the commands that use it back for approval.",
+        "example": "true, for a secret whose value decides where data goes.",
+        "why": "rotating a token shouldn’t send code back for review."
+      },
+      "source": [
+        "ARCHITECTURE.md §8.4",
+        "spec/policy/approval.md"
+      ]
+    },
+    {
+      "key": "secrets.reveal_while_typing",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Whether the field you type a secret into can show what you typed.",
+        "example": "false.",
+        "why": "seeing a long token catches a typo before it is saved."
+      },
+      "source": [
+        "spec/design/core-screens.md"
+      ]
+    },
+    {
+      "key": "scheduling.pause_after_interrupted",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "lower",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 10
+      },
+      "default": 3,
+      "scopes": [
+        "global",
+        "command"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "How many runs in a row that end interrupted_unknown pause a command’s schedules. The menu says why.",
+        "example": "1, for a routine that must never run twice over the same work.",
+        "why": "a restart or an update interrupts a run; three in a row means something is wrong."
+      },
+      "source": [
+        "ARCHITECTURE.md §6",
+        "spec/scheduling/schedules.md",
+        "spec/decisions/0032-let-the-settings-file-ask-and-the-signed-chain-decide.md"
+      ]
+    },
+    {
+      "key": "scheduling.timer_wait_cap_minutes",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 60
+      },
+      "default": 60,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "The longest the scheduler sleeps between checks, besides the clock and time zone changes it hears about.",
+        "example": "15.",
+        "why": "at most 24 wake-ups a day keeps the scheduler idle."
+      },
+      "source": [
+        "spec/decisions/0001-schedule-by-wall-clock-and-claim-before-spawn.md"
+      ]
+    },
+    {
+      "key": "scheduling.clock_step_seconds",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 60
+      },
+      "default": 2,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "How far the clock must jump for a missed run to be labelled as missed because of a clock change or sleep.",
+        "example": "10.",
+        "why": "it only labels the cause."
+      },
+      "source": [
+        "spec/scheduling/missed-runs.md"
+      ]
+    },
+    {
+      "key": "retention.run_payload_age_days",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "lower",
+      "tighten_needs_presence": true,
+      "type": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 365
+      },
+      "default": 30,
+      "scopes": [
+        "global",
+        "command"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Days a run’s output and result are kept after it ends. Records of what ran are kept whatever this says.",
+        "example": "7, to keep agent output for a week.",
+        "why": "four weekly runs, while keeping little private output on disk."
+      },
+      "source": [
+        "ARCHITECTURE.md §8.5",
+        "spec/storage/retention.md"
+      ]
+    },
+    {
+      "key": "retention.run_payload_count",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "lower",
+      "tighten_needs_presence": true,
+      "type": {
+        "type": "integer",
+        "minimum": 100,
+        "maximum": 1000000
+      },
+      "default": 100000,
+      "scopes": [
+        "global",
+        "command"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "How many of the newest ended runs keep their output and result. Records of what ran are kept whatever this says.",
+        "example": "20000.",
+        "why": "the byte budget protects the disk; a low count let one busy poll step wipe every other command’s output."
+      },
+      "source": [
+        "ARCHITECTURE.md §8.5",
+        "spec/storage/retention.md",
+        "spec/decisions/0032-let-the-settings-file-ask-and-the-signed-chain-decide.md"
+      ]
+    },
+    {
+      "key": "retention.output_budget",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "lower",
+      "tighten_needs_presence": true,
+      "type": {
+        "type": "size",
+        "minimum": "16 MiB",
+        "maximum": "16 GiB"
+      },
+      "default": "1 GiB",
+      "scopes": [
+        "global",
+        "command"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "How much captured output is kept across every run. Records of what ran are kept whatever this says.",
+        "example": "256 MiB, on a small disk.",
+        "why": "agent routines log a lot, and 1 GiB matches the artifact budget."
+      },
+      "source": [
+        "ARCHITECTURE.md §8.5",
+        "spec/storage/retention.md",
+        "spec/decisions/0032-let-the-settings-file-ask-and-the-signed-chain-decide.md"
+      ]
+    },
+    {
+      "key": "retention.metadata_only",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "true",
+      "tighten_needs_presence": true,
+      "type": {
+        "type": "boolean"
+      },
+      "default": false,
+      "scopes": [
+        "global",
+        "command"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether a command keeps no output, result or files at all, only what ran and how it ended.",
+        "example": "true, for a command whose output holds personal data.",
+        "why": "Fix with and the result need output."
+      },
+      "source": [
+        "ARCHITECTURE.md §8.5",
+        "spec/storage/retention.md"
+      ]
+    },
+    {
+      "key": "retention.artifact_expiry_days",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "lower",
+      "tighten_needs_presence": true,
+      "type": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 365
+      },
+      "default": 30,
+      "scopes": [
+        "global",
+        "command"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Days a run’s files are kept. A command may set fewer in its file. Records of what ran are kept whatever this says.",
+        "example": "90, for reports you look back at each quarter.",
+        "why": "frees space without touching what you protected."
+      },
+      "source": [
+        "ARCHITECTURE.md §7.2",
+        "spec/storage/retention.md"
+      ]
+    },
+    {
+      "key": "retention.artifact_budget",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "lower",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "size",
+        "minimum": "64 MiB",
+        "maximum": "64 GiB"
+      },
+      "default": "1 GiB",
+      "scopes": [
+        "global"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "How much space runs’ files may take. Past it a new file is refused, never something old deleted. Records of what ran are kept whatever this says.",
+        "example": "4 GiB.",
+        "why": "refusing is visible, and nothing you protected goes silently."
+      },
+      "source": [
+        "ARCHITECTURE.md §7.2",
+        "spec/storage/retention.md"
+      ]
+    },
+    {
+      "key": "retention.job_hours",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 24
+      },
+      "default": 24,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Hours between runs of the job that removes what retention no longer covers. It also runs at start and after each run.",
+        "example": "6.",
+        "why": "it runs after every run anyway."
+      },
+      "source": [
+        "spec/storage/retention.md"
+      ]
+    },
+    {
+      "key": "retention.backups_kept",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 10
+      },
+      "default": 2,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "How many store backups an update keeps from before it changed the store.",
+        "example": "5.",
+        "why": "enough to roll back across a failed update."
+      },
+      "source": [
+        "spec/storage/migrations.md"
+      ]
+    },
+    {
+      "key": "retention.state_report_size",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "size",
+        "minimum": "1 MiB",
+        "maximum": "4 GiB"
+      },
+      "default": "64 MiB",
+      "scopes": [
+        "global",
+        "command"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "The size of a routine’s own state folder above which you are told. Nothing is deleted.",
+        "example": "512 MiB, for a routine that keeps a cache.",
+        "why": "the folder is the routine’s, and only you decide what goes."
+      },
+      "source": [
+        "spec/results/run-directories.md"
+      ]
+    },
+    {
+      "key": "problems.keep_days",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 365
+      },
+      "default": 30,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Days a problem is kept after it happened: a refused decision, or a run or schedule that went wrong, which your agents read to fix it for you. Solved ones are kept just as long. Records of what ran are kept whatever this says.",
+        "example": "90, to let an agent look back over a quarter of failures.",
+        "why": "a month covers a monthly routine, and matches how long run output is kept."
+      },
+      "source": [
+        "spec/decisions/0037-keep-a-problem-log-that-points-at-what-went-wrong.md",
+        "spec/storage/retention.md"
+      ]
+    },
+    {
+      "key": "protected_locations.extra",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "add",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "list",
+        "items": "path",
+        "max_items": 64
+      },
+      "default": [],
+      "scopes": [
+        "global"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "More folders that runs reach only with Full Disk Access: a command naming one needs approval, and a run fails at once without the grant.",
+        "example": "[~/Work/clients], so nothing unreviewed reads client files.",
+        "why": "the built-in list is where macOS asks; the rest is yours to add."
+      },
+      "source": [
+        "spec/environment/protected-locations.json",
+        "spec/decisions/0032-let-the-settings-file-ask-and-the-signed-chain-decide.md"
+      ]
+    },
+    {
+      "key": "flows.when_disconnecting_a_client",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "enum",
+        "values": [
+          "stop",
+          "finish"
+        ]
+      },
+      "default": "stop",
+      "default_today": "finish",
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "The answer \"Stop the running flows too?\" has ready when you disconnect a client: stop or finish.",
+        "example": "finish, to let a client’s flows end on their own.",
+        "why": "disconnecting a client usually means you no longer trust it."
+      },
+      "source": [
+        "spec/design/core-screens.md#the-stop-question",
+        "spec/decisions/0032-let-the-settings-file-ask-and-the-signed-chain-decide.md"
+      ]
+    },
+    {
+      "key": "flows.when_pausing_schedules",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "enum",
+        "values": [
+          "stop",
+          "finish"
+        ]
+      },
+      "default": "finish",
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "The answer \"Stop the running flows too?\" has ready when you pause schedules: stop or finish.",
+        "example": "stop, to have a pause in the Schedules window stop everything at once.",
+        "why": "pausing is routine, and stopping work half done is not."
+      },
+      "source": [
+        "spec/design/core-screens.md#the-stop-question",
+        "spec/decisions/0032-let-the-settings-file-ask-and-the-signed-chain-decide.md"
+      ]
+    },
+    {
+      "key": "flows.handoff_key_days",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 30
+      },
+      "default": 7,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Days a flow’s detached hand-off remembers its key, so the same hand-off doesn’t start twice.",
+        "example": "14, for a flow that runs every other week.",
+        "why": "a week covers a weekly flow."
+      },
+      "source": [
+        "ARCHITECTURE.md §5.7",
+        "spec/decisions/0022-let-a-step-set-its-offers-lifetime-within-format-version-2.md"
+      ]
+    },
+    {
+      "key": "catalogue.also_skip",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "list",
+        "items": "name",
+        "max_items": 64
+      },
+      "default": [],
+      "scopes": [
+        "global",
+        "folder"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "More folder names the catalogue doesn’t look in for commands, besides the built-in ones.",
+        "example": "[archive], for a folder of old commands.",
+        "why": "only you know which of your folders hold no commands."
+      },
+      "source": [
+        "ARCHITECTURE.md §8.1"
+      ]
+    },
+    {
+      "key": "catalogue.skip_dependency_folders",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "true",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global",
+        "folder"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether the catalogue skips dependency, build and version-control folders: node_modules, vendor, Pods, .git, target, dist and the like.",
+        "example": "true is the safe value; false brings files other people wrote into your commands.",
+        "why": "files there are written by tools and other people, not by you or your agent."
+      },
+      "source": [
+        "ARCHITECTURE.md §8.1"
+      ]
+    },
+    {
+      "key": "catalogue.max_depth",
+      "class": "preference",
+      "combine": "smallest",
+      "type": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 32
+      },
+      "default": 32,
+      "scopes": [
+        "global",
+        "folder"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "How many folder levels deep the catalogue looks for commands.",
+        "example": "4, for a folder whose commands sit near the top.",
+        "why": "the deepest the catalogue goes."
+      },
+      "source": [
+        "ARCHITECTURE.md §8.1"
+      ]
+    },
+    {
+      "key": "catalogue.max_files",
+      "class": "preference",
+      "combine": "smallest",
+      "type": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 10000
+      },
+      "default": 10000,
+      "scopes": [
+        "global",
+        "folder"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "How many command files a folder may hold before its scan stops and says so.",
+        "example": "1000.",
+        "why": "bounds the work of a scan."
+      },
+      "source": [
+        "ARCHITECTURE.md §8.1"
+      ]
+    },
+    {
+      "key": "catalogue.debounce_ms",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "integer",
+        "minimum": 100,
+        "maximum": 2000
+      },
+      "default": 300,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Milliseconds of quiet after a file changes before the catalogue reads it.",
+        "example": "1000, for an editor that saves in several steps.",
+        "why": "an editor’s save is a few changes within tens of milliseconds."
+      },
+      "source": [
+        "ARCHITECTURE.md §8.1"
+      ]
+    },
+    {
+      "key": "verification.agent_routine_repeats",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "integer",
+        "minimum": 3,
+        "maximum": 20
+      },
+      "default": 3,
+      "scopes": [
+        "global",
+        "command"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "How many times a saved example of a routine that calls an agent runs before it counts as passing. Never fewer than 3.",
+        "example": "5, for a routine whose agent answers differently day to day.",
+        "why": "the same inputs can give different output on each run; three catches a flaky agent at the cost of your model’s time."
+      },
+      "source": [
+        "ARCHITECTURE.md §7.4",
+        "spec/results/examples.md"
+      ]
+    },
+    {
+      "key": "connections.enrollment_minutes",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "lower",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 30
+      },
+      "default": 10,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Minutes a connection waits for your answer before it expires.",
+        "example": "5.",
+        "why": "the app’s own Connect is answered at once; ten minutes covers one you start by hand."
+      },
+      "source": [
+        "spec/protocol/principals.md"
+      ]
+    },
+    {
+      "key": "connections.request_days",
+      "class": "preference",
+      "combine": "smallest",
+      "type": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 30
+      },
+      "default": 7,
+      "scopes": [
+        "global",
+        "client"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Days an agent’s request for something only you decide waits before it expires. A request decides nothing.",
+        "example": "2.",
+        "why": "a week covers a weekly routine."
+      },
+      "source": [
+        "spec/decisions/0027-place-what-the-main-window-held.md"
+      ]
+    },
+    {
+      "key": "connections.requests_per_client",
+      "class": "preference",
+      "combine": "smallest",
+      "type": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 16
+      },
+      "default": 8,
+      "scopes": [
+        "global",
+        "client"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "How many requests one client may have waiting at once.",
+        "example": "3.",
+        "why": "enough for a routine’s needs, few enough to read."
+      },
+      "source": [
+        "spec/protocol/operations.md"
+      ]
+    },
+    {
+      "key": "connections.install_missing_hosts",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "false",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether Connect may install Claude Code or Codex with its vendor’s official script when it isn’t on the Mac.",
+        "example": "false, to install agents yourself.",
+        "why": "Connect then works in one press."
+      },
+      "source": [
+        "spec/decisions/0023-connect-agent-hosts-in-one-press.md"
+      ]
+    },
+    {
+      "key": "connections.agents_write_new_folders",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "false",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "boolean"
+      },
+      "default": false,
+      "scopes": [
+        "global",
+        "client"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether a connected agent may write into a command folder added after it connected. False needs a reconnect.",
+        "example": "true, so a new folder is open to your agents at once.",
+        "why": "a folder added later wasn’t part of what you approved when connecting."
+      },
+      "source": [
+        "spec/decisions/0023-connect-agent-hosts-in-one-press.md"
+      ]
+    },
+    {
+      "key": "connections.keep_config_backup",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Whether connecting an agent host keeps a copy of its configuration from before.",
+        "example": "false.",
+        "why": "a copy undoes a change you didn’t want."
+      },
+      "source": [
+        "spec/decisions/0023-connect-agent-hosts-in-one-press.md"
+      ]
+    },
+    {
+      "key": "raycast.mode",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "enum",
+        "values": [
+          "compact",
+          "silent",
+          "fullOutput"
+        ]
+      },
+      "default": "compact",
+      "scopes": [
+        "global",
+        "command"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "How Raycast shows a command it runs: compact shows its last line, silent nothing, fullOutput everything.",
+        "example": "fullOutput, to read a command’s output in Raycast.",
+        "why": "the result opens in Overcoil when you need it."
+      },
+      "source": [
+        "spec/export/raycast.md"
+      ]
+    },
+    {
+      "key": "raycast.open_when_waiting",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global",
+        "command"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Whether a Raycast run that waits for Touch ID brings Overcoil to the front.",
+        "example": "false.",
+        "why": "the run waits for you, so it comes to you."
+      },
+      "source": [
+        "spec/export/raycast.md"
+      ]
+    },
+    {
+      "key": "stream_deck.outcome_seconds",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 60
+      },
+      "default": 10,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Seconds a key shows how its run ended before it goes back to idle.",
+        "example": "30.",
+        "why": "enough to see it."
+      },
+      "source": [
+        "spec/export/stream-deck.md"
+      ]
+    },
+    {
+      "key": "cli.ctrl_c",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "enum",
+        "values": [
+          "cancel",
+          "detach"
+        ]
+      },
+      "default": "cancel",
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "What the first Ctrl-C does to a run the command line waits for: cancel it, or stop waiting and leave it running.",
+        "example": "detach.",
+        "why": "a run you watch is a run you can stop."
+      },
+      "source": [
+        "spec/protocol/cli.md"
+      ]
+    },
+    {
+      "key": "cli.page_size",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 200
+      },
+      "default": 50,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "How many rows a list shows when you don’t say.",
+        "example": "20.",
+        "why": "a screenful."
+      },
+      "source": [
+        "spec/protocol/cli.md"
+      ]
+    },
+    {
+      "key": "runtime.check_seconds",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "integer",
+        "minimum": 5,
+        "maximum": 300
+      },
+      "default": 30,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Seconds between the runtime’s checks for a wake, a folder coming back, a command file that changed with no event saying so, and a settings file it missed.",
+        "example": "60.",
+        "why": "frequent enough to notice, rare enough to stay idle."
+      },
+      "source": [
+        "ARCHITECTURE.md §8.1",
+        "spec/storage/transactions.md"
+      ]
+    },
+    {
+      "key": "runtime.doctor_probe_seconds",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "integer",
+        "minimum": 5,
+        "maximum": 60
+      },
+      "default": 10,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": true,
+      "comment": {
+        "what": "Seconds a doctor probe of an agent program gets.",
+        "example": "30.",
+        "why": "the slow part is a command-line program starting cold."
+      },
+      "source": [
+        "spec/environment/checks.md"
+      ]
+    },
+    {
+      "key": "runtime.log_file_megabytes",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+      },
+      "default": 5,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Megabytes the runtime’s log file reaches before it starts a new one. The log says when the runtime started, stopped or failed, for your agents to read; it never holds a secret or a run’s output.",
+        "example": "20, to look further back.",
+        "why": "thousands of lines, read in a moment."
+      },
+      "source": [
+        "spec/decisions/0038-keep-a-runtime-log-agents-can-read.md",
+        "spec/storage/runtime-log.md"
+      ]
+    },
+    {
+      "key": "runtime.log_files",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 10
+      },
+      "default": 3,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Log files kept, the current one included; the oldest goes when a new one starts.",
+        "example": "1, to keep only the current file.",
+        "why": "the last few days of a busy Mac."
+      },
+      "source": [
+        "spec/decisions/0038-keep-a-runtime-log-agents-can-read.md",
+        "spec/storage/runtime-log.md"
+      ]
+    },
+    {
+      "key": "auto_update",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "false",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether Overcoil keeps itself up to date. Every day at 3:00 it looks for a newer release of github.com/GemovicNemanja/overcoil whose tag its publisher’s key signed, downloads it, checks that it is signed and notarized as this copy is, and installs it once nothing is running. Turning it on lets each new release install itself.",
+        "example": "false, to update by hand or with Homebrew.",
+        "why": "on, so fixes reach you without a step of yours; turning it back on takes Touch ID."
+      },
+      "source": [
+        "spec/decisions/0046-keep-overcoil-up-to-date-with-a-built-in-updater.md",
+        "spec/scheduling/auto-update.md"
+      ]
+    },
+    {
+      "key": "path",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "unchanged",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "text",
+        "max_bytes": 1024
+      },
+      "default": null,
+      "scopes": [
+        "folder"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "The folder’s path. Written by Overcoil when you add a folder; a new folder written here waits for your Touch ID.",
+        "example": "~/Work/automation, to add that folder.",
+        "why": "a folder is added only with your Touch ID."
+      },
+      "source": [
+        "ARCHITECTURE.md §8.1",
+        "spec/policy/decisions.md"
+      ]
+    },
+    {
+      "key": "registered",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "false",
+      "tighten_needs_presence": true,
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "folder"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether Overcoil reads the folder’s commands. false removes the folder once you approve it with Touch ID.",
+        "example": "false, to stop using a folder without deleting it.",
+        "why": "written true when the folder was added."
+      },
+      "source": [
+        "spec/policy/decisions.md"
+      ]
+    },
+    {
+      "key": "connected",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "false",
+      "tighten_needs_presence": true,
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "client"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether the client stays connected. false disconnects it once you approve it with Touch ID; connecting again needs Connect in Overcoil.",
+        "example": "false, to disconnect an agent you no longer use.",
+        "why": "written true when you connected it."
+      },
+      "source": [
+        "ARCHITECTURE.md §4.5",
+        "spec/policy/decisions.md"
+      ]
+    },
+    {
+      "key": "capabilities",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "remove",
+      "tighten_needs_presence": true,
+      "type": {
+        "type": "list",
+        "items": "capability",
+        "max_items": 32
+      },
+      "default": null,
+      "scopes": [
+        "client"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "What the client may do. Removing a capability granted on its own withdraws it, and adding one a client may ask for grants it, each once you approve it with Touch ID; what connecting granted changes only by connecting again.",
+        "example": "remove runs.observe_scheduled, so the agent no longer reads your scheduled runs.",
+        "why": "written as granted when you connected it."
+      },
+      "source": [
+        "spec/protocol/capabilities.json",
+        "spec/decisions/0016-grant-reading-scheduled-results-apart-from-enrollment.md"
+      ]
+    }
+  ],
+  "fixed": [
+    {
+      "name": "agent.fallback_terminal",
+      "value": "Terminal",
+      "why": "Terminal is the one that surely runs a command; a path here would name a program Overcoil starts."
+    },
+    {
+      "name": "agents.host_detection_paths",
+      "value": "`~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin`, `/usr/local/bin`, npm’s global `bin`, nvm’s Node versions, `~/.volta/bin`, `~/.local/share/mise/shims`, `~/.asdf/shims`, fnm’s Node versions, `~/.bun/bin` and `~/Library/pnpm`",
+      "why": "A configurable path would name a program Overcoil starts and hands a repair package to, so the list is fixed; the owner added the Node version managers’ folders so Connect stops installing a second copy."
+    },
+    {
+      "name": "app.archive_withdraws_approval",
+      "value": "Archive withdraws the approval; there is no Revoke",
+      "why": "Decision 0027."
+    },
+    {
+      "name": "app.default_focus",
+      "value": "Focus starts on the dismiss button, so a stray Return decides nothing",
+      "why": "A security default: Return must never approve."
+    },
+    {
+      "name": "app.disk_access_panel",
+      "value": "The drag-in panel beside System Settings",
+      "why": "Decision 0008."
+    },
+    {
+      "name": "app.document_bounds",
+      "value": "A renderer reads at most 1 MiB, nested at most 32 deep",
+      "why": "Matches the capture and command file limits."
+    },
+    {
+      "name": "app.inert_rendering",
+      "value": "Markdown and output render with no active HTML, remote images or scripts; links go through native actions",
+      "why": "Rendered content is untrusted (ARCHITECTURE.md §4.1)."
+    },
+    {
+      "name": "app.open_settings_file_with",
+      "value": "Your default editor for the file",
+      "why": "macOS decides it."
+    },
+    {
+      "name": "app.pause_all_schedules",
+      "value": "One menu row pauses or resumes every schedule",
+      "why": "The menu has no schedule list (decision 0024)."
+    },
+    {
+      "name": "app.quit_leaves_runtime",
+      "value": "Quit Overcoil quits the app; runs and schedules go on",
+      "why": "The runtime owns execution (ARCHITECTURE.md §2.1)."
+    },
+    {
+      "name": "app.read_bounds",
+      "value": "The core follows a listing for at most 64 pages; the running-flows read stops after 256 runs and 25 history pages of 200",
+      "why": "Internal bounds on what the app reads."
+    },
+    {
+      "name": "app.response_timeout",
+      "value": "The app waits 5 s for each approval-endpoint response",
+      "why": "Pacing."
+    },
+    {
+      "name": "app.url_scheme",
+      "value": "`overcoil://item/<item>` only selects; it never decides",
+      "why": "A link must never confirm."
+    },
+    {
+      "name": "approval.agent_prompt_files",
+      "value": "warn: review notes that the approval pins the command file, not the prompt files, settings or instructions an agent reads from a repository when it runs",
+      "why": "Overcoil doesn’t record which prompt files a run reads, so nothing could tell that one changed since approval and refuse the run; pinning them would send a command back on every pull."
+    },
+    {
+      "name": "approval.automatic_requires_low_risk",
+      "value": "`run: automatic` only with `risk: low`; `check` refuses otherwise",
+      "why": "`check` reads only the file’s bytes and means the same on every Mac (format contract)."
+    },
+    {
+      "name": "approval.carried_over_policies",
+      "value": "`allow_scoped` reads as `automatic` (inside its scope), `confirm` and `confirm_target` as `touch_id`, until the file changes",
+      "why": "Migration of earlier admissions."
+    },
+    {
+      "name": "approval.changed_version_runs_nothing",
+      "value": "A changed command’s every run is refused `not_approved` until the new version is approved; the earlier approved version never runs in its place",
+      "why": "Running a cached definition is the fallback `ENGINEERING.md` §4 principle 7 forbids."
+    },
+    {
+      "name": "approval.channel",
+      "value": "Only the app’s native backend, on a separate endpoint, code signature verified before the first frame and before each decision",
+      "why": "`ENGINEERING.md` §4 principle 1."
+    },
+    {
+      "name": "approval.default_run_setting",
+      "value": "A missing `run` is `automatic` for `risk: low`, `touch_id` otherwise",
+      "why": "Materialized into the digest; decision 0024 keeps the digest of every file without `run`."
+    },
+    {
+      "name": "approval.digest_fields",
+      "value": "The digest covers format and canonicalization versions, `id`, runner, Run bytes, parameters and defaults, `cwd`, `env`, `profiles`, `timeout_seconds`, `success_exit_codes`, `risk`, `run`, `schedule`; not title, description, tags, prose, `buttons`",
+      "why": "The digest is what an approval means; changing it re-opens every approval."
+    },
+    {
+      "name": "approval.fail_closed",
+      "value": "Missing, corrupt or unverifiable policy blocks dispatch: no cached definition, default grant or plaintext secret",
+      "why": "`ENGINEERING.md` §4 principle 7."
+    },
+    {
+      "name": "approval.identity_conflicts",
+      "value": "Two files with one ID: neither runs. A duplicate gets a new ID and needs approval; a reused name inherits nothing",
+      "why": "An approval binds a command ID; an ambiguous ID can’t name what was approved."
+    },
+    {
+      "name": "approval.lockdown",
+      "value": "An edited, inserted, deleted, reordered or rolled-back record, or a missing key: nothing dispatches, schedules pause",
+      "why": "The chain’s only defence once tampering is seen."
+    },
+    {
+      "name": "approval.needed_when.destructive_risk",
+      "value": "A command whose file says `risk: destructive` always needs the person’s approval of its version, and so does a flow that does (condition 7)",
+      "why": "The author’s own statement that the work destroys data; the owner decided that it always needs approval."
+    },
+    {
+      "name": "approval.needed_when.flow_offers",
+      "value": "true: a flow with a step that can make an offer, `person: offer` or `detach`, always needs approval (condition 5)",
+      "why": "An offer or a hand-off starts work later, out of the person’s sight, and holds the generation its flow pinned, which a flow without approval doesn’t have."
+    },
+    {
+      "name": "approval.needed_when.overcoil_bundle_executable",
+      "value": "true: an executable or `#!` interpreter inside a bundle signed by Overcoil’s team, other than the bundled Bash, needs approval",
+      "why": "MacOS judges a disclaimed process by the bundle of the program it starts as, so such a run would inherit Overcoil’s Full Disk Access (decision 0025)."
+    },
+    {
+      "name": "approval.needed_when.profile",
+      "value": "true: a command that names a profile always needs approval of its version (condition 2)",
+      "why": "A profile can pass the session’s variables to a run, and only an admission names the profile revision a run composes and the gates check again, which a run without approval has none of."
+    },
+    {
+      "name": "approval.needed_when.protected_location",
+      "value": "true: an invocation naming a protected location needs approval",
+      "why": "A run without approval is disclaimed and never holds Full Disk Access (decision 0025), so it couldn’t reach the location anyway; the rule routes it to approval instead of a consent dialog nobody answers."
+    },
+    {
+      "name": "approval.needed_when.protected_location_in_file",
+      "value": "A protected path the *file* fixes (`cwd`, an absolute `argv` executable, a `path` parameter’s default, a `within` whose every root is protected) makes the command need approval from its file, and the app offers the tap. A protected path that only a *run* binds is refused at the gate with reason `protected_location`, and nothing offers an approval",
+      "why": "A run without approval never holds Full Disk Access (decision 0025), so a protected path the file fixes is approved with the version, and one only a run binds is refused at the gate."
+    },
+    {
+      "name": "approval.needed_when.schedule",
+      "value": "true: a command whose file has a `schedule` always needs approval of its version (condition 3)",
+      "why": "A schedule runs a command with nobody there, and only the version’s approval turns a schedule on; a schedule never creates an approval."
+    },
+    {
+      "name": "approval.no_approval_verification",
+      "value": "Saved examples of a command that needs no approval run as runs without approval",
+      "why": "An example check reaches no more than a run."
+    },
+    {
+      "name": "approval.policy_chain",
+      "value": "Append-only HMAC-SHA256 chain, 256-bit key and head in the login keychain, verified at startup, on each write and at dispatch",
+      "why": "The owner’s example; it is what makes a same-user file edit unable to grant anything."
+    },
+    {
+      "name": "approval.recovery_choices",
+      "value": "Re-trust (keeps roots, clients, profiles) or reset; the old chain kept as evidence",
+      "why": "Recovery semantics are what lockdown rests on."
+    },
+    {
+      "name": "approval.restore_old_revision",
+      "value": "Restoring an older revision is a proposal that needs approval",
+      "why": "An old revision is unreviewed content today; an approval is never restored with a file (ARCHITECTURE.md §4.2)."
+    },
+    {
+      "name": "approval.run_without_approval_disclaimed",
+      "value": "A run without approval starts with its responsibility disclaimed, from `<support>/bash/bash`, and never gets Full Disk Access",
+      "why": "Giving unreviewed code Overcoil’s Full Disk Access is what ARCHITECTURE.md §4.1 names as the goal to prevent."
+    },
+    {
+      "name": "approval.step_grants",
+      "value": "Derived from each child’s run setting; a flow’s decision never widens a child",
+      "why": "Review shows grants computed from the files; a flow’s tap that granted more than the child’s own approval would widen something the person never reviewed."
+    },
+    {
+      "name": "artifacts.removal_is_the_persons",
+      "value": "Deleting or protecting an artifact and resetting state are yours; an agent asks with a request",
+      "why": "A human decision (ENGINEERING.md §4 rule 1)."
+    },
+    {
+      "name": "artifacts.walk_bounds",
+      "value": "At most 10,000 entries and 32 levels admitted per run",
+      "why": "Bounds the work per run."
+    },
+    {
+      "name": "attention.settings_problem",
+      "value": "The menu shows \"The settings file has a problem\" opening the file",
+      "why": "The only place a broken file is seen."
+    },
+    {
+      "name": "catalogue.containment",
+      "value": "Overlapping roots refused; roots inside `<support>` refused; directory links not followed; linked command files unsupported",
+      "why": "Following a link would let a command file come from outside a registered root."
+    },
+    {
+      "name": "catalogue.registered_roots_only",
+      "value": "Only registered roots are scanned; marker files never register anything",
+      "why": "Registering a root is the person’s decision to let Overcoil read there."
+    },
+    {
+      "name": "catalogue.rescan_triggers",
+      "value": "A full rescan at start, after dropped events, on wake and when folders change; and every runtime.check_seconds, a read below each folder where a command file changed with no event saying so",
+      "why": "Each is when the catalogue may have missed a change."
+    },
+    {
+      "name": "catalogue.settle_ms",
+      "value": "2 s after a file’s last change before its times vouch for its bytes",
+      "why": "A file-system clock may count in 2 s ticks (`scan.rs`)."
+    },
+    {
+      "name": "checks.quoted_bytes",
+      "value": "A check message quotes at most 256 bytes of the file",
+      "why": "The same bytes give the same messages."
+    },
+    {
+      "name": "checks.shell_scan_bounds",
+      "value": "The Bash scan follows descriptors 0 to 9 and re-reads arithmetic text at most 8 times",
+      "why": "The same bytes give the same findings."
+    },
+    {
+      "name": "cli.mcp_trailing_events",
+      "value": "`overcoil mcp` forwards at most 8 trailing events, reading for 1 s after a response",
+      "why": "Internal pacing."
+    },
+    {
+      "name": "cli.poll_intervals",
+      "value": "100 ms for a waited run, 250 ms for `verify --wait`, 30 s held per enroll status call",
+      "why": "Internal pacing."
+    },
+    {
+      "name": "cli.request_id",
+      "value": "A random UUID when `--request-id` is absent",
+      "why": "Deduplication contract."
+    },
+    {
+      "name": "cli_link_path",
+      "value": "`~/.local/bin/overcoil` hard-coded for shims and plugin",
+      "why": "Raycast shims and the Stream Deck plugin find the command-line tool there, and the plugin takes no path from the environment; the path can move only through a record the app writes at install."
+    },
+    {
+      "name": "clients.auth_failures_per_session",
+      "value": "3, then the connection closes",
+      "why": "Bounds guessing a credential proof."
+    },
+    {
+      "name": "clients.button_scope",
+      "value": "A Raycast or Stream Deck client sees and runs only the commands on its button",
+      "why": "Decision 0027: taking a button away also stops a leftover shim or key."
+    },
+    {
+      "name": "clients.claims",
+      "value": "A client’s kind, name, version and claimed information (≤4 KiB) are metadata, never identity",
+      "why": "`ENGINEERING.md` §4 principle 1 and ARCHITECTURE.md §10.2."
+    },
+    {
+      "name": "clients.connect_in_app",
+      "value": "The app begins enrollment itself only for `raycast`, `mcp` named `claude-code` or `codex`, and `stream-deck`",
+      "why": "Each kind needs its own configuration writer and record (decision 0012: \"Extending the in-app begin to another kind needs its own record\")."
+    },
+    {
+      "name": "clients.default_capabilities",
+      "value": "Each kind’s set in `spec/protocol/capabilities.json`",
+      "why": "A registry every client and runtime version shares; a client’s own set is its `capabilities` key."
+    },
+    {
+      "name": "clients.default_principal_names",
+      "value": "The CLI uses `cli`, `overcoil mcp` uses `mcp`; `--client` or `OVERCOIL_CLIENT` picks another",
+      "why": "Chosen per invocation."
+    },
+    {
+      "name": "clients.human_decisions_app_only",
+      "value": "CLI, MCP and shims have no path to any human decision",
+      "why": "`ENGINEERING.md` §4 principle 1."
+    },
+    {
+      "name": "clients.max_pending_enrollments",
+      "value": "8, then `too_many_enrollments`",
+      "why": "Protocol contract."
+    },
+    {
+      "name": "confirmations.single_use",
+      "value": "A confirmation is used once and invalidated by any change to the prepared invocation",
+      "why": "The person confirms one captured invocation; reuse would run something they didn’t see."
+    },
+    {
+      "name": "eval.time_limit",
+      "value": "900 s per authoring-evaluation task",
+      "why": "The owner’s evaluation sets it with EVAL_TIME_LIMIT; the product has none."
+    },
+    {
+      "name": "fix_with.desktop_never_sends",
+      "value": "The Claude and ChatGPT app links fill in a session and wait for the person’s Send",
+      "why": "What the vendors’ links do."
+    },
+    {
+      "name": "fix_with.handover",
+      "value": "Only the repair package, in a `0600` file in a `0700` folder; the prompt names only that file and the command; no permission mode, flag, MCP configuration or credential is passed",
+      "why": "Anything more leaks run data into argv or links, or skips the agent’s own approvals; Overcoil starts nothing it approves."
+    },
+    {
+      "name": "fix_with.link_max_bytes",
+      "value": "2,048 bytes percent-encoded; longer falls back to \"Copy fix prompt\"",
+      "why": "The target apps’ links cut longer text (checked in the release walk)."
+    },
+    {
+      "name": "flows.cleanup_after_stop",
+      "value": "Clean-up steps run after a stop unless you skip them on the Skip clean-up page",
+      "why": "A stop withdraws the requester, not the approval the clean-up rests on."
+    },
+    {
+      "name": "flows.deadline_clock",
+      "value": "A clock that keeps counting through sleep",
+      "why": "A deadline must hold through sleep and restarts."
+    },
+    {
+      "name": "flows.detach_caps",
+      "value": "`max_live` 1–8, `max_per_day` 1–50 per local day; over a cap becomes an offer",
+      "why": "Format contract."
+    },
+    {
+      "name": "flows.fan_out",
+      "value": "`max_items` 1–1,000; `max_parallel` default 1 (1–8); more items than the maximum fail the step, never truncated",
+      "why": "Format contract."
+    },
+    {
+      "name": "flows.max_parallel_default",
+      "value": "1 (1–8)",
+      "why": "Format contract, materialized."
+    },
+    {
+      "name": "flows.offer_lifetime_default",
+      "value": "24 hours",
+      "why": "Moved: `authoring.offer_seconds` writes it into each new file (decision 0022)."
+    },
+    {
+      "name": "flows.offers_survive",
+      "value": "Offers survive a restart and the end of their flow; they end on expiry or a child change",
+      "why": "Nothing is prepared until an offer is taken, so surviving grants nothing."
+    },
+    {
+      "name": "flows.poll",
+      "value": "`every_seconds` 10–3,600, `max_seconds` 10–86,400; holds no process or slot between attempts",
+      "why": "Format contract."
+    },
+    {
+      "name": "flows.retry",
+      "value": "At most 3 after the first run, `risk: low` children only, on `failed` or `timed_out` only; `delay_seconds` 0–3,600, default 0",
+      "why": "Format contract; `interrupted_unknown` is never retried (ARCHITECTURE.md §5.5)."
+    },
+    {
+      "name": "flows.scratch_folder",
+      "value": "Shared by a flow’s steps, deleted when the flow ends",
+      "why": "It lives only as long as its flow."
+    },
+    {
+      "name": "flows.services",
+      "value": "≤4 services per scope, ≤4 leases (range 0–65,535); `ready_timeout_seconds` default 60 (1–1,800); `stop_grace_seconds` default 2 (2–60); readiness checked at least once a second",
+      "why": "Format contract."
+    },
+    {
+      "name": "flows.slots",
+      "value": "The coordinator, services, waiting steps, polls between attempts and offers hold no running slot; a parked flow holds its command’s run slot",
+      "why": "Services of a fan-out must never wait for slots their own steps hold."
+    },
+    {
+      "name": "flows.step_defaults",
+      "value": "`on_failure: stop`; `always: false`",
+      "why": "Format contract."
+    },
+    {
+      "name": "flows.step_label_chars",
+      "value": "An item’s label is cut to 80 characters in step rows",
+      "why": "Protocol."
+    },
+    {
+      "name": "flows.structure_limits",
+      "value": "Sub-flow depth 3; ≤64 steps and services per block; outputs ≤32; inputs ≤32; conditions ≤16; `needs` ≤64; `keep` ≤64",
+      "why": "Format contract."
+    },
+    {
+      "name": "flows.timeout",
+      "value": "`timeout_seconds` required on a flow and a service (`runners.md`). Decision 0017 says a flow’s defaults to 60 s; the current spec requires it",
+      "why": "Format contract."
+    },
+    {
+      "name": "flows.unattended_rules",
+      "value": "An unattended flow never dispatches a `confirm` or `destructive` child, has no waiting step, runs no child with a sensitive parameter or whose approval changed",
+      "why": "Each names something only a person present can do (ARCHITECTURE.md §4.9)."
+    },
+    {
+      "name": "flows.waiting_step_max",
+      "value": "`wait_seconds` 1–86,400 s (24 h), required",
+      "why": "Format contract."
+    },
+    {
+      "name": "full_disk_access.missing",
+      "value": "Runs naming a protected location fail `full_disk_access_missing` at once; roots there are unavailable; deliverables there unresolved",
+      "why": "Fail closed (`ENGINEERING.md` §4.7); the alternative is a dialog that stalls a scheduled run."
+    },
+    {
+      "name": "full_disk_access.probe",
+      "value": "One byte of the system privacy database read at startup, on each `com.apple.tcc.access.changed`, at every gate evaluation, and on status reads when ≥5 s old",
+      "why": "How the grant is known; it never prompts."
+    },
+    {
+      "name": "full_disk_access.request_in_setup",
+      "value": "Asked once in setup, optional",
+      "why": "Decision 0008."
+    },
+    {
+      "name": "guidance.default_fetch",
+      "value": "`guidance_get` with no `sections` returns the contents only",
+      "why": "A protocol shape."
+    },
+    {
+      "name": "inputs.sensitive",
+      "value": "A sensitive parameter has no default, is supplied on every run, can’t be scheduled, is held as a keyed commitment and masked outside the app",
+      "why": "A stored sensitive value would sit on disk."
+    },
+    {
+      "name": "install.quarantine",
+      "value": "Install and update refuse a quarantined bundle and never strip the attribute",
+      "why": "Gatekeeper; a stripped attribute would hide an unverified download."
+    },
+    {
+      "name": "lifecycle.install_locations",
+      "value": "`~/Applications/Overcoil.app`; the command-line tool linked at `~/.local/bin/overcoil`",
+      "why": "Script flags; Raycast and the Stream Deck plugin find the tool at that link."
+    },
+    {
+      "name": "lifecycle.internal_timings",
+      "value": "Confirmations settled at least once a second; session close wait 3 s; subscription end wait 1 s; service readiness checks every 250 ms; output batches of 200",
+      "why": "Internal pacing with no outcome a person decides."
+    },
+    {
+      "name": "lifecycle.migrations",
+      "value": "Back up before migrating, refuse downgrades, never open read-only",
+      "why": "A half-migrated or downgraded store can’t be kept consistent."
+    },
+    {
+      "name": "lifecycle.never_replace_mid_run",
+      "value": "Updates drain, swap bundles by rename, never write into or re-sign the installed bundle",
+      "why": "MacOS kills a running executable whose signature no longer matches its file (decision 0004)."
+    },
+    {
+      "name": "lifecycle.runtime_login_item",
+      "value": "The helper is an `SMAppService` login item; launchd relaunches it about 10 s after an abnormal exit; a clean exit isn’t relaunched; the app restarts a stopped helper",
+      "why": "The runtime owns schedules and every durable write (ARCHITECTURE.md §2.1)."
+    },
+    {
+      "name": "lifecycle.settings_file_location",
+      "value": "`~/Overcoil/overcoil.yaml`, from the account database, never `HOME`",
+      "why": "The file can’t say where it is, and an environment variable would let a launcher redirect it."
+    },
+    {
+      "name": "lifecycle.settings_file_trust",
+      "value": "A regular file owned by the account, not a link, at most 256 KiB; a key the catalogue doesn’t name is reported and ignored; nothing waits on it",
+      "why": "No value read from the file reaches a gate: a safety value in it is a proposal the signed chain decides (decision 0032)."
+    },
+    {
+      "name": "lifecycle.singleton",
+      "value": "One runtime per user; a second launchd-started one exits 0",
+      "why": "One runtime owns execution (ARCHITECTURE.md §2.1)."
+    },
+    {
+      "name": "lifecycle.store_trust",
+      "value": "`<support>/store` must be a real, owned directory and the database owner-only, else `store_untrusted`; never synced",
+      "why": "A second writer would roll the chain back into lockdown."
+    },
+    {
+      "name": "lifecycle.uninstall_keeps_data",
+      "value": "Keeps your data unless `--remove-data`",
+      "why": "A script flag; the runtime is gone when it runs."
+    },
+    {
+      "name": "lifecycle.update_rollback",
+      "value": "A new runtime that doesn’t answer rolls the bundle and store back",
+      "why": "The earlier runtime refuses a newer store."
+    },
+    {
+      "name": "lifecycle.update_waits",
+      "value": "Drain 120 s, stop 30 s, start 60 s",
+      "why": "`scripts/update.sh --wait` sets the drain; the scripts run while the runtime is stopped."
+    },
+    {
+      "name": "limits.environment_fields",
+      "value": "`env` ≤64 entries, names ≤128, values ≤4,096; `profiles` ≤16 names of ≤64; secret names ≤64",
+      "why": "Format contract."
+    },
+    {
+      "name": "limits.examples",
+      "value": "`example.json` ≤1 MiB, depth ≤64; ≤64 parameters; text values ≤65,536 (version 2: ≤1 MiB); ≤256 assertions (path ≤1,024, pattern ≤256); stubs ≤64 with ≤1,000 items; an artifact an assertion reads ≤1 MiB",
+      "why": "Examples contract."
+    },
+    {
+      "name": "limits.file",
+      "value": "Command file ≤1,048,576 bytes; frontmatter nesting ≤8 (version 1), ≤12 (version 2); flow block ≤16; `argv` JSON nesting ≤8 and ≤256 elements; Markdown containers ≤32 deep",
+      "why": "Format contract."
+    },
+    {
+      "name": "limits.identity_fields",
+      "value": "`name` ≤64; `title` 1–80; `description` ≤4,096; `tags` ≤32 of ≤64; `aliases`, `cssclasses` ≤64 of ≤256",
+      "why": "Format contract."
+    },
+    {
+      "name": "limits.other_fields",
+      "value": "`success_exit_codes` ≤256 values 0–255; `exclusive` ≤8; `buttons` ≤2",
+      "why": "Format contract."
+    },
+    {
+      "name": "limits.parameters",
+      "value": "≤32 parameters; names `[a-z][a-z0-9_]{0,47}`; text `max_length` default 4,096 (1–65,536), `min_length` default 0; `pattern` ≤256; enum ≤64 values of ≤256; integers ±(2^53−1); paths ≤4,096; `within` ≤16 roots; `json` value ≤1 MiB",
+      "why": "Format contract; the defaults are materialized into the digest."
+    },
+    {
+      "name": "limits.profiles",
+      "value": "`path_prepend` ≤16; `pass` ≤32; `set` ≤64; names ≤64; variable names ≤128; values ≤4,096",
+      "why": "Profile contract shared by CLI and MCP."
+    },
+    {
+      "name": "limits.protocol_payloads",
+      "value": "Notes ≤16,384 bytes; secret values ≤16,384 bytes; slot names ≤64 bytes; claimed information ≤4 KiB; proposal content ≤1 MiB, path ≤1,024; `run.output` ≤1 MiB per answer; review ≤100 findings per code, subjects ≤256 bytes; a flow preview ≤262,144 bytes; MCP guidance contents ≤16,384 bytes, a document with one section ≤32,768 and the whole ≤90,112; MCP tool names ≤48",
+      "why": "Protocol contract."
+    },
+    {
+      "name": "limits.schedule_fields",
+      "value": "≤16 schedules per command; ≤24 times per day; interval and lateness 61 s–366 days; time zone ≤64",
+      "why": "Format contract."
+    },
+    {
+      "name": "limits.value_schemas",
+      "value": "Enum ≤64; properties ≤64; item bounds ≤1,000; length bounds ≤1 MiB; regular expressions ≤16 nested groups and repetition ≤1,000",
+      "why": "Format contract."
+    },
+    {
+      "name": "mcp.before_enrollment",
+      "value": "An MCP server with no credential begins enrollment itself and offers only three tools until approved",
+      "why": "The approval channel decides enrollment."
+    },
+    {
+      "name": "mcp.protocol_revisions",
+      "value": "`2025-11-25`, `2025-06-18`",
+      "why": "Protocol."
+    },
+    {
+      "name": "notifications.authorization_kinds",
+      "value": "Alert, sound and badge, asked once in setup",
+      "why": "macOS asks once; `notifications.sound` decides whether Overcoil uses sound."
+    },
+    {
+      "name": "notifications.content",
+      "value": "Names the command and its outcome; never a run’s inputs or output; no \"Click to…\"",
+      "why": "A notification shows on the lock screen and could reveal a sensitive value."
+    },
+    {
+      "name": "notifications.declined_run",
+      "value": "A run you declined posts nothing",
+      "why": "You already answered."
+    },
+    {
+      "name": "notifications.flows",
+      "value": "One notification per flow run, none per step",
+      "why": "A flow is one piece of work to the person."
+    },
+    {
+      "name": "notifications.integrity_and_disk_access",
+      "value": "Lockdown and missing Full Disk Access always post",
+      "why": "Silencing them would hide a security event."
+    },
+    {
+      "name": "notifications.migration_items",
+      "value": "One-off `schedule-move` and `raycast-move` attention items",
+      "why": "One-time migration."
+    },
+    {
+      "name": "notifications.off_item",
+      "value": "While notifications are off, an attention item says how to turn them on",
+      "why": "The person would otherwise not know."
+    },
+    {
+      "name": "notifications.repeats",
+      "value": "Repeated failures update one attention item",
+      "why": "Fewer interruptions for the same news."
+    },
+    {
+      "name": "notifications.runtime_stopped",
+      "value": "The app’s runtime banner, not a notification",
+      "why": "A stopped runtime can’t post."
+    },
+    {
+      "name": "output.rendering",
+      "value": "Command Markdown and output render inert; control sequences escaped",
+      "why": "Rendered content is untrusted input (ARCHITECTURE.md §4.1)."
+    },
+    {
+      "name": "permissions.other",
+      "value": "Accessibility, Automation and Screen Recording are not requested",
+      "why": "Each would widen what every approved script reaches; out of scope."
+    },
+    {
+      "name": "presence.lockdown_recovery",
+      "value": "Recovery takes Touch ID",
+      "why": "Recovery is the one way back from a tampered store; whoever tampered could otherwise recover it."
+    },
+    {
+      "name": "presence.method",
+      "value": "Touch ID or the account password, through LocalAuthentication in the app",
+      "why": "The owner’s example; a program operating the window can’t satisfy it (ARCHITECTURE.md §4.1)."
+    },
+    {
+      "name": "presence.touch_id_runs",
+      "value": "A `touch_id` command asks once per run",
+      "why": "The file’s `run` sets it, under its approval."
+    },
+    {
+      "name": "privacy.diagnostics_exports",
+      "value": "No diagnostics export exists; no telemetry",
+      "why": "Nothing to configure (ARCHITECTURE.md §8.5)."
+    },
+    {
+      "name": "profiles",
+      "value": "Saved by the agent through the CLI and MCP; one an approval names changes only with Touch ID",
+      "why": "Profiles live with the agent (decision 0027)."
+    },
+    {
+      "name": "profiles.hold_secrets",
+      "value": "Profiles never hold secrets",
+      "why": "A profile is readable configuration; secrets go through grants."
+    },
+    {
+      "name": "profiles.presets",
+      "value": "`homebrew`, `local-bin`, `ssh`, `claude-code`, `claude-code-repo`, `codex`",
+      "why": "A registry; a preset becomes your own profile on first use."
+    },
+    {
+      "name": "protected_locations.matching",
+      "value": "Components compared case-insensitively; links resolved only up to a location; resolution stops at the 33rd link",
+      "why": "Placing must never read inside a location without the grant."
+    },
+    {
+      "name": "protected_locations` (built-in)",
+      "value": "`~/Desktop`, `~/Documents`, `~/Downloads`, `~/Library/Mobile Documents` (iCloud Drive), `/Volumes`",
+      "why": "The list is where macOS needs Full Disk Access; removing one wouldn’t lift macOS’s protection, it would turn a fast refusal into a consent dialog nobody answers, and let a run without approval name it."
+    },
+    {
+      "name": "protocol.run_change_backlog",
+      "value": "A slow subscription may fall 1,024 run changes behind before it reads the store again",
+      "why": "Pacing."
+    },
+    {
+      "name": "protocol.session_bounds",
+      "value": "32 requests in flight; 16 subscriptions; 4 MiB undelivered events; frames 1 B–8 MiB; pages ≤200; cursors valid ≥10 min; hello within 5 s; first frame within 5 s; `runtime_starting` retried every 250 ms for 8 s; `client.enroll.status` holds ≤30 s; socket path ≤103 bytes",
+      "why": "Protocol contract shared by every client and runtime version."
+    },
+    {
+      "name": "protocol.sockets",
+      "value": "Per-user Unix sockets in `<support>/run`, mode `0700`; approval endpoint separate",
+      "why": "The transport’s access control."
+    },
+    {
+      "name": "raycast.argument_mapping",
+      "value": "At most 3 arguments, required ones first; sensitive parameters unmapped; shim `overcoil-<name>-<id8>.sh`, mode `0755`, in `<support>/exports/raycast/`",
+      "why": "Raycast offers a script command at most three arguments (`raycast.md`)."
+    },
+    {
+      "name": "recipes.check_findings",
+      "value": "Warnings for write modes, prompting flags, unrestricted flags and uncaptured output",
+      "why": "Silencing them hides write modes from review (ARCHITECTURE.md §5.4)."
+    },
+    {
+      "name": "recipes.limits",
+      "value": "Time is the command’s `timeout_seconds`; Claude Code’s only bound is `--max-budget-usd`; Codex has none",
+      "why": "What the vendors’ CLIs offer."
+    },
+    {
+      "name": "recipes.tested_versions",
+      "value": "Claude Code 2.1.273, 2.1.301, 2.1.325, 2.1.326 (repository variant 2.1.325, 2.1.326); Codex 0.154.0",
+      "why": "`doctor` calls a version tested only when it was run (`recipes.md`); a configurable list would make that claim untrue (`ENGINEERING.md` §4.6)."
+    },
+    {
+      "name": "repair.package_bounds",
+      "value": "Output cut to 65,536 bytes per stream (first and last halves), note ≤16,384 bytes, source ≤1 MiB",
+      "why": "Protocol contract (`repair-package.schema.json`)."
+    },
+    {
+      "name": "requests.kinds",
+      "value": "Profile changes, scheduled-runs access, artifacts, state resets, folders, retention, secret imports",
+      "why": "A protocol registry."
+    },
+    {
+      "name": "results.deliverable_containment",
+      "value": "Deliverable paths must resolve inside the run’s artifact directory or a registered output folder; traversal and link escapes refused",
+      "why": "A deliverable path is command-supplied; cleanup and opening must never follow it out."
+    },
+    {
+      "name": "results.file_limits",
+      "value": "Result file ≤1 MiB, depth ≤64; summary ≤4,096; deliverables ≤64 (path ≤1,024, label ≤200); checks ≤256 (name ≤200, evidence ≤2,000); links ≤16, `https` only (label ≤100, URL ≤2,048, host ≤253)",
+      "why": "Results contract routines write against, read the same by every client and by verification."
+    },
+    {
+      "name": "retention.keep_evidence",
+      "value": "Run, dispatch, confirmation, occurrence, verification, tombstone and policy rows are never deleted",
+      "why": "They are the evidence ARCHITECTURE.md §8.3 makes durable and unreconstructible."
+    },
+    {
+      "name": "retention.only_reductions",
+      "value": "Replaced: the retention keys go lower when you save and higher with Touch ID",
+      "why": "Retention now follows the rule of every safety key."
+    },
+    {
+      "name": "retention.source_revisions",
+      "value": "Kept while current, approved, tombstoned, named by a kept run or captured by a running flow; otherwise the age limit",
+      "why": "Review’s \"changed since approval\" and recovery’s \"unchanged\" check read the approved bytes (ARCHITECTURE.md §8.5: \"the approved snapshot is always kept\")."
+    },
+    {
+      "name": "review.advisories",
+      "value": "Static advisories for remote hosts, moves and deletes, credential-looking literals and printed secrets, from `advisories.json`",
+      "why": "The same bytes give the same advisories on every Mac."
+    },
+    {
+      "name": "review.advisory_bounds",
+      "value": "`command.show` carries a bounded number per kind",
+      "why": "Protocol."
+    },
+    {
+      "name": "review.diff_bound",
+      "value": "A changed version’s page compares two sections only while their line counts multiply to at most 4,000,000 cells; past that it doesn’t compare them, and the page says so",
+      "why": "Memory bound; the page is honest about it."
+    },
+    {
+      "name": "runs.baseline_path",
+      "value": "The bundled Bash directory, then `/usr/bin:/bin:/usr/sbin:/sbin`",
+      "why": "It decides which program a bare name runs in every approved command, and no approval binds it; a folder you can write on it would let a planted program inherit Overcoil’s Full Disk Access. The `homebrew` preset adds a folder to the commands that name it."
+    },
+    {
+      "name": "runs.bash",
+      "value": "Bundled GNU Bash 5.3.20, run as `bash --noprofile --norc <file>`, no shell options added, never `/bin/bash`",
+      "why": "A script’s meaning depends on its interpreter; another Bash major is a format change (ARCHITECTURE.md §3.6)."
+    },
+    {
+      "name": "runs.bash_version_probe",
+      "value": "10 s and 64 bytes to read the bundled Bash’s version",
+      "why": "Pacing."
+    },
+    {
+      "name": "runs.default_timeout_seconds",
+      "value": "60 s",
+      "why": "The default is materialized into the executable digest (ARCHITECTURE.md §3.8), so a new value changes the digest of every approved command that leaves it out and sends all of them back for review."
+    },
+    {
+      "name": "runs.inherit_environment",
+      "value": "Nothing inherited from the launcher, terminal, MCP host or runtime",
+      "why": "The same command must get the same environment from every surface, and an inherited variable could hand a credential to a run nobody granted it (ARCHITECTURE.md §5.3); profiles’ `pass` covers the need."
+    },
+    {
+      "name": "runs.keep_result_file",
+      "value": "The unredacted result file, the script and `TMPDIR` are removed after the finish",
+      "why": "The file is unredacted, so keeping it puts secret values on disk."
+    },
+    {
+      "name": "runs.locale",
+      "value": "`LANG=en_US.UTF-8`; no `LC_` variable",
+      "why": "It changes what every approved command does, sort order and number formats included, without a review. A profile sets `LC_` names for the commands that name it."
+    },
+    {
+      "name": "runs.logout_bound",
+      "value": "\"Bounded shutdown\" at logout; the bound is the session close wait (3 s) plus the stop grace",
+      "why": "Internal pacing."
+    },
+    {
+      "name": "runs.max_timeout_seconds",
+      "value": "3,600 s per process; a flow’s deadline and a service up to 86,400 s",
+      "why": "Format contract."
+    },
+    {
+      "name": "runs.nested_runs",
+      "value": "Refused (`nested_runs_unsupported`), best effort",
+      "why": "A run that could start commands itself would run them outside any reviewed flow and without a person; flows cover composition (ARCHITECTURE.md §4.9)."
+    },
+    {
+      "name": "runs.origin_depth",
+      "value": "A run’s origin is followed through at most 8 step parents",
+      "why": "Above the format’s depth of 3."
+    },
+    {
+      "name": "runs.output_live_delivery",
+      "value": "A kept byte is sent within 50 ms of capture; chunks of at most 65,536 bytes",
+      "why": "Protocol contract every client reads."
+    },
+    {
+      "name": "runs.process_group",
+      "value": "Each run leads a new session and process group with no controlling terminal",
+      "why": "The group is what cancellation, timeouts and restarts stop."
+    },
+    {
+      "name": "runs.protected_env_names",
+      "value": "`HOME`, `USER`, `LOGNAME`, `TMPDIR`, `PATH`, `OC_*`, `BASH_ENV`, `ENV`, `BASH_FUNC_*`, `SHELLOPTS`, `BASHOPTS`, `CDPATH`, `GLOBIGNORE`, `DYLD_*`",
+      "why": "Each runs code that isn’t the reviewed script, or makes a parameter read a value nobody approved (each entry’s `controls`)."
+    },
+    {
+      "name": "runs.replay_after_restart",
+      "value": "Never. A run running at a restart becomes `interrupted_unknown`; queued or confirmed runs are settled, not replayed",
+      "why": "A dispatch record doesn’t prove an effect happened exactly once (ARCHITECTURE.md §5.5); replay could repeat external effects."
+    },
+    {
+      "name": "runs.session_snapshot",
+      "value": "A profile’s `pass` reads the login session’s environment as the runtime found it at start",
+      "why": "A live lookup would change what approved commands receive between runs."
+    },
+    {
+      "name": "runs.stdin",
+      "value": "`/dev/null`, never a closed descriptor",
+      "why": "Scheduled and agent runs have nobody to type, and a closed descriptor 0 makes a Bash command substitution read its own pipe forever (`baseline.md`)."
+    },
+    {
+      "name": "runs.success_exit_codes_default",
+      "value": "`[0]`; a signal never counts as success",
+      "why": "Materialized into the digest (ARCHITECTURE.md §3.8)."
+    },
+    {
+      "name": "runs.umask",
+      "value": "The baseline sets none, so a run inherits the runtime’s (launchd’s default)",
+      "why": "It changes what a command’s files allow, so it belongs in the Run block, under the command’s approval."
+    },
+    {
+      "name": "runtime.no_inference",
+      "value": "Overcoil never calls a model",
+      "why": "`AGENTS.md` non-goal."
+    },
+    {
+      "name": "scheduling.awake_and_logged_in",
+      "value": "Runs happen only while the user is logged in and the Mac awake",
+      "why": "A per-user launchd agent."
+    },
+    {
+      "name": "scheduling.backlog",
+      "value": "Missed occurrences coalesce; at most one run per schedule per evaluation",
+      "why": "The scheduler’s contract (spec/scheduling/missed-runs.md, decision 0001); `authoring.missed` chooses what a new schedule does."
+    },
+    {
+      "name": "scheduling.confirm_destructive_unattended",
+      "value": "`confirm` and `destructive` work never runs without a person",
+      "why": "`run: automatic` needs `risk: low` in the file, so such a command can’t be scheduled whatever settings say."
+    },
+    {
+      "name": "scheduling.default_missed_policy",
+      "value": "`skip`; `run_latest` with `max_lateness_seconds` when the entry says so",
+      "why": "Each entry’s defaults are materialized into the digest (decision 0024), so a new global default would re-open every scheduled command’s approval."
+    },
+    {
+      "name": "scheduling.default_overlap",
+      "value": "`block` (`skip_quietly` when the entry says so)",
+      "why": "Same as above."
+    },
+    {
+      "name": "scheduling.grace_seconds",
+      "value": "60 s: an occurrence at most 60 s late is on time",
+      "why": "The schedule schema requires every interval and maximum lateness to exceed it, so at most one due instant is on time per evaluation (`missed-runs.md`); a change makes valid files invalid."
+    },
+    {
+      "name": "scheduling.pause_on_lockdown",
+      "value": "true",
+      "why": "Part of lockdown."
+    },
+    {
+      "name": "scheduling.recent_occurrences",
+      "value": "`schedule.show` returns at most 20",
+      "why": "Protocol contract."
+    },
+    {
+      "name": "scheduling.retry_failures",
+      "value": "The scheduler never retries; a flow step declares its own `retry`",
+      "why": "A retry is the author’s statement about the work, in the file."
+    },
+    {
+      "name": "scheduling.time_rules",
+      "value": "DST gaps skipped, repeated times run once, a schedule keeps its time zone when the Mac travels",
+      "why": "An occurrence’s identity must be stable to be settled once."
+    },
+    {
+      "name": "scheduling.touch_id_commands",
+      "value": "A `touch_id` command can’t be scheduled (`schedule_refused`, `policy_not_allow_scoped`)",
+      "why": "Nobody is there to answer (ARCHITECTURE.md §6)."
+    },
+    {
+      "name": "scheduling.waiting_step_flows",
+      "value": "A flow with a waiting step can’t be scheduled",
+      "why": "Nobody is there to open it."
+    },
+    {
+      "name": "secrets.delete_revokes",
+      "value": "Deleting a value revokes nothing; its commands end `secret_unavailable`",
+      "why": "A command whose secret is gone can’t run, so there is nothing more to revoke."
+    },
+    {
+      "name": "secrets.grant_with_version_tap",
+      "value": "One tap grants every saved secret the version names",
+      "why": "One tap per version is what an approval means (decision 0024)."
+    },
+    {
+      "name": "secrets.keychain_reads_noninteractive",
+      "value": "A keychain read on a dispatch path that would prompt is a failure",
+      "why": "A scheduled run has nobody to answer the dialog and would hang (`gates.md`)."
+    },
+    {
+      "name": "secrets.plaintext_fallback",
+      "value": "None: a locked, missing or unavailable keychain is a repairable failure",
+      "why": "`ENGINEERING.md` §4 principles 7 and 8."
+    },
+    {
+      "name": "secrets.redaction",
+      "value": "Known secret and sensitive values are replaced by `[redacted]` across output chunks, best effort; typed outputs that redaction changed are refused",
+      "why": "Turning it off writes secret values to disk and to every surface."
+    },
+    {
+      "name": "secrets.store",
+      "value": "The macOS login keychain only",
+      "why": "Another store is a platform adapter, not a value (decision 0024)."
+    },
+    {
+      "name": "secrets.values",
+      "value": "Never in the settings file, nor a list of what is saved",
+      "why": "A value never leaves the keychain except into a run (ENGINEERING.md §4 rule 8); saving and deleting take Touch ID in the Secrets window."
+    },
+    {
+      "name": "secrets.visibility",
+      "value": "A value is never shown, never reaches an agent, argv, source, logs, notifications, fixtures or test output",
+      "why": "`ENGINEERING.md` §4 principle 8."
+    },
+    {
+      "name": "setup",
+      "value": "Opens on first launch; folder `~/Overcoil`; the example command offered; the settings file written",
+      "why": "The first run’s design."
+    },
+    {
+      "name": "state.reset_backup",
+      "value": "A reset keeps one backup at `<support>/state/<id>.backup`",
+      "why": "One backup undoes one reset; more would keep a routine’s data you asked to clear."
+    },
+    {
+      "name": "store.reconcile_unknown_run_dirs",
+      "value": "Unknown run directories are deleted at startup",
+      "why": "The store is the source of what Overcoil keeps."
+    },
+    {
+      "name": "stream_deck.key_records_permanent",
+      "value": "A key record never goes, so its command needs approval from every surface for good",
+      "why": "The plugin can’t tell a deleted key from one out of view, and a record only adds approval."
+    },
+    {
+      "name": "update.channel",
+      "value": "The updater installs only the release zip of a `v<version>` tag of github.com/GemovicNemanja/overcoil that a release key the bundle carries signed, matching the hash the signed tag names and its checksum, and verified against this copy's team and notarization; an update to the installed version or an older one is refused",
+      "why": "A push or a release asset without the key and the identity must install nothing (decision 0046)."
+    },
+    {
+      "name": "update.check_time",
+      "value": "The updater checks daily at 03:00 local time, and once within 20 hours after a check the Mac missed",
+      "why": "Nights are when a Mac is least used, and a laptop asleep at 3:00 still updates that day (decision 0046)."
+    },
+    {
+      "name": "update.refuse_while_open",
+      "value": "Update and uninstall refuse while the app is open, except an update the app starts as it quits, which waits for it to end",
+      "why": "The app holds the approval channel."
+    },
+    {
+      "name": "verification.external_effects",
+      "value": "A command declaring `effects: external` is verified only with a `dry_run` bound to true",
+      "why": "What \"verified\" claims for such a command (ENGINEERING.md §4 rule 6)."
+    },
+    {
+      "name": "verification.input_copy_bound",
+      "value": "256 MiB copied for a verifier",
+      "why": "Bounds the copy made for a verifier."
+    },
+    {
+      "name": "verification.repeat_bounds",
+      "value": "A case without `repeat` runs once; at most 20",
+      "why": "Examples contract."
+    },
+    {
+      "name": "volumes.unmounted",
+      "value": "An unmounted or unreadable volume refuses the run `volume_unavailable`; a root on it is `offline`, never `missing`",
+      "why": "Ejecting a drive must delete nothing from the catalogue."
+    },
+    {
+      "name": "workspaces",
+      "value": "Only `home`, the home folder",
+      "why": "A workspace decides where approved commands run; another name needs approvals to bind its mapping as they bind a profile’s (ARCHITECTURE.md §3.2)."
+    }
+  ]
+}

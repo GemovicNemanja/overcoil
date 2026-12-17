@@ -1,0 +1,76 @@
+{
+  "description": "Every occurrence outcome, and every reason this area owns with the outcomes it appears under, the causes it may carry and the state of the occurrence's run, null for a reason whose occurrence has none. A blocked occurrence whose run a gate or boundary check refused carries that run's rejection code as its reason instead: any code policy/gates.json lists for a gate or a boundary check, or the input codes missing_input, unknown_input and invalid_input. occurrences.md states how each is recorded.",
+  "outcomes": [
+    {
+      "outcome": "dispatched",
+      "meaning": "The occurrence's run passed the dispatch boundary. The run record holds what happened next."
+    },
+    {
+      "outcome": "skipped",
+      "meaning": "The occurrence was never claimed. It has no run, and consecutive skipped occurrences with the same reason and cause are one record."
+    },
+    {
+      "outcome": "blocked",
+      "meaning": "The occurrence was claimed and its run never passed the dispatch boundary. Each blocked occurrence is its own record."
+    }
+  ],
+  "reasons": [
+    {
+      "reason": "missed",
+      "outcomes": ["skipped", "blocked"],
+      "causes": ["asleep", "runtime_not_running", "clock_moved_forward", "late"],
+      "run_state": "cancelled",
+      "meaning": "The occurrence was more than the grace period late when it was settled and the missed-run policy did not allow its lateness, or its run reached the dispatch boundary later than the policy allows. The cause labels why the scheduler saw it late."
+    },
+    {
+      "reason": "paused",
+      "outcomes": ["skipped", "blocked"],
+      "causes": ["person", "interrupted_run", "lockdown"],
+      "run_state": "cancelled",
+      "meaning": "The occurrence was due while the schedule was paused, or its run was still queued when the schedule was paused."
+    },
+    {
+      "reason": "needs_review",
+      "outcomes": ["blocked"],
+      "causes": ["admission_superseded", "file_changed", "child_changed"],
+      "run_state": "cancelled",
+      "meaning": "The run was cancelled at its boundary because the schedule needs review while the approval in force still admits the command: file_changed when the command's present file isn't the version that approval admits, so nothing runs from it until the person approves the new version; admission_superseded when the enablement of a schedule kept from before schedules moved into the file names a superseded generation; child_changed when the command is a flow whose approval records a pin that no longer holds, so nothing of the flow runs and no run of it is refused until the person approves it again or re-acknowledges it. A revoked generation or a replaced chain fails the admission gate first, so those occurrences carry not_approved instead."
+    },
+    {
+      "reason": "revised",
+      "outcomes": ["blocked"],
+      "causes": [],
+      "run_state": "cancelled",
+      "meaning": "The schedule was edited while the occurrence's run was queued, so the run belonged to a revision that is no longer current."
+    },
+    {
+      "reason": "removed",
+      "outcomes": ["blocked"],
+      "causes": [],
+      "run_state": "cancelled",
+      "meaning": "The schedule was removed while the occurrence's run was queued."
+    },
+    {
+      "reason": "overlap",
+      "outcomes": ["skipped", "blocked"],
+      "causes": [],
+      "run_state": "cancelled",
+      "meaning": "The schedule skips overlaps quietly, and a run of its command was still ahead of the occurrence: at the claim, which then makes no run, or at its run's boundary. Raises no attention item."
+    },
+    {
+      "reason": "service_only",
+      "outcomes": ["blocked"],
+      "causes": [],
+      "run_state": null,
+      "meaning": "The command's present file declares lifetime: service, which runs only as a service of a flow's scope, so the claim created no run (schedules.md, services)."
+    },
+    {
+      "reason": "runtime_restarted",
+      "outcomes": ["blocked"],
+      "causes": [],
+      "run_state": "cancelled",
+      "meaning": "The runtime restarted while the occurrence's run was queued. Queued work is never replayed."
+    }
+  ],
+  "rejection_run_state": "rejected"
+}

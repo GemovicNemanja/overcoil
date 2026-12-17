@@ -1,0 +1,58 @@
+{
+  "cases": [
+    {
+      "name": "stem-and-suffix",
+      "covers": "`<stem>.md` has `<stem>.examples`",
+      "input": {"text": "log-report.md"},
+      "folder": "log-report.examples"
+    },
+    {
+      "name": "spaces-and-case-kept",
+      "covers": "the stem is kept byte for byte",
+      "input": {"text": "Log Report.md"},
+      "folder": "Log Report.examples"
+    },
+    {
+      "name": "inner-dots-kept",
+      "covers": "only the final `.md` is removed",
+      "input": {"text": "report.v2.md"},
+      "folder": "report.v2.examples"
+    },
+    {
+      "name": "repeated-suffix",
+      "covers": "only the final `.md` is removed",
+      "input": {"text": "report.md.md"},
+      "folder": "report.md.examples"
+    },
+    {
+      "name": "composed-characters-kept",
+      "covers": "no Unicode normalization",
+      "input": {"text": "r\u00e9sum\u00e9.md"},
+      "folder": "r\u00e9sum\u00e9.examples"
+    },
+    {
+      "name": "decomposed-characters-kept",
+      "covers": "no Unicode normalization",
+      "input": {"text": "re\u0301sume\u0301.md"},
+      "folder": "re\u0301sume\u0301.examples"
+    },
+    {
+      "name": "uppercase-suffix",
+      "covers": "the suffix is matched as bytes",
+      "input": {"text": "notes.MD"},
+      "folder": null
+    },
+    {
+      "name": "other-suffix",
+      "covers": "only `.md` files have an examples folder",
+      "input": {"text": "notes.markdown"},
+      "folder": null
+    },
+    {
+      "name": "empty-stem",
+      "covers": "an empty stem has no examples folder",
+      "input": {"text": ".md"},
+      "folder": null
+    }
+  ]
+}

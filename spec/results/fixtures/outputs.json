@@ -1,0 +1,361 @@
+{
+  "description": "Version 3 result files read for a command that declares outputs, or one that declares none, after redaction of the case's known values (result-file.md, outputs).",
+  "commands": {
+    "count-files": {
+      "text": "---\novercoil: 2\nid: \"3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e01\"\nname: count-files\ntitle: Count old files\nrisk: low\neffects: none\ncwd: /tmp\noutputs:\n  type: object\n  required: [count, files]\n  properties:\n    count: {type: integer, minimum: 0}\n    files: {type: array, maxItems: 3, items: {type: string, maxLength: 64}}\n---\n\n# Count old files\n\n## Run\n\n```argv\n[\"/usr/bin/true\"]\n```\n"
+    },
+    "say-done": {
+      "text": "---\novercoil: 2\nid: \"3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e02\"\nname: say-done\ntitle: Say done\nrisk: low\ncwd: /tmp\n---\n\n# Say done\n\n## Run\n\n```argv\n[\"/usr/bin/true\"]\n```\n"
+    }
+  },
+  "cases": [
+    {
+      "name": "outputs-accepted",
+      "covers": "accepted outputs at the array bound, with a member the schema doesn't declare kept",
+      "command": "count-files",
+      "known": ["fake-secret-value"],
+      "input": {
+        "text": "{\"overcoil_result\":3,\"status\":\"complete\",\"summary\":\"3 old files\",\"links\":[{\"label\":\"Report\",\"url\":\"https://example.org/reports/1\"}],\"outputs\":{\"count\":3,\"files\":[\"a.log\",\"b.log\",\"c.log\"],\"note\":\"kept\"}}"
+      },
+      "expected": {
+        "result_file": "valid",
+        "task_status": "complete",
+        "result": {
+          "overcoil_result": 3,
+          "status": "complete",
+          "summary": "3 old files",
+          "deliverables": [],
+          "checks": [],
+          "findings": null,
+          "links": [{"label": "Report", "url": "https://example.org/reports/1"}],
+          "outputs": {"count": 3, "files": ["a.log", "b.log", "c.log"], "note": "kept"}
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "outputs-absent",
+      "covers": "outputs_missing: a version 3 file without the outputs its command declares fails the task",
+      "command": "count-files",
+      "known": ["fake-secret-value"],
+      "input": {"text": "{\"overcoil_result\":3,\"status\":\"complete\",\"summary\":\"done\"}"},
+      "expected": {
+        "result_file": "valid",
+        "task_status": "failed",
+        "result": {
+          "overcoil_result": 3,
+          "status": "complete",
+          "summary": "done",
+          "deliverables": [],
+          "checks": [],
+          "findings": null,
+          "links": [],
+          "outputs": null
+        },
+        "diagnostics": [{"code": "outputs_missing", "severity": "error", "field": "/outputs"}]
+      }
+    },
+    {
+      "name": "outputs-null",
+      "covers": "outputs_missing: null outputs are no outputs",
+      "command": "count-files",
+      "known": ["fake-secret-value"],
+      "input": {"text": "{\"overcoil_result\":3,\"status\":\"complete\",\"outputs\":null}"},
+      "expected": {
+        "result_file": "valid",
+        "task_status": "failed",
+        "result": {
+          "overcoil_result": 3,
+          "status": "complete",
+          "summary": "",
+          "deliverables": [],
+          "checks": [],
+          "findings": null,
+          "links": [],
+          "outputs": null
+        },
+        "diagnostics": [{"code": "outputs_missing", "severity": "error", "field": "/outputs"}]
+      }
+    },
+    {
+      "name": "outputs-absent-on-failure",
+      "covers": "a file that states its task failed owes no outputs: no outputs_missing, and the task fails as stated",
+      "command": "count-files",
+      "known": ["fake-secret-value"],
+      "input": {"text": "{\"overcoil_result\":3,\"status\":\"failed\",\"summary\":\"Runs only as a step of a flow.\"}"},
+      "expected": {
+        "result_file": "valid",
+        "task_status": "failed",
+        "result": {
+          "overcoil_result": 3,
+          "status": "failed",
+          "summary": "Runs only as a step of a flow.",
+          "deliverables": [],
+          "checks": [],
+          "findings": null,
+          "links": [],
+          "outputs": null
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "outputs-in-a-version-2-file",
+      "covers": "a version 2 file drops outputs as unknown, so its command's declared outputs are missing",
+      "command": "count-files",
+      "known": ["fake-secret-value"],
+      "input": {
+        "text": "{\"overcoil_result\":2,\"status\":\"complete\",\"outputs\":{\"count\":1,\"files\":[\"a.log\"]}}"
+      },
+      "expected": {
+        "result_file": "valid",
+        "task_status": "failed",
+        "result": {
+          "overcoil_result": 2,
+          "status": "complete",
+          "summary": "",
+          "deliverables": [],
+          "checks": [],
+          "findings": null,
+          "links": []
+        },
+        "diagnostics": [
+          {"code": "result_field_unknown", "severity": "warning", "field": "/outputs"},
+          {"code": "outputs_missing", "severity": "error", "field": "/outputs"}
+        ]
+      }
+    },
+    {
+      "name": "outputs-wrong-type",
+      "covers": "outputs_invalid: a member of the wrong type, at its pointer",
+      "command": "count-files",
+      "known": ["fake-secret-value"],
+      "input": {
+        "text": "{\"overcoil_result\":3,\"status\":\"complete\",\"outputs\":{\"count\":\"3\",\"files\":[\"a.log\"]}}"
+      },
+      "expected": {
+        "result_file": "valid",
+        "task_status": "failed",
+        "result": {
+          "overcoil_result": 3,
+          "status": "complete",
+          "summary": "",
+          "deliverables": [],
+          "checks": [],
+          "findings": null,
+          "links": [],
+          "outputs": null
+        },
+        "diagnostics": [{"code": "outputs_invalid", "severity": "error", "field": "/outputs/count"}]
+      }
+    },
+    {
+      "name": "outputs-required-member-absent",
+      "covers": "outputs_invalid: an absent required member, at the pointer it would have",
+      "command": "count-files",
+      "known": ["fake-secret-value"],
+      "input": {"text": "{\"overcoil_result\":3,\"status\":\"complete\",\"outputs\":{\"count\":1}}"},
+      "expected": {
+        "result_file": "valid",
+        "task_status": "failed",
+        "result": {
+          "overcoil_result": 3,
+          "status": "complete",
+          "summary": "",
+          "deliverables": [],
+          "checks": [],
+          "findings": null,
+          "links": [],
+          "outputs": null
+        },
+        "diagnostics": [{"code": "outputs_invalid", "severity": "error", "field": "/outputs/files"}]
+      }
+    },
+    {
+      "name": "outputs-array-past-its-bound",
+      "covers": "outputs_invalid: one item past maxItems",
+      "command": "count-files",
+      "known": ["fake-secret-value"],
+      "input": {
+        "text": "{\"overcoil_result\":3,\"status\":\"complete\",\"outputs\":{\"count\":4,\"files\":[\"a.log\",\"b.log\",\"c.log\",\"d.log\"]}}"
+      },
+      "expected": {
+        "result_file": "valid",
+        "task_status": "failed",
+        "result": {
+          "overcoil_result": 3,
+          "status": "complete",
+          "summary": "",
+          "deliverables": [],
+          "checks": [],
+          "findings": null,
+          "links": [],
+          "outputs": null
+        },
+        "diagnostics": [{"code": "outputs_invalid", "severity": "error", "field": "/outputs/files"}]
+      }
+    },
+    {
+      "name": "outputs-not-an-object",
+      "covers": "outputs_invalid: the whole value breaks the declaration's type",
+      "command": "count-files",
+      "known": ["fake-secret-value"],
+      "input": {"text": "{\"overcoil_result\":3,\"status\":\"complete\",\"outputs\":[1,2]}"},
+      "expected": {
+        "result_file": "valid",
+        "task_status": "failed",
+        "result": {
+          "overcoil_result": 3,
+          "status": "complete",
+          "summary": "",
+          "deliverables": [],
+          "checks": [],
+          "findings": null,
+          "links": [],
+          "outputs": null
+        },
+        "diagnostics": [{"code": "outputs_invalid", "severity": "error", "field": "/outputs"}]
+      }
+    },
+    {
+      "name": "outputs-redacted",
+      "covers": "outputs_redacted: a string that held a known value is refused, never bound masked",
+      "command": "count-files",
+      "known": ["fake-secret-value"],
+      "input": {
+        "text": "{\"overcoil_result\":3,\"status\":\"complete\",\"summary\":\"1 old file\",\"outputs\":{\"count\":1,\"files\":[\"fake-secret-value\"]}}"
+      },
+      "expected": {
+        "result_file": "valid",
+        "task_status": "failed",
+        "result": {
+          "overcoil_result": 3,
+          "status": "complete",
+          "summary": "1 old file",
+          "deliverables": [],
+          "checks": [],
+          "findings": null,
+          "links": [],
+          "outputs": null
+        },
+        "diagnostics": [{"code": "outputs_redacted", "severity": "error", "field": "/outputs/files/0"}]
+      }
+    },
+    {
+      "name": "redaction-before-validity",
+      "covers": "the rules apply in order and the first that fails is the only one reported",
+      "command": "count-files",
+      "known": ["fake-secret-value"],
+      "input": {
+        "text": "{\"overcoil_result\":3,\"status\":\"complete\",\"outputs\":{\"count\":\"x\",\"files\":[\"fake-secret-value\"]}}"
+      },
+      "expected": {
+        "result_file": "valid",
+        "task_status": "failed",
+        "result": {
+          "overcoil_result": 3,
+          "status": "complete",
+          "summary": "",
+          "deliverables": [],
+          "checks": [],
+          "findings": null,
+          "links": [],
+          "outputs": null
+        },
+        "diagnostics": [{"code": "outputs_redacted", "severity": "error", "field": "/outputs/files/0"}]
+      }
+    },
+    {
+      "name": "outputs-undeclared",
+      "covers": "outputs_undeclared: outputs a command doesn't declare are dropped with a warning and change no outcome",
+      "command": "say-done",
+      "known": ["fake-secret-value"],
+      "input": {"text": "{\"overcoil_result\":3,\"status\":\"complete\",\"outputs\":{\"anything\":true}}"},
+      "expected": {
+        "result_file": "valid",
+        "task_status": "complete",
+        "result": {
+          "overcoil_result": 3,
+          "status": "complete",
+          "summary": "",
+          "deliverables": [],
+          "checks": [],
+          "findings": null,
+          "links": [],
+          "outputs": null
+        },
+        "diagnostics": [{"code": "outputs_undeclared", "severity": "warning", "field": "/outputs"}]
+      }
+    },
+    {
+      "name": "version-3-without-outputs",
+      "covers": "a command that declares none may write version 3 without outputs",
+      "command": "say-done",
+      "known": ["fake-secret-value"],
+      "input": {"text": "{\"overcoil_result\":3,\"status\":\"incomplete\"}"},
+      "expected": {
+        "result_file": "valid",
+        "task_status": "incomplete",
+        "result": {
+          "overcoil_result": 3,
+          "status": "incomplete",
+          "summary": "",
+          "deliverables": [],
+          "checks": [],
+          "findings": null,
+          "links": [],
+          "outputs": null
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "failed-task-with-accepted-outputs",
+      "covers": "outputs are accepted whatever the routine's status, and the task outcome stays the routine's",
+      "command": "count-files",
+      "known": ["fake-secret-value"],
+      "input": {"text": "{\"overcoil_result\":3,\"status\":\"failed\",\"outputs\":{\"count\":0,\"files\":[]}}"},
+      "expected": {
+        "result_file": "valid",
+        "task_status": "failed",
+        "result": {
+          "overcoil_result": 3,
+          "status": "failed",
+          "summary": "",
+          "deliverables": [],
+          "checks": [],
+          "findings": null,
+          "links": [],
+          "outputs": {"count": 0, "files": []}
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "result-missing",
+      "covers": "result_missing: a command that declares outputs requires a result, and its task fails without one",
+      "command": "count-files",
+      "known": ["fake-secret-value"],
+      "input": {"json": null},
+      "expected": {
+        "result_file": "missing",
+        "task_status": "failed",
+        "result": null,
+        "diagnostics": [{"code": "result_missing", "severity": "error", "field": null}]
+      }
+    },
+    {
+      "name": "result-invalid",
+      "covers": "an invalid file has no outputs, so the task fails",
+      "command": "count-files",
+      "known": ["fake-secret-value"],
+      "input": {"text": "{\"overcoil_result\":3}"},
+      "expected": {
+        "result_file": "invalid",
+        "task_status": "failed",
+        "result": null,
+        "diagnostics": [{"code": "result_field_missing", "severity": "error", "field": "/status"}]
+      }
+    }
+  ]
+}

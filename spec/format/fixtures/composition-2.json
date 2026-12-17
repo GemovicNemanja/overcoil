@@ -1,0 +1,362 @@
+{
+  "cases": [
+    {
+      "name": "composes-base-flow",
+      "covers": "a flow whose children resolve and whose bindings fit",
+      "files": [
+        {"file": "files/base-flow.md"},
+        {"file": "files/base-2.md"},
+        {"file": "files/base.md"}
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "composes-flow-tidy",
+      "covers": "literals, flow inputs, typed outputs, assertions and an offered destructive child",
+      "files": [
+        {"file": "files/flow-tidy.md"},
+        {"file": "files/typed-command.md"},
+        {"text": "---\novercoil: 2\nid: \"b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d5e\"\nname: archive-files\ntitle: Archive files\nrisk: low\ncwd: /tmp\nparams:\n  - name: files\n    type: json\n    schema: {type: array, maxItems: 500, items: {type: string, maxLength: 1024}}\n---\n\n# archive-files\n\n## Run\n\n```argv\n[\"/usr/bin/true\"]\n```\n"},
+        {"text": "---\novercoil: 2\nid: \"c2d3e4f5-a6b7-4c8d-9e0f-1a2b3c4d5e6f\"\nname: remove-files\ntitle: Remove files\nrisk: destructive\ncwd: /tmp\nparams:\n  - name: files\n    type: json\n    schema: {type: array, minItems: 1, maxItems: 500, items: {type: string, maxLength: 1024}}\n  - {name: count, type: integer, min: 1, max: 500}\n---\n\n# remove-files\n\n## Run\n\n```argv\n[\"/usr/bin/true\"]\n```\n"},
+        {"file": "files/base.md"}
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "composes-flow-scope",
+      "covers": "services, leases, items, collect across one fan-out, a retried low-risk child and a poll",
+      "files": [
+        {"file": "files/flow-scope.md"},
+        {"text": "---\novercoil: 2\nid: \"d3e4f5a6-b7c8-4d9e-8f1a-2b3c4d5e6f70\"\nname: build-site\ntitle: Build site\nrisk: low\ncwd: /tmp\noutputs: {type: object, required: [built], properties: {built: {type: boolean}}}\n---\n\n# build-site\n\n## Run\n\n```argv\n[\"/usr/bin/true\"]\n```\n"},
+        {"file": "files/service-command.md"},
+        {"text": "---\novercoil: 2\nid: \"e4f5a6b7-c8d9-4e0f-9a2b-3c4d5e6f7081\"\nname: check-page\ntitle: Check page\nrisk: low\ncwd: /tmp\nparams:\n  - {name: port, type: integer, min: 5181, max: 5190}\n  - {name: page, type: text, max_length: 200}\noutputs: {type: object, required: [ok, page], properties: {ok: {type: boolean}, page: {type: string, maxLength: 200}}}\n---\n\n# check-page\n\n## Run\n\n```argv\n[\"/usr/bin/true\"]\n```\n"},
+        {"text": "---\novercoil: 2\nid: \"f5a6b7c8-d9e0-4f1a-8b3c-4d5e6f708192\"\nname: summarize-checks\ntitle: Summarize checks\nrisk: low\ncwd: /tmp\nparams:\n  - name: results\n    type: json\n    schema: {type: array, maxItems: 20, items: {type: object, required: [ok, page], properties: {ok: {type: boolean}, page: {type: string}}}}\noutputs: {type: object, required: [failed, report], properties: {failed: {type: integer, minimum: 0}, report: {type: string, maxLength: 4000}}}\n---\n\n# summarize-checks\n\n## Run\n\n```argv\n[\"/usr/bin/true\"]\n```\n"},
+        {"text": "---\novercoil: 2\nid: \"0a6b7c8d-e9f0-4a2b-9c4d-5e6f708192a3\"\nname: publish-status\ntitle: Publish status\nrisk: low\ncwd: /tmp\noutputs: {type: object, required: [done], properties: {done: {type: boolean}}}\n---\n\n# publish-status\n\n## Run\n\n```argv\n[\"/usr/bin/true\"]\n```\n"},
+        {"text": "---\novercoil: 2\nid: \"1b7c8d9e-f0a1-4b3c-8d5e-6f708192a3b4\"\nname: open-issue\ntitle: Open issue\nrisk: low\neffects: external\ncwd: /tmp\nparams:\n  - {name: title, type: text, max_length: 4000}\n  - {name: dry_run, type: boolean, default: false}\n---\n\n# open-issue\n\n## Run\n\n```argv\n[\"/usr/bin/true\"]\n```\n"}
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "child-unresolved",
+      "covers": "child_unresolved: the ID names no command the catalogue holds",
+      "files": [
+        {"file": "files/base-flow.md"},
+        {"file": "files/base-2.md"}
+      ],
+      "diagnostics": [
+        {"code": "child_unresolved", "severity": "error", "field": "/run/steps/1/command/id", "span": {"start": 442, "end": 480}}
+      ]
+    },
+    {
+      "name": "child-name-mismatch",
+      "covers": "child_name_mismatch: the name hint differs from the command's name",
+      "files": [
+        {"base": "files/base-flow.md", "edits": [{"replace": "name: base-command}", "with": "name: old-name}"}]},
+        {"file": "files/base-2.md"},
+        {"file": "files/base.md"}
+      ],
+      "diagnostics": [
+        {"code": "child_name_mismatch", "severity": "warning", "field": "/run/steps/1/command/name", "span": {"start": 488, "end": 496}}
+      ]
+    },
+    {
+      "name": "child-conflict-command-names-a-flow",
+      "covers": "child_conflict: command names a flow",
+      "files": [
+        {"base": "files/base-flow.md", "edits": [{"replace": "\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\", name: base-command", "with": "\"c0d1e2f3-0415-4627-8839-4a5b6c7d8e9f\""}]},
+        {"file": "files/base-2.md"},
+        {"text": "---\novercoil: 2\nid: \"c0d1e2f3-0415-4627-8839-4a5b6c7d8e9f\"\nname: other-flow\ntitle: other-flow\nrisk: low\ntimeout_seconds: 600\n---\n\n# other-flow\n\n## Run\n\n```flow\nsteps:\n  - {id: leaf, command: {id: \"9b5c4a6e-1f7d-4c3e-a0a1-5d6e7f809102\"}}\n```\n"}
+      ],
+      "diagnostics": [
+        {"code": "child_conflict", "severity": "error", "field": "/run/steps/1/command", "span": {"start": 437, "end": 481}}
+      ]
+    },
+    {
+      "name": "child-conflict-step-names-a-service",
+      "covers": "child_conflict: a step can't run a service",
+      "files": [
+        {"base": "files/base-flow.md", "edits": [{"replace": "command: {id: \"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\", name: base-command}", "with": "command: {id: \"6e2f1d3b-8c4a-4fab-9d7e-2a3b4c5d6e7f\", name: static-preview}"}]},
+        {"file": "files/base-2.md"},
+        {"file": "files/service-command.md"}
+      ],
+      "diagnostics": [
+        {"code": "child_conflict", "severity": "error", "field": "/run/steps/1/command", "span": {"start": 437, "end": 503}}
+      ]
+    },
+    {
+      "name": "child-conflict-retry-needs-low-risk",
+      "covers": "child_conflict: only a low-risk child is retried",
+      "files": [
+        {"base": "files/base-flow.md", "edits": [{"replace": "    inputs: {word: {input: word}}\n", "with": "    inputs: {word: {input: word}}\n    person: offer\n    retry: {attempts: 1, states: [failed]}\n"}]},
+        {"base": "files/base-2.md", "edits": [{"replace": "risk: low", "with": "risk: confirm"}]},
+        {"file": "files/base.md"}
+      ],
+      "diagnostics": [
+        {"code": "child_conflict", "severity": "error", "field": "/run/steps/0/retry", "span": {"start": 431, "end": 436}}
+      ]
+    },
+    {
+      "name": "child-conflict-service-needs-low-risk",
+      "covers": "child_conflict: a service runs with nobody in front of it, so its child is low-risk",
+      "files": [
+        {"file": "files/flow-scope.md"},
+        {"text": "---\novercoil: 2\nid: \"d3e4f5a6-b7c8-4d9e-8f1a-2b3c4d5e6f70\"\nname: build-site\ntitle: Build site\nrisk: low\ncwd: /tmp\noutputs: {type: object, required: [built], properties: {built: {type: boolean}}}\n---\n\n# build-site\n\n## Run\n\n```argv\n[\"/usr/bin/true\"]\n```\n"},
+        {"base": "files/service-command.md", "edits": [{"replace": "risk: low", "with": "risk: confirm"}]},
+        {"text": "---\novercoil: 2\nid: \"e4f5a6b7-c8d9-4e0f-9a2b-3c4d5e6f7081\"\nname: check-page\ntitle: Check page\nrisk: low\ncwd: /tmp\nparams:\n  - {name: port, type: integer, min: 5181, max: 5190}\n  - {name: page, type: text, max_length: 200}\noutputs: {type: object, required: [ok, page], properties: {ok: {type: boolean}, page: {type: string, maxLength: 200}}}\n---\n\n# check-page\n\n## Run\n\n```argv\n[\"/usr/bin/true\"]\n```\n"},
+        {"text": "---\novercoil: 2\nid: \"f5a6b7c8-d9e0-4f1a-8b3c-4d5e6f708192\"\nname: summarize-checks\ntitle: Summarize checks\nrisk: low\ncwd: /tmp\nparams:\n  - name: results\n    type: json\n    schema: {type: array, maxItems: 20, items: {type: object, required: [ok, page], properties: {ok: {type: boolean}, page: {type: string}}}}\noutputs: {type: object, required: [failed, report], properties: {failed: {type: integer, minimum: 0}, report: {type: string, maxLength: 4000}}}\n---\n\n# summarize-checks\n\n## Run\n\n```argv\n[\"/usr/bin/true\"]\n```\n"},
+        {"text": "---\novercoil: 2\nid: \"0a6b7c8d-e9f0-4a2b-9c4d-5e6f708192a3\"\nname: publish-status\ntitle: Publish status\nrisk: low\ncwd: /tmp\noutputs: {type: object, required: [done], properties: {done: {type: boolean}}}\n---\n\n# publish-status\n\n## Run\n\n```argv\n[\"/usr/bin/true\"]\n```\n"},
+        {"text": "---\novercoil: 2\nid: \"1b7c8d9e-f0a1-4b3c-8d5e-6f708192a3b4\"\nname: open-issue\ntitle: Open issue\nrisk: low\neffects: external\ncwd: /tmp\nparams:\n  - {name: title, type: text, max_length: 4000}\n  - {name: dry_run, type: boolean, default: false}\n---\n\n# open-issue\n\n## Run\n\n```argv\n[\"/usr/bin/true\"]\n```\n"}
+      ],
+      "diagnostics": [
+        {"code": "child_conflict", "severity": "error", "field": "/run/steps/1/services/0/command", "span": {"start": 1110, "end": 1176}}
+      ]
+    },
+    {
+      "name": "child-conflict-sub-flow-with-errors",
+      "covers": "child_conflict: a sub-flow with a composition error of its own",
+      "files": [
+        {"text": "---\novercoil: 2\nid: \"a3a3a3a3-0000-4000-8000-000000000001\"\nname: outer\ntitle: outer\nrisk: low\ntimeout_seconds: 600\n---\n\n# outer\n\n## Run\n\n```flow\nsteps:\n  - {id: inner, flow: {id: \"a3a3a3a3-0000-4000-8000-000000000002\"}}\n```\n"},
+        {"text": "---\novercoil: 2\nid: \"a3a3a3a3-0000-4000-8000-000000000002\"\nname: broken-inner\ntitle: broken-inner\nrisk: low\ntimeout_seconds: 600\n---\n\n# broken-inner\n\n## Run\n\n```flow\nsteps:\n  - {id: leaf, command: {id: \"9b5c4a6e-1f7d-4c3e-a0a1-5d6e7f809102\"}}\n```\n"}
+      ],
+      "diagnostics": [
+        {"code": "child_conflict", "severity": "error", "field": "/run/steps/0/flow", "span": {"start": 174, "end": 218}}
+      ]
+    },
+    {
+      "name": "flow-cycle",
+      "covers": "flow_cycle: flows that lead back to themselves",
+      "files": [
+        {"text": "---\novercoil: 2\nid: \"a1a1a1a1-0000-4000-8000-000000000001\"\nname: loop-a\ntitle: loop-a\nrisk: low\ntimeout_seconds: 600\n---\n\n# loop-a\n\n## Run\n\n```flow\nsteps:\n  - {id: inner, flow: {id: \"a1a1a1a1-0000-4000-8000-000000000002\"}}\n```\n"},
+        {"text": "---\novercoil: 2\nid: \"a1a1a1a1-0000-4000-8000-000000000002\"\nname: loop-b\ntitle: loop-b\nrisk: low\ntimeout_seconds: 600\n---\n\n# loop-b\n\n## Run\n\n```flow\nsteps:\n  - {id: inner, flow: {id: \"a1a1a1a1-0000-4000-8000-000000000001\"}}\n```\n"}
+      ],
+      "diagnostics": [
+        {"code": "flow_cycle", "severity": "error", "field": "/run/steps/0/flow/id", "span": {"start": 182, "end": 220}}
+      ]
+    },
+    {
+      "name": "flow-depth-exceeded",
+      "covers": "flow_depth_exceeded: four flows below the checked one",
+      "files": [
+        {"text": "---\novercoil: 2\nid: \"a2a2a2a2-0000-4000-8000-000000000001\"\nname: depth-four\ntitle: depth-four\nrisk: low\ntimeout_seconds: 600\n---\n\n# depth-four\n\n## Run\n\n```flow\nsteps:\n  - {id: inner, flow: {id: \"a2a2a2a2-0000-4000-8000-000000000002\"}}\n```\n"},
+        {"text": "---\novercoil: 2\nid: \"a2a2a2a2-0000-4000-8000-000000000002\"\nname: depth-three\ntitle: depth-three\nrisk: low\ntimeout_seconds: 600\n---\n\n# depth-three\n\n## Run\n\n```flow\nsteps:\n  - {id: inner, flow: {id: \"a2a2a2a2-0000-4000-8000-000000000003\"}}\n```\n"},
+        {"text": "---\novercoil: 2\nid: \"a2a2a2a2-0000-4000-8000-000000000003\"\nname: depth-two\ntitle: depth-two\nrisk: low\ntimeout_seconds: 600\n---\n\n# depth-two\n\n## Run\n\n```flow\nsteps:\n  - {id: inner, flow: {id: \"a2a2a2a2-0000-4000-8000-000000000004\"}}\n```\n"},
+        {"text": "---\novercoil: 2\nid: \"a2a2a2a2-0000-4000-8000-000000000004\"\nname: depth-one\ntitle: depth-one\nrisk: low\ntimeout_seconds: 600\n---\n\n# depth-one\n\n## Run\n\n```flow\nsteps:\n  - {id: inner, flow: {id: \"a2a2a2a2-0000-4000-8000-000000000005\"}}\n```\n"},
+        {"text": "---\novercoil: 2\nid: \"a2a2a2a2-0000-4000-8000-000000000005\"\nname: depth-zero\ntitle: depth-zero\nrisk: low\ntimeout_seconds: 600\n---\n\n# depth-zero\n\n## Run\n\n```flow\nsteps:\n  - {id: leaf, command: {id: \"9b5c4a6e-1f7d-4c3e-a0a1-5d6e7f809102\"}}\n```\n"},
+        {"file": "files/base-2.md"}
+      ],
+      "diagnostics": [
+        {"code": "flow_depth_exceeded", "severity": "error", "field": "/run/steps/0/flow/id", "span": {"start": 194, "end": 232}}
+      ]
+    },
+    {
+      "name": "flow-depth-exceeded-reaching-a-cycle",
+      "covers": "flow_depth_exceeded: a sub-flow that reaches a cycle has no finite depth",
+      "files": [
+        {"text": "---\novercoil: 2\nid: \"a3a3a3a3-0000-4000-8000-000000000003\"\nname: above-a-loop\ntitle: above-a-loop\nrisk: low\ntimeout_seconds: 600\n---\n\n# above-a-loop\n\n## Run\n\n```flow\nsteps:\n  - {id: inner, flow: {id: \"a1a1a1a1-0000-4000-8000-000000000001\"}}\n```\n"},
+        {"text": "---\novercoil: 2\nid: \"a1a1a1a1-0000-4000-8000-000000000001\"\nname: loop-a\ntitle: loop-a\nrisk: low\ntimeout_seconds: 600\n---\n\n# loop-a\n\n## Run\n\n```flow\nsteps:\n  - {id: inner, flow: {id: \"a1a1a1a1-0000-4000-8000-000000000002\"}}\n```\n"},
+        {"text": "---\novercoil: 2\nid: \"a1a1a1a1-0000-4000-8000-000000000002\"\nname: loop-b\ntitle: loop-b\nrisk: low\ntimeout_seconds: 600\n---\n\n# loop-b\n\n## Run\n\n```flow\nsteps:\n  - {id: inner, flow: {id: \"a1a1a1a1-0000-4000-8000-000000000001\"}}\n```\n"}
+      ],
+      "diagnostics": [
+        {"code": "flow_depth_exceeded", "severity": "error", "field": "/run/steps/0/flow/id", "span": {"start": 200, "end": 238}}
+      ]
+    },
+    {
+      "name": "composes-at-depth-limit",
+      "covers": "a flow of depth 3",
+      "files": [
+        {"text": "---\novercoil: 2\nid: \"a2a2a2a2-0000-4000-8000-000000000002\"\nname: depth-three\ntitle: depth-three\nrisk: low\ntimeout_seconds: 600\n---\n\n# depth-three\n\n## Run\n\n```flow\nsteps:\n  - {id: inner, flow: {id: \"a2a2a2a2-0000-4000-8000-000000000003\"}}\n```\n"},
+        {"text": "---\novercoil: 2\nid: \"a2a2a2a2-0000-4000-8000-000000000003\"\nname: depth-two\ntitle: depth-two\nrisk: low\ntimeout_seconds: 600\n---\n\n# depth-two\n\n## Run\n\n```flow\nsteps:\n  - {id: inner, flow: {id: \"a2a2a2a2-0000-4000-8000-000000000004\"}}\n```\n"},
+        {"text": "---\novercoil: 2\nid: \"a2a2a2a2-0000-4000-8000-000000000004\"\nname: depth-one\ntitle: depth-one\nrisk: low\ntimeout_seconds: 600\n---\n\n# depth-one\n\n## Run\n\n```flow\nsteps:\n  - {id: inner, flow: {id: \"a2a2a2a2-0000-4000-8000-000000000005\"}}\n```\n"},
+        {"text": "---\novercoil: 2\nid: \"a2a2a2a2-0000-4000-8000-000000000005\"\nname: depth-zero\ntitle: depth-zero\nrisk: low\ntimeout_seconds: 600\n---\n\n# depth-zero\n\n## Run\n\n```flow\nsteps:\n  - {id: leaf, command: {id: \"9b5c4a6e-1f7d-4c3e-a0a1-5d6e7f809102\"}}\n```\n"},
+        {"file": "files/base-2.md"}
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "binding-unknown",
+      "covers": "binding_unknown: an input the child doesn't declare",
+      "files": [
+        {"base": "files/base-flow.md", "edits": [{"replace": "{word: {from: first, output: /word}}", "with": "{word: {from: first, output: /word}, extra: 1}"}]},
+        {"file": "files/base-2.md"},
+        {"file": "files/base.md"}
+      ],
+      "diagnostics": [
+        {"code": "binding_unknown", "severity": "error", "field": "/run/steps/1/inputs/extra", "span": {"start": 551, "end": 556}}
+      ]
+    },
+    {
+      "name": "binding-missing",
+      "covers": "binding_missing: a parameter with no default and no binding",
+      "files": [
+        {"base": "files/base-flow.md", "edits": [{"replace": "    inputs: {word: {input: word}}\n", "with": ""}]},
+        {"base": "files/base-2.md", "edits": [{"replace": "    default: hello\n", "with": ""}]},
+        {"file": "files/base.md"}
+      ],
+      "diagnostics": [
+        {"code": "binding_missing", "severity": "error", "field": "/run/steps/0/command", "span": {"start": 312, "end": 374}}
+      ]
+    },
+    {
+      "name": "binding-type-mismatch-type",
+      "covers": "binding_type_mismatch: an integer output into a text parameter",
+      "files": [
+        {"file": "files/base-flow.md"},
+        {"base": "files/base-2.md", "edits": [{"replace": "{type: string, maxLength: 64}", "with": "{type: integer}"}]},
+        {"file": "files/base.md"}
+      ],
+      "diagnostics": [
+        {"code": "binding_type_mismatch", "severity": "error", "field": "/run/steps/1/inputs/word", "span": {"start": 521, "end": 549}}
+      ]
+    },
+    {
+      "name": "binding-type-mismatch-pointer",
+      "covers": "binding_type_mismatch: a pointer that resolves nowhere in the outputs",
+      "files": [
+        {"base": "files/base-flow.md", "edits": [{"replace": "output: /word", "with": "output: /words"}]},
+        {"file": "files/base-2.md"},
+        {"file": "files/base.md"}
+      ],
+      "diagnostics": [
+        {"code": "binding_type_mismatch", "severity": "error", "field": "/run/steps/1/inputs/word", "span": {"start": 521, "end": 550}}
+      ]
+    },
+    {
+      "name": "binding-type-mismatch-values",
+      "covers": "binding_type_mismatch: a string that lists no values into an enum parameter",
+      "files": [
+        {"file": "files/base-flow.md"},
+        {"file": "files/base-2.md"},
+        {"base": "files/base.md", "edits": [{"replace": "    type: text\n", "with": "    type: enum\n    values: [hello, bye]\n"}]}
+      ],
+      "diagnostics": [
+        {"code": "binding_type_mismatch", "severity": "error", "field": "/run/steps/1/inputs/word", "span": {"start": 521, "end": 549}}
+      ]
+    },
+    {
+      "name": "binding-type-mismatch-literal",
+      "covers": "binding_type_mismatch: a literal is checked whole against the declaration",
+      "files": [
+        {"base": "files/base-flow.md", "edits": [{"replace": "{word: {from: first, output: /word}}", "with": "{word: 5}"}]},
+        {"file": "files/base-2.md"},
+        {"file": "files/base.md"}
+      ],
+      "diagnostics": [
+        {"code": "binding_type_mismatch", "severity": "error", "field": "/run/steps/1/inputs/word", "span": {"start": 521, "end": 522}}
+      ]
+    },
+    {
+      "name": "binding-type-mismatch-sensitive",
+      "covers": "binding_type_mismatch: a sensitive parameter takes only a sensitive flow input",
+      "files": [
+        {"file": "files/base-flow.md"},
+        {"base": "files/base-2.md", "edits": [{"replace": "    default: hello\n", "with": "    sensitive: true\n"}]},
+        {"file": "files/base.md"}
+      ],
+      "diagnostics": [
+        {"code": "binding_type_mismatch", "severity": "error", "field": "/run/steps/0/inputs/word", "span": {"start": 394, "end": 407}}
+      ]
+    },
+    {
+      "name": "binding-type-mismatch-object-member",
+      "covers": "binding_type_mismatch: the parameter requires a member the source doesn't",
+      "files": [
+        {"file": "files/flow-scope.md"},
+        {"text": "---\novercoil: 2\nid: \"d3e4f5a6-b7c8-4d9e-8f1a-2b3c4d5e6f70\"\nname: build-site\ntitle: Build site\nrisk: low\ncwd: /tmp\noutputs: {type: object, required: [built], properties: {built: {type: boolean}}}\n---\n\n# build-site\n\n## Run\n\n```argv\n[\"/usr/bin/true\"]\n```\n"},
+        {"file": "files/service-command.md"},
+        {"text": "---\novercoil: 2\nid: \"e4f5a6b7-c8d9-4e0f-9a2b-3c4d5e6f7081\"\nname: check-page\ntitle: Check page\nrisk: low\ncwd: /tmp\nparams:\n  - {name: port, type: integer, min: 5181, max: 5190}\n  - {name: page, type: text, max_length: 200}\noutputs: {type: object, required: [ok], properties: {ok: {type: boolean}, page: {type: string, maxLength: 200}}}\n---\n\n# check-page\n\n## Run\n\n```argv\n[\"/usr/bin/true\"]\n```\n"},
+        {"text": "---\novercoil: 2\nid: \"f5a6b7c8-d9e0-4f1a-8b3c-4d5e6f708192\"\nname: summarize-checks\ntitle: Summarize checks\nrisk: low\ncwd: /tmp\nparams:\n  - name: results\n    type: json\n    schema: {type: array, maxItems: 20, items: {type: object, required: [ok, page], properties: {ok: {type: boolean}, page: {type: string}}}}\noutputs: {type: object, required: [failed, report], properties: {failed: {type: integer, minimum: 0}, report: {type: string, maxLength: 4000}}}\n---\n\n# summarize-checks\n\n## Run\n\n```argv\n[\"/usr/bin/true\"]\n```\n"},
+        {"text": "---\novercoil: 2\nid: \"0a6b7c8d-e9f0-4a2b-9c4d-5e6f708192a3\"\nname: publish-status\ntitle: Publish status\nrisk: low\ncwd: /tmp\noutputs: {type: object, required: [done], properties: {done: {type: boolean}}}\n---\n\n# publish-status\n\n## Run\n\n```argv\n[\"/usr/bin/true\"]\n```\n"},
+        {"text": "---\novercoil: 2\nid: \"1b7c8d9e-f0a1-4b3c-8d5e-6f708192a3b4\"\nname: open-issue\ntitle: Open issue\nrisk: low\neffects: external\ncwd: /tmp\nparams:\n  - {name: title, type: text, max_length: 4000}\n  - {name: dry_run, type: boolean, default: false}\n---\n\n# open-issue\n\n## Run\n\n```argv\n[\"/usr/bin/true\"]\n```\n"}
+      ],
+      "diagnostics": [
+        {"code": "binding_type_mismatch", "severity": "error", "field": "/run/steps/1/steps/1/inputs/results", "span": {"start": 1731, "end": 1757}}
+      ]
+    },
+    {
+      "name": "assertion-type-mismatch-pointer",
+      "covers": "assertion_type_mismatch: the path resolves nowhere in the outputs",
+      "files": [
+        {"base": "files/base-flow.md", "edits": [{"replace": "    inputs: {word: {from: first, output: /word}}\n", "with": "    inputs: {word: {from: first, output: /word}}\n    when: {step: first, assert: {check: exists, path: /missing}}\n"}]},
+        {"file": "files/base-2.md"},
+        {"file": "files/base.md"}
+      ],
+      "diagnostics": [
+        {"code": "assertion_type_mismatch", "severity": "error", "field": "/run/steps/1/when/assert", "span": {"start": 583, "end": 614}}
+      ]
+    },
+    {
+      "name": "assertion-type-mismatch-check",
+      "covers": "assertion_type_mismatch: contains over a string needs a string value",
+      "files": [
+        {"base": "files/base-flow.md", "edits": [{"replace": "    inputs: {word: {from: first, output: /word}}\n", "with": "    inputs: {word: {from: first, output: /word}}\n    when: {step: first, assert: {check: contains, path: /word, value: 1}}\n"}]},
+        {"file": "files/base-2.md"},
+        {"file": "files/base.md"}
+      ],
+      "diagnostics": [
+        {"code": "assertion_type_mismatch", "severity": "error", "field": "/run/steps/1/when/assert", "span": {"start": 583, "end": 623}}
+      ]
+    },
+    {
+      "name": "composes-condition-on-input",
+      "covers": "an input condition whose check suits the flow parameter's declaration composes",
+      "files": [
+        {"base": "files/base-flow.md", "edits": [{"replace": "    inputs: {word: {from: first, output: /word}}\n", "with": "    inputs: {word: {from: first, output: /word}}\n    when: {input: word, assert: {check: equals, path: \"\", value: hello}}\n"}]},
+        {"file": "files/base-2.md"},
+        {"file": "files/base.md"}
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "assertion-type-mismatch-input",
+      "covers": "assertion_type_mismatch: an input condition is checked against the flow parameter's declaration, and a text parameter equals no integer",
+      "files": [
+        {"base": "files/base-flow.md", "edits": [{"replace": "    inputs: {word: {from: first, output: /word}}\n", "with": "    inputs: {word: {from: first, output: /word}}\n    when: {input: word, assert: {check: equals, path: \"\", value: 1}}\n"}]},
+        {"file": "files/base-2.md"},
+        {"file": "files/base.md"}
+      ],
+      "diagnostics": [
+        {"code": "assertion_type_mismatch", "severity": "error", "field": "/run/steps/1/when/assert", "span": {"start": 583, "end": 618}}
+      ]
+    },
+    {
+      "name": "assertion-type-mismatch-sensitive-input",
+      "covers": "assertion_type_mismatch: a condition never reads a sensitive flow parameter",
+      "files": [
+        {"base": "files/base-flow.md", "edits": [{"replace": "    default: hello\n", "with": "    default: hello\n  - name: token\n    type: text\n    sensitive: true\n"}, {"replace": "    inputs: {word: {from: first, output: /word}}\n", "with": "    inputs: {word: {from: first, output: /word}}\n    when: {input: token, assert: {check: exists, path: \"\"}}\n"}]},
+        {"file": "files/base-2.md"},
+        {"file": "files/base.md"}
+      ],
+      "diagnostics": [
+        {"code": "assertion_type_mismatch", "severity": "error", "field": "/run/steps/1/when/assert", "span": {"start": 635, "end": 660}}
+      ]
+    },
+    {
+      "name": "person-step-required",
+      "covers": "person_step_required: a child that asks for a confirmation",
+      "files": [
+        {"file": "files/base-flow.md"},
+        {"base": "files/base-2.md", "edits": [{"replace": "risk: low", "with": "risk: confirm"}]},
+        {"file": "files/base.md"}
+      ],
+      "diagnostics": [
+        {"code": "person_step_required", "severity": "error", "field": "/run/steps/0/command", "span": {"start": 312, "end": 374}}
+      ]
+    },
+    {
+      "name": "fan-out-too-large",
+      "covers": "fan_out_too_large: the list's declared bound is above max_items",
+      "files": [
+        {"base": "files/flow-scope.md", "edits": [{"replace": "as: site, max_items: 4", "with": "as: site, max_items: 3"}, {"replace": "as: report, max_items: 4", "with": "as: report, max_items: 3"}]},
+        {"text": "---\novercoil: 2\nid: \"d3e4f5a6-b7c8-4d9e-8f1a-2b3c4d5e6f70\"\nname: build-site\ntitle: Build site\nrisk: low\ncwd: /tmp\noutputs: {type: object, required: [built], properties: {built: {type: boolean}}}\n---\n\n# build-site\n\n## Run\n\n```argv\n[\"/usr/bin/true\"]\n```\n"},
+        {"file": "files/service-command.md"},
+        {"text": "---\novercoil: 2\nid: \"e4f5a6b7-c8d9-4e0f-9a2b-3c4d5e6f7081\"\nname: check-page\ntitle: Check page\nrisk: low\ncwd: /tmp\nparams:\n  - {name: port, type: integer, min: 5181, max: 5190}\n  - {name: page, type: text, max_length: 200}\noutputs: {type: object, required: [ok, page], properties: {ok: {type: boolean}, page: {type: string, maxLength: 200}}}\n---\n\n# check-page\n\n## Run\n\n```argv\n[\"/usr/bin/true\"]\n```\n"},
+        {"text": "---\novercoil: 2\nid: \"f5a6b7c8-d9e0-4f1a-8b3c-4d5e6f708192\"\nname: summarize-checks\ntitle: Summarize checks\nrisk: low\ncwd: /tmp\nparams:\n  - name: results\n    type: json\n    schema: {type: array, maxItems: 20, items: {type: object, required: [ok, page], properties: {ok: {type: boolean}, page: {type: string}}}}\noutputs: {type: object, required: [failed, report], properties: {failed: {type: integer, minimum: 0}, report: {type: string, maxLength: 4000}}}\n---\n\n# summarize-checks\n\n## Run\n\n```argv\n[\"/usr/bin/true\"]\n```\n"},
+        {"text": "---\novercoil: 2\nid: \"0a6b7c8d-e9f0-4a2b-9c4d-5e6f708192a3\"\nname: publish-status\ntitle: Publish status\nrisk: low\ncwd: /tmp\noutputs: {type: object, required: [done], properties: {done: {type: boolean}}}\n---\n\n# publish-status\n\n## Run\n\n```argv\n[\"/usr/bin/true\"]\n```\n"},
+        {"text": "---\novercoil: 2\nid: \"1b7c8d9e-f0a1-4b3c-8d5e-6f708192a3b4\"\nname: open-issue\ntitle: Open issue\nrisk: low\neffects: external\ncwd: /tmp\nparams:\n  - {name: title, type: text, max_length: 4000}\n  - {name: dry_run, type: boolean, default: false}\n---\n\n# open-issue\n\n## Run\n\n```argv\n[\"/usr/bin/true\"]\n```\n"}
+      ],
+      "diagnostics": [
+        {"code": "fan_out_too_large", "severity": "warning", "field": "/run/steps/1/for_each/max_items", "span": {"start": 1015, "end": 1016}}
+      ]
+    }
+  ]
+}

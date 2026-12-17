@@ -1,0 +1,1164 @@
+{
+  "protocol": 1,
+  "overcoil_cli": 1,
+  "exit_codes": [
+    {
+      "exit": 0,
+      "name": "ok",
+      "meaning": "The operation completed, and no other exit code applies; also a runtime launchd started that finds another runtime holding the lock."
+    },
+    {
+      "exit": 1,
+      "name": "internal_error",
+      "meaning": "A defect in the CLI or the runtime, including a malformed frame or envelope between them."
+    },
+    {"exit": 2, "name": "usage_error", "meaning": "The command line is malformed; nothing was sent."},
+    {
+      "exit": 3,
+      "name": "invalid_request",
+      "meaning": "The request reached validation and was refused: parameters, inputs, cursors or sizes."
+    },
+    {
+      "exit": 4,
+      "name": "not_found",
+      "meaning": "The command, run or other resource doesn't exist or isn't visible to the principal."
+    },
+    {
+      "exit": 5,
+      "name": "conflict",
+      "meaning": "The request conflicts with current state: a stale revision or schema, an ambiguous name, a reused request ID."
+    },
+    {"exit": 6, "name": "denied", "meaning": "The principal may not do this, or a gate refused it."},
+    {"exit": 7, "name": "needs_person", "meaning": "The request is recorded and waits for a person in the app."},
+    {
+      "exit": 8,
+      "name": "runtime_unavailable",
+      "meaning": "The runtime can't be reached, or it and the client share no version."
+    },
+    {"exit": 9, "name": "invalid_definition", "meaning": "Command file content fails validation."},
+    {
+      "exit": 10,
+      "name": "run_failed",
+      "meaning": "A run the CLI waited for ended with a process outcome other than succeeded."
+    },
+    {
+      "exit": 11,
+      "name": "outcome_not_complete",
+      "meaning": "A run the CLI waited for succeeded as a process, but its task outcome or verification didn't."
+    },
+    {"exit": 12, "name": "blocked", "meaning": "A condition on this Mac blocks the request until someone repairs it."},
+    {
+      "exit": 13,
+      "name": "busy",
+      "meaning": "The runtime is at a limit or in transition; the same submission may succeed later."
+    },
+    {"exit": 130, "name": "interrupted", "meaning": "The person interrupted the CLI while it waited."}
+  ],
+  "next_step_actions": [
+    {"action": "open_app", "meaning": "Open Overcoil.app."},
+    {"action": "run_doctor", "meaning": "Run overcoil doctor."},
+    {"action": "update_runtime", "meaning": "Update Overcoil.app, because the runtime is older than the client."},
+    {
+      "action": "update_client",
+      "meaning": "Use the CLI installed with the running app, because the client is older or newer than the runtime."
+    },
+    {"action": "enroll_client", "meaning": "Run overcoil client enroll."},
+    {"action": "wait_for_person", "meaning": "Wait while the person decides in the app."},
+    {"action": "review_command", "meaning": "Review the command in the app."},
+    {"action": "supply_inputs", "meaning": "Supply or correct inputs."},
+    {"action": "fix_request", "meaning": "Correct the request or command line."},
+    {"action": "fix_file", "meaning": "Fix the command file."},
+    {"action": "refresh", "meaning": "Read current state and try again against it."},
+    {"action": "restart_listing", "meaning": "List again from the first page."},
+    {"action": "use_new_request_id", "meaning": "Submit again with a new request ID."},
+    {"action": "retry_later", "meaning": "Try again later, with a new request ID when one was consumed."},
+    {"action": "grant_full_disk_access", "meaning": "Grant Full Disk Access in System Settings, guided by the app."},
+    {"action": "unlock_keychain", "meaning": "Unlock or repair the login keychain or the secret slot in the app."},
+    {"action": "resolve_lockdown", "meaning": "Follow the integrity lockdown recovery in the app."},
+    {"action": "install_executable", "meaning": "Install the program or fix the command's profiles."},
+    {"action": "connect_volume", "meaning": "Connect or mount the drive the run names, then request the run again."},
+    {"action": "none", "meaning": "Nothing: the condition explains itself."}
+  ],
+  "codes": [
+    {
+      "code": "runtime_unavailable",
+      "exit": 8,
+      "retryable": true,
+      "consumes_request_id": false,
+      "surface": ["cli"],
+      "next_step": "open_app",
+      "meaning": "The runtime can't be reached.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "enum": [
+              "socket_path_too_long", "socket_missing", "socket_untrusted", "connection_refused", "handshake_timeout",
+              "connection_closed"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": ["reason"]
+      }
+    },
+    {
+      "code": "incompatible_runtime",
+      "exit": 8,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "update_runtime",
+      "meaning": "The client and the runtime share no protocol version.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "client_versions": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 1}},
+          "runtime_versions": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 1}},
+          "runtime_version": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false,
+        "required": ["client_versions", "runtime_versions", "runtime_version"]
+      }
+    },
+    {
+      "code": "unknown_operation",
+      "exit": 8,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "update_client",
+      "meaning": "The runtime doesn't know the operation.",
+      "details": {
+        "type": "object",
+        "properties": {"op": {"type": "string"}},
+        "additionalProperties": false,
+        "required": ["op"]
+      }
+    },
+    {
+      "code": "unsupported_schema",
+      "exit": 8,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["cli"],
+      "next_step": "update_client",
+      "meaning": "The CLI doesn't write the JSON output version --schema asked for.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "requested": {"type": "integer"},
+          "supported": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 1}}
+        },
+        "additionalProperties": false,
+        "required": ["requested", "supported"]
+      }
+    },
+    {
+      "code": "runtime_starting",
+      "exit": 13,
+      "retryable": true,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "retry_later",
+      "meaning": "The runtime hasn't finished starting.",
+      "details": {"type": "object", "properties": {}, "additionalProperties": false}
+    },
+    {
+      "code": "shutting_down",
+      "exit": 13,
+      "retryable": true,
+      "consumes_request_id": false,
+      "surface": ["protocol", "approval"],
+      "next_step": "retry_later",
+      "meaning": "The runtime is shutting down and accepts no new work.",
+      "details": {"type": "object", "properties": {}, "additionalProperties": false}
+    },
+    {
+      "code": "session_busy",
+      "exit": 13,
+      "retryable": true,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "retry_later",
+      "meaning": "The session is at its limit of requests in flight or subscriptions.",
+      "details": {
+        "type": "object",
+        "properties": {"limit": {"type": "integer", "minimum": 1}},
+        "additionalProperties": false,
+        "required": ["limit"]
+      }
+    },
+    {
+      "code": "session_not_ready",
+      "exit": 1,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "none",
+      "meaning": "The operation isn't allowed in the session's current state.",
+      "details": {
+        "type": "object",
+        "properties": {"state": {"enum": ["connected", "greeted", "authenticated"]}},
+        "additionalProperties": false,
+        "required": ["state"]
+      }
+    },
+    {
+      "code": "invalid_frame",
+      "exit": 1,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "none",
+      "meaning": "The frame breaks the framing or JSON rules.",
+      "details": {"type": "object", "properties": {}, "additionalProperties": false}
+    },
+    {
+      "code": "invalid_envelope",
+      "exit": 1,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "none",
+      "meaning": "The envelope breaks the envelope schema or rules.",
+      "details": {"type": "object", "properties": {}, "additionalProperties": false}
+    },
+    {
+      "code": "runtime_already_running",
+      "exit": 5,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["cli"],
+      "next_step": "none",
+      "meaning": "A runtime launchd didn't start, such as overcoil serve, found another runtime holding the lock.",
+      "details": {"type": "object", "properties": {}, "additionalProperties": false}
+    },
+    {
+      "code": "runtime_start_failed",
+      "exit": 12,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["cli"],
+      "next_step": "run_doctor",
+      "meaning": "overcoil serve couldn't start.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "enum": ["socket_directory_untrusted", "socket_path_too_long", "endpoint_in_use", "endpoint_path_blocked",
+                     "store_untrusted", "store_foreign", "store_corrupt", "store_version_unsupported", "store_migration_failed"]
+          }
+        },
+        "additionalProperties": false,
+        "required": ["reason"]
+      }
+    },
+    {
+      "code": "client_not_enrolled",
+      "exit": 6,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "enroll_client",
+      "meaning": "No enrolled principal matches the credential.",
+      "details": {
+        "type": "object",
+        "properties": {"reason": {"enum": ["no_credential", "credential_untrusted", "unknown_principal"]}},
+        "additionalProperties": false,
+        "required": ["reason"]
+      }
+    },
+    {
+      "code": "authentication_failed",
+      "exit": 6,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "none",
+      "meaning": "The session proof doesn't verify.",
+      "details": {"type": "object", "properties": {}, "additionalProperties": false}
+    },
+    {
+      "code": "client_revoked",
+      "exit": 6,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "enroll_client",
+      "meaning": "The person revoked this principal.",
+      "details": {"type": "object", "properties": {}, "additionalProperties": false}
+    },
+    {
+      "code": "enrollment_pending",
+      "exit": 7,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "wait_for_person",
+      "meaning": "The principal's enrollment awaits the person.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "enrollment_id": {"type": "string", "pattern": "^enr_[0-9a-hjkmnp-tv-z]{26}$"},
+          "expires_at": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,3})?Z$"
+          }
+        },
+        "additionalProperties": false,
+        "required": ["enrollment_id", "expires_at"]
+      }
+    },
+    {
+      "code": "enrollment_rejected",
+      "exit": 6,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "enroll_client",
+      "meaning": "The person rejected the enrollment.",
+      "details": {"type": "object", "properties": {}, "additionalProperties": false}
+    },
+    {
+      "code": "enrollment_expired",
+      "exit": 6,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "enroll_client",
+      "meaning": "The enrollment expired before the person decided.",
+      "details": {"type": "object", "properties": {}, "additionalProperties": false}
+    },
+    {
+      "code": "too_many_enrollments",
+      "exit": 13,
+      "retryable": true,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "retry_later",
+      "meaning": "The limit of pending enrollments is reached.",
+      "details": {"type": "object", "properties": {}, "additionalProperties": false}
+    },
+    {
+      "code": "too_many_requests",
+      "exit": 13,
+      "retryable": true,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "wait_for_person",
+      "meaning": "The principal has as many requests waiting for the person as it may.",
+      "details": {"type": "object", "properties": {}, "additionalProperties": false}
+    },
+    {
+      "code": "profile_in_use",
+      "exit": 6,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "none",
+      "meaning": "An approval in force names the profile, so only the person changes it, on a request.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "commands": {
+            "type": "array",
+            "minItems": 1,
+            "items": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}
+          }
+        },
+        "additionalProperties": false,
+        "required": ["commands"]
+      }
+    },
+    {
+      "code": "capability_denied",
+      "exit": 6,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "none",
+      "meaning": "The principal lacks a capability the request needs.",
+      "details": {
+        "type": "object",
+        "properties": {"capability": {"type": "string"}},
+        "additionalProperties": false,
+        "required": ["capability"]
+      }
+    },
+    {
+      "code": "approval_channel_required",
+      "exit": 6,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "none",
+      "meaning": "The operation is a human decision, available only in the app.",
+      "details": {"type": "object", "properties": {}, "additionalProperties": false}
+    },
+    {
+      "code": "approval_channel_rejected",
+      "exit": 6,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "none",
+      "meaning": "The approval endpoint couldn't verify the connecting process.",
+      "details": {"type": "object", "properties": {}, "additionalProperties": false}
+    },
+    {
+      "code": "nested_runs_unsupported",
+      "exit": 6,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "none",
+      "meaning": "The caller runs inside an Overcoil run.",
+      "details": {
+        "type": "object",
+        "properties": {"signal": {"enum": ["run_context", "ancestry"]}},
+        "additionalProperties": false,
+        "required": ["signal"]
+      }
+    },
+    {
+      "code": "usage_error",
+      "exit": 2,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["cli"],
+      "next_step": "fix_request",
+      "meaning": "An unknown option, missing argument or malformed option value.",
+      "details": {
+        "type": "object",
+        "properties": {"argument": {"type": ["string", "null"]}},
+        "additionalProperties": false,
+        "required": ["argument"]
+      }
+    },
+    {
+      "code": "invalid_params",
+      "exit": 3,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "fix_request",
+      "meaning": "The parameters break the operation's schema or rules.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "reason": {"enum": ["id_present", "id_changed", "edit_not_found", "edit_not_unique", "versions_not_ascending", "folder_missing", "not_a_folder", "root_overlaps", "not_a_flow", "service_only"]},
+          "unknown_checks": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+          "unknown_sections": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "code": "invalid_cursor",
+      "exit": 3,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "restart_listing",
+      "meaning": "The cursor is unknown, expired or used with other parameters.",
+      "details": {"type": "object", "properties": {}, "additionalProperties": false}
+    },
+    {
+      "code": "too_large",
+      "exit": 3,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "fix_request",
+      "meaning": "A value exceeds a size limit.",
+      "details": {
+        "type": "object",
+        "properties": {"limit": {"type": "integer", "minimum": 1}, "unit": {"enum": ["bytes", "items"]}},
+        "additionalProperties": false,
+        "required": ["limit", "unit"]
+      }
+    },
+    {
+      "code": "request_id_conflict",
+      "exit": 5,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "use_new_request_id",
+      "meaning": "The request ID was used with a different payload.",
+      "details": {
+        "type": "object",
+        "properties": {"op": {"type": "string"}},
+        "additionalProperties": false,
+        "required": ["op"]
+      }
+    },
+    {
+      "code": "missing_input",
+      "exit": 3,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "supply_inputs",
+      "meaning": "Required inputs have no value and no default.",
+      "details": {
+        "type": "object",
+        "properties": {"missing": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}},
+        "additionalProperties": false,
+        "required": ["missing"]
+      }
+    },
+    {
+      "code": "unknown_input",
+      "exit": 3,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "supply_inputs",
+      "meaning": "Inputs name undeclared parameters.",
+      "details": {
+        "type": "object",
+        "properties": {"unknown": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}},
+        "additionalProperties": false,
+        "required": ["unknown"]
+      }
+    },
+    {
+      "code": "invalid_input",
+      "exit": 3,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "supply_inputs",
+      "meaning": "An input breaks its declaration; the value is never echoed.",
+      "details": {
+        "type": "object",
+        "properties": {"constraint": {"type": "string", "minLength": 1}},
+        "additionalProperties": false,
+        "required": ["constraint"]
+      }
+    },
+    {
+      "code": "sensitive_input_in_argv",
+      "exit": 3,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["cli"],
+      "next_step": "supply_inputs",
+      "meaning": "A sensitive parameter was given in the process argument list.",
+      "details": {
+        "type": "object",
+        "properties": {"names": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}},
+        "additionalProperties": false,
+        "required": ["names"]
+      }
+    },
+    {
+      "code": "invocation_too_large",
+      "exit": 3,
+      "retryable": false,
+      "consumes_request_id": true,
+      "surface": ["protocol"],
+      "next_step": "fix_request",
+      "meaning": "The prepared arguments and environment exceed their size limit.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "limit": {"type": "integer", "minimum": 1},
+          "size": {"type": "integer", "minimum": 1},
+          "run_id": {"type": "string", "pattern": "^run_[0-9a-hjkmnp-tv-z]{26}$"},
+          "verification_id": {"type": "string", "pattern": "^ver_[0-9a-hjkmnp-tv-z]{26}$"}
+        },
+        "additionalProperties": false,
+        "required": ["limit", "size"]
+      }
+    },
+    {
+      "code": "internal_error",
+      "exit": 1,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol", "cli"],
+      "next_step": "run_doctor",
+      "meaning": "A defect.",
+      "details": {
+        "type": "object",
+        "properties": {"incident": {"type": "string", "minLength": 1}},
+        "additionalProperties": false,
+        "required": ["incident"]
+      }
+    },
+    {
+      "code": "interrupted",
+      "exit": 130,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["cli"],
+      "next_step": "none",
+      "meaning": "The person interrupted the CLI while it waited.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "cancel_requested": {"type": "boolean"},
+          "run_id": {"oneOf": [{"type": "string", "pattern": "^run_[0-9a-hjkmnp-tv-z]{26}$"}, {"type": "null"}]}
+        },
+        "additionalProperties": false,
+        "required": ["cancel_requested", "run_id"]
+      }
+    },
+    {
+      "code": "command_not_found",
+      "exit": 4,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "none",
+      "meaning": "No command matches the reference.",
+      "details": {
+        "type": "object",
+        "properties": {"reference": {"type": "string"}},
+        "additionalProperties": false,
+        "required": ["reference"]
+      }
+    },
+    {
+      "code": "ambiguous_command",
+      "exit": 5,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "refresh",
+      "meaning": "A bare name matches commands in several roots.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "candidates": {
+            "type": "array",
+            "minItems": 2,
+            "items": {
+              "type": "object",
+              "required": ["id", "root", "name"],
+              "properties": {"id": {"type": "string"}, "root": {"type": "string"}, "name": {"type": "string"}},
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": ["candidates"]
+      }
+    },
+    {
+      "code": "identity_conflict",
+      "exit": 5,
+      "retryable": false,
+      "consumes_request_id": true,
+      "surface": ["protocol"],
+      "next_step": "fix_file",
+      "meaning": "Two files share the command's ID.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "array",
+            "minItems": 2,
+            "items": {
+              "type": "object",
+              "required": ["root", "path"],
+              "properties": {"root": {"type": "string"}, "path": {"type": "string"}},
+              "additionalProperties": false
+            }
+          },
+          "run_id": {"type": "string", "pattern": "^run_[0-9a-hjkmnp-tv-z]{26}$"},
+          "verification_id": {"type": "string", "pattern": "^ver_[0-9a-hjkmnp-tv-z]{26}$"}
+        },
+        "additionalProperties": false,
+        "required": ["sources"]
+      }
+    },
+    {
+      "code": "command_invalid",
+      "exit": 9,
+      "retryable": false,
+      "consumes_request_id": true,
+      "surface": ["protocol"],
+      "next_step": "fix_file",
+      "meaning": "The command's current source fails validation.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "run_id": {"type": "string", "pattern": "^run_[0-9a-hjkmnp-tv-z]{26}$"},
+          "verification_id": {"type": "string", "pattern": "^ver_[0-9a-hjkmnp-tv-z]{26}$"}
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "code": "unsupported_format_version",
+      "exit": 9,
+      "retryable": false,
+      "consumes_request_id": true,
+      "surface": ["protocol"],
+      "next_step": "fix_file",
+      "meaning": "The file declares a format version this runtime doesn't run, or it is a version 2 command the operation doesn't take.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "version": {"type": "integer"},
+          "run_id": {"type": "string", "pattern": "^run_[0-9a-hjkmnp-tv-z]{26}$"},
+          "verification_id": {"type": "string", "pattern": "^ver_[0-9a-hjkmnp-tv-z]{26}$"}
+        },
+        "additionalProperties": false,
+        "required": ["version"]
+      }
+    },
+    {
+      "code": "command_unavailable",
+      "exit": 12,
+      "retryable": true,
+      "consumes_request_id": true,
+      "surface": ["protocol"],
+      "next_step": "retry_later",
+      "meaning": "The command file can't be read now.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "reason": {"enum": ["missing", "offline", "full_disk_access", "placeholder"]},
+          "run_id": {"type": "string", "pattern": "^run_[0-9a-hjkmnp-tv-z]{26}$"},
+          "verification_id": {"type": "string", "pattern": "^ver_[0-9a-hjkmnp-tv-z]{26}$"}
+        },
+        "additionalProperties": false,
+        "required": ["reason"]
+      }
+    },
+    {
+      "code": "validation_failed",
+      "exit": 9,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "fix_file",
+      "meaning": "A managed write's content fails validation; nothing was written.",
+      "details": {"type": "object", "properties": {}, "additionalProperties": false}
+    },
+    {
+      "code": "already_exists",
+      "exit": 5,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "refresh",
+      "meaning": "A create, or a rename, found a file or command already there.",
+      "details": {
+        "type": "object",
+        "properties": {"revision": {"oneOf": [{"type": "string", "pattern": "^[!-~]{1,128}$"}, {"type": "null"}]}},
+        "additionalProperties": false,
+        "required": ["revision"]
+      }
+    },
+    {
+      "code": "revision_conflict",
+      "exit": 5,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "refresh",
+      "meaning": "The expected revision is stale; nothing was written.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "current_revision": {"oneOf": [{"type": "string", "pattern": "^[!-~]{1,128}$"}, {"type": "null"}]}
+        },
+        "additionalProperties": false,
+        "required": ["current_revision"]
+      }
+    },
+    {
+      "code": "path_outside_root",
+      "exit": 3,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "fix_request",
+      "meaning": "A path escapes its root through .., a symbolic link or a file identity change.",
+      "details": {"type": "object", "properties": {}, "additionalProperties": false}
+    },
+    {
+      "code": "root_not_writable",
+      "exit": 6,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "none",
+      "meaning": "The root isn't among the principal's writable roots.",
+      "details": {
+        "type": "object",
+        "properties": {"root": {"type": "string"}},
+        "additionalProperties": false,
+        "required": ["root"]
+      }
+    },
+    {
+      "code": "not_adoptable",
+      "exit": 5,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "none",
+      "meaning": "The catalogue entry can't be adopted.",
+      "details": {
+        "type": "object",
+        "properties": {"reason": {"enum": ["has_id", "invalid"]}},
+        "additionalProperties": false,
+        "required": ["reason"]
+      }
+    },
+    {
+      "code": "not_archivable",
+      "exit": 6,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "none",
+      "meaning": "Only the principal's own unapproved proposals can be archived here.",
+      "details": {
+        "type": "object",
+        "properties": {"reason": {"enum": ["approved", "not_owner"]}},
+        "additionalProperties": false,
+        "required": ["reason"]
+      }
+    },
+    {
+      "code": "stale_schema",
+      "exit": 5,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "refresh",
+      "meaning": "The parameter schema no longer matches the digest the caller expected.",
+      "details": {
+        "type": "object",
+        "properties": {"current_schema_digest": {"type": "string", "pattern": "^[!-~]{1,128}$"}},
+        "additionalProperties": false,
+        "required": ["current_schema_digest"]
+      }
+    },
+    {
+      "code": "run_not_found",
+      "exit": 4,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "none",
+      "meaning": "No run with that ID is visible to the principal.",
+      "details": {"type": "object", "properties": {}, "additionalProperties": false}
+    },
+    {
+      "code": "not_found",
+      "exit": 4,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "none",
+      "meaning": "Another resource isn't found or visible.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "resource": {
+            "enum": [
+              "admission", "archive", "artifact", "capability_grant", "client", "enrollment", "example", "export", "offer",
+              "problem", "profile", "repair_package", "request", "revision", "root", "schedule", "secret_slot",
+              "settings_change",
+              "state_file", "subscription", "verification", "waiting_step"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": ["resource"]
+      }
+    },
+    {
+      "code": "payload_expired",
+      "exit": 4,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "none",
+      "meaning": "Retention removed the payload; the metadata remains.",
+      "details": {
+        "type": "object",
+        "properties": {"payload": {"enum": ["output", "result", "artifact", "source", "repair_package"]}},
+        "additionalProperties": false,
+        "required": ["payload"]
+      }
+    },
+    {
+      "code": "not_approved",
+      "exit": 6,
+      "retryable": false,
+      "consumes_request_id": true,
+      "surface": ["protocol"],
+      "next_step": "review_command",
+      "meaning": "No current admission covers this executable digest and configuration, or a run without approval names a protected location its file does not fix (reason protected_location), or a command that needs no approval is requested by an agent host the person has not allowed to run commands without approval (reason client_not_allowed). A refusal for a protected location names it in location and named_by.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "enum": ["never_approved", "changed_since_approval", "needs_acknowledgment", "rejected", "revoked", "secret_not_granted", "child_changed", "not_unattended", "button_not_approved", "protected_location", "client_not_allowed"]
+          },
+          "profile": {"type": "string", "minLength": 1, "maxLength": 128},
+          "location": {"type": "string", "minLength": 1},
+          "named_by": {"enum": ["working_directory", "executable", "input"]},
+          "input": {"type": "string", "minLength": 1},
+          "run_id": {"type": "string", "pattern": "^run_[0-9a-hjkmnp-tv-z]{26}$"},
+          "verification_id": {"type": "string", "pattern": "^ver_[0-9a-hjkmnp-tv-z]{26}$"}
+        },
+        "additionalProperties": false,
+        "required": ["reason"],
+        "dependentRequired": {"location": ["named_by"], "named_by": ["location"]},
+        "allOf": [
+          {
+            "if": {"properties": {"reason": {"const": "needs_acknowledgment"}}},
+            "then": {"required": ["profile"]},
+            "else": {"not": {"required": ["profile"]}}
+          },
+          {
+            "if": {"properties": {"reason": {"const": "protected_location"}}},
+            "then": {"required": ["location"]}
+          },
+          {
+            "if": {"required": ["named_by"], "properties": {"named_by": {"const": "input"}}},
+            "then": {"required": ["input"]},
+            "else": {"not": {"required": ["input"]}}
+          }
+        ]
+      }
+    },
+    {
+      "code": "command_disabled",
+      "exit": 6,
+      "retryable": false,
+      "consumes_request_id": true,
+      "surface": ["protocol"],
+      "next_step": "review_command",
+      "meaning": "A person disabled the command, or its file sets enabled: false.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "by": {"enum": ["person", "file"]},
+          "run_id": {"type": "string", "pattern": "^run_[0-9a-hjkmnp-tv-z]{26}$"},
+          "verification_id": {"type": "string", "pattern": "^ver_[0-9a-hjkmnp-tv-z]{26}$"}
+        },
+        "additionalProperties": false,
+        "required": ["by"]
+      }
+    },
+    {
+      "code": "confirmation_declined",
+      "exit": 6,
+      "retryable": false,
+      "consumes_request_id": true,
+      "surface": ["protocol"],
+      "next_step": "none",
+      "meaning": "The person declined the confirmation.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "run_id": {"type": "string", "pattern": "^run_[0-9a-hjkmnp-tv-z]{26}$"},
+          "verification_id": {"type": "string", "pattern": "^ver_[0-9a-hjkmnp-tv-z]{26}$"}
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "code": "confirmation_expired",
+      "exit": 6,
+      "retryable": false,
+      "consumes_request_id": true,
+      "surface": ["protocol"],
+      "next_step": "none",
+      "meaning": "The confirmation expired or was invalidated before the person confirmed.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "run_id": {"type": "string", "pattern": "^run_[0-9a-hjkmnp-tv-z]{26}$"},
+          "verification_id": {"type": "string", "pattern": "^ver_[0-9a-hjkmnp-tv-z]{26}$"}
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "code": "integrity_lockdown",
+      "exit": 12,
+      "retryable": false,
+      "consumes_request_id": true,
+      "surface": ["protocol", "approval"],
+      "next_step": "resolve_lockdown",
+      "meaning": "Overcoil is in integrity lockdown; nothing dispatches, and only the app's recovery is served.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "cause": {"$ref": "urn:overcoil:spec:policy:record:1#/$defs/lockdown_cause"},
+          "run_id": {"type": "string", "pattern": "^run_[0-9a-hjkmnp-tv-z]{26}$"},
+          "verification_id": {"type": "string", "pattern": "^ver_[0-9a-hjkmnp-tv-z]{26}$"}
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "code": "already_running",
+      "exit": 13,
+      "retryable": true,
+      "consumes_request_id": true,
+      "surface": ["protocol"],
+      "next_step": "retry_later",
+      "meaning": "The command already has an active or pending run and doesn't allow overlap.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "active_run_id": {"oneOf": [{"type": "string", "pattern": "^run_[0-9a-hjkmnp-tv-z]{26}$"}, {"type": "null"}]},
+          "run_id": {"type": "string", "pattern": "^run_[0-9a-hjkmnp-tv-z]{26}$"},
+          "verification_id": {"type": "string", "pattern": "^ver_[0-9a-hjkmnp-tv-z]{26}$"}
+        },
+        "additionalProperties": false,
+        "required": ["active_run_id"]
+      }
+    },
+    {
+      "code": "queue_full",
+      "exit": 13,
+      "retryable": true,
+      "consumes_request_id": true,
+      "surface": ["protocol"],
+      "next_step": "retry_later",
+      "meaning": "The run queue is full.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "limit": {"type": "integer", "minimum": 1},
+          "run_id": {"type": "string", "pattern": "^run_[0-9a-hjkmnp-tv-z]{26}$"},
+          "verification_id": {"type": "string", "pattern": "^ver_[0-9a-hjkmnp-tv-z]{26}$"}
+        },
+        "additionalProperties": false,
+        "required": ["limit"]
+      }
+    },
+    {
+      "code": "executable_not_found",
+      "exit": 12,
+      "retryable": false,
+      "consumes_request_id": true,
+      "surface": ["protocol"],
+      "next_step": "install_executable",
+      "meaning": "The top-level executable doesn't resolve on the run's PATH.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "executable": {"type": "string", "minLength": 1},
+          "run_id": {"type": "string", "pattern": "^run_[0-9a-hjkmnp-tv-z]{26}$"},
+          "verification_id": {"type": "string", "pattern": "^ver_[0-9a-hjkmnp-tv-z]{26}$"}
+        },
+        "additionalProperties": false,
+        "required": ["executable"]
+      }
+    },
+    {
+      "code": "full_disk_access_missing",
+      "exit": 12,
+      "retryable": false,
+      "consumes_request_id": true,
+      "surface": ["protocol"],
+      "next_step": "grant_full_disk_access",
+      "meaning": "The invocation names a path in a protected location, and the runtime's check for the run did not find Full Disk Access.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "location": {"type": "string", "minLength": 1},
+          "named_by": {"enum": ["working_directory", "executable", "input"]},
+          "input": {"type": "string", "minLength": 1},
+          "run_id": {"type": "string", "pattern": "^run_[0-9a-hjkmnp-tv-z]{26}$"},
+          "verification_id": {"type": "string", "pattern": "^ver_[0-9a-hjkmnp-tv-z]{26}$"}
+        },
+        "additionalProperties": false,
+        "required": ["location", "named_by"],
+        "if": {"properties": {"named_by": {"const": "input"}}},
+        "then": {"required": ["input"]},
+        "else": {"not": {"required": ["input"]}}
+      }
+    },
+    {
+      "code": "volume_unavailable",
+      "exit": 12,
+      "retryable": false,
+      "consumes_request_id": true,
+      "surface": ["protocol"],
+      "next_step": "connect_volume",
+      "meaning": "The invocation names a path on a volume under /Volumes that isn't mounted, or whose top folder can't be read.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "reason": {"enum": ["volume_not_mounted", "volume_unreadable"]},
+          "named_by": {"enum": ["working_directory", "executable", "input"]},
+          "input": {"type": "string", "minLength": 1},
+          "run_id": {"type": "string", "pattern": "^run_[0-9a-hjkmnp-tv-z]{26}$"},
+          "verification_id": {"type": "string", "pattern": "^ver_[0-9a-hjkmnp-tv-z]{26}$"}
+        },
+        "additionalProperties": false,
+        "required": ["reason", "named_by"],
+        "if": {"properties": {"named_by": {"const": "input"}}},
+        "then": {"required": ["input"]},
+        "else": {"not": {"required": ["input"]}}
+      }
+    },
+    {
+      "code": "secret_unavailable",
+      "exit": 12,
+      "retryable": true,
+      "consumes_request_id": true,
+      "surface": ["protocol"],
+      "next_step": "unlock_keychain",
+      "meaning": "A granted secret can't be resolved, or the keychain refused a slot's value the person set; the slot is named, never its value.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "reason": {"enum": ["keychain_locked", "keychain_missing", "slot_missing"]},
+          "slot": {"type": "string", "minLength": 1},
+          "run_id": {"type": "string", "pattern": "^run_[0-9a-hjkmnp-tv-z]{26}$"},
+          "verification_id": {"type": "string", "pattern": "^ver_[0-9a-hjkmnp-tv-z]{26}$"}
+        },
+        "additionalProperties": false,
+        "required": ["reason", "slot"]
+      }
+    },
+    {
+      "code": "app_unavailable",
+      "exit": 12,
+      "retryable": true,
+      "consumes_request_id": false,
+      "surface": ["protocol"],
+      "next_step": "open_app",
+      "meaning": "The runtime couldn't open the app.",
+      "details": {"type": "object", "properties": {}, "additionalProperties": false}
+    },
+    {
+      "code": "settings_file_unwritable",
+      "exit": 12,
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["approval"],
+      "next_step": "none",
+      "meaning": "The runtime can't change a line of the settings file, so it left the file as it was (spec/policy/decisions.md, settings.set).",
+      "details": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "description": "unreadable: the file isn't a regular file owned by the account, can't be read, or is, or with the line would be, larger than the settings file's size limit. not_yaml: it isn't YAML in the format's subset. not_a_mapping: its top level, or the member's parent, holds something other than a mapping. write_failed: writing the changed file failed.",
+            "enum": ["unreadable", "not_yaml", "not_a_mapping", "write_failed"]
+          }
+        },
+        "additionalProperties": false,
+        "required": ["reason"]
+      }
+    }
+  ]
+}

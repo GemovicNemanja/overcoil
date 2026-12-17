@@ -1,0 +1,503 @@
+{
+  "description": "Which runs a flow relates to a principal reads and stops (operations.md, whose run it is). run is one of observation.json's, or own_flow_step and own_flow_detached (a step run or a detached run of a flow the principal requested), scheduled_flow_step and scheduled_flow_detached (of a flow a schedule requested), other_flow_step (of a flow another principal requested) or taken_offer (a run the app took from an offer of a flow the principal requested). Each is read as observation.json reads its origin, and run.steps as run.status.",
+  "cases": [
+    {
+      "name": "own-flow-step",
+      "covers": "a step run of a flow the principal requested is its own",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write"
+          ],
+          "run": "own_flow_step",
+          "operation": "run.status"
+        }
+      },
+      "expected": {
+        "served": true,
+        "code": null,
+        "capability": null,
+        "output_events": null
+      }
+    },
+    {
+      "name": "own-flow-detached",
+      "covers": "a detached run of a flow the principal requested is its own",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write"
+          ],
+          "run": "own_flow_detached",
+          "operation": "run.status"
+        }
+      },
+      "expected": {
+        "served": true,
+        "code": null,
+        "capability": null,
+        "output_events": null
+      }
+    },
+    {
+      "name": "own-flow-step-output",
+      "covers": "the principal reads its own flow's step output, as it reads its own run's",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write",
+            "runs.observe_scheduled"
+          ],
+          "run": "own_flow_step",
+          "operation": "run.watch",
+          "include_output": true
+        }
+      },
+      "expected": {
+        "served": true,
+        "code": null,
+        "capability": null,
+        "output_events": true
+      }
+    },
+    {
+      "name": "own-flow-step-cancel",
+      "covers": "runs.cancel_own stops a step of the principal's own flow",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write"
+          ],
+          "run": "own_flow_step",
+          "operation": "run.cancel"
+        }
+      },
+      "expected": {
+        "served": true,
+        "code": null,
+        "capability": null,
+        "output_events": null
+      }
+    },
+    {
+      "name": "scheduled-flow-step-without-the-grant",
+      "covers": "without the grant a scheduled flow's step run is unknown",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write"
+          ],
+          "run": "scheduled_flow_step",
+          "operation": "run.status"
+        }
+      },
+      "expected": {
+        "served": false,
+        "code": "run_not_found",
+        "capability": null,
+        "output_events": null
+      }
+    },
+    {
+      "name": "scheduled-flow-step-with-the-grant",
+      "covers": "the grant reads a scheduled flow's step run's record",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write",
+            "runs.observe_scheduled"
+          ],
+          "run": "scheduled_flow_step",
+          "operation": "run.status"
+        }
+      },
+      "expected": {
+        "served": true,
+        "code": null,
+        "capability": null,
+        "output_events": null
+      }
+    },
+    {
+      "name": "scheduled-flow-step-result",
+      "covers": "the grant reads a scheduled flow's step run's result",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write",
+            "runs.observe_scheduled"
+          ],
+          "run": "scheduled_flow_step",
+          "operation": "result.get"
+        }
+      },
+      "expected": {
+        "served": true,
+        "code": null,
+        "capability": null,
+        "output_events": null
+      }
+    },
+    {
+      "name": "scheduled-flow-detached-result",
+      "covers": "the grant reads a scheduled flow's detached run's result",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write",
+            "runs.observe_scheduled"
+          ],
+          "run": "scheduled_flow_detached",
+          "operation": "result.get"
+        }
+      },
+      "expected": {
+        "served": true,
+        "code": null,
+        "capability": null,
+        "output_events": null
+      }
+    },
+    {
+      "name": "scheduled-flow-step-watch",
+      "covers": "a scheduled flow's step run is followed with no output",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write",
+            "runs.observe_scheduled"
+          ],
+          "run": "scheduled_flow_step",
+          "operation": "run.watch",
+          "include_output": true
+        }
+      },
+      "expected": {
+        "served": true,
+        "code": null,
+        "capability": null,
+        "output_events": false
+      }
+    },
+    {
+      "name": "scheduled-flow-step-output-denied",
+      "covers": "a scheduled flow's step output needs runs.observe_all",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write",
+            "runs.observe_scheduled"
+          ],
+          "run": "scheduled_flow_step",
+          "operation": "run.output"
+        }
+      },
+      "expected": {
+        "served": false,
+        "code": "capability_denied",
+        "capability": "runs.observe_all",
+        "output_events": null
+      }
+    },
+    {
+      "name": "scheduled-flow-step-artifacts-denied",
+      "covers": "a scheduled flow's step files need runs.observe_all",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write",
+            "runs.observe_scheduled"
+          ],
+          "run": "scheduled_flow_step",
+          "operation": "artifact.list"
+        }
+      },
+      "expected": {
+        "served": false,
+        "code": "capability_denied",
+        "capability": "runs.observe_all",
+        "output_events": null
+      }
+    },
+    {
+      "name": "scheduled-flow-step-cancel-denied",
+      "covers": "the grant never stops a scheduled flow's step",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write",
+            "runs.observe_scheduled"
+          ],
+          "run": "scheduled_flow_step",
+          "operation": "run.cancel"
+        }
+      },
+      "expected": {
+        "served": false,
+        "code": "capability_denied",
+        "capability": "runs.cancel_all",
+        "output_events": null
+      }
+    },
+    {
+      "name": "scheduled-flow-steps",
+      "covers": "the grant lists a scheduled flow's steps, as it reads the flow's record",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write",
+            "runs.observe_scheduled"
+          ],
+          "run": "scheduled",
+          "operation": "run.steps"
+        }
+      },
+      "expected": {
+        "served": true,
+        "code": null,
+        "capability": null,
+        "output_events": null
+      }
+    },
+    {
+      "name": "own-flow-steps",
+      "covers": "the principal lists its own flow's steps",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write"
+          ],
+          "run": "own",
+          "operation": "run.steps"
+        }
+      },
+      "expected": {
+        "served": true,
+        "code": null,
+        "capability": null,
+        "output_events": null
+      }
+    },
+    {
+      "name": "scheduled-flow-step-output-with-observe-all",
+      "covers": "runs.observe_all reads a scheduled flow's step output",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_all",
+            "repair.build",
+            "repair.read_shared",
+            "repair.read_own",
+            "app.open",
+            "diagnostics.read",
+            "diagnostics.probe",
+            "exports.write",
+            "runs.observe_all"
+          ],
+          "run": "scheduled_flow_step",
+          "operation": "run.output"
+        }
+      },
+      "expected": {
+        "served": true,
+        "code": null,
+        "capability": null,
+        "output_events": null
+      }
+    },
+    {
+      "name": "other-flow-step",
+      "covers": "a step run of another principal's flow stays unknown with the grant",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write",
+            "runs.observe_scheduled"
+          ],
+          "run": "other_flow_step",
+          "operation": "run.status"
+        }
+      },
+      "expected": {
+        "served": false,
+        "code": "run_not_found",
+        "capability": null,
+        "output_events": null
+      }
+    },
+    {
+      "name": "taken-from-own-flows-offer",
+      "covers": "a run taken from an offer is the app's, whoever requested the flow",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write",
+            "runs.observe_scheduled"
+          ],
+          "run": "taken_offer",
+          "operation": "run.status"
+        }
+      },
+      "expected": {
+        "served": false,
+        "code": "run_not_found",
+        "capability": null,
+        "output_events": null
+      }
+    },
+    {
+      "name": "history-of-flows-with-the-grant",
+      "covers": "history.list lists flows' runs and detached runs by their origin, and never a step run that isn't detached",
+      "input": {
+        "json": {
+          "capabilities": [
+            "catalogue.read",
+            "proposals.write",
+            "runs.request",
+            "runs.observe_own",
+            "runs.cancel_own",
+            "repair.read_shared",
+            "diagnostics.read",
+            "exports.write",
+            "runs.observe_scheduled"
+          ],
+          "operation": "history.list",
+          "runs": [
+            "own",
+            "own_flow_step",
+            "own_flow_detached",
+            "scheduled_flow_step",
+            "scheduled_flow_detached",
+            "other_flow_step",
+            "taken_offer"
+          ],
+          "occurrences": true
+        }
+      },
+      "expected": {
+        "listed": [
+          "own",
+          "own_flow_detached",
+          "scheduled_flow_detached",
+          "schedule_occurrence"
+        ]
+      }
+    }
+  ]
+}

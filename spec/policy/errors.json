@@ -1,0 +1,170 @@
+{
+  "policy_record": 1,
+  "codes": [
+    {
+      "code": "presence_required",
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["approval"],
+      "next_step": "none",
+      "meaning": "The decision needs a human-presence assertion, and none that binds this decision was supplied.",
+      "details": {
+        "type": "object",
+        "required": ["reason"],
+        "properties": {
+          "reason": {
+            "enum": ["missing", "unknown_challenge", "expired", "used", "decision_mismatch", "password_not_allowed"]
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "code": "not_in_lockdown",
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["approval"],
+      "next_step": "none",
+      "meaning": "Overcoil is not in integrity lockdown, so there is nothing to recover from.",
+      "details": {
+        "type": "object",
+        "additionalProperties": false
+      }
+    },
+    {
+      "code": "setup_done",
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["approval"],
+      "next_step": "none",
+      "meaning": "A folder is registered, so first-run setup is over and its one decision is no longer served (decisions.md, decision.setup). Nothing was appended.",
+      "details": {
+        "type": "object",
+        "additionalProperties": false
+      }
+    },
+    {
+      "code": "examples_failing",
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["approval"],
+      "next_step": "none",
+      "meaning": "The command's saved examples failed on the executable digest being approved, and the decision carries no override.",
+      "details": {
+        "type": "object",
+        "required": ["examples_revision", "verification_id"],
+        "properties": {
+          "examples_revision": { "type": "string", "pattern": "^[!-~]{1,128}$" },
+          "verification_id": { "type": "string", "pattern": "^ver_[0-9a-hjkmnp-tv-z]{26}$" }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "code": "readmission_refused",
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["approval"],
+      "next_step": "none",
+      "meaning": "A re-approval of several commands after a re-trust names a command with no prior approval, or one whose admission doesn't repeat its prior approval; nothing was appended. The person reviews that command on its own.",
+      "details": {
+        "type": "object",
+        "required": ["command_id", "reason"],
+        "properties": {
+          "command_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "reason": { "enum": ["no_prior_approval", "differs_from_prior_approval"] }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "code": "step_grant_exceeds_child",
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["approval"],
+      "next_step": "none",
+      "meaning": "A flow's step grant isn't the one the runtime derives from the step's child, or the derived one would let the child run more freely than the child's own policy in force; nothing was appended. reason names the first member that differs or the first rule of flows.md that fails.",
+      "details": {
+        "type": "object",
+        "required": ["step", "command_id", "reason"],
+        "properties": {
+          "step": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+          "command_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "reason": { "enum": ["policy", "scope", "target"] }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "code": "reacknowledgment_refused",
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["approval"],
+      "next_step": "none",
+      "meaning": "A decision re-acknowledges a flow that the new generation of a command it pins, a child or a flow the decision re-acknowledges, can't carry without the flow's own review; nothing was appended. reason names the first condition of flows.md that fails, and fact the first trust-relevant fact that changed.",
+      "details": {
+        "type": "object",
+        "required": ["command_id", "reason"],
+        "properties": {
+          "command_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "reason": {
+            "enum": ["not_a_dependent", "flow_needs_review", "trust_relevant_change", "step_grants_changed", "unattended_changed"]
+          },
+          "fact": {
+            "enum": ["risk", "effects", "exclusive", "profiles", "secret_grants", "check_findings", "run_block"]
+          }
+        },
+        "additionalProperties": false,
+        "if": { "properties": { "reason": { "const": "trust_relevant_change" } } },
+        "then": { "required": ["fact"] },
+        "else": { "not": { "required": ["fact"] } }
+      }
+    },
+    {
+      "code": "offer_closed",
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["approval"],
+      "next_step": "none",
+      "meaning": "The offer is no longer open: it was taken or dismissed, its lifetime passed, or its child changed (flows.md, offers). Nothing was requested.",
+      "details": {
+        "type": "object",
+        "required": ["state"],
+        "properties": {
+          "state": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/closed_offer_state" }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "code": "secret_import_failed",
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["approval"],
+      "next_step": "none",
+      "meaning": "No entry of a secret import gave a value to save, so nothing was saved and the request still waits (decisions.md, decision.secret_import). Each failure names its entry and the message says why the first gave none, never with anything the file holds.",
+      "details": {
+        "type": "object",
+        "required": ["failures"],
+        "properties": {
+          "failures": {
+            "description": "Every entry, in entry order: none gave a value.",
+            "type": "array",
+            "minItems": 1,
+            "items": { "$ref": "urn:overcoil:spec:policy:decisions:1#/$defs/secret_import_failure" }
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  ]
+}

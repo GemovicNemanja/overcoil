@@ -1,0 +1,300 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:overcoil:spec:scheduling:schedule:1",
+  "title": "Overcoil schedule, version 1",
+  "description": "A schedule proposal, the schedule object the runtime holds, and the record of one settled occurrence or of one group of skipped occurrences.",
+  "$defs": {
+    "schedule_id": {
+      "type": "string",
+      "pattern": "^sch_[0-9a-hjkmnp-tv-z]{26}$"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "instant": {
+      "description": "A UTC instant on a whole second.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z$"
+    },
+    "local_date_time": {
+      "description": "A local date and time with no offset, resolved in the schedule's time zone.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$"
+    },
+    "clock_time": {
+      "description": "A local time of day, to the minute.",
+      "type": "string",
+      "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+    },
+    "time_zone": {
+      "description": "An IANA time zone identifier that the runtime's tz database knows.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)*$"
+    },
+    "weekday": {
+      "enum": ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+    },
+    "times": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 24,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/clock_time" }
+    },
+    "duration_seconds": {
+      "description": "A duration longer than the grace period, at most 366 days.",
+      "type": "integer",
+      "exclusiveMinimum": 60,
+      "maximum": 31622400
+    },
+    "timing": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind", "local", "time_zone"],
+          "properties": {
+            "kind": { "const": "once" },
+            "local": { "$ref": "#/$defs/local_date_time" },
+            "time_zone": { "$ref": "#/$defs/time_zone" }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["kind", "anchor", "every_seconds"],
+          "properties": {
+            "kind": { "const": "interval" },
+            "anchor": { "$ref": "#/$defs/instant" },
+            "every_seconds": { "$ref": "#/$defs/duration_seconds" }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["kind", "times", "time_zone"],
+          "properties": {
+            "kind": { "const": "daily" },
+            "times": { "$ref": "#/$defs/times" },
+            "time_zone": { "$ref": "#/$defs/time_zone" }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["kind", "days", "times", "time_zone"],
+          "properties": {
+            "kind": { "const": "weekly" },
+            "days": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 7,
+              "uniqueItems": true,
+              "items": { "$ref": "#/$defs/weekday" }
+            },
+            "times": { "$ref": "#/$defs/times" },
+            "time_zone": { "$ref": "#/$defs/time_zone" }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "missed": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["policy"],
+          "properties": { "policy": { "const": "skip" } },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["policy", "max_lateness_seconds"],
+          "properties": {
+            "policy": { "const": "run_latest" },
+            "max_lateness_seconds": { "$ref": "#/$defs/duration_seconds" }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "overlap": {
+      "description": "What an occurrence does while a run of the command is still ahead of it (occurrences.md, overlap): block is claimed and refused at its boundary, which raises an attention item; skip_quietly is skipped, recorded and raises none.",
+      "enum": ["block", "skip_quietly"]
+    },
+    "saved_value": {
+      "description": "A saved input, a json parameter's value included. Sensitive parameters have no saved form, so a commitment never appears here.",
+      "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/value"
+    },
+    "saved_inputs": {
+      "type": "object",
+      "propertyNames": { "$ref": "urn:overcoil:spec:policy:invocation:1#/$defs/param_name" },
+      "additionalProperties": { "$ref": "#/$defs/saved_value" }
+    },
+    "proposal": {
+      "description": "What a proposer states. The runtime supplies everything else in the schedule object.",
+      "type": "object",
+      "required": ["overcoil_schedule", "timing", "inputs"],
+      "properties": {
+        "overcoil_schedule": { "const": 1 },
+        "timing": { "$ref": "#/$defs/timing" },
+        "inputs": { "$ref": "#/$defs/saved_inputs" },
+        "missed": { "$ref": "#/$defs/missed", "default": { "policy": "skip" } },
+        "overlap": { "$ref": "#/$defs/overlap", "default": "block" }
+      },
+      "additionalProperties": false
+    },
+    "state": {
+      "enum": ["enabled", "paused", "needs_review"]
+    },
+    "schedule": {
+      "description": "The schedule object the runtime holds and schedule.show carries.",
+      "type": "object",
+      "required": [
+        "overcoil_schedule",
+        "schedule_id",
+        "command_id",
+        "revision",
+        "state",
+        "cause",
+        "generation",
+        "timing",
+        "inputs",
+        "missed"
+      ],
+      "properties": {
+        "overcoil_schedule": { "const": 1 },
+        "schedule_id": { "$ref": "#/$defs/schedule_id" },
+        "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
+        "revision": { "$ref": "#/$defs/revision" },
+        "state": { "$ref": "#/$defs/state" },
+        "cause": {
+          "description": "Why the schedule is in its state, from states.json; null for enabled.",
+          "type": ["string", "null"],
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "generation": {
+          "description": "The admission generation the current enablement names; null until first enabled.",
+          "oneOf": [
+            { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/generation" },
+            { "type": "null" }
+          ]
+        },
+        "timing": { "$ref": "#/$defs/timing" },
+        "inputs": { "$ref": "#/$defs/saved_inputs" },
+        "missed": { "$ref": "#/$defs/missed" },
+        "overlap": {
+          "description": "Absent reads as block, the value a schedule has unless its proposal or an edit chose skip_quietly.",
+          "$ref": "#/$defs/overlap",
+          "default": "block"
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": { "properties": { "state": { "const": "enabled" } } },
+          "then": { "properties": { "cause": { "type": "null" } } },
+          "else": { "properties": { "cause": { "type": "string" } } }
+        }
+      ]
+    },
+    "outcome": {
+      "enum": ["dispatched", "skipped", "blocked"]
+    },
+    "step_forecast": {
+      "description": "What one step of a flow does when the flow's schedule requests it (schedules.md, flows): runs with nobody there, is offered, is skipped, waits for a person, or is blocked for the reason the unattended verdict names.",
+      "type": "object",
+      "required": ["step", "forecast", "reason"],
+      "properties": {
+        "step": { "$ref": "urn:overcoil:spec:format:flow:2#/$defs/step_id" },
+        "forecast": { "enum": ["unattended", "offered", "skipped", "waits", "blocked"] },
+        "reason": {
+          "description": "For blocked, the unattended verdict's reason for the step; null otherwise.",
+          "oneOf": [
+            { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/unattended_reason/properties/reason" },
+            { "type": "null" }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "occurrence": {
+      "description": "One settled occurrence, or one group of consecutive skipped occurrences of the same revision with the same reason and cause.",
+      "type": "object",
+      "required": [
+        "schedule_id",
+        "revision",
+        "due_at",
+        "through_at",
+        "count",
+        "outcome",
+        "reason",
+        "cause",
+        "run_id"
+      ],
+      "properties": {
+        "schedule_id": { "$ref": "#/$defs/schedule_id" },
+        "revision": { "$ref": "#/$defs/revision" },
+        "due_at": {
+          "description": "The due instant, or the first due instant of a group.",
+          "$ref": "#/$defs/instant"
+        },
+        "through_at": {
+          "description": "The last due instant of a group; null for a single occurrence.",
+          "oneOf": [{ "$ref": "#/$defs/instant" }, { "type": "null" }]
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "outcome": { "$ref": "#/$defs/outcome" },
+        "reason": {
+          "description": "A reason from reasons.json, or the run's rejection code; null when dispatched.",
+          "type": ["string", "null"],
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "cause": {
+          "description": "A cause the reason lists in reasons.json; null when the reason has none.",
+          "type": ["string", "null"],
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "run_id": {
+          "description": "The run the claim created; null when the occurrence never had one.",
+          "oneOf": [
+            { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/run_id" },
+            { "type": "null" }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": { "properties": { "count": { "const": 1 } } },
+          "then": { "properties": { "through_at": { "type": "null" } } },
+          "else": {
+            "properties": { "through_at": { "type": "string" }, "outcome": { "const": "skipped" } }
+          }
+        },
+        {
+          "if": { "properties": { "outcome": { "const": "dispatched" } } },
+          "then": {
+            "properties": {
+              "reason": { "type": "null" },
+              "cause": { "type": "null" },
+              "run_id": { "type": "string" }
+            }
+          },
+          "else": { "properties": { "reason": { "type": "string" } } }
+        },
+        {
+          "if": { "properties": { "outcome": { "const": "skipped" } } },
+          "then": { "properties": { "run_id": { "type": "null" } } }
+        }
+      ]
+    }
+  }
+}

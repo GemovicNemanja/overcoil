@@ -1,0 +1,60 @@
+[package]
+name = "overcoil-app"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The trusted backend without a window: lists proposals and approves one over the approval
+# channel. Its code compiles only under debug_assertions; a release build of this target is a
+# stub that refuses to run.
+[[bin]]
+name = "overcoil-approve"
+path = "src/bin/overcoil-approve.rs"
+
+# The bindings generator for the native shells. It compiles only with the `bindgen` feature, so
+# the workspace's builds and tests never carry the generator's dependencies; the shell's build
+# runs it against the static library the crate was built into (decision 0007).
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+# The generator's command line and its cargo-metadata lookup of this crate's uniffi.toml.
+bindgen = ["uniffi/cli", "uniffi/cargo-metadata"]
+
+[dependencies]
+# The command file's frontmatter shapes travel through the protocol, and the review screen splits
+# a served source file into its documentation and its Run block with the format's own parser.
+overcoil-format.workspace = true
+overcoil-protocol.workspace = true
+# The documentation and the command's prose are CommonMark, read with the parser the format crate
+# already uses. Only the parser: no HTML rendering ever reaches a shell.
+pulldown-cmark.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# The session proof is HMAC-SHA256 under the credential's key.
+sha2.workspace = true
+# The view models, the actions, the document model and the shell object carry the derives that
+# make them the bindings the native shells are generated from.
+uniffi.workspace = true
+
+# The audit-token identity the runtime verifies, the LocalAuthentication dialog, the process's
+# user and the runtime helper's login item come from the macOS adapter; none of it is compiled
+# elsewhere.
+[target.'cfg(target_os = "macos")'.dependencies]
+overcoil-platform-macos = { workspace = true, features = ["background", "handlers"] }
+
+[dev-dependencies]
+overcoil-fixtures.workspace = true
+
+[lints]
+workspace = true
+
+# Named after the crate rather than its tests/it directory: every crate's executable would
+# otherwise be called `it`, and a tool that prunes target/ by executable name takes
+# same-named executables for older builds of one (ENGINEERING.md §6).
+[[test]]
+name = "app"
+path = "tests/it/main.rs"

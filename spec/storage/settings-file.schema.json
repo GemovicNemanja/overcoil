@@ -1,0 +1,1699 @@
+{
+  "$defs": {
+    "agent.login_path_seconds": {
+      "default": 5,
+      "description": "Seconds your login shell gets to print its PATH when Fix with looks for an agent.",
+      "maximum": 30,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "agent.open_in": {
+      "default": "terminal",
+      "description": "Where the agent opens: its program in a terminal, or its desktop app.",
+      "enum": [
+        "terminal",
+        "app"
+      ]
+    },
+    "agent.terminal": {
+      "default": "default",
+      "description": "The terminal the agent opens in: default, your default terminal found at each use, or a named one.",
+      "enum": [
+        "default",
+        "terminal",
+        "iterm",
+        "ghostty",
+        "kitty",
+        "warp"
+      ]
+    },
+    "agent.use": {
+      "description": "The agent Fix with and every other hand-off of a run go to: claude-code or codex. Absent, a hand-off asks.",
+      "enum": [
+        "claude-code",
+        "codex"
+      ]
+    },
+    "app.decision_window_opens_itself": {
+      "default": false,
+      "description": "Whether the decision window opens by itself when something new waits. With the menu bar icon hidden it always does.",
+      "type": "boolean"
+    },
+    "app.dock_icon": {
+      "default": false,
+      "description": "Whether Overcoil shows in the Dock and the app switcher while a window is open.",
+      "type": "boolean"
+    },
+    "app.fold_output_on_success": {
+      "default": true,
+      "description": "Whether a successful run’s output starts folded in its result.",
+      "type": "boolean"
+    },
+    "app.recent_runs": {
+      "default": 5,
+      "description": "How many ended runs the menu lists under Recent.",
+      "maximum": 20,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "app.remember_window_places": {
+      "default": false,
+      "description": "Whether a window opens where you last left it, instead of centred.",
+      "type": "boolean"
+    },
+    "app.result_tail_lines": {
+      "default": 3,
+      "description": "How many of a run’s last output lines its result shows above Show the whole log.",
+      "maximum": 50,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "app.running_runs": {
+      "default": 5,
+      "description": "How many running runs the menu lists before it says how many more there are.",
+      "maximum": 20,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "app.status_poll_seconds": {
+      "default": 2,
+      "description": "Seconds between the app’s reads of what waits and what runs, while the icon shows or a window is open.",
+      "maximum": 10,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "app.time_format": {
+      "default": "system",
+      "description": "How times are written: as the Mac writes them, or always 24-hour or 12-hour.",
+      "enum": [
+        "system",
+        "24h",
+        "12h"
+      ]
+    },
+    "app.touch_id_when_you_open_a_run": {
+      "default": true,
+      "description": "Whether opening a waiting run’s page yourself raises Touch ID at once. A window that opened by itself never raises it, and approvals and settings changes always wait for their button.",
+      "type": "boolean"
+    },
+    "appearance": {
+      "default": "system",
+      "description": "Whether Overcoil’s windows and menu follow the Mac’s light or dark appearance, or always draw one.",
+      "enum": [
+        "system",
+        "light",
+        "dark"
+      ]
+    },
+    "approval.button_add_needs_approval": {
+      "default": true,
+      "description": "Whether adding a button to an approved command needs that version’s Touch ID.",
+      "type": "boolean"
+    },
+    "approval.decline_blocks_runs_without_approval": {
+      "default": true,
+      "description": "Whether a version you declined is refused even where it would need no approval.",
+      "type": "boolean"
+    },
+    "approval.failing_examples_need_override": {
+      "default": true,
+      "description": "Whether approving a command whose saved examples fail needs you to say so explicitly.",
+      "type": "boolean"
+    },
+    "approval.needed_when.always": {
+      "default": false,
+      "description": "Whether every command needs your approval, even one that uses nothing Overcoil adds.",
+      "type": "boolean"
+    },
+    "approval.needed_when.button": {
+      "default": true,
+      "description": "Whether a command on a Raycast or Stream Deck button needs your approval of its version. A looser value reaches commands not yet written, and its Touch ID page says so.",
+      "type": "boolean"
+    },
+    "approval.needed_when.risk_confirm": {
+      "default": false,
+      "description": "Whether a command whose file says risk: confirm always needs your approval, as risk: destructive always does.",
+      "type": "boolean"
+    },
+    "approval.needed_when.secret": {
+      "default": true,
+      "description": "Whether a command that uses a saved secret needs your approval of its version. A looser value reaches commands not yet written, and its Touch ID page says so.",
+      "type": "boolean"
+    },
+    "approval.offer_unchanged_after_recovery": {
+      "default": true,
+      "description": "Whether, after a re-trust, unchanged commands are offered for approval together with one Touch ID.",
+      "type": "boolean"
+    },
+    "approval.reacknowledge_flows_with_child": {
+      "default": true,
+      "description": "Whether a child’s approval can re-acknowledge the flows that pin it when nothing that matters for trust changed. False sends each flow to its own review.",
+      "type": "boolean"
+    },
+    "authoring.dry_run": {
+      "default": true,
+      "description": "Whether an agent gives a new routine that changes files a dry_run parameter that is true unless a run says otherwise. Agents write this into each new command file, where its approval covers it; it never changes a file already written.",
+      "type": "boolean"
+    },
+    "authoring.examples_need_agreement": {
+      "default": true,
+      "description": "Whether an agent asks you before saving an example case for a command.",
+      "type": "boolean"
+    },
+    "authoring.max_lateness_seconds": {
+      "default": 43200,
+      "description": "How late a missed run may still start under run_latest. Agents write this into each new command file, where its approval covers it; it never changes a file already written.",
+      "maximum": 31622400,
+      "minimum": 61,
+      "type": "integer"
+    },
+    "authoring.missed": {
+      "default": "run_latest",
+      "description": "What a new schedule does with a time it missed while the Mac slept or was off: run_latest runs the latest one late, skip records it. Agents write this into each new command file, where its approval covers it; it never changes a file already written.",
+      "enum": [
+        "skip",
+        "run_latest"
+      ]
+    },
+    "authoring.offer_seconds": {
+      "default": 86400,
+      "description": "How long an offer a new flow step makes stays open, written as offer_seconds. Agents write this into each new command file, where its approval covers it; it never changes a file already written.",
+      "maximum": 604800,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "authoring.overlap": {
+      "default": "block",
+      "description": "What a new schedule does when its previous run is still going: block records it and tells you, skip_quietly only records it. Agents write this into each new command file, where its approval covers it; it never changes a file already written.",
+      "enum": [
+        "block",
+        "skip_quietly"
+      ]
+    },
+    "authoring.time_zone": {
+      "$comment": "At most 64 bytes in UTF-8.",
+      "default": "system",
+      "description": "The time_zone an agent writes into a new schedule: system, the Mac’s zone when the file is written, or a zone name. Agents write this into each new command file, where its approval covers it; it never changes a file already written.",
+      "maxLength": 64,
+      "type": "string"
+    },
+    "authoring.timeout_seconds": {
+      "default": 60,
+      "description": "The timeout_seconds an agent writes into a new command. Agents write this into each new command file, where its approval covers it; it never changes a file already written.",
+      "maximum": 3600,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "auto_update": {
+      "default": true,
+      "description": "Whether Overcoil keeps itself up to date. Every day at 3:00 it looks for a newer release of github.com/GemovicNemanja/overcoil whose tag its publisher’s key signed, downloads it, checks that it is signed and notarized as this copy is, and installs it once nothing is running. Turning it on lets each new release install itself.",
+      "type": "boolean"
+    },
+    "capabilities": {
+      "description": "What the client may do. Removing a capability granted on its own withdraws it, and adding one a client may ask for grants it, each once you approve it with Touch ID; what connecting granted changes only by connecting again.",
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 32,
+      "type": "array"
+    },
+    "catalogue.also_skip": {
+      "default": [],
+      "description": "More folder names the catalogue doesn’t look in for commands, besides the built-in ones.",
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 64,
+      "type": "array"
+    },
+    "catalogue.debounce_ms": {
+      "default": 300,
+      "description": "Milliseconds of quiet after a file changes before the catalogue reads it.",
+      "maximum": 2000,
+      "minimum": 100,
+      "type": "integer"
+    },
+    "catalogue.max_depth": {
+      "default": 32,
+      "description": "How many folder levels deep the catalogue looks for commands.",
+      "maximum": 32,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "catalogue.max_files": {
+      "default": 10000,
+      "description": "How many command files a folder may hold before its scan stops and says so.",
+      "maximum": 10000,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "catalogue.skip_dependency_folders": {
+      "default": true,
+      "description": "Whether the catalogue skips dependency, build and version-control folders: node_modules, vendor, Pods, .git, target, dist and the like.",
+      "type": "boolean"
+    },
+    "cli.ctrl_c": {
+      "default": "cancel",
+      "description": "What the first Ctrl-C does to a run the command line waits for: cancel it, or stop waiting and leave it running.",
+      "enum": [
+        "cancel",
+        "detach"
+      ]
+    },
+    "cli.page_size": {
+      "default": 50,
+      "description": "How many rows a list shows when you don’t say.",
+      "maximum": 200,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "client_entry": {
+      "additionalProperties": false,
+      "description": "One entry of clients, named by the name the connections window shows.",
+      "properties": {
+        "approval": {
+          "additionalProperties": false,
+          "properties": {
+            "needed_when": {
+              "additionalProperties": false,
+              "properties": {
+                "always": {
+                  "$ref": "#/$defs/approval.needed_when.always"
+                },
+                "button": {
+                  "$ref": "#/$defs/approval.needed_when.button"
+                },
+                "risk_confirm": {
+                  "$ref": "#/$defs/approval.needed_when.risk_confirm"
+                },
+                "secret": {
+                  "$ref": "#/$defs/approval.needed_when.secret"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "capabilities": {
+          "$ref": "#/$defs/capabilities"
+        },
+        "confirmations": {
+          "additionalProperties": false,
+          "properties": {
+            "lifetime_seconds": {
+              "$ref": "#/$defs/confirmations.lifetime_seconds"
+            }
+          },
+          "type": "object"
+        },
+        "connected": {
+          "$ref": "#/$defs/connected"
+        },
+        "connections": {
+          "additionalProperties": false,
+          "properties": {
+            "agents_write_new_folders": {
+              "$ref": "#/$defs/connections.agents_write_new_folders"
+            },
+            "request_days": {
+              "$ref": "#/$defs/connections.request_days"
+            },
+            "requests_per_client": {
+              "$ref": "#/$defs/connections.requests_per_client"
+            }
+          },
+          "type": "object"
+        },
+        "notifications": {
+          "additionalProperties": false,
+          "properties": {
+            "when_a_run_finishes": {
+              "$ref": "#/$defs/notifications.when_a_run_finishes"
+            }
+          },
+          "type": "object"
+        },
+        "runs": {
+          "additionalProperties": false,
+          "properties": {
+            "at_the_same_time": {
+              "$ref": "#/$defs/runs.at_the_same_time"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "command_entry": {
+      "additionalProperties": false,
+      "description": "One entry of commands, named by the command's id.",
+      "properties": {
+        "agent": {
+          "additionalProperties": false,
+          "properties": {
+            "open_in": {
+              "$ref": "#/$defs/agent.open_in"
+            },
+            "use": {
+              "$ref": "#/$defs/agent.use"
+            }
+          },
+          "type": "object"
+        },
+        "approval": {
+          "additionalProperties": false,
+          "properties": {
+            "button_add_needs_approval": {
+              "$ref": "#/$defs/approval.button_add_needs_approval"
+            },
+            "decline_blocks_runs_without_approval": {
+              "$ref": "#/$defs/approval.decline_blocks_runs_without_approval"
+            },
+            "failing_examples_need_override": {
+              "$ref": "#/$defs/approval.failing_examples_need_override"
+            },
+            "reacknowledge_flows_with_child": {
+              "$ref": "#/$defs/approval.reacknowledge_flows_with_child"
+            }
+          },
+          "type": "object"
+        },
+        "confirmations": {
+          "additionalProperties": false,
+          "properties": {
+            "lifetime_seconds": {
+              "$ref": "#/$defs/confirmations.lifetime_seconds"
+            }
+          },
+          "type": "object"
+        },
+        "fix_failed_runs": {
+          "additionalProperties": false,
+          "properties": {
+            "include_output": {
+              "$ref": "#/$defs/fix_failed_runs.include_output"
+            }
+          },
+          "type": "object"
+        },
+        "notifications": {
+          "additionalProperties": false,
+          "properties": {
+            "sound": {
+              "$ref": "#/$defs/notifications.sound"
+            },
+            "when_a_run_finishes": {
+              "$ref": "#/$defs/notifications.when_a_run_finishes"
+            },
+            "when_a_run_reports_findings": {
+              "$ref": "#/$defs/notifications.when_a_run_reports_findings"
+            }
+          },
+          "type": "object"
+        },
+        "raycast": {
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "$ref": "#/$defs/raycast.mode"
+            },
+            "open_when_waiting": {
+              "$ref": "#/$defs/raycast.open_when_waiting"
+            }
+          },
+          "type": "object"
+        },
+        "retention": {
+          "additionalProperties": false,
+          "properties": {
+            "artifact_expiry_days": {
+              "$ref": "#/$defs/retention.artifact_expiry_days"
+            },
+            "metadata_only": {
+              "$ref": "#/$defs/retention.metadata_only"
+            },
+            "output_budget": {
+              "$ref": "#/$defs/retention.output_budget"
+            },
+            "run_payload_age_days": {
+              "$ref": "#/$defs/retention.run_payload_age_days"
+            },
+            "run_payload_count": {
+              "$ref": "#/$defs/retention.run_payload_count"
+            },
+            "state_report_size": {
+              "$ref": "#/$defs/retention.state_report_size"
+            }
+          },
+          "type": "object"
+        },
+        "runs": {
+          "additionalProperties": false,
+          "properties": {
+            "allow_parallel_runs": {
+              "$ref": "#/$defs/runs.allow_parallel_runs"
+            },
+            "background_priority": {
+              "$ref": "#/$defs/runs.background_priority"
+            },
+            "capture_per_stream": {
+              "$ref": "#/$defs/runs.capture_per_stream"
+            },
+            "keep_mac_awake": {
+              "$ref": "#/$defs/runs.keep_mac_awake"
+            },
+            "scheduled_on_battery": {
+              "$ref": "#/$defs/runs.scheduled_on_battery"
+            },
+            "stop_grace_seconds": {
+              "$ref": "#/$defs/runs.stop_grace_seconds"
+            },
+            "timeout_cap_seconds": {
+              "$ref": "#/$defs/runs.timeout_cap_seconds"
+            }
+          },
+          "type": "object"
+        },
+        "scheduling": {
+          "additionalProperties": false,
+          "properties": {
+            "pause_after_interrupted": {
+              "$ref": "#/$defs/scheduling.pause_after_interrupted"
+            }
+          },
+          "type": "object"
+        },
+        "secrets": {
+          "additionalProperties": false,
+          "properties": {
+            "replacing_needs_approval": {
+              "$ref": "#/$defs/secrets.replacing_needs_approval"
+            }
+          },
+          "type": "object"
+        },
+        "verification": {
+          "additionalProperties": false,
+          "properties": {
+            "agent_routine_repeats": {
+              "$ref": "#/$defs/verification.agent_routine_repeats"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "confirmations.drop_on_screen_lock": {
+      "default": false,
+      "description": "Whether locking the screen drops every run waiting for Touch ID.",
+      "type": "boolean"
+    },
+    "confirmations.lifetime_seconds": {
+      "default": 300,
+      "description": "Seconds a run that asks for Touch ID waits for you before it is dropped. At least presence.challenge_seconds.",
+      "maximum": 900,
+      "minimum": 60,
+      "type": "integer"
+    },
+    "connected": {
+      "default": true,
+      "description": "Whether the client stays connected. false disconnects it once you approve it with Touch ID; connecting again needs Connect in Overcoil.",
+      "type": "boolean"
+    },
+    "connections.agents_write_new_folders": {
+      "default": false,
+      "description": "Whether a connected agent may write into a command folder added after it connected. False needs a reconnect.",
+      "type": "boolean"
+    },
+    "connections.enrollment_minutes": {
+      "default": 10,
+      "description": "Minutes a connection waits for your answer before it expires.",
+      "maximum": 30,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "connections.install_missing_hosts": {
+      "default": true,
+      "description": "Whether Connect may install Claude Code or Codex with its vendor’s official script when it isn’t on the Mac.",
+      "type": "boolean"
+    },
+    "connections.keep_config_backup": {
+      "default": true,
+      "description": "Whether connecting an agent host keeps a copy of its configuration from before.",
+      "type": "boolean"
+    },
+    "connections.request_days": {
+      "default": 7,
+      "description": "Days an agent’s request for something only you decide waits before it expires. A request decides nothing.",
+      "maximum": 30,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "connections.requests_per_client": {
+      "default": 8,
+      "description": "How many requests one client may have waiting at once.",
+      "maximum": 16,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "fix_failed_runs.ask_each_time": {
+      "default": false,
+      "description": "Whether Fix with’s main button opens the menu of agents instead of handing the run to agent.use.",
+      "type": "boolean"
+    },
+    "fix_failed_runs.include_output": {
+      "default": true,
+      "description": "Whether the repair package handed to the agent carries the run’s output, redacted.",
+      "type": "boolean"
+    },
+    "fix_failed_runs.offer_on_success": {
+      "default": false,
+      "description": "Whether Fix with also shows on a run that succeeded, to improve a working command.",
+      "type": "boolean"
+    },
+    "flows.handoff_key_days": {
+      "default": 7,
+      "description": "Days a flow’s detached hand-off remembers its key, so the same hand-off doesn’t start twice.",
+      "maximum": 30,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "flows.when_disconnecting_a_client": {
+      "default": "finish",
+      "description": "The answer \"Stop the running flows too?\" has ready when you disconnect a client: stop or finish.",
+      "enum": [
+        "stop",
+        "finish"
+      ]
+    },
+    "flows.when_pausing_schedules": {
+      "default": "finish",
+      "description": "The answer \"Stop the running flows too?\" has ready when you pause schedules: stop or finish.",
+      "enum": [
+        "stop",
+        "finish"
+      ]
+    },
+    "folder_entry": {
+      "additionalProperties": false,
+      "description": "One entry of folders, named by the folder's name in the commands window.",
+      "properties": {
+        "agent": {
+          "additionalProperties": false,
+          "properties": {
+            "open_in": {
+              "$ref": "#/$defs/agent.open_in"
+            },
+            "use": {
+              "$ref": "#/$defs/agent.use"
+            }
+          },
+          "type": "object"
+        },
+        "approval": {
+          "additionalProperties": false,
+          "properties": {
+            "needed_when": {
+              "additionalProperties": false,
+              "properties": {
+                "always": {
+                  "$ref": "#/$defs/approval.needed_when.always"
+                },
+                "button": {
+                  "$ref": "#/$defs/approval.needed_when.button"
+                },
+                "risk_confirm": {
+                  "$ref": "#/$defs/approval.needed_when.risk_confirm"
+                },
+                "secret": {
+                  "$ref": "#/$defs/approval.needed_when.secret"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "authoring": {
+          "additionalProperties": false,
+          "properties": {
+            "dry_run": {
+              "$ref": "#/$defs/authoring.dry_run"
+            },
+            "examples_need_agreement": {
+              "$ref": "#/$defs/authoring.examples_need_agreement"
+            },
+            "max_lateness_seconds": {
+              "$ref": "#/$defs/authoring.max_lateness_seconds"
+            },
+            "missed": {
+              "$ref": "#/$defs/authoring.missed"
+            },
+            "offer_seconds": {
+              "$ref": "#/$defs/authoring.offer_seconds"
+            },
+            "overlap": {
+              "$ref": "#/$defs/authoring.overlap"
+            },
+            "time_zone": {
+              "$ref": "#/$defs/authoring.time_zone"
+            },
+            "timeout_seconds": {
+              "$ref": "#/$defs/authoring.timeout_seconds"
+            }
+          },
+          "type": "object"
+        },
+        "catalogue": {
+          "additionalProperties": false,
+          "properties": {
+            "also_skip": {
+              "$ref": "#/$defs/catalogue.also_skip"
+            },
+            "max_depth": {
+              "$ref": "#/$defs/catalogue.max_depth"
+            },
+            "max_files": {
+              "$ref": "#/$defs/catalogue.max_files"
+            },
+            "skip_dependency_folders": {
+              "$ref": "#/$defs/catalogue.skip_dependency_folders"
+            }
+          },
+          "type": "object"
+        },
+        "confirmations": {
+          "additionalProperties": false,
+          "properties": {
+            "lifetime_seconds": {
+              "$ref": "#/$defs/confirmations.lifetime_seconds"
+            }
+          },
+          "type": "object"
+        },
+        "notifications": {
+          "additionalProperties": false,
+          "properties": {
+            "when_a_run_finishes": {
+              "$ref": "#/$defs/notifications.when_a_run_finishes"
+            }
+          },
+          "type": "object"
+        },
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "registered": {
+          "$ref": "#/$defs/registered"
+        }
+      },
+      "type": "object"
+    },
+    "menu_bar.open_at_login": {
+      "default": true,
+      "description": "Whether Overcoil opens at login, with no window, as its own login item.",
+      "type": "boolean"
+    },
+    "menu_bar.shortcut": {
+      "default": "option+command+o",
+      "description": "The keyboard shortcut that opens the menu from any app, and closes it: the keys you hold, in the order control, option, shift, command, each followed by +, then a letter, a digit, f1 to f12 or space. It holds control, option or command. none turns it off.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/shortcut"
+        },
+        {
+          "const": "none"
+        }
+      ]
+    },
+    "menu_bar.show": {
+      "default": true,
+      "description": "Whether the menu bar icon shows. Hidden, the decision window still opens by itself when something needs you.",
+      "type": "boolean"
+    },
+    "menu_bar.show_running_count": {
+      "default": true,
+      "description": "Whether the icon shows how many runs are running.",
+      "type": "boolean"
+    },
+    "notifications.quiet_hours": {
+      "default": "none",
+      "description": "Hours in which notifications wait and post when the hours end, written 22:00-07:00. Nothing that needs you is dropped.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/time_range"
+        },
+        {
+          "const": "none"
+        }
+      ]
+    },
+    "notifications.sound": {
+      "default": "none",
+      "description": "Whether a notification plays the system sound.",
+      "enum": [
+        "none",
+        "default"
+      ]
+    },
+    "notifications.when_a_run_finishes": {
+      "default": "failures",
+      "description": "Which finished runs post a notification: all, failures (a run that didn’t end well) or none.",
+      "enum": [
+        "all",
+        "failures",
+        "none"
+      ]
+    },
+    "notifications.when_a_run_reports_findings": {
+      "default": true,
+      "description": "Whether a run whose result flags findings posts a notification, whatever when_a_run_finishes says.",
+      "type": "boolean"
+    },
+    "notifications.when_something_needs_you": {
+      "default": true,
+      "description": "Whether something new waiting in the decision window posts a notification.",
+      "type": "boolean"
+    },
+    "notifications.while_overcoil_is_in_front": {
+      "default": true,
+      "description": "Whether a notification shows as a banner while an Overcoil window is in front.",
+      "type": "boolean"
+    },
+    "path": {
+      "$comment": "At most 1024 bytes in UTF-8.",
+      "description": "The folder’s path. Written by Overcoil when you add a folder; a new folder written here waits for your Touch ID.",
+      "maxLength": 1024,
+      "type": "string"
+    },
+    "presence.add_folder": {
+      "default": true,
+      "description": "Whether adding a command folder takes Touch ID.",
+      "type": "boolean"
+    },
+    "presence.allow_password": {
+      "default": true,
+      "description": "Whether your account password may stand in for Touch ID.",
+      "type": "boolean"
+    },
+    "presence.also_ask_for": {
+      "default": [],
+      "description": "Decisions that take Touch ID too, which don’t by default: disable, archive, pause_schedules, disconnect, withdraw_capability, skip_cleanup, take_offer, open_waiting_step, remove_folder.",
+      "items": {
+        "enum": [
+          "disable",
+          "archive",
+          "pause_schedules",
+          "disconnect",
+          "withdraw_capability",
+          "skip_cleanup",
+          "take_offer",
+          "open_waiting_step",
+          "remove_folder"
+        ]
+      },
+      "maxItems": 16,
+      "type": "array"
+    },
+    "presence.approve_version": {
+      "default": true,
+      "description": "Whether approving a version takes Touch ID. A looser value reaches commands not yet written, and its Touch ID page says so.",
+      "type": "boolean"
+    },
+    "presence.button_on": {
+      "default": true,
+      "description": "Whether turning a Raycast or Stream Deck switch on takes Touch ID.",
+      "type": "boolean"
+    },
+    "presence.challenge_seconds": {
+      "default": 120,
+      "description": "Seconds a Touch ID answer counts for after Overcoil asks for it.",
+      "maximum": 300,
+      "minimum": 30,
+      "type": "integer"
+    },
+    "presence.connect_client": {
+      "default": true,
+      "description": "Whether connecting an agent host, Raycast or a Stream Deck takes Touch ID. A looser value reaches commands not yet written, and its Touch ID page says so.",
+      "type": "boolean"
+    },
+    "presence.dialog_seconds": {
+      "default": 110,
+      "description": "Seconds the Touch ID dialog stays open. It must close before the answer stops counting, so it is at most presence.challenge_seconds less 10.",
+      "maximum": 290,
+      "minimum": 20,
+      "type": "integer"
+    },
+    "presence.enable_or_restore": {
+      "default": true,
+      "description": "Whether enabling a disabled command or restoring an archived one takes Touch ID.",
+      "type": "boolean"
+    },
+    "presence.observe_scheduled": {
+      "default": true,
+      "description": "Whether letting a client read what scheduled runs reported takes Touch ID.",
+      "type": "boolean"
+    },
+    "presence.profile_in_use": {
+      "default": true,
+      "description": "Whether changing a profile an approved command uses takes Touch ID.",
+      "type": "boolean"
+    },
+    "presence.secrets": {
+      "default": true,
+      "description": "Whether saving, replacing or deleting a secret takes Touch ID.",
+      "type": "boolean"
+    },
+    "problems.keep_days": {
+      "default": 30,
+      "description": "Days a problem is kept after it happened: a refused decision, or a run or schedule that went wrong, which your agents read to fix it for you. Solved ones are kept just as long. Records of what ran are kept whatever this says.",
+      "maximum": 365,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "protected_locations.extra": {
+      "default": [],
+      "description": "More folders that runs reach only with Full Disk Access: a command naming one needs approval, and a run fails at once without the grant.",
+      "items": {
+        "minLength": 1,
+        "pattern": "^(/|~/)",
+        "type": "string"
+      },
+      "maxItems": 64,
+      "type": "array"
+    },
+    "raycast.mode": {
+      "default": "compact",
+      "description": "How Raycast shows a command it runs: compact shows its last line, silent nothing, fullOutput everything.",
+      "enum": [
+        "compact",
+        "silent",
+        "fullOutput"
+      ]
+    },
+    "raycast.open_when_waiting": {
+      "default": true,
+      "description": "Whether a Raycast run that waits for Touch ID brings Overcoil to the front.",
+      "type": "boolean"
+    },
+    "registered": {
+      "default": true,
+      "description": "Whether Overcoil reads the folder’s commands. false removes the folder once you approve it with Touch ID.",
+      "type": "boolean"
+    },
+    "retention.artifact_budget": {
+      "$comment": "From 64 MiB to 64 GiB.",
+      "$ref": "#/$defs/size",
+      "default": "1 GiB",
+      "description": "How much space runs’ files may take. Past it a new file is refused, never something old deleted. Records of what ran are kept whatever this says."
+    },
+    "retention.artifact_expiry_days": {
+      "default": 30,
+      "description": "Days a run’s files are kept. A command may set fewer in its file. Records of what ran are kept whatever this says.",
+      "maximum": 365,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "retention.backups_kept": {
+      "default": 2,
+      "description": "How many store backups an update keeps from before it changed the store.",
+      "maximum": 10,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "retention.job_hours": {
+      "default": 24,
+      "description": "Hours between runs of the job that removes what retention no longer covers. It also runs at start and after each run.",
+      "maximum": 24,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "retention.metadata_only": {
+      "default": false,
+      "description": "Whether a command keeps no output, result or files at all, only what ran and how it ended.",
+      "type": "boolean"
+    },
+    "retention.output_budget": {
+      "$comment": "From 16 MiB to 16 GiB.",
+      "$ref": "#/$defs/size",
+      "default": "1 GiB",
+      "description": "How much captured output is kept across every run. Records of what ran are kept whatever this says."
+    },
+    "retention.run_payload_age_days": {
+      "default": 30,
+      "description": "Days a run’s output and result are kept after it ends. Records of what ran are kept whatever this says.",
+      "maximum": 365,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "retention.run_payload_count": {
+      "default": 100000,
+      "description": "How many of the newest ended runs keep their output and result. Records of what ran are kept whatever this says.",
+      "maximum": 1000000,
+      "minimum": 100,
+      "type": "integer"
+    },
+    "retention.state_report_size": {
+      "$comment": "From 1 MiB to 4 GiB.",
+      "$ref": "#/$defs/size",
+      "default": "64 MiB",
+      "description": "The size of a routine’s own state folder above which you are told. Nothing is deleted."
+    },
+    "runs.allow_parallel_runs": {
+      "default": false,
+      "description": "Whether a command may run again while a run of it is active. Off, a second request is refused with already_running.",
+      "type": "boolean"
+    },
+    "runs.at_the_same_time": {
+      "default": 4,
+      "description": "How many runs run at once. Others wait in the queue. For a client, how many of the runs it asked for run at once.",
+      "maximum": 8,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "runs.background_priority": {
+      "default": false,
+      "description": "Whether a run starts at background priority, so it never competes with what you are doing.",
+      "type": "boolean"
+    },
+    "runs.capture_per_stream": {
+      "$comment": "From 64 KiB to 8 MiB.",
+      "$ref": "#/$defs/size",
+      "default": "1 MiB",
+      "description": "How much of each output stream a run keeps: the first and last halves when it says more."
+    },
+    "runs.disable_cancels_running": {
+      "default": false,
+      "description": "Whether disabling or archiving a command also stops its runs that are going on.",
+      "type": "boolean"
+    },
+    "runs.invocation_size_limit": {
+      "$comment": "From 16 KiB to 1 MiB.",
+      "$ref": "#/$defs/size",
+      "default": "256 KiB",
+      "description": "The largest a run’s arguments and environment may be together, checked after secrets are filled in."
+    },
+    "runs.keep_mac_awake": {
+      "default": false,
+      "description": "Whether the Mac is kept out of idle sleep while a step runs. A flow that waits for you, a poll between attempts or an offer keeps nothing awake. A closed lid still sleeps.",
+      "type": "boolean"
+    },
+    "runs.queue_limit": {
+      "default": 64,
+      "description": "How many runs may wait for a free slot. Past it a request is refused with queue_full and a scheduled run is blocked.",
+      "maximum": 256,
+      "minimum": 16,
+      "type": "integer"
+    },
+    "runs.request_dedup_hours": {
+      "default": 24,
+      "description": "Hours a retried request with the same request ID returns the same run instead of a new one.",
+      "maximum": 168,
+      "minimum": 24,
+      "type": "integer"
+    },
+    "runs.scheduled_and_confirmed_first": {
+      "default": false,
+      "description": "Whether a scheduled run already due and a run you confirmed with Touch ID take the next free slot ahead of waiting requests.",
+      "type": "boolean"
+    },
+    "runs.scheduled_on_battery": {
+      "default": "run",
+      "description": "What a scheduled run does when the Mac runs on battery: run, or skip and record why.",
+      "enum": [
+        "run",
+        "skip"
+      ]
+    },
+    "runs.stop_grace_seconds": {
+      "default": 2,
+      "description": "Seconds a stopped or timed-out run has between the polite stop and the forced one.",
+      "maximum": 20,
+      "minimum": 2,
+      "type": "integer"
+    },
+    "runs.timeout_cap_seconds": {
+      "default": "none",
+      "description": "The longest any process may run, below what its file allows: none, or seconds. Saved examples run under it too.",
+      "oneOf": [
+        {
+          "maximum": 3600,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "const": "none"
+        }
+      ]
+    },
+    "runtime.check_seconds": {
+      "default": 30,
+      "description": "Seconds between the runtime’s checks for a wake, a folder coming back, a command file that changed with no event saying so, and a settings file it missed.",
+      "maximum": 300,
+      "minimum": 5,
+      "type": "integer"
+    },
+    "runtime.doctor_probe_seconds": {
+      "default": 10,
+      "description": "Seconds a doctor probe of an agent program gets.",
+      "maximum": 60,
+      "minimum": 5,
+      "type": "integer"
+    },
+    "runtime.log_file_megabytes": {
+      "default": 5,
+      "description": "Megabytes the runtime’s log file reaches before it starts a new one. The log says when the runtime started, stopped or failed, for your agents to read; it never holds a secret or a run’s output.",
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "runtime.log_files": {
+      "default": 3,
+      "description": "Log files kept, the current one included; the oldest goes when a new one starts.",
+      "maximum": 10,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "schedule_entry": {
+      "additionalProperties": false,
+      "description": "One entry of schedules, named by the schedule's id.",
+      "properties": {
+        "notifications": {
+          "additionalProperties": false,
+          "properties": {
+            "when_a_run_finishes": {
+              "$ref": "#/$defs/notifications.when_a_run_finishes"
+            },
+            "when_a_run_reports_findings": {
+              "$ref": "#/$defs/notifications.when_a_run_reports_findings"
+            }
+          },
+          "type": "object"
+        },
+        "runs": {
+          "additionalProperties": false,
+          "properties": {
+            "background_priority": {
+              "$ref": "#/$defs/runs.background_priority"
+            },
+            "keep_mac_awake": {
+              "$ref": "#/$defs/runs.keep_mac_awake"
+            },
+            "scheduled_on_battery": {
+              "$ref": "#/$defs/runs.scheduled_on_battery"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "scheduling.clock_step_seconds": {
+      "default": 2,
+      "description": "How far the clock must jump for a missed run to be labelled as missed because of a clock change or sleep.",
+      "maximum": 60,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "scheduling.pause_after_interrupted": {
+      "default": 3,
+      "description": "How many runs in a row that end interrupted_unknown pause a command’s schedules. The menu says why.",
+      "maximum": 10,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "scheduling.timer_wait_cap_minutes": {
+      "default": 60,
+      "description": "The longest the scheduler sleeps between checks, besides the clock and time zone changes it hears about.",
+      "maximum": 60,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "secrets.replacing_needs_approval": {
+      "default": false,
+      "description": "Whether replacing a saved secret’s value sends the commands that use it back for approval.",
+      "type": "boolean"
+    },
+    "secrets.reveal_while_typing": {
+      "default": true,
+      "description": "Whether the field you type a secret into can show what you typed.",
+      "type": "boolean"
+    },
+    "shortcut": {
+      "description": "A keyboard shortcut: the modifiers it holds, each once and in the order control, option, shift, command, each followed by +, then its key, a letter, a digit, f1 to f12 or space, all lowercase. It holds control, option or command.",
+      "pattern": "^(control\\+(option\\+)?(shift\\+)?(command\\+)?|option\\+(shift\\+)?(command\\+)?|(shift\\+)?command\\+)([a-z0-9]|f([1-9]|1[0-2])|space)$",
+      "type": "string"
+    },
+    "size": {
+      "description": "A whole number with no leading zero, a space and B, KiB, MiB or GiB, written in double quotes since it starts with a digit.",
+      "pattern": "^[1-9][0-9]* (B|KiB|MiB|GiB)$",
+      "type": "string"
+    },
+    "stream_deck.outcome_seconds": {
+      "default": 10,
+      "description": "Seconds a key shows how its run ended before it goes back to idle.",
+      "maximum": 60,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "time_range": {
+      "description": "HH:MM-HH:MM on a 24-hour clock, which may cross midnight, written in double quotes since it starts with a digit.",
+      "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$",
+      "type": "string"
+    },
+    "verification.agent_routine_repeats": {
+      "default": 3,
+      "description": "How many times a saved example of a routine that calls an agent runs before it counts as passing. Never fewer than 3.",
+      "maximum": 20,
+      "minimum": 3,
+      "type": "integer"
+    }
+  },
+  "$id": "urn:overcoil:spec:storage:settings-file:1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "~/Overcoil/overcoil.yaml as the YAML subset of spec/format/parsing.md resolves it, generated from the catalogue, settings.json: each key's definition, under its dotted name, holds its type, what it does and the default the runtime uses today. Every key is optional; what a line the schema refuses means is settings-file.md's.",
+  "properties": {
+    "agent": {
+      "additionalProperties": false,
+      "properties": {
+        "login_path_seconds": {
+          "$ref": "#/$defs/agent.login_path_seconds"
+        },
+        "open_in": {
+          "$ref": "#/$defs/agent.open_in"
+        },
+        "terminal": {
+          "$ref": "#/$defs/agent.terminal"
+        },
+        "use": {
+          "$ref": "#/$defs/agent.use"
+        }
+      },
+      "type": "object"
+    },
+    "app": {
+      "additionalProperties": false,
+      "properties": {
+        "decision_window_opens_itself": {
+          "$ref": "#/$defs/app.decision_window_opens_itself"
+        },
+        "dock_icon": {
+          "$ref": "#/$defs/app.dock_icon"
+        },
+        "fold_output_on_success": {
+          "$ref": "#/$defs/app.fold_output_on_success"
+        },
+        "recent_runs": {
+          "$ref": "#/$defs/app.recent_runs"
+        },
+        "remember_window_places": {
+          "$ref": "#/$defs/app.remember_window_places"
+        },
+        "result_tail_lines": {
+          "$ref": "#/$defs/app.result_tail_lines"
+        },
+        "running_runs": {
+          "$ref": "#/$defs/app.running_runs"
+        },
+        "status_poll_seconds": {
+          "$ref": "#/$defs/app.status_poll_seconds"
+        },
+        "time_format": {
+          "$ref": "#/$defs/app.time_format"
+        },
+        "touch_id_when_you_open_a_run": {
+          "$ref": "#/$defs/app.touch_id_when_you_open_a_run"
+        }
+      },
+      "type": "object"
+    },
+    "appearance": {
+      "$ref": "#/$defs/appearance"
+    },
+    "approval": {
+      "additionalProperties": false,
+      "properties": {
+        "button_add_needs_approval": {
+          "$ref": "#/$defs/approval.button_add_needs_approval"
+        },
+        "decline_blocks_runs_without_approval": {
+          "$ref": "#/$defs/approval.decline_blocks_runs_without_approval"
+        },
+        "failing_examples_need_override": {
+          "$ref": "#/$defs/approval.failing_examples_need_override"
+        },
+        "needed_when": {
+          "additionalProperties": false,
+          "properties": {
+            "always": {
+              "$ref": "#/$defs/approval.needed_when.always"
+            },
+            "button": {
+              "$ref": "#/$defs/approval.needed_when.button"
+            },
+            "risk_confirm": {
+              "$ref": "#/$defs/approval.needed_when.risk_confirm"
+            },
+            "secret": {
+              "$ref": "#/$defs/approval.needed_when.secret"
+            }
+          },
+          "type": "object"
+        },
+        "offer_unchanged_after_recovery": {
+          "$ref": "#/$defs/approval.offer_unchanged_after_recovery"
+        },
+        "reacknowledge_flows_with_child": {
+          "$ref": "#/$defs/approval.reacknowledge_flows_with_child"
+        }
+      },
+      "type": "object"
+    },
+    "authoring": {
+      "additionalProperties": false,
+      "properties": {
+        "dry_run": {
+          "$ref": "#/$defs/authoring.dry_run"
+        },
+        "examples_need_agreement": {
+          "$ref": "#/$defs/authoring.examples_need_agreement"
+        },
+        "max_lateness_seconds": {
+          "$ref": "#/$defs/authoring.max_lateness_seconds"
+        },
+        "missed": {
+          "$ref": "#/$defs/authoring.missed"
+        },
+        "offer_seconds": {
+          "$ref": "#/$defs/authoring.offer_seconds"
+        },
+        "overlap": {
+          "$ref": "#/$defs/authoring.overlap"
+        },
+        "time_zone": {
+          "$ref": "#/$defs/authoring.time_zone"
+        },
+        "timeout_seconds": {
+          "$ref": "#/$defs/authoring.timeout_seconds"
+        }
+      },
+      "type": "object"
+    },
+    "auto_update": {
+      "$ref": "#/$defs/auto_update"
+    },
+    "catalogue": {
+      "additionalProperties": false,
+      "properties": {
+        "also_skip": {
+          "$ref": "#/$defs/catalogue.also_skip"
+        },
+        "debounce_ms": {
+          "$ref": "#/$defs/catalogue.debounce_ms"
+        },
+        "max_depth": {
+          "$ref": "#/$defs/catalogue.max_depth"
+        },
+        "max_files": {
+          "$ref": "#/$defs/catalogue.max_files"
+        },
+        "skip_dependency_folders": {
+          "$ref": "#/$defs/catalogue.skip_dependency_folders"
+        }
+      },
+      "type": "object"
+    },
+    "cli": {
+      "additionalProperties": false,
+      "properties": {
+        "ctrl_c": {
+          "$ref": "#/$defs/cli.ctrl_c"
+        },
+        "page_size": {
+          "$ref": "#/$defs/cli.page_size"
+        }
+      },
+      "type": "object"
+    },
+    "clients": {
+      "additionalProperties": {
+        "$ref": "#/$defs/client_entry"
+      },
+      "maxProperties": 256,
+      "type": "object"
+    },
+    "commands": {
+      "additionalProperties": {
+        "$ref": "#/$defs/command_entry"
+      },
+      "maxProperties": 256,
+      "propertyNames": {
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "type": "object"
+    },
+    "confirmations": {
+      "additionalProperties": false,
+      "properties": {
+        "drop_on_screen_lock": {
+          "$ref": "#/$defs/confirmations.drop_on_screen_lock"
+        },
+        "lifetime_seconds": {
+          "$ref": "#/$defs/confirmations.lifetime_seconds"
+        }
+      },
+      "type": "object"
+    },
+    "connections": {
+      "additionalProperties": false,
+      "properties": {
+        "agents_write_new_folders": {
+          "$ref": "#/$defs/connections.agents_write_new_folders"
+        },
+        "enrollment_minutes": {
+          "$ref": "#/$defs/connections.enrollment_minutes"
+        },
+        "install_missing_hosts": {
+          "$ref": "#/$defs/connections.install_missing_hosts"
+        },
+        "keep_config_backup": {
+          "$ref": "#/$defs/connections.keep_config_backup"
+        },
+        "request_days": {
+          "$ref": "#/$defs/connections.request_days"
+        },
+        "requests_per_client": {
+          "$ref": "#/$defs/connections.requests_per_client"
+        }
+      },
+      "type": "object"
+    },
+    "fix_failed_runs": {
+      "additionalProperties": false,
+      "properties": {
+        "ask_each_time": {
+          "$ref": "#/$defs/fix_failed_runs.ask_each_time"
+        },
+        "include_output": {
+          "$ref": "#/$defs/fix_failed_runs.include_output"
+        },
+        "offer_on_success": {
+          "$ref": "#/$defs/fix_failed_runs.offer_on_success"
+        }
+      },
+      "type": "object"
+    },
+    "flows": {
+      "additionalProperties": false,
+      "properties": {
+        "handoff_key_days": {
+          "$ref": "#/$defs/flows.handoff_key_days"
+        },
+        "when_disconnecting_a_client": {
+          "$ref": "#/$defs/flows.when_disconnecting_a_client"
+        },
+        "when_pausing_schedules": {
+          "$ref": "#/$defs/flows.when_pausing_schedules"
+        }
+      },
+      "type": "object"
+    },
+    "folders": {
+      "additionalProperties": {
+        "$ref": "#/$defs/folder_entry"
+      },
+      "maxProperties": 256,
+      "type": "object"
+    },
+    "menu_bar": {
+      "additionalProperties": false,
+      "properties": {
+        "open_at_login": {
+          "$ref": "#/$defs/menu_bar.open_at_login"
+        },
+        "shortcut": {
+          "$ref": "#/$defs/menu_bar.shortcut"
+        },
+        "show": {
+          "$ref": "#/$defs/menu_bar.show"
+        },
+        "show_running_count": {
+          "$ref": "#/$defs/menu_bar.show_running_count"
+        }
+      },
+      "type": "object"
+    },
+    "notifications": {
+      "additionalProperties": false,
+      "properties": {
+        "quiet_hours": {
+          "$ref": "#/$defs/notifications.quiet_hours"
+        },
+        "sound": {
+          "$ref": "#/$defs/notifications.sound"
+        },
+        "when_a_run_finishes": {
+          "$ref": "#/$defs/notifications.when_a_run_finishes"
+        },
+        "when_a_run_reports_findings": {
+          "$ref": "#/$defs/notifications.when_a_run_reports_findings"
+        },
+        "when_something_needs_you": {
+          "$ref": "#/$defs/notifications.when_something_needs_you"
+        },
+        "while_overcoil_is_in_front": {
+          "$ref": "#/$defs/notifications.while_overcoil_is_in_front"
+        }
+      },
+      "type": "object"
+    },
+    "presence": {
+      "additionalProperties": false,
+      "properties": {
+        "add_folder": {
+          "$ref": "#/$defs/presence.add_folder"
+        },
+        "allow_password": {
+          "$ref": "#/$defs/presence.allow_password"
+        },
+        "also_ask_for": {
+          "$ref": "#/$defs/presence.also_ask_for"
+        },
+        "approve_version": {
+          "$ref": "#/$defs/presence.approve_version"
+        },
+        "button_on": {
+          "$ref": "#/$defs/presence.button_on"
+        },
+        "challenge_seconds": {
+          "$ref": "#/$defs/presence.challenge_seconds"
+        },
+        "connect_client": {
+          "$ref": "#/$defs/presence.connect_client"
+        },
+        "dialog_seconds": {
+          "$ref": "#/$defs/presence.dialog_seconds"
+        },
+        "enable_or_restore": {
+          "$ref": "#/$defs/presence.enable_or_restore"
+        },
+        "observe_scheduled": {
+          "$ref": "#/$defs/presence.observe_scheduled"
+        },
+        "profile_in_use": {
+          "$ref": "#/$defs/presence.profile_in_use"
+        },
+        "secrets": {
+          "$ref": "#/$defs/presence.secrets"
+        }
+      },
+      "type": "object"
+    },
+    "problems": {
+      "additionalProperties": false,
+      "properties": {
+        "keep_days": {
+          "$ref": "#/$defs/problems.keep_days"
+        }
+      },
+      "type": "object"
+    },
+    "protected_locations": {
+      "additionalProperties": false,
+      "properties": {
+        "extra": {
+          "$ref": "#/$defs/protected_locations.extra"
+        }
+      },
+      "type": "object"
+    },
+    "raycast": {
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "$ref": "#/$defs/raycast.mode"
+        },
+        "open_when_waiting": {
+          "$ref": "#/$defs/raycast.open_when_waiting"
+        }
+      },
+      "type": "object"
+    },
+    "retention": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_budget": {
+          "$ref": "#/$defs/retention.artifact_budget"
+        },
+        "artifact_expiry_days": {
+          "$ref": "#/$defs/retention.artifact_expiry_days"
+        },
+        "backups_kept": {
+          "$ref": "#/$defs/retention.backups_kept"
+        },
+        "job_hours": {
+          "$ref": "#/$defs/retention.job_hours"
+        },
+        "metadata_only": {
+          "$ref": "#/$defs/retention.metadata_only"
+        },
+        "output_budget": {
+          "$ref": "#/$defs/retention.output_budget"
+        },
+        "run_payload_age_days": {
+          "$ref": "#/$defs/retention.run_payload_age_days"
+        },
+        "run_payload_count": {
+          "$ref": "#/$defs/retention.run_payload_count"
+        },
+        "state_report_size": {
+          "$ref": "#/$defs/retention.state_report_size"
+        }
+      },
+      "type": "object"
+    },
+    "runs": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_parallel_runs": {
+          "$ref": "#/$defs/runs.allow_parallel_runs"
+        },
+        "at_the_same_time": {
+          "$ref": "#/$defs/runs.at_the_same_time"
+        },
+        "background_priority": {
+          "$ref": "#/$defs/runs.background_priority"
+        },
+        "capture_per_stream": {
+          "$ref": "#/$defs/runs.capture_per_stream"
+        },
+        "disable_cancels_running": {
+          "$ref": "#/$defs/runs.disable_cancels_running"
+        },
+        "invocation_size_limit": {
+          "$ref": "#/$defs/runs.invocation_size_limit"
+        },
+        "keep_mac_awake": {
+          "$ref": "#/$defs/runs.keep_mac_awake"
+        },
+        "queue_limit": {
+          "$ref": "#/$defs/runs.queue_limit"
+        },
+        "request_dedup_hours": {
+          "$ref": "#/$defs/runs.request_dedup_hours"
+        },
+        "scheduled_and_confirmed_first": {
+          "$ref": "#/$defs/runs.scheduled_and_confirmed_first"
+        },
+        "scheduled_on_battery": {
+          "$ref": "#/$defs/runs.scheduled_on_battery"
+        },
+        "stop_grace_seconds": {
+          "$ref": "#/$defs/runs.stop_grace_seconds"
+        },
+        "timeout_cap_seconds": {
+          "$ref": "#/$defs/runs.timeout_cap_seconds"
+        }
+      },
+      "type": "object"
+    },
+    "runtime": {
+      "additionalProperties": false,
+      "properties": {
+        "check_seconds": {
+          "$ref": "#/$defs/runtime.check_seconds"
+        },
+        "doctor_probe_seconds": {
+          "$ref": "#/$defs/runtime.doctor_probe_seconds"
+        },
+        "log_file_megabytes": {
+          "$ref": "#/$defs/runtime.log_file_megabytes"
+        },
+        "log_files": {
+          "$ref": "#/$defs/runtime.log_files"
+        }
+      },
+      "type": "object"
+    },
+    "schedules": {
+      "additionalProperties": {
+        "$ref": "#/$defs/schedule_entry"
+      },
+      "maxProperties": 256,
+      "type": "object"
+    },
+    "scheduling": {
+      "additionalProperties": false,
+      "properties": {
+        "clock_step_seconds": {
+          "$ref": "#/$defs/scheduling.clock_step_seconds"
+        },
+        "pause_after_interrupted": {
+          "$ref": "#/$defs/scheduling.pause_after_interrupted"
+        },
+        "timer_wait_cap_minutes": {
+          "$ref": "#/$defs/scheduling.timer_wait_cap_minutes"
+        }
+      },
+      "type": "object"
+    },
+    "secrets": {
+      "additionalProperties": false,
+      "properties": {
+        "replacing_needs_approval": {
+          "$ref": "#/$defs/secrets.replacing_needs_approval"
+        },
+        "reveal_while_typing": {
+          "$ref": "#/$defs/secrets.reveal_while_typing"
+        }
+      },
+      "type": "object"
+    },
+    "stream_deck": {
+      "additionalProperties": false,
+      "properties": {
+        "outcome_seconds": {
+          "$ref": "#/$defs/stream_deck.outcome_seconds"
+        }
+      },
+      "type": "object"
+    },
+    "verification": {
+      "additionalProperties": false,
+      "properties": {
+        "agent_routine_repeats": {
+          "$ref": "#/$defs/verification.agent_routine_repeats"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "title": "The settings file",
+  "type": "object"
+}

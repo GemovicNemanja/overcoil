@@ -1,0 +1,84 @@
+{
+  "gates": [
+    {
+      "gate": "valid_definition",
+      "fact": "The command's current source parses and validates, and exactly one file claims its identity.",
+      "codes": ["command_invalid", "unsupported_format_version", "command_unavailable", "identity_conflict"],
+      "boundary_failure": "reject"
+    },
+    {
+      "gate": "integrity",
+      "fact": "Every policy record the dispatch relies on verifies against the chain, and the chain's head matches the keychain head.",
+      "codes": ["integrity_lockdown"],
+      "boundary_failure": "reject"
+    },
+    {
+      "gate": "admission",
+      "fact": "The command's current admission generation covers this executable digest together with its profile revisions, secret grants and root registration; for a flow's run, every child it pins still holds its pinned generation; for a step run, the child's generation is the one its flow pinned.",
+      "codes": ["not_approved"],
+      "boundary_failure": "reject"
+    },
+    {
+      "gate": "enabled",
+      "fact": "No current disable record and no enabled: false in the file.",
+      "codes": ["command_disabled"],
+      "boundary_failure": "reject"
+    },
+    {
+      "gate": "caller",
+      "fact": "The requester may still ask for this run: an enrolled principal holding runs.request whose session is not nested and, for a principal of kind raycast or stream_deck, whose button the command's current file lists, an enabled schedule, a verification a principal requested, or for a step run the runtime's flow-run caller while its flow runs, nothing has stopped it and the flow's own requester would still pass this gate or was withdrawn since the flow's boundary only by decisions that let the flow finish.",
+      "codes": ["capability_denied", "nested_runs_unsupported", "client_revoked", "command_not_found"],
+      "boundary_failure": "cancel"
+    },
+    {
+      "gate": "invocation",
+      "fact": "The bound inputs fall inside a current scope, a step run's under its step grant while the grant lies within the child's policy in force, or a fresh single-use confirmation for this run and this invocation fingerprint has been used.",
+      "codes": ["confirmation_declined", "confirmation_expired"],
+      "boundary_failure": "reject"
+    }
+  ],
+  "boundary_checks": [
+    {
+      "check": "conflict",
+      "fact": "The command has no other run ahead of this one, past the boundary or waiting and recorded before it, unless its current command_settings record allows parallel runs. A flow's step run waits in queued behind such a run outside its flow run instead of being refused (flows.md).",
+      "code": "already_running",
+      "when": "in_transaction"
+    },
+    {
+      "check": "exclusive",
+      "fact": "No other run whose command declares one of this command's exclusive names, this command included, is past the boundary, or waiting and recorded before this one. When one is, the run waits in queued and is refused nothing (flows.md).",
+      "code": null,
+      "when": "in_transaction"
+    },
+    {
+      "check": "queue",
+      "fact": "The running and queued limits leave room for this run.",
+      "code": "queue_full",
+      "when": "in_transaction"
+    },
+    {
+      "check": "executable",
+      "fact": "The top-level executable still resolves to the absolute path the preparation captured.",
+      "code": "executable_not_found",
+      "when": "in_transaction"
+    },
+    {
+      "check": "full_disk_access",
+      "fact": "The Full Disk Access check made for this evaluation found the grant, or the invocation names no path in a protected location: the registry's (environment/protected-locations.json) or a folder protected_locations.extra adds in force (environment/baseline.md#protected-locations).",
+      "code": "full_disk_access_missing",
+      "when": "in_transaction"
+    },
+    {
+      "check": "volume",
+      "fact": "Every path the invocation names on a volume under /Volumes, checked with Full Disk Access, is on a mounted volume whose top folder can be read (environment/baseline.md).",
+      "code": "volume_unavailable",
+      "when": "in_transaction"
+    },
+    {
+      "check": "secret",
+      "fact": "Every granted slot resolves through a non-interactive keychain lookup.",
+      "code": "secret_unavailable",
+      "when": "after_commit"
+    }
+  ]
+}

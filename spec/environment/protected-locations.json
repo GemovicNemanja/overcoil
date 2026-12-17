@@ -1,0 +1,47 @@
+{
+  "description": "The locations macOS lets the runtime helper, and everything it spawns, reach only with Full Disk Access. A path is in a location when it is the location's folder or sits below it; baseline.md#protected-locations states how a path is placed and what the runtime does without the grant.",
+  "locations": [
+    {
+      "location": "desktop",
+      "under": "home",
+      "path": "Desktop",
+      "holds": "The Desktop folder."
+    },
+    {
+      "location": "documents",
+      "under": "home",
+      "path": "Documents",
+      "holds": "The Documents folder."
+    },
+    {
+      "location": "downloads",
+      "under": "home",
+      "path": "Downloads",
+      "holds": "The Downloads folder."
+    },
+    {
+      "location": "icloud_drive",
+      "under": "home",
+      "path": "Library/Mobile Documents",
+      "holds": "iCloud Drive and the folders apps keep in it."
+    },
+    {
+      "location": "app_containers",
+      "under": "home",
+      "path": "Library/Containers",
+      "holds": "The private data macOS keeps for each sandboxed app, which another process reaches only with the person's consent."
+    },
+    {
+      "location": "app_group_containers",
+      "under": "home",
+      "path": "Library/Group Containers",
+      "holds": "The data macOS keeps for a group of apps to share, which another process reaches only with the person's consent."
+    },
+    {
+      "location": "volumes",
+      "under": "root",
+      "path": "Volumes",
+      "holds": "Every volume mounted under /Volumes: external, removable and network drives."
+    }
+  ]
+}

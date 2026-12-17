@@ -1,0 +1,29 @@
+{
+  "description": "Which integers a scope item takes when it starts, against the integers live items hold by lease name (flows.md, leases).",
+  "cases": [
+    {
+      "name": "lowest-free",
+      "covers": "each name takes the lowest integer of its range",
+      "input": {"json": {"leases": {"port": [5181, 5190], "slot": [2, 8]}, "held": {}}},
+      "expected": {"taken": {"port": 5181, "slot": 2}}
+    },
+    {
+      "name": "held-integers-skipped",
+      "covers": "an integer a live item of any flow holds under the same name is skipped",
+      "input": {"json": {"leases": {"port": [5181, 5190]}, "held": {"port": [5181, 5182], "slot": [5183]}}},
+      "expected": {"taken": {"port": 5183}}
+    },
+    {
+      "name": "waits-holding-none",
+      "covers": "an item that can't take every name it needs takes none and waits",
+      "input": {"json": {"leases": {"port": [5181, 5190], "slot": [2, 3]}, "held": {"slot": [2, 3]}}},
+      "expected": {"taken": null}
+    },
+    {
+      "name": "range-of-one",
+      "covers": "a range whose bounds are equal hands out one integer",
+      "input": {"json": {"leases": {"lock": [7, 7]}, "held": {}}},
+      "expected": {"taken": {"lock": 7}}
+    }
+  ]
+}

@@ -1,0 +1,123 @@
+{
+  "cases": [
+    {
+      "name": "crash-before-the-person-answered",
+      "covers": "a pending preparation does not survive a restart",
+      "input": {
+        "json": {
+          "run_state": "awaiting_confirmation",
+          "dispatch_committed": false,
+          "confirmation_state": "pending"
+        }
+      },
+      "expected": {
+        "state": "rejected",
+        "code": "confirmation_expired",
+        "confirmation_state": "invalidated",
+        "may_dispatch": false
+      }
+    },
+    {
+      "name": "crash-with-the-request-recorded-and-nothing-else",
+      "covers": "a run request alone authorizes nothing",
+      "input": {
+        "json": {
+          "run_state": "requested",
+          "dispatch_committed": false,
+          "confirmation_state": null
+        }
+      },
+      "expected": {
+        "state": "rejected",
+        "code": "confirmation_expired",
+        "confirmation_state": null,
+        "may_dispatch": false
+      }
+    },
+    {
+      "name": "crash-while-queued",
+      "covers": "queued work is never replayed",
+      "input": {
+        "json": {
+          "run_state": "queued",
+          "dispatch_committed": false,
+          "confirmation_state": "pending"
+        }
+      },
+      "expected": {
+        "state": "cancelled",
+        "code": null,
+        "confirmation_state": "invalidated",
+        "may_dispatch": false
+      }
+    },
+    {
+      "name": "crash-inside-the-dispatch-transaction",
+      "covers": "an uncommitted dispatch consumes nothing",
+      "input": {
+        "json": {
+          "run_state": "queued",
+          "dispatch_committed": false,
+          "confirmation_state": "pending"
+        }
+      },
+      "expected": {
+        "state": "cancelled",
+        "code": null,
+        "confirmation_state": "invalidated",
+        "may_dispatch": false
+      }
+    },
+    {
+      "name": "crash-after-the-commit-and-before-the-spawn",
+      "covers": "a committed decision is never re-dispatched, and nothing claims the command ran",
+      "input": {
+        "json": {
+          "run_state": "starting",
+          "dispatch_committed": true,
+          "confirmation_state": "used"
+        }
+      },
+      "expected": {
+        "state": "interrupted_unknown",
+        "code": null,
+        "confirmation_state": "used",
+        "may_dispatch": false
+      }
+    },
+    {
+      "name": "crash-while-the-process-ran",
+      "covers": "an outcome that was never recorded is unknown, not a failure",
+      "input": {
+        "json": {
+          "run_state": "running",
+          "dispatch_committed": true,
+          "confirmation_state": "used"
+        }
+      },
+      "expected": {
+        "state": "interrupted_unknown",
+        "code": null,
+        "confirmation_state": "used",
+        "may_dispatch": false
+      }
+    },
+    {
+      "name": "crash-after-the-exit-was-recorded",
+      "covers": "a terminal run is left alone",
+      "input": {
+        "json": {
+          "run_state": "succeeded",
+          "dispatch_committed": true,
+          "confirmation_state": "used"
+        }
+      },
+      "expected": {
+        "state": "succeeded",
+        "code": null,
+        "confirmation_state": "used",
+        "may_dispatch": false
+      }
+    }
+  ]
+}

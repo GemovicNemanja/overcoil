@@ -1,0 +1,58 @@
+{
+  "cases": [
+    {
+      "name": "proof-matches",
+      "covers": "HMAC-SHA256 over the label, session ID, principal ID and challenge",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+          "session_id": "ses_01j8x3k9m2p4q6r8s0t2v4w6y8",
+          "principal_id": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+          "challenge": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8",
+          "proof": "FiuiSye91X5fGyO29V2ADf79mR-G3RCkyc4PuPeecWE"
+        }
+      },
+      "expected": {
+        "message_hex": "6f766572636f696c2d73657373696f6e2d70726f6f662d31007365735f30316a3878336b396d32703471367238733074327634773679380070726e5f30316a3878336d30613262346336643865306632673468366a3800202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "outcome": "authenticated"
+      }
+    },
+    {
+      "name": "proof-from-another-key",
+      "covers": "a proof made with another key fails",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+          "session_id": "ses_01j8x3k9m2p4q6r8s0t2v4w6y8",
+          "principal_id": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+          "challenge": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8",
+          "proof": "ViD-qRhdXJzOfcY5u1y75xFgBiq_2edCi-e0Yuiz4cM"
+        }
+      },
+      "expected": {
+        "message_hex": "6f766572636f696c2d73657373696f6e2d70726f6f662d31007365735f30316a3878336b396d32703471367238733074327634773679380070726e5f30316a3878336d30613262346336643865306632673468366a3800202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "outcome": "authentication_failed"
+      }
+    },
+    {
+      "name": "proof-from-another-session",
+      "covers": "a proof made for another session fails",
+      "input": {
+        "json": {
+          "protocol": 1,
+          "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+          "session_id": "ses_01j8x3n0p2q4r6s8t0v2w4x6y8",
+          "principal_id": "prn_01j8x3m0a2b4c6d8e0f2g4h6j8",
+          "challenge": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8",
+          "proof": "FiuiSye91X5fGyO29V2ADf79mR-G3RCkyc4PuPeecWE"
+        }
+      },
+      "expected": {
+        "message_hex": "6f766572636f696c2d73657373696f6e2d70726f6f662d31007365735f30316a3878336e307032713472367338743076327734783679380070726e5f30316a3878336d30613262346336643865306632673468366a3800202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "outcome": "authentication_failed"
+      }
+    }
+  ]
+}

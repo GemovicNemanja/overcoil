@@ -1,0 +1,119 @@
+{
+  "description": "What outlives a flow's end among its step runs' admitted artifacts, by the flow's keep (flows.md, artifacts and keep).",
+  "cases": [
+    {
+      "name": "deliverables-of-kept-steps",
+      "covers": "a kept step keeps its deliverables alone, and every other step's artifacts expire",
+      "input": {
+        "json": {
+          "keep": ["report"],
+          "runs": [
+            {
+              "run": "r1",
+              "step": "scan",
+              "kind": "step",
+              "artifacts": ["scan.json", "raw/listing.txt"],
+              "deliverables": ["scan.json"]
+            },
+            {
+              "run": "r2",
+              "step": "report",
+              "kind": "step",
+              "artifacts": ["report.md", "notes.txt"],
+              "deliverables": ["report.md"]
+            }
+          ]
+        }
+      },
+      "expected": {"kept": [{"run": "r2", "path": "report.md"}]}
+    },
+    {
+      "name": "every-item-and-the-last-attempt",
+      "covers": "a kept fan-out step keeps every item's deliverables, and a retried step keeps only its last attempt's",
+      "input": {
+        "json": {
+          "keep": ["check", "publish"],
+          "runs": [
+            {
+              "run": "r1",
+              "step": "check",
+              "kind": "step",
+              "artifacts": ["page-1.json"],
+              "deliverables": ["page-1.json"]
+            },
+            {
+              "run": "r2",
+              "step": "check",
+              "kind": "step",
+              "artifacts": ["page-2.json"],
+              "deliverables": ["page-2.json"]
+            },
+            {
+              "run": "r3",
+              "step": "publish",
+              "kind": "earlier_attempt",
+              "artifacts": ["status.json"],
+              "deliverables": ["status.json"]
+            },
+            {
+              "run": "r4",
+              "step": "publish",
+              "kind": "step",
+              "artifacts": ["status.json"],
+              "deliverables": ["status.json"]
+            }
+          ]
+        }
+      },
+      "expected": {
+        "kept": [
+          {"run": "r1", "path": "page-1.json"},
+          {"run": "r2", "path": "page-2.json"},
+          {"run": "r4", "path": "status.json"}
+        ]
+      }
+    },
+    {
+      "name": "detached-and-taken-runs",
+      "covers": "a detached run and a run taken from an offer follow their own commands, never the flow's keep",
+      "input": {
+        "json": {
+          "keep": [],
+          "runs": [
+            {"run": "r1", "step": "fix", "kind": "detached", "artifacts": ["pr.md"], "deliverables": ["pr.md"]},
+            {"run": "r2", "step": "remove", "kind": "taken_offer", "artifacts": ["removed.txt"], "deliverables": []}
+          ]
+        }
+      },
+      "expected": {"kept": [{"run": "r1", "path": "pr.md"}, {"run": "r2", "path": "removed.txt"}]}
+    },
+    {
+      "name": "sub-flow-kept-and-not",
+      "covers": "a kept flow step keeps what its sub-flow kept, and a sub-flow step not kept loses it",
+      "input": {
+        "json": {
+          "keep": ["suite"],
+          "runs": [
+            {
+              "run": "r1",
+              "step": "suite",
+              "kind": "sub_flow",
+              "artifacts": [],
+              "deliverables": [],
+              "kept_by_sub_flow": [{"run": "r5", "path": "summary.md"}]
+            },
+            {
+              "run": "r2",
+              "step": "warmup",
+              "kind": "sub_flow",
+              "artifacts": [],
+              "deliverables": [],
+              "kept_by_sub_flow": [{"run": "r6", "path": "warmup.md"}]
+            }
+          ]
+        }
+      },
+      "expected": {"kept": [{"run": "r5", "path": "summary.md"}]}
+    }
+  ]
+}

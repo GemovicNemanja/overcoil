@@ -1,0 +1,598 @@
+{
+  "cases": [
+    {
+      "name": "member-conflict-flow-refuses-cwd",
+      "covers": "member_conflict: a flow refuses cwd",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "timeout_seconds: 600\n", "with": "timeout_seconds: 600\ncwd: /tmp\n"}]},
+      "revision": "a283227c34aaab9410053a91013deeb416c65d722532f85f7a111d46fc7e8ff6",
+      "diagnostics": [
+        {"code": "member_conflict", "severity": "error", "field": "/cwd", "span": {"start": 123, "end": 126}}
+      ]
+    },
+    {
+      "name": "member-conflict-work-command-refuses-max-parallel",
+      "covers": "member_conflict: only a flow takes max_parallel",
+      "input": {"base": "files/base-2.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nmax_parallel: 2\n"}]},
+      "revision": "11f0f0f9a946d132c9e42bb5c8f5c6c92e4b932ca5993fccd023f7695730822e",
+      "diagnostics": [
+        {"code": "member_conflict", "severity": "error", "field": "/max_parallel", "span": {"start": 142, "end": 154}}
+      ]
+    },
+    {
+      "name": "member-conflict-ready-without-service",
+      "covers": "member_conflict: only a service takes ready",
+      "input": {"base": "files/base-2.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nready: {type: object}\n"}]},
+      "revision": "f634d127a210873a08afc0470b5d22b21bdf563a895af425bd80d9a8f891b1bb",
+      "diagnostics": [
+        {"code": "member_conflict", "severity": "error", "field": "/ready", "span": {"start": 142, "end": 147}}
+      ]
+    },
+    {
+      "name": "member-conflict-service-refuses-outputs",
+      "covers": "member_conflict: a service reports readiness, not outputs",
+      "input": {"base": "files/service-command.md", "edits": [{"replace": "ready_timeout_seconds: 120\n", "with": "ready_timeout_seconds: 120\noutputs: {type: object}\n"}]},
+      "revision": "0c2a915678efa211d1486b80ac33a3e5e72db751d52f4350eb344ef452b185fb",
+      "diagnostics": [
+        {"code": "member_conflict", "severity": "error", "field": "/outputs", "span": {"start": 298, "end": 305}}
+      ]
+    },
+    {
+      "name": "member-conflict-service-refuses-exclusive",
+      "covers": "member_conflict: a service holds no exclusive names; its scope's leases, and the names of the work commands its steps run, coordinate it",
+      "input": {"base": "files/service-command.md", "edits": [{"replace": "ready_timeout_seconds: 120\n", "with": "ready_timeout_seconds: 120\nexclusive: [harness]\n"}]},
+      "revision": "6b713e68f2d9a848fb68b5a610772f7de308ba80cd3444a62930fdca168dbcbd",
+      "diagnostics": [
+        {"code": "member_conflict", "severity": "error", "field": "/exclusive", "span": {"start": 298, "end": 307}}
+      ]
+    },
+    {
+      "name": "field-missing-flow-timeout",
+      "covers": "field_missing: a flow requires timeout_seconds",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "timeout_seconds: 600\n", "with": ""}]},
+      "revision": "7fcf10e02de2dd36a7cf7cd738eaf4f1207acb52041a383c830007cbd2d7c8c8",
+      "diagnostics": [
+        {"code": "field_missing", "severity": "error", "field": "/timeout_seconds", "span": {"start": 0, "end": 3}}
+      ]
+    },
+    {
+      "name": "field-missing-work-command-cwd",
+      "covers": "field_missing: a work command requires cwd",
+      "input": {"base": "files/base-2.md", "edits": [{"replace": "cwd: /tmp\n", "with": ""}]},
+      "revision": "0bf5071ff422b35fffe1d465ab761d2fb24e1fc7c24f024d365ad3be5fb04732",
+      "diagnostics": [
+        {"code": "field_missing", "severity": "error", "field": "/cwd", "span": {"start": 0, "end": 3}}
+      ]
+    },
+    {
+      "name": "field-missing-service-ready",
+      "covers": "field_missing: a service requires ready",
+      "input": {"base": "files/service-command.md", "edits": [{"replace": "ready:\n  type: object\n  required: [port]\n  properties:\n    port: {type: integer, minimum: 5181, maximum: 5190}\n", "with": ""}]},
+      "revision": "bf4e0b08225df1771325f57ae1bfc2160cbcecc9e1b30a8d1fb72f6abe41d808",
+      "diagnostics": [
+        {"code": "field_missing", "severity": "error", "field": "/ready", "span": {"start": 0, "end": 3}}
+      ]
+    },
+    {
+      "name": "value-range-work-command-timeout",
+      "covers": "value_range: a work command's timeout stays at most 3,600",
+      "input": {"base": "files/base-2.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 3601\n"}]},
+      "revision": "3b525a158a98ff3595bced7f5d9780753df4398e2b975628665334a9bdb54c5c",
+      "diagnostics": [
+        {"code": "value_range", "severity": "error", "field": "/timeout_seconds", "span": {"start": 139, "end": 143}}
+      ]
+    },
+    {
+      "name": "value-range-flow-timeout",
+      "covers": "value_range: a flow's deadline is at most 86,400",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "timeout_seconds: 600\n", "with": "timeout_seconds: 86401\n"}]},
+      "revision": "c9c98c3387e3d55d66c54ade1581bb9c46b9794fa85ba02f5677e545b70b362e",
+      "diagnostics": [
+        {"code": "value_range", "severity": "error", "field": "/timeout_seconds", "span": {"start": 119, "end": 124}}
+      ]
+    },
+    {
+      "name": "value-not-allowed-reserved-name-version-2",
+      "covers": "value_not_allowed: input_dir is reserved in version 2",
+      "input": {"base": "files/base-2.md", "edits": [{"replace": "  - name: word\n", "with": "  - name: input_dir\n"}]},
+      "revision": "10ad19aac2a7abe40998aa48258b4de6d9105458021030747ce796d1ad35ac1d",
+      "diagnostics": [
+        {"code": "value_not_allowed", "severity": "error", "field": "/params/0/name", "span": {"start": 160, "end": 169}}
+      ]
+    },
+    {
+      "name": "value-not-allowed-dry-run-not-boolean",
+      "covers": "value_not_allowed: dry_run is reserved for a boolean",
+      "input": {"base": "files/base-2.md", "edits": [{"replace": "  - name: word\n", "with": "  - name: dry_run\n"}]},
+      "revision": "bf80073a8948e4a229d513aef425c9be13643274382c4d086d84579745ae8f2e",
+      "diagnostics": [
+        {"code": "value_not_allowed", "severity": "error", "field": "/params/0/type", "span": {"start": 178, "end": 182}}
+      ]
+    },
+    {
+      "name": "field-missing-json-schema",
+      "covers": "field_missing: a json parameter requires schema",
+      "input": {"base": "files/base-2.md", "edits": [{"replace": "    default: hello\n", "with": "    default: hello\n  - {name: items, type: json}\n"}]},
+      "revision": "9f0fc30a7ff105a40d50f1505655a5228da6b22f79a820d7d75c49d55a4a4a45",
+      "diagnostics": [
+        {"code": "field_missing", "severity": "error", "field": "/params/1/schema", "span": {"start": 203, "end": 228}}
+      ]
+    },
+    {
+      "name": "value-not-allowed-json-sensitive",
+      "covers": "value_not_allowed: a json parameter can't be sensitive",
+      "input": {"base": "files/base-2.md", "edits": [{"replace": "    default: hello\n", "with": "    default: hello\n  - {name: items, type: json, sensitive: true, schema: {type: string}}\n"}]},
+      "revision": "40d9941390418e22097727c319de1a84bd24c7a68317d9c552a0f798eb0e7ee6",
+      "diagnostics": [
+        {"code": "value_not_allowed", "severity": "error", "field": "/params/1/sensitive", "span": {"start": 240, "end": 244}}
+      ]
+    },
+    {
+      "name": "param-default-invalid-json",
+      "covers": "param_default_invalid: a json default must be valid against its schema",
+      "input": {"base": "files/base-2.md", "edits": [{"replace": "    default: hello\n", "with": "    default: hello\n  - {name: items, type: json, default: [1], schema: {type: array, maxItems: 2, items: {type: string}}}\n"}]},
+      "revision": "996e34d2984416f9c25460c8aa1a13d54793b19391548feaaa72579bbe004242",
+      "diagnostics": [
+        {"code": "param_default_invalid", "severity": "error", "field": "/params/1/default", "span": {"start": 238, "end": 241}}
+      ]
+    },
+    {
+      "name": "value-format-within-relative-root",
+      "covers": "value_format: a within root is absolute or a workspace path",
+      "input": {"base": "files/base-2.md", "edits": [{"replace": "    default: hello\n", "with": "    default: hello\n  - {name: folder, type: path, within: [Downloads]}\n"}]},
+      "revision": "befbfddc1361c077aa915ec8102239038f127634bba6a6b06721fcb0d8bffa78",
+      "diagnostics": [
+        {"code": "value_format", "severity": "error", "field": "/params/1/within/0", "span": {"start": 239, "end": 248}}
+      ]
+    },
+    {
+      "name": "value-not-allowed-outputs-not-object",
+      "covers": "value_not_allowed: outputs must be an object schema",
+      "input": {"base": "files/base-2.md", "edits": [{"replace": "outputs:\n  type: object\n  required: [word]\n  properties:\n    word: {type: string, maxLength: 64}\n", "with": "outputs: {type: string}\n"}]},
+      "revision": "d1424f95603dbabbdb6a180f2a0b3a68f42aadaff89bd69f0b245d8b88bfb696",
+      "diagnostics": [
+        {"code": "value_not_allowed", "severity": "error", "field": "/outputs/type", "span": {"start": 215, "end": 221}}
+      ]
+    },
+    {
+      "name": "field-unknown-keyword-of-another-type",
+      "covers": "field_unknown: items is not a string keyword",
+      "input": {"base": "files/base-2.md", "edits": [{"replace": "{type: string, maxLength: 64}", "with": "{type: string, maxLength: 64, items: {type: string}}"}]},
+      "revision": "24571c4b32ff78df18a5d9ec215faede16caa41afafe4da671222819e2df0df7",
+      "diagnostics": [
+        {"code": "field_unknown", "severity": "error", "field": "/outputs/properties/word/items", "span": {"start": 296, "end": 301}}
+      ]
+    },
+    {
+      "name": "field-missing-array-max-items",
+      "covers": "field_missing: every array schema is bounded",
+      "input": {"base": "files/base-2.md", "edits": [{"replace": "    word: {type: string, maxLength: 64}\n", "with": "    word: {type: string, maxLength: 64}\n    list: {type: array, items: {type: string}}\n"}]},
+      "revision": "b3397102f0ed0ee23815e10e38f384c36e7f959d3b2ed1899ab114c27756223a",
+      "diagnostics": [
+        {"code": "field_missing", "severity": "error", "field": "/outputs/properties/list/maxItems", "span": {"start": 306, "end": 342}}
+      ]
+    },
+    {
+      "name": "field-type-non-integer-bound",
+      "covers": "field_type: a value schema's bounds are integers",
+      "input": {"base": "files/base-2.md", "edits": [{"replace": "{type: string, maxLength: 64}", "with": "{type: string, maxLength: 64.5}"}]},
+      "revision": "31231d2345452e0199996b81795f7abd6431b90ff5bf850d4632ad84b4d341a7",
+      "diagnostics": [
+        {"code": "field_type", "severity": "error", "field": "/outputs/properties/word/maxLength", "span": {"start": 292, "end": 296}}
+      ]
+    },
+    {
+      "name": "schema-conflict-bounds",
+      "covers": "schema_conflict: minLength above maxLength",
+      "input": {"base": "files/base-2.md", "edits": [{"replace": "{type: string, maxLength: 64}", "with": "{type: string, minLength: 65, maxLength: 64}"}]},
+      "revision": "457ac8e3bf33aa153d299442ca24398c218b011af18f9d778231f133eab3d61d",
+      "diagnostics": [
+        {"code": "schema_conflict", "severity": "error", "field": "/outputs/properties/word/minLength", "span": {"start": 292, "end": 294}}
+      ]
+    },
+    {
+      "name": "schema-conflict-required-undeclared",
+      "covers": "schema_conflict: a required member is declared",
+      "input": {"base": "files/base-2.md", "edits": [{"replace": "required: [word]", "with": "required: [word, other]"}]},
+      "revision": "7aed12db7a65893271c4a7c485bb828fc192fe44ba84e7972e468fe02bab39e7",
+      "diagnostics": [
+        {"code": "schema_conflict", "severity": "error", "field": "/outputs/required/1", "span": {"start": 242, "end": 247}}
+      ]
+    },
+    {
+      "name": "schema-conflict-enum-value",
+      "covers": "schema_conflict: every enum value obeys the other keywords",
+      "input": {"base": "files/base-2.md", "edits": [{"replace": "{type: string, maxLength: 64}", "with": "{type: string, maxLength: 3, enum: [abc, abcd]}"}]},
+      "revision": "49fdfbb0b45cc3837f82c0db5d745d509f000446568fc241bb44f4df655e9e36",
+      "diagnostics": [
+        {"code": "schema_conflict", "severity": "error", "field": "/outputs/properties/word/enum/1", "span": {"start": 307, "end": 311}}
+      ]
+    },
+    {
+      "name": "pattern-invalid-in-value-schema",
+      "covers": "pattern_invalid: a value schema's pattern uses the pattern syntax",
+      "input": {"base": "files/base-2.md", "edits": [{"replace": "{type: string, maxLength: 64}", "with": "{type: string, maxLength: 64, pattern: \"a(\"}"}]},
+      "revision": "e6e8cc1ad283bb46ad7150fca90fa2accee0f3f8a82c0e2084bad4fed5e4b90f",
+      "diagnostics": [
+        {"code": "pattern_invalid", "severity": "error", "field": "/outputs/properties/word/pattern", "span": {"start": 305, "end": 309}}
+      ]
+    },
+    {
+      "name": "value-schema-type-stops-its-checks",
+      "covers": "value_not_allowed: a value schema with a bad type reports nothing else",
+      "input": {"base": "files/base-2.md", "edits": [{"replace": "{type: string, maxLength: 64}", "with": "{type: number, maxLength: 64}"}]},
+      "revision": "2ac50dd5455bd66d937b8a1bf35ca713ff380bf8247f258a4f2b5796e83e629e",
+      "diagnostics": [
+        {"code": "value_not_allowed", "severity": "error", "field": "/outputs/properties/word/type", "span": {"start": 273, "end": 279}}
+      ]
+    },
+    {
+      "name": "limit-exceeded-yaml-depth-version-2",
+      "covers": "limit_exceeded: frontmatter nested 13 levels in a version 2 file",
+      "input": {"base": "files/base-2.md", "edits": [{"replace": "    word: {type: string, maxLength: 64}\n", "with": "    word: {type: string, maxLength: 64}\n    m: {type: object, properties: {m: {type: object, properties: {m: {type: object, properties: {m: {type: object, properties: {m: {type: string, enum: [x]}}}}}}}}}\n"}]},
+      "revision": "79ddb906aa659effdb94203e4210e30be300199d1a1621912bfd8396850983f3",
+      "diagnostics": [
+        {"code": "limit_exceeded", "severity": "error", "field": null, "span": {"start": 448, "end": 449}}
+      ]
+    },
+    {
+      "name": "yaml-syntax-in-flow-block",
+      "covers": "yaml_syntax: spans the flow block's content lines",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "    inputs: {word: {input: word}}\n", "with": "    inputs: {word: {input: word}\n"}]},
+      "revision": "b3f7f0f430198ea8a70b3d3bf6f7c0cb0eac45229894a4c5d0e8aad9c1b57270",
+      "diagnostics": [
+        {"code": "yaml_syntax", "severity": "error", "field": null, "span": {"start": 278, "end": 550}}
+      ]
+    },
+    {
+      "name": "yaml-unsupported-anchor-in-flow-block",
+      "covers": "yaml_unsupported: the subset's rejections apply in a flow block",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "    inputs: {word: {input: word}}\n", "with": "    inputs: &a {word: {input: word}}\n"}]},
+      "revision": "a30b1b2c6c8fb6328954abfc5c4d5f30b3827cc8901837b8f87dc51ea829fe44",
+      "diagnostics": [
+        {"code": "yaml_unsupported", "severity": "error", "field": null, "span": {"start": 387, "end": 389}}
+      ]
+    },
+    {
+      "name": "yaml-ambiguous-scalar-in-flow-block",
+      "covers": "yaml_ambiguous_scalar: in a flow block too",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "    inputs: {word: {input: word}}\n", "with": "    inputs: {word: {input: word}}\n    always: yes\n"}]},
+      "revision": "0eed2b068928bc3475d9896a7f720c1ec685705cb5f8b15a28b4fc370a7be5db",
+      "diagnostics": [
+        {"code": "yaml_ambiguous_scalar", "severity": "error", "field": null, "span": {"start": 421, "end": 424}}
+      ]
+    },
+    {
+      "name": "field-type-flow-block-not-a-mapping",
+      "covers": "field_type: the flow block's value is a mapping",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "steps:\n  - id: first\n    command: {id: \"9b5c4a6e-1f7d-4c3e-a0a1-5d6e7f809102\", name: base-typed}\n    inputs: {word: {input: word}}\n  - id: second\n    command: {id: \"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\", name: base-command}\n    inputs: {word: {from: first, output: /word}}\n", "with": "[]\n"}]},
+      "revision": "7281c0dfab5f630b25e5956e16a0e611b7a2ef25ba3e626b582561c326c72dce",
+      "diagnostics": [
+        {"code": "field_type", "severity": "error", "field": "/run", "span": {"start": 278, "end": 280}}
+      ]
+    },
+    {
+      "name": "field-missing-flow-steps",
+      "covers": "field_missing: a flow block requires steps",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "steps:\n  - id: first\n    command: {id: \"9b5c4a6e-1f7d-4c3e-a0a1-5d6e7f809102\", name: base-typed}\n    inputs: {word: {input: word}}\n  - id: second\n    command: {id: \"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\", name: base-command}\n    inputs: {word: {from: first, output: /word}}\n", "with": "keep: []\n"}]},
+      "revision": "c481d72629129a2613e9212c4b1cc5527d9a7ae6b58a17fa4346ba9dc46e224d",
+      "diagnostics": [
+        {"code": "field_missing", "severity": "error", "field": "/run/steps", "span": {"start": 278, "end": 286}}
+      ]
+    },
+    {
+      "name": "field-unknown-step-member",
+      "covers": "field_unknown: a member no step has",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "    inputs: {word: {input: word}}\n", "with": "    inputs: {word: {input: word}}\n    retries: 2\n"}]},
+      "revision": "1121a86d20a511697ec2f53b8acb99d5c620aa04009479706ea13226979e5db0",
+      "diagnostics": [
+        {"code": "field_unknown", "severity": "error", "field": "/run/steps/0/retries", "span": {"start": 413, "end": 420}}
+      ]
+    },
+    {
+      "name": "field-unknown-scope-inside-scope",
+      "covers": "field_unknown: scopes don't nest",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "  - id: first\n    command:", "with": "  - id: outer\n    steps:\n      - id: inner\n        command: {id: \"9b5c4a6e-1f7d-4c3e-a0a1-5d6e7f809102\"}\n        steps: []\n  - id: first\n    command:"}]},
+      "revision": "3d91c8330192a95521da75884d398e261dc062edc75b35ae3fe4f5b83d2862b2",
+      "diagnostics": [
+        {"code": "field_unknown", "severity": "error", "field": "/run/steps/0/steps/0/steps", "span": {"start": 398, "end": 403}}
+      ]
+    },
+    {
+      "name": "field-unknown-assertion-artifact",
+      "covers": "field_unknown: a condition's assertion never reads an artifact",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "    inputs: {word: {from: first, output: /word}}\n", "with": "    inputs: {word: {from: first, output: /word}}\n    when: {step: first, assert: {check: exists, path: /word, artifact: out.json}}\n"}]},
+      "revision": "07c68566e01a365fda123190c122bb0c30c80bdd3b4b7ae13d24897050b2f8da",
+      "diagnostics": [
+        {"code": "field_unknown", "severity": "error", "field": "/run/steps/1/when/assert/artifact", "span": {"start": 612, "end": 620}}
+      ]
+    },
+    {
+      "name": "pattern-invalid-in-assertion",
+      "covers": "pattern_invalid: a flow assertion's pattern uses the pattern syntax",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "    inputs: {word: {from: first, output: /word}}\n", "with": "    inputs: {word: {from: first, output: /word}}\n    when: {step: first, assert: {check: matches, path: /word, pattern: \"a(\"}}\n"}]},
+      "revision": "a2bff0fbee5a76622d545c7db774956a2c9587386aa813cd19ba42e93848ae36",
+      "diagnostics": [
+        {"code": "pattern_invalid", "severity": "error", "field": "/run/steps/1/when/assert/pattern", "span": {"start": 622, "end": 626}}
+      ]
+    },
+    {
+      "name": "field-type-non-integer-literal",
+      "covers": "field_type: a flow block's numbers are integers",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "inputs: {word: {input: word}}", "with": "inputs: {word: 1.5}"}]},
+      "revision": "65bf4688915260eea370e386a3188aad449892a34f7c524387816a3c38c42050",
+      "diagnostics": [
+        {"code": "field_type", "severity": "error", "field": "/run/steps/0/inputs/word", "span": {"start": 394, "end": 397}}
+      ]
+    },
+    {
+      "name": "field-missing-wait-seconds",
+      "covers": "field_missing: a waiting step names how long it waits",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "    inputs: {word: {input: word}}\n", "with": "    inputs: {word: {input: word}}\n    person: wait\n"}]},
+      "revision": "409185813af3705e460975b7719c973eceaa7cfb73667ceee269fad5f9c4c280",
+      "diagnostics": [
+        {"code": "field_missing", "severity": "error", "field": "/run/steps/0/wait_seconds", "span": {"start": 289, "end": 425}}
+      ]
+    },
+    {
+      "name": "list-duplicate-step-name",
+      "covers": "list_duplicate: names are unique across the block",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "  - id: second\n", "with": "  - id: first\n"}, {"replace": "inputs: {word: {from: first, output: /word}}", "with": "inputs: {word: hi}"}]},
+      "revision": "3deaff1fa88e69d4d6e7a6294886c68f125e0c2d84570f106d3f95a6347d78fd",
+      "diagnostics": [
+        {"code": "list_duplicate", "severity": "error", "field": "/run/steps/1/id", "span": {"start": 417, "end": 422}}
+      ]
+    },
+    {
+      "name": "list-duplicate-item-and-step-name",
+      "covers": "list_duplicate: a fan-out item can't take a step's name",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "inputs: {word: {from: first, output: /word}}", "with": "inputs: {word: hi}\n    for_each: {over: {literal: [a]}, as: first, max_items: 1}"}]},
+      "revision": "febc6e9b236ae0bd601ba0fb5fec86ae5c2440b2c5ce6acdd1e1b5f327a0775d",
+      "diagnostics": [
+        {"code": "list_duplicate", "severity": "error", "field": "/run/steps/1/for_each/as", "span": {"start": 566, "end": 571}}
+      ]
+    },
+    {
+      "name": "member-conflict-command-and-flow",
+      "covers": "member_conflict: a step has one of command, flow and steps",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "    inputs: {word: {input: word}}\n", "with": "    flow: {id: \"ac6d5b7f-2a8e-4d4f-b1b2-6e7f8091a2b3\"}\n    inputs: {word: {input: word}}\n"}]},
+      "revision": "aec4cd65f71e9237d69438e5fd2df42d830e941f86687db8f822133a964b5c8d",
+      "diagnostics": [
+        {"code": "member_conflict", "severity": "error", "field": "/run/steps/0/flow", "span": {"start": 379, "end": 383}}
+      ]
+    },
+    {
+      "name": "member-conflict-step-without-child",
+      "covers": "member_conflict: a step names a child or holds steps",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "  - id: second\n", "with": "  - {id: lone}\n  - id: second\n"}]},
+      "revision": "a45b2595cc1acde836044f241b64db07533aff639d6a8485092449876c61b999",
+      "diagnostics": [
+        {"code": "member_conflict", "severity": "error", "field": "/run/steps/1", "span": {"start": 413, "end": 423}}
+      ]
+    },
+    {
+      "name": "member-conflict-binding-form",
+      "covers": "member_conflict: a binding has the members of one form",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "{from: first, output: /word}", "with": "{from: first}"}]},
+      "revision": "d4e6eb074bcd5eaddc94492e9d961dc776d3c1fa04deab6b2638f118ab1e6dd5",
+      "diagnostics": [
+        {"code": "member_conflict", "severity": "error", "field": "/run/steps/1/inputs/word", "span": {"start": 521, "end": 534}}
+      ]
+    },
+    {
+      "name": "member-conflict-condition-form",
+      "covers": "member_conflict: a condition has the members of one form",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "    inputs: {word: {from: first, output: /word}}\n", "with": "    inputs: {word: {from: first, output: /word}}\n    when: {step: first}\n"}]},
+      "revision": "a7eceeeb60c4ef0c9a38e9e2fc0db4cbe0f0781ed18ef1858bb99673474decb6",
+      "diagnostics": [
+        {"code": "member_conflict", "severity": "error", "field": "/run/steps/1/when", "span": {"start": 561, "end": 574}}
+      ]
+    },
+    {
+      "name": "member-conflict-input-condition-form",
+      "covers": "member_conflict: an input condition takes assert, never process or task",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "    inputs: {word: {from: first, output: /word}}\n", "with": "    inputs: {word: {from: first, output: /word}}\n    when: {input: word, process: [succeeded]}\n"}]},
+      "revision": "4332898bab6909a9989a10516ca14ee556ef6bc71ae38ecf72e81e066197efca",
+      "diagnostics": [
+        {"code": "member_conflict", "severity": "error", "field": "/run/steps/1/when", "span": {"start": 561, "end": 596}}
+      ]
+    },
+    {
+      "name": "flow-reference-unknown-condition-input",
+      "covers": "flow_reference_unknown: a condition's input names a parameter the flow declares",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "    inputs: {word: {from: first, output: /word}}\n", "with": "    inputs: {word: {from: first, output: /word}}\n    when: {input: lost, assert: {check: exists, path: \"\"}}\n"}]},
+      "revision": "25603c12e7f0ef548770c40986f7b8cf5d50e5c14544b68d9d6e483d971b5f70",
+      "diagnostics": [
+        {"code": "flow_reference_unknown", "severity": "error", "field": "/run/steps/1/when/input", "span": {"start": 569, "end": 573}}
+      ]
+    },
+    {
+      "name": "member-conflict-wait-seconds-without-wait",
+      "covers": "member_conflict: wait_seconds goes with person: wait",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "    inputs: {word: {input: word}}\n", "with": "    inputs: {word: {input: word}}\n    wait_seconds: 60\n"}]},
+      "revision": "fae5ccadff2fff83dc24b33a6e73a60417e6c1f7b964dbfaaa6f2ac6d29137e6",
+      "diagnostics": [
+        {"code": "member_conflict", "severity": "error", "field": "/run/steps/0/wait_seconds", "span": {"start": 413, "end": 425}}
+      ]
+    },
+    {
+      "name": "member-conflict-offer-seconds-without-offer",
+      "covers": "member_conflict: offer_seconds goes with a step that can make an offer",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "    inputs: {word: {input: word}}\n", "with": "    inputs: {word: {input: word}}\n    offer_seconds: 3600\n"}]},
+      "revision": "6c31011e60267ea96c9d690f57a0f30e1333380b24cbf53a7a0292900c7dfecb",
+      "diagnostics": [
+        {"code": "member_conflict", "severity": "error", "field": "/run/steps/0/offer_seconds", "span": {"start": 413, "end": 426}}
+      ]
+    },
+    {
+      "name": "member-conflict-lease-range",
+      "covers": "member_conflict: a lease's range doesn't start above its end",
+      "input": {"base": "files/flow-scope.md", "edits": [{"replace": "range: [5181, 5190]", "with": "range: [5190, 5181]"}]},
+      "revision": "c7b41349ceb2b9804143a107baf2e97ee6f33aa20547dbb00ef5009e52804041",
+      "diagnostics": [
+        {"code": "member_conflict", "severity": "error", "field": "/run/steps/1/leases/port/range/0", "span": {"start": 1046, "end": 1050}}
+      ]
+    },
+    {
+      "name": "member-conflict-poll-with-person",
+      "covers": "member_conflict: a poll runs without a person in front of it",
+      "input": {"base": "files/flow-scope.md", "edits": [{"replace": "    poll: {every_seconds: 30", "with": "    person: offer\n    poll: {every_seconds: 30"}]},
+      "revision": "4cf660de4887b7549b86d8015819a46ab8870181fe9e794e7dc072ac48b398d6",
+      "diagnostics": [
+        {"code": "member_conflict", "severity": "error", "field": "/run/steps/2/poll", "span": {"start": 1904, "end": 1908}}
+      ]
+    },
+    {
+      "name": "flow-reference-unknown-needs",
+      "covers": "flow_reference_unknown: needs names no step",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "  - id: second\n", "with": "  - id: second\n    needs: [missing]\n"}]},
+      "revision": "0b969fed0200c479506970dfbc0070fa607e69518823592a28c1ac70c20d657a",
+      "diagnostics": [
+        {"code": "flow_reference_unknown", "severity": "error", "field": "/run/steps/1/needs/0", "span": {"start": 436, "end": 443}}
+      ]
+    },
+    {
+      "name": "flow-reference-unknown-input",
+      "covers": "flow_reference_unknown: input names no flow parameter",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "{input: word}", "with": "{input: nothing}"}]},
+      "revision": "d612a494452a5c9fbee09aa0d7e18fecab8d9b2f3d24e9bbfb49ae27f7dd0214",
+      "diagnostics": [
+        {"code": "flow_reference_unknown", "severity": "error", "field": "/run/steps/0/inputs/word/input", "span": {"start": 402, "end": 409}}
+      ]
+    },
+    {
+      "name": "flow-reference-unordered-later-step",
+      "covers": "flow_reference_unordered: needs names a step written later",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "  - id: first\n", "with": "  - id: first\n    needs: [second]\n"}]},
+      "revision": "fd1a52828cf0d8c9d464781bac5afd9c65769cdb0d79d9acb2ceb8f554c0c42d",
+      "diagnostics": [
+        {"code": "flow_reference_unordered", "severity": "error", "field": "/run/steps/0/needs/0", "span": {"start": 311, "end": 317}}
+      ]
+    },
+    {
+      "name": "flow-reference-unordered-not-followed",
+      "covers": "flow_reference_unordered: from names a step the reader doesn't follow",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "  - id: second\n", "with": "  - id: second\n    needs: []\n"}]},
+      "revision": "6808e48d414ae15c21e300bcdf2579065d6e71be0ca58227400c544a35128bb3",
+      "diagnostics": [
+        {"code": "flow_reference_unordered", "severity": "error", "field": "/run/steps/1/inputs/word/from", "span": {"start": 542, "end": 547}}
+      ]
+    },
+    {
+      "name": "flow-reference-unavailable-detached",
+      "covers": "flow_reference_unavailable: a detached step never reports back",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "    inputs: {word: {input: word}}\n", "with": "    inputs: {word: {input: word}}\n    detach: {dedupe_key: {input: word}, max_live: 1, max_per_day: 1}\n"}]},
+      "revision": "a8832e4fb578b5e0f2e50956bbd99f220d039e81476d32b99e2ff2b2b6b04e0d",
+      "diagnostics": [
+        {"code": "flow_reference_unavailable", "severity": "error", "field": "/run/steps/1/inputs/word/from", "span": {"start": 597, "end": 602}}
+      ]
+    },
+    {
+      "name": "flow-reference-unavailable-fan-out-without-collect",
+      "covers": "flow_reference_unavailable: a step that fans out is read with collect",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "    inputs: {word: {input: word}}\n", "with": "    for_each: {over: {literal: [a, b]}, as: item, max_items: 2}\n    inputs: {word: {each: item, path: \"\"}}\n"}]},
+      "revision": "edc2bf0e0b029bb1534dffa0f03de53db0a0eac8254cce4f00e2fa3b3a096ca0",
+      "diagnostics": [
+        {"code": "flow_reference_unavailable", "severity": "error", "field": "/run/steps/1/inputs/word/from", "span": {"start": 601, "end": 606}}
+      ]
+    },
+    {
+      "name": "flow-reference-unordered-step-after-clean-up",
+      "covers": "flow_reference_unordered: a step that would follow a clean-up step by default",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "    inputs: {word: {input: word}}\n", "with": "    inputs: {word: {input: word}}\n    always: true\n"}]},
+      "revision": "04eaff03d4fbeeaff6698a01b92e5bef74cf8522a57059c648f2e1d97c1e549e",
+      "diagnostics": [
+        {"code": "flow_reference_unordered", "severity": "error", "field": "/run/steps/1/id", "span": {"start": 434, "end": 440}}
+      ]
+    },
+    {
+      "name": "flow-reference-unordered-clean-up-not-last",
+      "covers": "flow_reference_unordered: clean-up steps are written last, even before a step that follows nothing",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "    inputs: {word: {input: word}}\n", "with": "    inputs: {word: {input: word}}\n    always: true\n"}, {"replace": "  - id: second\n", "with": "  - id: second\n    needs: []\n"}, {"replace": "{from: first, output: /word}", "with": "bye"}]},
+      "revision": "97f159605da605b9c06fcb2052d3034a774d2d2aa495a2c2c62fa64951144101",
+      "diagnostics": [
+        {"code": "flow_reference_unordered", "severity": "error", "field": "/run/steps/1/id", "span": {"start": 434, "end": 440}}
+      ]
+    },
+    {
+      "name": "flow-reference-unordered-needs-another-list",
+      "covers": "flow_reference_unordered: needs names a step of another list",
+      "input": {"base": "files/flow-scope.md", "edits": [{"replace": "        always: true\n", "with": "        always: true\n        needs: [check, build]\n"}]},
+      "revision": "0a627f25a50a24d783e052e83276aa916fb254e2026429eeae8b9c09e4c371e7",
+      "diagnostics": [
+        {"code": "flow_reference_unordered", "severity": "error", "field": "/run/steps/1/steps/1/needs/1", "span": {"start": 1642, "end": 1647}}
+      ]
+    },
+    {
+      "name": "flow-reference-unordered-service-reads-inner-step",
+      "covers": "flow_reference_unordered: a service reads only what its scope can read",
+      "input": {"base": "files/flow-scope.md", "edits": [{"replace": "          port: {lease: port}\n", "with": "          port: {lease: port}\n          pages: {from: check, collect: \"\"}\n"}]},
+      "revision": "bc90cf925697e27951b1d5b560c1589a263b57f333e04fd085e4f49c3472b9c8",
+      "diagnostics": [
+        {"code": "flow_reference_unordered", "severity": "error", "field": "/run/steps/1/services/0/inputs/pages/from", "span": {"start": 1293, "end": 1298}}
+      ]
+    },
+    {
+      "name": "flow-reference-unavailable-condition-over-fan-out",
+      "covers": "flow_reference_unavailable: a condition never names a step that fans out relative to it",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "    inputs: {word: {input: word}}\n", "with": "    inputs: {word: {input: word}}\n    for_each: {over: {literal: [a, b]}, as: item, max_items: 2}\n"}, {"replace": "    inputs: {word: {from: first, output: /word}}\n", "with": "    inputs: {word: bye}\n    when: {step: first, process: [succeeded]}\n"}]},
+      "revision": "90a1603b119a3af98981df57bf7f7fcc80645b89c952baaa5828e1833b79c46b",
+      "diagnostics": [
+        {"code": "flow_reference_unavailable", "severity": "error", "field": "/run/steps/1/when/step", "span": {"start": 607, "end": 612}}
+      ]
+    },
+    {
+      "name": "flow-reference-unavailable-condition-over-scope",
+      "covers": "flow_reference_unavailable: a scope has no run for a condition to read",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "  - id: second\n", "with": "  - id: group\n    steps:\n      - {id: inner, command: {id: \"9b5c4a6e-1f7d-4c3e-a0a1-5d6e7f809102\"}}\n  - id: second\n    when: {step: group, process: [succeeded]}\n"}]},
+      "revision": "2e4debb2fa22e57a744addfb0e97e7a13d0736af8dd898b378ef2d500ce32c3f",
+      "diagnostics": [
+        {"code": "flow_reference_unavailable", "severity": "error", "field": "/run/steps/2/when/step", "span": {"start": 541, "end": 546}}
+      ]
+    },
+    {
+      "name": "limit-exceeded-flow-depth",
+      "covers": "limit_exceeded: a flow block nested 17 levels",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "inputs: {word: {input: word}}", "with": "inputs: {word: {literal: [[[[[[[[[[[[x]]]]]]]]]]]]}}"}]},
+      "revision": "d2beedf733dd230c29b005b299990ac0944438b4652677692d5f2c7daf82a130",
+      "diagnostics": [
+        {"code": "limit_exceeded", "severity": "error", "field": null, "span": {"start": 415, "end": 416}}
+      ]
+    },
+    {
+      "name": "limit-exceeded-steps-and-services",
+      "covers": "limit_exceeded: the 65th step or service in a block",
+      "input": {"base": "files/flow-at-limit.md", "edits": [{"replace": "      - {id: s62, command: {id: \"9b5c4a6e-1f7d-4c3e-a0a1-5d6e7f809102\"}}\n", "with": "      - {id: s62, command: {id: \"9b5c4a6e-1f7d-4c3e-a0a1-5d6e7f809102\"}}\n      - {id: s63, command: {id: \"9b5c4a6e-1f7d-4c3e-a0a1-5d6e7f809102\"}}\n"}]},
+      "revision": "48740b1497230abe15357b4f388d3b37db8f2b2d4920c7372c26111702f15a85",
+      "diagnostics": [
+        {"code": "limit_exceeded", "severity": "error", "field": null, "span": {"start": 4987, "end": 5051}}
+      ]
+    },
+    {
+      "name": "flow-run-automatic-needs-low-risk",
+      "covers": "value_not_allowed: a flow's run: automatic with a risk other than low has field /run and spans the frontmatter value",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "risk: low\n", "with": "risk: destructive\nrun: automatic\n"}]},
+      "revision": "2602b72427bf3e43f189729f767f11a7cfdb107af09950da7ffde09f3e7e90d0",
+      "diagnostics": [
+        {"code": "value_not_allowed", "severity": "error", "field": "/run", "span": {"start": 115, "end": 124}}
+      ]
+    },
+    {
+      "name": "service-schedule",
+      "covers": "value_not_allowed: a service can't have a schedule, spanning the value of schedule, and its entries' inputs aren't judged",
+      "input": {"base": "files/service-command.md", "edits": [{"replace": "timeout_seconds: 86400\n", "with": "timeout_seconds: 86400\nschedule:\n  - timing: {kind: daily, times: [\"09:00\"], time_zone: UTC}\n"}]},
+      "revision": "6236013024e5db427b46073a5ee5de11564e44be074eca866e31a919b2825b26",
+      "diagnostics": [
+        {"code": "value_not_allowed", "severity": "error", "field": "/schedule", "span": {"start": 283, "end": 340}}
+      ]
+    },
+    {
+      "name": "service-buttons",
+      "covers": "value_not_allowed: no button runs a service, spanning the value of buttons",
+      "input": {"base": "files/service-command.md", "edits": [{"replace": "timeout_seconds: 86400\n", "with": "timeout_seconds: 86400\nbuttons: [raycast]\n"}]},
+      "revision": "9d77a05c7ef8fef3f8440f3fbb39b9d7eec7c366fc00b18aea60acee2cc5178c",
+      "diagnostics": [
+        {"code": "value_not_allowed", "severity": "error", "field": "/buttons", "span": {"start": 280, "end": 289}}
+      ]
+    }
+  ]
+}

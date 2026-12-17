@@ -1,0 +1,196 @@
+{
+  "cases": [
+    {
+      "name": "baseline-name-in-set",
+      "covers": "an exact entry the baseline owns",
+      "input": {
+        "json": {
+          "offered_in": "profile_set",
+          "name": "HOME"
+        }
+      },
+      "protected": true,
+      "entry": "HOME"
+    },
+    {
+      "name": "baseline-name-in-pass",
+      "covers": "the same rule applies to pass",
+      "input": {
+        "json": {
+          "offered_in": "profile_pass",
+          "name": "TMPDIR"
+        }
+      },
+      "protected": true,
+      "entry": "TMPDIR"
+    },
+    {
+      "name": "baseline-name-in-command-env",
+      "covers": "the same rule applies to a command's env",
+      "input": {
+        "json": {
+          "offered_in": "command_env",
+          "name": "PATH"
+        }
+      },
+      "protected": true,
+      "entry": "PATH"
+    },
+    {
+      "name": "startup-control-in-command-env",
+      "covers": "an entry nothing may set",
+      "input": {
+        "json": {
+          "offered_in": "command_env",
+          "name": "BASH_ENV"
+        }
+      },
+      "protected": true,
+      "entry": "BASH_ENV"
+    },
+    {
+      "name": "startup-control-in-set",
+      "covers": "the same entry offered by a profile",
+      "input": {
+        "json": {
+          "offered_in": "profile_set",
+          "name": "SHELLOPTS"
+        }
+      },
+      "protected": true,
+      "entry": "SHELLOPTS"
+    },
+    {
+      "name": "prefix-match",
+      "covers": "a prefix entry matches every name that begins with it",
+      "input": {
+        "json": {
+          "offered_in": "profile_set",
+          "name": "OC_WEEK"
+        }
+      },
+      "protected": true,
+      "entry": "OC_"
+    },
+    {
+      "name": "prefix-match-exported-function",
+      "covers": "an exported shell function's variable",
+      "input": {
+        "json": {
+          "offered_in": "profile_set",
+          "name": "BASH_FUNC_helper"
+        }
+      },
+      "protected": true,
+      "entry": "BASH_FUNC_"
+    },
+    {
+      "name": "prefix-match-loader",
+      "covers": "a loader variable",
+      "input": {
+        "json": {
+          "offered_in": "profile_set",
+          "name": "DYLD_INSERT_LIBRARIES"
+        }
+      },
+      "protected": true,
+      "entry": "DYLD_"
+    },
+    {
+      "name": "prefix-equals-the-entry",
+      "covers": "a name equal to a prefix entry is matched by it",
+      "input": {
+        "json": {
+          "offered_in": "profile_set",
+          "name": "DYLD_"
+        }
+      },
+      "protected": true,
+      "entry": "DYLD_"
+    },
+    {
+      "name": "exact-entry-is-not-a-prefix",
+      "covers": "a longer name is not the exact entry",
+      "input": {
+        "json": {
+          "offered_in": "profile_set",
+          "name": "BASH_ENVIRONMENT"
+        }
+      },
+      "protected": false,
+      "entry": null
+    },
+    {
+      "name": "prefix-needs-the-separator",
+      "covers": "a name that shares letters but not the prefix",
+      "input": {
+        "json": {
+          "offered_in": "profile_set",
+          "name": "OCTANE"
+        }
+      },
+      "protected": false,
+      "entry": null
+    },
+    {
+      "name": "case-differs",
+      "covers": "matching is case-sensitive",
+      "input": {
+        "json": {
+          "offered_in": "profile_set",
+          "name": "Home"
+        }
+      },
+      "protected": false,
+      "entry": null
+    },
+    {
+      "name": "case-differs-startup-control",
+      "covers": "matching is case-sensitive for a prefix entry too",
+      "input": {
+        "json": {
+          "offered_in": "profile_set",
+          "name": "Dyld_INSERT_LIBRARIES"
+        }
+      },
+      "protected": false,
+      "entry": null
+    },
+    {
+      "name": "ordinary-name",
+      "covers": "a name no entry protects",
+      "input": {
+        "json": {
+          "offered_in": "profile_set",
+          "name": "REPORT_FORMAT"
+        }
+      },
+      "protected": false,
+      "entry": null
+    },
+    {
+      "name": "ordinary-name-passed",
+      "covers": "a name no entry protects, offered to pass",
+      "input": {
+        "json": {
+          "offered_in": "profile_pass",
+          "name": "SSH_AUTH_SOCK"
+        }
+      },
+      "protected": false,
+      "entry": null
+    },
+    {
+      "name": "locale-name",
+      "covers": "the baseline's locale value is not protected, so a profile may replace it",
+      "input": {
+        "json": {
+          "offered_in": "profile_set",
+          "name": "LANG"
+        }
+      },
+      "protected": false,
+      "entry": null
+    }
+  ]
+}
