@@ -29,7 +29,8 @@ use std::time::{Duration, Instant};
 use overcoil_protocol::ops::AgentTerminal;
 
 use crate::core::{
-    AgentHost, FixFallback, FixHandoff, FixOutcome, FixTarget, OpenIn, TerminalApp, strings,
+    AgentHost, FixFallback, FixHandoff, FixOutcome, FixTarget, OpenIn, SettingsFixHandoff,
+    TerminalApp, strings,
 };
 use crate::programs::{self, Errors, Input, Program, Starter};
 
@@ -301,20 +302,62 @@ pub fn plan(
     setting: AgentTerminal,
     handoff: &Handoff,
 ) -> Result<Launch, Fallback> {
-    if [&handoff.folder, &handoff.file, &handoff.package]
+    plan_prompt(
+        platform,
+        detected,
+        setting,
+        handoff.target,
+        &handoff.folder,
+        &handoff.prompt(),
+        &[&handoff.folder, &handoff.file, &handoff.package],
+    )
+}
+
+/// Plans a press on the settings file's problems, as a run's is planned: the agent opens in
+/// the settings file's folder with the settings prompt, which names the file's path and each
+/// problem and nothing the file holds.
+pub fn plan_settings(
+    platform: &dyn FixPlatform,
+    detected: &Detected,
+    setting: AgentTerminal,
+    handoff: &SettingsFixHandoff,
+) -> Result<Launch, Fallback> {
+    let prompt = strings::settings_fix_prompt(&handoff.file, &handoff.lines);
+    plan_prompt(
+        platform,
+        detected,
+        setting,
+        handoff.target,
+        &handoff.folder,
+        &prompt,
+        &[&handoff.folder, &handoff.file, &prompt],
+    )
+}
+
+/// Plans what starts `target` in `folder` with `prompt`, or why it falls back: `checked`, the
+/// paths and texts that would reach a shell or a link, must hold no control character.
+fn plan_prompt(
+    platform: &dyn FixPlatform,
+    detected: &Detected,
+    setting: AgentTerminal,
+    target: FixTarget,
+    folder: &str,
+    prompt: &str,
+    checked: &[&String],
+) -> Result<Launch, Fallback> {
+    if checked
         .iter()
-        .any(|path| path.chars().any(char::is_control))
+        .any(|text| text.chars().any(char::is_control))
     {
         return Err(Fallback::ControlCharacter);
     }
-    let prompt = handoff.prompt();
-    let host = handoff.target.host;
-    match handoff.target.open_in {
+    let host = target.host;
+    match target.open_in {
         OpenIn::App => {
-            if !detected.offers(handoff.target) {
+            if !detected.offers(target) {
                 return Err(Fallback::NotFound);
             }
-            let link = desktop_link(host, &prompt, &handoff.folder);
+            let link = desktop_link(host, prompt, folder);
             if link.len() > LINK_MAX_BYTES {
                 return Err(Fallback::LinkTooLong);
             }
@@ -322,7 +365,7 @@ pub fn plan(
         }
         OpenIn::Terminal => {
             let program = detected.program(host).ok_or(Fallback::NotFound)?;
-            let command = shell_command(host, program, &handoff.folder, &prompt);
+            let command = shell_command(host, program, folder, prompt);
             let (terminal, app) = terminal_to_open(platform, setting, detected.terminal);
             Ok(match terminal {
                 TerminalApp::Terminal | TerminalApp::Iterm => Launch::CommandFile {
@@ -456,8 +499,52 @@ pub fn hand_off(
         package: handoff.package.clone(),
         problem: handoff.problem.clone(),
     };
+    let launch = plan(platform, &detected, setting, &planned);
+    start(
+        platform,
+        launcher,
+        &detected,
+        setting,
+        launch,
+        &command_file_name(&planned.package),
+    )
+}
+
+/// Performs a press on the settings file's problems, as [`hand_off`] performs a run's.
+pub fn hand_off_settings(
+    platform: &dyn FixPlatform,
+    launcher: &dyn FixLauncher,
+    handoff: &SettingsFixHandoff,
+) -> FixOutcome {
+    let detected = detect(platform);
+    let setting = setting_of(handoff.terminal);
+    let launch = plan_settings(platform, &detected, setting, handoff);
+    start(
+        platform,
+        launcher,
+        &detected,
+        setting,
+        launch,
+        SETTINGS_COMMAND_FILE,
+    )
+}
+
+/// The `.command` file a press on the settings file's problems writes, which a later one
+/// replaces.
+pub const SETTINGS_COMMAND_FILE: &str = "overcoil-fix-settings.command";
+
+/// Starts a planned launch, writing a `.command` file named `file_name` for Terminal and iTerm,
+/// and answers what it started.
+fn start(
+    platform: &dyn FixPlatform,
+    launcher: &dyn FixLauncher,
+    detected: &Detected,
+    setting: AgentTerminal,
+    launch: Result<Launch, Fallback>,
+    file_name: &str,
+) -> FixOutcome {
     let fallback = |reason| FixOutcome::Fallback { reason };
-    let launch = match plan(platform, &detected, setting, &planned) {
+    let launch = match launch {
         Ok(launch) => launch,
         Err(Fallback::NotFound) => return fallback(FixFallback::NotFound),
         Err(Fallback::ControlCharacter) => return fallback(FixFallback::ControlCharacter),
@@ -467,8 +554,7 @@ pub fn hand_off(
     match launch {
         Launch::CommandFile { app, text } => {
             let terminal = terminal_to_open(platform, setting, detected.terminal).0;
-            let Ok(file) = launcher.write_command_file(&command_file_name(&planned.package), &text)
-            else {
+            let Ok(file) = launcher.write_command_file(file_name, &text) else {
                 return fallback(FixFallback::NotOpened);
             };
             let arguments = vec![

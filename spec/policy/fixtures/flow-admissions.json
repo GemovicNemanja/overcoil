@@ -528,7 +528,7 @@
     },
     {
       "name": "a-destructive-child-that-asks-derives-confirm",
-      "covers": "a destructive child approved under touch_id derives confirm, which no risk floor refuses: a derived grant is never wider than the child's own approval, which met its floor",
+      "covers": "a destructive child approved under touch_id derives confirm, which no risk floor refuses: a derived grant is never wider than the child's own approval, which recorded its run setting",
       "input": {
         "json": {
           "world": {
@@ -1167,8 +1167,8 @@
       }
     },
     {
-      "name": "a-flow-policy-below-its-effective-risk-is-refused",
-      "covers": "a flow's own policy is one its effective risk allows",
+      "name": "a-flow-of-any-effective-risk-records-its-own-run-setting",
+      "covers": "no risk sets a floor under a flow's own policy: a flow whose file marks it confirm is approved under allow_scoped when its run setting is automatic",
       "input": {
         "json": {
           "world": {
@@ -1183,11 +1183,99 @@
         }
       },
       "expected": {
-        "accepted": false,
-        "code": "invalid_params",
+        "accepted": true,
+        "code": null,
         "details": null,
-        "field": "/params/decision/policy",
-        "appended": []
+        "field": null,
+        "appended": [
+          {
+            "kind": "admission",
+            "command_id": "00000000-0000-4000-8000-0000000000f1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an-automatic-destructive-child-derives-allow-scoped",
+      "covers": "a destructive child approved under automatic derives allow_scoped with the mixed scope like any automatic child, with no person in front of it, and the flow runs unprompted whatever its effective risk",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-and-children",
+            "edits": [
+              {
+                "set": "/flow/steps/1/person",
+                "value": null
+              },
+              {
+                "set": "/children/clean/policy",
+                "value": "allow_scoped"
+              },
+              {
+                "set": "/children/clean/target",
+                "value": null
+              },
+              {
+                "set": "/children/clean/scope",
+                "value": {
+                  "kind": "any_valid"
+                }
+              },
+              {
+                "set": "/decision/step_grants",
+                "value": [
+                  {
+                    "step": "list",
+                    "command_id": "00000000-0000-4000-8000-0000000000a1",
+                    "policy": "allow_scoped",
+                    "target": null,
+                    "scope": {
+                      "kind": "mixed",
+                      "exact": {
+                        "max_age_days": 3
+                      },
+                      "any_valid": [
+                        "root"
+                      ]
+                    }
+                  },
+                  {
+                    "step": "clean",
+                    "command_id": "00000000-0000-4000-8000-0000000000b1",
+                    "policy": "allow_scoped",
+                    "target": null,
+                    "scope": {
+                      "kind": "mixed",
+                      "exact": {},
+                      "any_valid": [
+                        "path"
+                      ]
+                    }
+                  },
+                  {
+                    "step": "notify",
+                    "command_id": "00000000-0000-4000-8000-0000000000c1",
+                    "policy": "confirm",
+                    "target": null,
+                    "scope": null
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "accepted": true,
+        "code": null,
+        "details": null,
+        "field": null,
+        "appended": [
+          {
+            "kind": "admission",
+            "command_id": "00000000-0000-4000-8000-0000000000f1"
+          }
+        ]
       }
     },
     {

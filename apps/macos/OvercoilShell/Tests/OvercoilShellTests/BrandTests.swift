@@ -121,7 +121,7 @@ final class BrandTests: ShellTestCase {
             needsYouLabel: nil, needsYou: [], runningLabel: nil, running: [], recentLabel: nil, recent: [],
             commands: item, secrets: item, connections: item, schedules: item,
             appearance: AppearanceSwitchView(label: "Appearance", options: []),
-            settingsProblem: nil, openSettings: item, quit: item
+            openSettings: item, quit: item
         )
         for (name, palette) in [(NSAppearance.Name.aqua, EnginePalette.light), (.darkAqua, .dark)] {
             // `view` hosted as the menu bar's panel hosts it, drawn as it stands at `menuScale`.

@@ -651,8 +651,8 @@ impl Walker<'_> {
     /// the app does is not applied, with the problem `needs_the_app`. That is a registered
     /// folder's `path` other than its own, a client not connected marked `connected`, and a
     /// `capabilities` list of a client not connected, or one that adds or removes a capability no
-    /// decision of its own grants or withdraws. A `path` that isn't absolute once `~` is read is
-    /// `invalid_value`.
+    /// decision of its own grants or withdraws, which the problem names as `other`. A `path` that
+    /// isn't absolute once `~` is read is `invalid_value`.
     fn records_lines(&mut self) {
         let mut dropped = Vec::new();
         for ((name, target), line) in &self.read.lines {
@@ -664,6 +664,10 @@ impl Walker<'_> {
                 continue;
             };
             let in_force = safety_in_force(key, target, &self.known.safety);
+            // For a client's `capabilities`, the first capability the line adds that no decision
+            // of its own grants, else the first it removes that none withdraws: the one only the
+            // app can change, which the problem names as `other`.
+            let mut only_the_app = None;
             let reason = match (name.as_str(), &line.value, in_force) {
                 ("path", SettingValue::Text(path), in_force) => {
                     let expanded = expand_home(path, self.known.home.as_deref());
@@ -689,33 +693,46 @@ impl Walker<'_> {
                         Target::Client(client) => self.known.changeable.get(client),
                         _ => None,
                     };
-                    let fits = changeable.is_some_and(|changeable| {
-                        asked
-                            .iter()
-                            .filter(|capability| !held.contains(capability))
-                            .all(|added| changeable.grantable.contains(added))
-                            && held
+                    match changeable {
+                        Some(changeable) => {
+                            only_the_app = asked
                                 .iter()
-                                .filter(|capability| !asked.contains(capability))
-                                .all(|removed| changeable.withdrawable.contains(removed))
-                    });
-                    (!fits).then_some(SettingsProblemReason::NeedsTheApp)
+                                .filter(|capability| !held.contains(capability))
+                                .find(|added| !changeable.grantable.contains(*added))
+                                .or_else(|| {
+                                    held.iter()
+                                        .filter(|capability| !asked.contains(capability))
+                                        .find(|removed| !changeable.withdrawable.contains(*removed))
+                                })
+                                .cloned();
+                            only_the_app
+                                .is_some()
+                                .then_some(SettingsProblemReason::NeedsTheApp)
+                        }
+                        None => Some(SettingsProblemReason::NeedsTheApp),
+                    }
                 }
                 ("capabilities", _, _) => Some(SettingsProblemReason::NeedsTheApp),
                 _ => None,
             };
             if let Some(reason) = reason {
-                dropped.push((name.clone(), target.clone(), line.line, reason));
+                dropped.push((
+                    name.clone(),
+                    target.clone(),
+                    line.line,
+                    reason,
+                    only_the_app,
+                ));
             }
         }
-        for (name, target, line, reason) in dropped {
+        for (name, target, line, reason, other) in dropped {
             self.read.lines.remove(&(name.clone(), target.clone()));
             self.read.problems.push(SettingsProblem {
                 member: Some(format!("{}{name}", target.prefix())),
                 line: Some(line),
                 reason,
                 nearest: None,
-                other: None,
+                other,
             });
         }
     }
@@ -997,11 +1014,14 @@ mod tests {
                     8,
                     SettingsProblemReason::NeedsTheApp
                 ),
-                problem(
-                    "clients.claude-code.capabilities",
-                    10,
-                    SettingsProblemReason::NeedsTheApp
-                ),
+                SettingsProblem {
+                    other: Some("catalogue.read".to_owned()),
+                    ..problem(
+                        "clients.claude-code.capabilities",
+                        10,
+                        SettingsProblemReason::NeedsTheApp
+                    )
+                },
             ]
         );
         assert_eq!(read.lines().count(), 0);
@@ -1009,6 +1029,32 @@ mod tests {
             "clients:\n  claude-code:\n    capabilities: [catalogue.read, runs.without_approval, runs.cancel_own]\n",
         );
         assert_eq!(granting_what_no_one_asks.problems.len(), 1);
+        assert_eq!(
+            granting_what_no_one_asks.problems[0].other.as_deref(),
+            Some("runs.cancel_own")
+        );
+        let mut asking = known.clone();
+        asking.safety.insert(
+            ("capabilities".to_owned(), client.clone()),
+            SettingValue::List(vec!["catalogue.read".to_owned()]),
+        );
+        let asked = resolve(
+            b"clients:\n  claude-code:\n    capabilities: [catalogue.read, runs.without_approval]\n",
+            &asking,
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            asked.problems,
+            vec![SettingsProblem {
+                other: Some("runs.without_approval".to_owned()),
+                ..problem(
+                    "clients.claude-code.capabilities",
+                    3,
+                    SettingsProblemReason::NeedsTheApp
+                )
+            }]
+        );
     }
 
     /// A key in a scope its catalogue entry doesn't name, and an entry naming what the runtime

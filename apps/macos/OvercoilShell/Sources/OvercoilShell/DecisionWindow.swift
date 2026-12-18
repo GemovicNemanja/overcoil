@@ -161,6 +161,9 @@ struct DecisionPageScreen: View {
             if let reason = offer.reason { DecisionSummary(text: reason, palette: palette) }
         case .update(let update):
             DecisionSummary(text: update.line, palette: palette)
+        case .settingsProblems(let problems):
+            // The canvas sets this summary in the body ink.
+            DecisionSummary(text: problems.line, palette: palette, color: palette.body)
         case .step, .cleanup, .recovery, .reapproval:
             EmptyView()
         }
@@ -169,6 +172,9 @@ struct DecisionPageScreen: View {
     @ViewBuilder var blocks: some View {
         switch page.body {
         case .review(let review):
+            if let notice = review.notice {
+                EngineQuietNote(text: notice, glyph: .warning, palette: palette)
+            }
             if !review.facts.isEmpty {
                 DecisionPanel(title: review.factsLabel, palette: palette) {
                     DecisionFactList(rows: review.facts, palette: palette, send: send)
@@ -182,6 +188,9 @@ struct DecisionPageScreen: View {
                 DecisionRunBlock(block: block, palette: palette, send: send)
             }
         case .changed(let changed):
+            if let notice = changed.notice {
+                EngineQuietNote(text: notice, glyph: .warning, palette: palette)
+            }
             if !changed.changes.isEmpty {
                 DecisionChanges(label: changed.changesLabel, changes: changed.changes, palette: palette)
             }
@@ -265,6 +274,14 @@ struct DecisionPageScreen: View {
                     DecisionFactList(rows: update.versions, palette: palette, send: send)
                 }
             }
+        case .settingsProblems(let problems):
+            DecisionSettingsProblemList(rows: problems.rows, palette: palette)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(problems.note)
+                    .engineType(12, leading: EngineLeading.normal, color: palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                FixWithDoneLine(fix: problems.fixWith)
+            }
         case .recovery, .reapproval:
             EmptyView()
         }
@@ -275,6 +292,8 @@ struct DecisionPageScreen: View {
     @ViewBuilder var footer: some View {
         if let note = page.note {
             DecisionDeclineNote(note: note, palette: palette, store: store)
+        } else if case .settingsProblems(let problems) = page.body {
+            settingsProblemsFooter(problems)
         } else {
             EngineFooter(
                 note: footerNote.text,
@@ -289,6 +308,30 @@ struct DecisionPageScreen: View {
                 }
             }
         }
+    }
+
+    /// The settings file's problems: Open file as the footer's ghost on its left; Done, which
+    /// decides nothing, as the second choice, where focus starts; and Fix with's split button,
+    /// as the canvas draws them.
+    func settingsProblemsFooter(_ problems: SettingsProblemsPageView) -> some View {
+        HStack(spacing: 16) {
+            EngineFooterLink(label: problems.openFile.label, glyph: .file, palette: palette) {
+                send(problems.openFile.action)
+            }
+            .disabled(problems.openFile.off)
+            Spacer(minLength: 0)
+            HStack(spacing: 8) {
+                Button(page.dismiss.label) { send(page.dismiss.action) }
+                    .buttonStyle(EnginePillStyle(kind: .secondary, palette: palette))
+                    .disabled(!page.dismiss.enabled)
+                    .focused($dismissFocused)
+                FixWithSplitButton(fix: problems.fixWith, store: store)
+            }
+        }
+        .padding(.horizontal, EngineMetrics.bodyAcross)
+        .padding(.vertical, EngineMetrics.footerDown)
+        .background(palette.surface)
+        .ruled(.top, palette.edge)
     }
 
     /// A flow's clean-up: the decision, Skip clean-up, first as the second choice, then the
@@ -401,13 +444,16 @@ struct DecisionSummary: View {
     var text: String?
     var parts: [StatusPart]?
     let palette: EnginePalette
+    /// The ink, when the page's canvas sets its summary in another than the muted one.
+    var color: Color?
 
     /// The widest a review's description runs.
     static let descriptionWidth: CGFloat = 480
 
-    init(text: String, palette: EnginePalette) {
+    init(text: String, palette: EnginePalette, color: Color? = nil) {
         self.text = text
         self.palette = palette
+        self.color = color
     }
 
     init(parts: [StatusPart], palette: EnginePalette) {
@@ -423,7 +469,7 @@ struct DecisionSummary: View {
                 .accessibilityLabel(StatusLine.plain(parts))
         } else if let text {
             Text(text)
-                .engineType(13, leading: EngineLeading.relaxed, color: palette.muted)
+                .engineType(13, leading: EngineLeading.relaxed, color: color ?? palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -542,6 +588,56 @@ struct DecisionSettingChanges: View {
                 }
             }
         }
+    }
+}
+
+/// The settings file's problems as the canvas's "Decision Settings Problem" draws them: one panel,
+/// a rule between its rows.
+struct DecisionSettingsProblemList: View {
+    let rows: [SettingsProblemRowView]
+    let palette: EnginePalette
+
+    var body: some View {
+        EngineBox(palette: palette) {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                    DecisionSettingsProblemRow(row: row, palette: palette)
+                        .ruled(.top, index == 0 ? nil : palette.edge)
+                }
+            }
+        }
+    }
+}
+
+/// One problem: the member's dotted name in the monospaced face at 12 in the ink, and its line
+/// at 12 in the muted ink at the row's end, then 6 apart why it isn't applied at 13 in the body
+/// ink at 1.6, 20 across and 14 down.
+struct DecisionSettingsProblemRow: View {
+    let row: SettingsProblemRowView
+    let palette: EnginePalette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center, spacing: 12) {
+                Text(row.member)
+                    .engineType(12, mono: true, color: palette.ink)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 0)
+                if let line = row.line {
+                    Text(line)
+                        .engineType(12, color: palette.muted)
+                        .fixedSize()
+                }
+            }
+            Text(row.reason)
+                .engineType(13, leading: EngineLeading.relaxed, color: palette.body)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, EngineMetrics.factAcross)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 

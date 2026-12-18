@@ -39,6 +39,22 @@ left for the app, which installs it only while the value is `true`.
   cursor stays where it was, so the next 03:00 still checks. It is refused while the setting reads
   `false`, the runtime runs from no installed copy or drains, and while a check is under way or
   already asked for. No client and no `doctor` report starts one.
+- **When the app opens.** Each launch of the app, at login too, sends
+  `decision.check_for_update` once with `opened`, never on a refresh or a menu's opening. It starts
+  a check as the person's does, refused for the same reasons, and moves no cursor. It is also
+  refused while the failure kept is an install's, `install_failed` or `install_rolled_back`, which
+  a check would clear before the person reads it, and within the minimum gap below. The app shows
+  nothing of the answer; what the check finds reaches it through `update.status`, and a release it
+  stages installs as any check's does ([the swap](#the-swap)).
+- **At the runtime's start.** While the failure kept is a check's, any but `install_failed` and
+  `install_rolled_back`, the first evaluation after the start at which the setting is `true` and
+  the runtime doesn't drain starts a check, without waiting for 03:00, unless the minimum gap
+  holds. It moves no cursor.
+- **The minimum gap.** 10 minutes. A check the app's opening asks for, or the runtime's start,
+  doesn't start less than 10 minutes after the last check ended, as `last_check` records it, or
+  after a check this runtime started began, so an app or a runtime started again and again asks
+  the repository at most once in 10 minutes. An instant after the clock's now, as after the clock
+  was set back, holds nothing. The daily check and the person's own aren't held by it.
 
 ## A check
 

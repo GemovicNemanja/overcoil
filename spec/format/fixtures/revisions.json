@@ -20,6 +20,13 @@
       "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{},\"format\":1,\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\",\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"argv\",\"source\":\"[\\\"/usr/bin/printf\\\", \\\"%s\\\", {\\\"param\\\": \\\"word\\\"}]\\n\"},\"schedule\":[{\"inputs\":{},\"missed\":{\"policy\":\"skip\"},\"overlap\":\"block\",\"timing\":{\"kind\":\"daily\",\"time_zone\":\"Europe/Belgrade\",\"times\":[\"09:00\",\"17:30\"]}}],\"success_exit_codes\":[0],\"timeout_seconds\":10}",
       "executable_digest": "5f31b70336e8efc0e3d123db34419ed0e970dd6e7d83a31f146f90a8139aceb6",
       "schema_digest": "335068c7135ee44903d6b1feb42a53d8626ee2d67888a29a3a97aa90b9a35f84"
+    },
+    "database-reset": {
+      "input": {"file": "files/database-reset.md"},
+      "revision": "363f23f5132d7f389f68359b40a40b17851a14c948247ebab34c5aea5fe7a10c",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{},\"format\":1,\"id\":\"a4b3c2d1-e0f9-4a8b-8c7d-6e5f4a3b2c1d\",\"params\":[],\"profiles\":[\"homebrew\"],\"risk\":\"destructive\",\"run\":{\"runner\":\"bash\",\"source\":\"set -euo pipefail\\nunset PGSERVICE PGSERVICEFILE PGPASSFILE PGDATABASE PGOPTIONS DATABASE_URL\\nexport PGHOST=127.0.0.1\\nexport PGPORT=55432\\nexport PGUSER=overcoil_fixture\\ndropdb --if-exists --host=127.0.0.1 --port=55432 --username=overcoil_fixture overcoil_fixture_disposable\\ncreatedb --host=127.0.0.1 --port=55432 --username=overcoil_fixture overcoil_fixture_disposable\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":120}",
+      "executable_digest": "23a03d1541389741f279556fb0466ca7efce1531d84ecaf652991d863a7895b4",
+      "schema_digest": "d39c23b3e4bc34c5dd6c44b7db585b9ea0e8aff1f49573b56b9cd7677de73184"
     }
   },
   "cases": [
@@ -344,6 +351,41 @@
       "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{},\"format\":1,\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\",\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"argv\",\"source\":\"[\\\"/usr/bin/printf\\\", \\\"%s\\\", {\\\"param\\\": \\\"word\\\"}]\\n\"},\"run_setting\":\"touch_id\",\"success_exit_codes\":[0],\"timeout_seconds\":10}",
       "executable_digest": "395f735469fef4340d77b36465139a6601d2babbfcdfa50d6040227adcab07f1",
       "schema_digest": "335068c7135ee44903d6b1feb42a53d8626ee2d67888a29a3a97aa90b9a35f84",
+      "executable_digest_changed": true,
+      "schema_digest_changed": false
+    },
+    {
+      "name": "run-automatic-for-confirm-risk",
+      "covers": "run: automatic with risk confirm is behavior and the canonical member run_setting",
+      "before": "weekly-report",
+      "input": {"base": "files/weekly-report.md", "edits": [{"replace": "risk: confirm\n", "with": "risk: confirm\nrun: automatic\n"}]},
+      "revision": "ce353b275278b6b8761f9001c58a0829df532c33c8bcf2b0c9c363582d78c676",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"reports\",\"workspace\":\"home\"},\"env\":{\"REPORT_FORMAT\":\"markdown\",\"SERVICE_TOKEN\":{\"secret\":\"fake_report_token\"}},\"format\":1,\"id\":\"c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f\",\"params\":[{\"default\":null,\"max\":53,\"min\":1,\"name\":\"week\",\"sensitive\":false,\"type\":\"integer\"},{\"default\":null,\"kind\":\"directory\",\"must_exist\":true,\"name\":\"output\",\"sensitive\":false,\"type\":\"path\"}],\"profiles\":[\"homebrew\",\"ssh\"],\"risk\":\"confirm\",\"run\":{\"runner\":\"bash\",\"source\":\"set -euo pipefail\\nprintf 'week %s into %s\\\\n' \\\"$OC_WEEK\\\" \\\"$OC_OUTPUT\\\"\\n\"},\"run_setting\":\"automatic\",\"success_exit_codes\":[0],\"timeout_seconds\":120}",
+      "executable_digest": "c4cf4aca2f0d61c63d2fb878d9a56e55508c53cfebe49da8153e55c5e2b6e0df",
+      "schema_digest": "4a93697a13eef3406e42bdb5d23dd1fe138f343c118d26b24792a168595a7148",
+      "executable_digest_changed": true,
+      "schema_digest_changed": false
+    },
+    {
+      "name": "run-default-written-for-destructive-risk",
+      "covers": "run: touch_id written at its default, with risk destructive, leaves the canonical form",
+      "before": "database-reset",
+      "input": {"base": "files/database-reset.md", "edits": [{"replace": "risk: destructive\n", "with": "risk: destructive\nrun: touch_id\n"}]},
+      "revision": "a2d9421ab0ad296316c260f9bfa4b07d069e421a853cea8a4b11a8568d9154e9",
+      "executable_digest": "23a03d1541389741f279556fb0466ca7efce1531d84ecaf652991d863a7895b4",
+      "schema_digest": "d39c23b3e4bc34c5dd6c44b7db585b9ea0e8aff1f49573b56b9cd7677de73184",
+      "executable_digest_changed": false,
+      "schema_digest_changed": false
+    },
+    {
+      "name": "run-automatic-for-destructive-risk",
+      "covers": "run: automatic with risk destructive is accepted, and is behavior and the canonical member run_setting",
+      "before": "database-reset",
+      "input": {"base": "files/database-reset.md", "edits": [{"replace": "risk: destructive\n", "with": "risk: destructive\nrun: automatic\n"}]},
+      "revision": "03fe9395b124b9d6800573f9465c60d7249e8045d701beab405ae97d0e39d7d4",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{},\"format\":1,\"id\":\"a4b3c2d1-e0f9-4a8b-8c7d-6e5f4a3b2c1d\",\"params\":[],\"profiles\":[\"homebrew\"],\"risk\":\"destructive\",\"run\":{\"runner\":\"bash\",\"source\":\"set -euo pipefail\\nunset PGSERVICE PGSERVICEFILE PGPASSFILE PGDATABASE PGOPTIONS DATABASE_URL\\nexport PGHOST=127.0.0.1\\nexport PGPORT=55432\\nexport PGUSER=overcoil_fixture\\ndropdb --if-exists --host=127.0.0.1 --port=55432 --username=overcoil_fixture overcoil_fixture_disposable\\ncreatedb --host=127.0.0.1 --port=55432 --username=overcoil_fixture overcoil_fixture_disposable\\n\"},\"run_setting\":\"automatic\",\"success_exit_codes\":[0],\"timeout_seconds\":120}",
+      "executable_digest": "7dc90b0d4a7dfd26164d4b2d07c8aa9c5284e92194ede810a5f48254cd47ee01",
+      "schema_digest": "d39c23b3e4bc34c5dd6c44b7db585b9ea0e8aff1f49573b56b9cd7677de73184",
       "executable_digest_changed": true,
       "schema_digest_changed": false
     },

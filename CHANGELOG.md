@@ -2,6 +2,27 @@
 
 The notes of each published version of Overcoil, newest first. Each version's section says what changed since the published version before it: what you can do now and what was fixed. Its GitHub release page shows the same notes.
 
+## 0.10.2 - 2026-12-18
+
+**Run without asking**
+
+- A command can run automatically whatever its risk, when its file says `run: automatic`. When a destructive or confirm-risk command will run without asking you, its approval page says so before you approve it.
+
+**Settings**
+
+- When lines in `overcoil.yaml` can't be applied, Needs you lists each one with the reason, and Fix with hands them to your agent to correct. A change that loosens Overcoil's checks still waits for your Touch ID.
+
+**Updates and installing**
+
+- Overcoil also checks for an update each time it opens, not only at night, and installs what it finds by the same rules: signed by its author, once nothing is running.
+- Overcoil keeps one installed copy. When both Applications folders hold it, the extra copy opens the installed one and quits; `install.sh` installs to /Applications and won't install beside another copy.
+
+**License**
+
+- From 0.10.2, Overcoil is licensed under the Apache License 2.0. Releases 0.10.1 and earlier remain under the Functional Source License, FSL-1.1-ALv2.
+
+Install it with `brew install --cask gemovicnemanja/tap/overcoil`, or download Overcoil-0.10.2.zip from this release. It needs a Mac with Apple silicon and macOS 15 or later.
+
 ## 0.10.1 - 2026-12-17
 
 The first public release. Overcoil turns the things you repeat on your Mac into commands your agents write and you approve, and runs them for you on demand or on a schedule.
@@ -28,4 +49,4 @@ The first public release. Overcoil turns the things you repeat on your Mac into 
 - Every default lives in `~/Overcoil/overcoil.yaml`. Preferences apply when you save it; a change that loosens Overcoil's checks, deletes kept data or cuts off access waits in the app for your Touch ID.
 - Overcoil keeps itself up to date: each night it installs the newest release signed by its author, once nothing is running. Turn it off with `auto_update` in the settings file.
 
-Install it with `brew install --cask gemovicnemanja/tap/overcoil`, or download Overcoil-0.10.0.zip from this release. It needs a Mac with Apple silicon and macOS 15 or later.
+Install it with `brew install --cask gemovicnemanja/tap/overcoil`, or download Overcoil-0.10.1.zip from this release. It needs a Mac with Apple silicon and macOS 15 or later.

@@ -1,6 +1,6 @@
 # Installing Overcoil
 
-Overcoil ships as one app, signed with Developer ID and notarized by Apple. Install it with Homebrew or from the download on the release page; both put the same app in an Applications folder. This page covers both ways, setup, where Overcoil keeps its files, updating, uninstalling, and what to do when something goes wrong.
+Overcoil ships as one app, signed with Developer ID and notarized by Apple. Install it with Homebrew or from the download on the release page. Homebrew puts the app in `/Applications`, and the download moves itself there too, or to `~/Applications` in your home folder when you can't write to `/Applications`. This page covers both ways, setup, where Overcoil keeps its files, updating, uninstalling, and what to do when something goes wrong.
 
 - [Requirements](#requirements)
 - [Install with Homebrew](#install-with-homebrew)
@@ -25,7 +25,7 @@ Installing needs no Xcode, developer tools or certificate. To build Overcoil you
 brew install --cask gemovicnemanja/tap/overcoil
 ```
 
-The cask comes from Overcoil's own tap, `gemovicnemanja/tap`, not from Homebrew's official casks. Homebrew loads a cask from a tap like this only once you trust it, and installing it by its full name, as above, trusts that one cask: Homebrew says `Trusted cask gemovicnemanja/tap/overcoil` before it installs. If it refuses, see [Homebrew refuses the tap](#homebrew-refuses-the-tap).
+The cask comes from Overcoil's own tap, `gemovicnemanja/tap`, not from Homebrew's official casks. Homebrew loads a cask from a tap like this only once you trust it, and installing it by its full name, as above, trusts that one cask. In Terminal, Homebrew first names the cask and asks "Do you want to proceed with the trust change? [y/n]": press `y`, and it says `Trusted cask gemovicnemanja/tap/overcoil` and installs; `n` stops without installing. To answer yes in advance, add `--yes` to the command. If it refuses, see [Homebrew refuses the tap](#homebrew-refuses-the-tap).
 
 Homebrew puts `Overcoil.app` in `/Applications`. When it finishes, it shows the cask's note:
 
@@ -42,7 +42,7 @@ Open Overcoil from your Applications folder, from Spotlight or with `open -a Ove
 2. Unzip it, which gives you `Overcoil.app`.
 3. Open Overcoil. macOS asks once whether to open an app downloaded from the Internet; choose Open. The app is signed with Developer ID and notarized by Apple, so macOS asks nothing more.
 
-Overcoil runs from an Applications folder: `/Applications`, or `~/Applications` in your home folder. When you open it from anywhere else, such as your Downloads folder, it asks once:
+Overcoil runs from an Applications folder: `/Applications`, or `~/Applications` in your home folder, and from one copy. When you open it from anywhere else, such as your Downloads folder, it asks once:
 
 > **Move Overcoil to Applications?**
 >
@@ -50,7 +50,7 @@ Overcoil runs from an Applications folder: `/Applications`, or `~/Applications` 
 
 Choose **Move to Applications**, and Overcoil moves itself:
 
-- **Where.** To the Applications folder that already holds Overcoil, so the Mac never has two. Otherwise to `/Applications` when you can write to it, and to `~/Applications` when you can't.
+- **Where.** To the Applications folder that already holds Overcoil, so the Mac never has two. Otherwise to `/Applications` when you can write to it, and to `~/Applications` when you can't. `/Applications` is where Homebrew and a release folder's `install.sh` put it too.
 - **Over an older copy.** An installed Overcoil of an older or the same version is replaced and goes to the Trash. A newer one is never replaced: it opens instead, and this copy stays where it is. An installed copy that is open is left alone, and the question asks you to quit it first.
 - **Then** it quits, opens the moved copy from the Applications folder, and puts the copy you opened in the Trash.
 
@@ -86,7 +86,7 @@ After setup, Option-Command-O opens Overcoil's menu from any app, and the links 
 
 | What | Where |
 |---|---|
-| The app, with its runtime, command-line tool and bundled Bash inside | `/Applications/Overcoil.app` or `~/Applications/Overcoil.app` |
+| The app, with its runtime, command-line tool and bundled Bash inside | `/Applications/Overcoil.app`, or `~/Applications/Overcoil.app` when it was installed in your home folder |
 | A link to the command-line tool | `~/.local/bin/overcoil` |
 | Your commands | The folder you chose in setup, `~/Overcoil` by default |
 | The settings file | `~/Overcoil/overcoil.yaml`, whichever folder you chose |
@@ -102,7 +102,7 @@ After setup, Option-Command-O opens Overcoil's menu from any app, and the links 
 
 Overcoil updates itself while the settings file's `auto_update` is on, as it is unless you turn it off ([decision 0046](spec/decisions/0046-keep-overcoil-up-to-date-with-a-built-in-updater.md), [the updater](spec/scheduling/auto-update.md)).
 
-- **When it checks.** Every day at 3:00 in your Mac's time zone. A Mac asleep at 3:00 checks once later that day. A check that finds nothing newer shows nothing.
+- **When it checks.** Every day at 3:00 in your Mac's time zone, and each time Overcoil opens, at login too. A Mac asleep at 3:00 checks once later that day. While the last check's failure stands, Overcoil's background runtime also checks again when it starts. Overcoil checks at most once in 10 minutes when it opens or starts, so opening it again and again doesn't ask GitHub again and again. A check that finds nothing newer shows nothing.
 - **What it takes.** Only a release whose tag, `v<version>`, is signed by one of Overcoil's release keys, which the app carries. It downloads `Overcoil-<version>.zip` from that release, checks it against the checksum the signed tag names, and installs it only when the app in it is signed and notarized as the installed copy is. [`SECURITY.md`](SECURITY.md#how-releases-are-verified) says what these checks prove and what they don't.
 - **When it installs.** Once nothing is running or waiting for you and no Overcoil window is open. The app quits, the new version takes its place, and Overcoil opens again, with a notification: "Overcoil \<version\> is installed". Your approvals, schedules, secrets, Full Disk Access grant and background item stay as they were.
 - **When the new version doesn't start**, the earlier version is put back, and Overcoil waits for a release newer than the one that failed.
@@ -114,7 +114,7 @@ To check now instead of waiting for 3:00, run the app with `--check-for-update`:
 /Applications/Overcoil.app/Contents/MacOS/Overcoil --check-for-update
 ```
 
-Use `~/Applications/Overcoil.app/Contents/MacOS/Overcoil` when Overcoil is in your home folder's Applications folder. It answers "Overcoil is checking for an update. If it finds one, it installs it once nothing is running."
+Use `~/Applications/Overcoil.app/Contents/MacOS/Overcoil` when Overcoil was installed in your home folder's Applications folder. It answers "Overcoil is checking for an update. If it finds one, it installs it once nothing is running."
 
 **Turning updates off.** Choose Settings in Overcoil's menu (⌘,), which opens the settings file, and set `auto_update: false`, or uncheck Keep Overcoil up to date in setup. Turning it off applies when the file is saved. Turning it on again waits in the app for your Touch ID, since it lets each new release install itself. With updates off, install a newer release yourself: `brew upgrade --cask --greedy overcoil`, or quit Overcoil and replace the app in its Applications folder with the newer download.
 
@@ -136,7 +136,7 @@ Homebrew has Overcoil unregister its background item, which first waits for runn
 brew uninstall --zap --cask overcoil
 ```
 
-With `--zap` it also deletes your saved secrets and the policy chain's key from the keychain, the support directory with your run history and approvals, the runtime log, the downloaded updates, and the preferences, caches and saved window state macOS keeps for Overcoil. The `~/.local/bin/overcoil` link is left pointing at nothing; delete it with `rm ~/.local/bin/overcoil`.
+With `--zap` it also deletes your saved secrets and the policy chain's key from the keychain, the support directory with your run history and approvals, the runtime log, the downloaded updates, and the preferences, caches and saved window state macOS keeps for Overcoil. The `~/.local/bin/overcoil` link is left pointing at nothing; delete it with `rm ~/.local/bin/overcoil`. While another copy of Overcoil is in `~/Applications`, its runtime still uses that data, so `--zap` stops with a message before removing anything, this copy included; uninstall the other copy first.
 
 ### Installed from the download
 
@@ -146,7 +146,7 @@ Quit Overcoil first (Quit Overcoil, in the menu bar item's ⋯ menu), then run t
 /Applications/Overcoil.app/Contents/Resources/uninstall.sh
 ```
 
-When Overcoil is in your home folder's Applications folder, run `~/Applications/Overcoil.app/Contents/Resources/uninstall.sh` instead.
+When Overcoil was installed in your home folder's Applications folder, run `~/Applications/Overcoil.app/Contents/Resources/uninstall.sh` instead. When both Applications folders hold a copy, each copy's own `uninstall.sh` removes that copy; removing the [copy not in use](#two-copies-of-overcoil) leaves the other's background item and data alone, and `--remove-data` waits until only one copy is left.
 
 The app's own step asks the runtime to take no new runs and waits for the running ones, 120 seconds unless you pass `--wait <seconds>` (0 to 3600), then unregisters the background item and the app's own login item. Only then are the command-line link and the app removed. If runs are still running at the end, nothing is removed.
 
@@ -201,6 +201,14 @@ The menu says: "This copy of Overcoil isn’t in the Applications folder, so it 
 **Cause.** This copy runs from outside `/Applications` and `~/Applications`. Only a copy in one of them starts the runtime, adds the background item and checks for updates, so a copy that is later moved or deleted can't leave Overcoil unable to start.
 
 **Fix.** Quit it and open it again, then choose Move to Applications, or drag `Overcoil.app` into `/Applications` or `~/Applications` in the Finder and open it from there. If an Applications folder already holds Overcoil, quit this copy and open that one.
+
+#### Two copies of Overcoil
+
+Spotlight lists Overcoil twice, and opening one of them brings up the other.
+
+**Cause.** Both `/Applications` and `~/Applications` hold Overcoil, as when Homebrew installs it beside a copy a release folder's `install.sh` put in your home folder. Only one copy is in use: the one the runtime runs from, or else the later version, or else the one in `/Applications`. Opening the other copy opens the one in use and quits, so the two never run at once or take the background item from each other.
+
+**Fix.** Remove the copy not in use with its own uninstaller, for example `/Applications/Overcoil.app/Contents/Resources/uninstall.sh` or `brew uninstall --cask overcoil` for the copy in `/Applications`, or `~/Applications/Overcoil.app/Contents/Resources/uninstall.sh` for the one in your home folder. It removes only that copy and its command-line link; your commands, history and secrets stay with the copy in use.
 
 #### Overcoil couldn't move itself
 
@@ -265,7 +273,7 @@ A run fails because it can't read or write a protected folder, or the menu says 
 
 ### Update messages
 
-When an update fails, the menu's Needs you shows **Overcoil couldn’t update** over the reason's short form, the row below. Its page gives the whole line, the **Installed** and **Newest release** versions when the failure names a release, and "Turn updates off with auto_update in Settings." Lines marked † end with "Overcoil tries again tomorrow." Done dismisses the row. It stays dismissed until a later check fails again, and it shows again the next time Overcoil opens. Otherwise it stays until a later check finds nothing newer or installs a release, or `auto_update` is turned off.
+When an update fails, the menu's Needs you shows **Overcoil couldn’t update** over the reason's short form, the row below. Its page gives the whole line, the **Installed** and **Newest release** versions when the failure names a release, and "Turn updates off with auto_update in Settings." Lines marked † end with "Overcoil tries again tomorrow." Done dismisses the row. It stays dismissed until a later check fails again, and it shows again the next time Overcoil opens, until the check Overcoil makes as it opens ends: when that check finds nothing newer or a release to install, the row goes. Otherwise it stays until a later check finds nothing newer or installs a release, or `auto_update` is turned off. A row about an install that didn't happen or was put back stays until you dismiss it, a release installs, or the next day's check; opening Overcoil doesn't check while that failure stands, even once dismissed.
 
 #### The release couldn't be fetched
 
@@ -279,7 +287,7 @@ When an update fails, the menu's Needs you shows **Overcoil couldn’t update** 
 
 **Cause.** The Mac is short of space or offline, or GitHub didn't serve the release in time. Nothing was installed.
 
-**Fix.** Free some space or check the connection. The next day's check tries again; to try now, run the app with `--check-for-update`, as in [updating](#updating).
+**Fix.** Free some space or check the connection. Overcoil tries again the next time it opens, and at the next day's check; to try now, run the app with `--check-for-update`, as in [updating](#updating).
 
 #### The release wasn't trusted
 

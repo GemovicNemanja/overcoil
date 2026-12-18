@@ -17,7 +17,7 @@ use overcoil_protocol::decisions::{
 use overcoil_protocol::envelope::ProtocolError;
 use overcoil_protocol::ops::ExamplesStatus;
 use overcoil_store::policy::{
-    Admission, ChildPin, FlowAdmission, Payload, Policy, StepGrant, UnattendedVerdict,
+    Admission, ChildPin, FlowAdmission, Payload, StepGrant, UnattendedVerdict,
 };
 
 use super::approve::{self, ChildFacts, FlowFacts};
@@ -31,10 +31,6 @@ use crate::error;
 use crate::gates;
 use crate::ops::parse_params;
 use crate::server::Shared;
-
-fn invalid(field: &str, message: &str) -> Box<ProtocolError> {
-    error::error("invalid_params", message, Some(field), json!({}))
-}
 
 /// A verdict as the record schema's `flow_verdict` holds it.
 pub fn verdict_map(verdict: &Verdict) -> Map<String, Value> {
@@ -85,14 +81,12 @@ pub struct Forecasted {
 }
 
 /// The forecast of a flow's approval from its facts (`spec/policy/decisions.md`,
-/// `admission.forecast`), after `decision.admit`'s own rules: no composition error and the flow's
-/// own policy against its effective risk, each refusal at the member of the forecast's
-/// parameters; then each step's scope, the grant derived from its child and the rule it fails
+/// `admission.forecast`), after `decision.admit`'s own rules: no composition error; then each
+/// step's scope, the grant derived from its child and the rule it fails
 /// against the child, and the verdict with those grants.
 pub fn flow_forecast(
     flow: &FlowFacts,
     children: &BTreeMap<String, ChildFacts>,
-    policy: Policy,
     key: &[u8],
 ) -> Result<Forecasted, Box<ProtocolError>> {
     // Every child the tap would approve with the flow derives its grant as if approved.
@@ -110,12 +104,6 @@ pub fn flow_forecast(
             "The flow binds a value its child\u{2019}s declaration refuses.",
         )
     };
-    if !crate::decisions::meets_risk_floor(approve::effective_risk(flow, children), policy) {
-        return Err(invalid(
-            "/params/policy",
-            "The policy is below the floor the flow\u{2019}s effective risk sets.",
-        ));
-    }
     let mut steps = Vec::new();
     let mut grants = Vec::new();
     for step in flow.steps.iter().filter(|step| step.takes_a_grant()) {
@@ -324,7 +312,7 @@ fn forecast(
             let facts = world.flow_facts(flow);
             let mut children = world.children_facts(&facts, 1);
             decide::offer_with_flow(ctx, &mut children)?;
-            let forecasted = flow_forecast(&facts, &children, admission.policy, &ctx.key)?;
+            let forecasted = flow_forecast(&facts, &children, &ctx.key)?;
             let (children, _) = approve::with_flow_applied(&children);
             approved_with = forecasted.approved_with.clone();
             let pins: Vec<ChildPin> = rules::children_of(&facts.steps)

@@ -8,8 +8,10 @@
 # Contents/Resources/Overcoil.streamDeckPlugin, refused unless its manifest's Version is the
 # workspace version followed by .0 (spec/export/stream-deck.md, the plugin). The repository's
 # THIRD_PARTY_NOTICES.md goes to Contents/Resources/THIRD_PARTY_NOTICES.md, since the licenses of
-# the work the app carries ask for their notices in every copy, and a missing file refuses the
-# build. The updater's scripts go to Contents/Resources/update, sealed by the bundle's signature,
+# the work the app carries ask for their notices in every copy, and the repository's LICENSE.md
+# and NOTICE go beside it as Contents/Resources/LICENSE.md and Contents/Resources/NOTICE, the
+# license Overcoil is under and its notice, which Apache 2.0 asks every copy to carry; a missing
+# file refuses the build. The updater's scripts go to Contents/Resources/update, sealed by the bundle's signature,
 # with the release key and the team they check (decision 0046), and scripts/uninstall.sh goes to
 # Contents/Resources/uninstall.sh, sealed the same way, so a copy installed from a download or a
 # Homebrew cask carries its own uninstall. It stamps the workspace version and build number of
@@ -22,9 +24,10 @@
 # target/release for Xcode's Release configuration and target/debug otherwise.
 #
 #   scripts/embed-executables.sh <Contents directory> [cargo target directory] [installer] [notices]
+#     [license] [notice]
 set -euo pipefail
 
-CONTENTS="${1:?usage: embed-executables.sh <Contents directory> [cargo target directory] [installer] [notices]}"
+CONTENTS="${1:?usage: embed-executables.sh <Contents directory> [cargo target directory] [installer] [notices] [license] [notice]}"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Xcode names the configuration it builds; a Release bundle carries the release executables,
 # which leave out every debug-only option.
@@ -36,6 +39,8 @@ TARGET="${2:-$REPO/target/$PROFILE_DIR}"
 BASH_DIST="$REPO/target/bash/dist"
 STREAM_DECK_INSTALLER="${3:-$REPO/target/stream-deck/Overcoil.streamDeckPlugin}"
 NOTICES="${4:-$REPO/THIRD_PARTY_NOTICES.md}"
+LICENSE_TEXT="${5:-$REPO/LICENSE.md}"
+NOTICE="${6:-$REPO/NOTICE}"
 # shellcheck source=version.sh
 . "$REPO/scripts/version.sh"
 
@@ -72,6 +77,10 @@ plugin_version="$(unzip -p "$STREAM_DECK_INSTALLER" dev.overcoil.streamdeck.sdPl
   { echo "embed-executables: $STREAM_DECK_INSTALLER is version '$plugin_version', not $PRODUCT_VERSION.0; run scripts/pack-stream-deck.sh again" >&2; exit 1; }
 [ -f "$NOTICES" ] ||
   { echo "embed-executables: $NOTICES is missing; the bundle carries the third-party notices" >&2; exit 1; }
+[ -f "$LICENSE_TEXT" ] ||
+  { echo "embed-executables: $LICENSE_TEXT is missing; the bundle carries Overcoil's license" >&2; exit 1; }
+[ -f "$NOTICE" ] ||
+  { echo "embed-executables: $NOTICE is missing; the bundle carries the notice of Overcoil's license" >&2; exit 1; }
 
 rm -rf "$HELPER"
 mkdir -p "$HELPER/Contents/MacOS" "$HELPER/Contents/Resources" "$CONTENTS/Helpers"
@@ -111,6 +120,9 @@ cp "$STREAM_DECK_INSTALLER" "$CONTENTS/Resources/Overcoil.streamDeckPlugin"
 printf 'embedded Resources/Overcoil.streamDeckPlugin, version %s\n' "$plugin_version"
 cp "$NOTICES" "$CONTENTS/Resources/THIRD_PARTY_NOTICES.md"
 printf 'embedded Resources/THIRD_PARTY_NOTICES.md\n'
+cp "$LICENSE_TEXT" "$CONTENTS/Resources/LICENSE.md"
+cp "$NOTICE" "$CONTENTS/Resources/NOTICE"
+printf 'embedded Resources/LICENSE.md and Resources/NOTICE\n'
 
 # The updater's scripts, sealed by the bundle's signature (decision 0046): the check the runtime
 # starts, the update the app starts with the checks it shares and the team they check, and the

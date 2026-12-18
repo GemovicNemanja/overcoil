@@ -10,7 +10,7 @@ Thank you for wanting to help. Overcoil is built by one person, and this reposit
 
 ## Pull requests are not accepted
 
-Code contributions aren't accepted, and pull requests are turned off for this repository. Overcoil's own code is written by one author and released under the Functional Source License, which keeps the licensing simple for everyone who uses it. If code helps explain a bug or an idea, fork the repository and link your branch from the issue or discussion.
+Code contributions aren't accepted, and pull requests are turned off for this repository. Overcoil is developed in a private repository and published here as one commit per release, so a pull request here has nowhere to land. If code helps explain a bug or an idea, fork the repository and link your branch from the issue or discussion.
 
 ## Building from source
 
@@ -53,7 +53,7 @@ make help    # every target
 
    With a Developer ID Application certificate, `make release` also notarizes and staples it; set `OC_NOTARY_PROFILE` to the keychain profile `xcrun notarytool store-credentials` saved. Either way, it checks the certificate's team against `scripts/signing-team` before building anything, signs the bundled Bash, the command-line tool, the runtime helper and the app, verifies them, and packages the result in `dist/Overcoil-<commit>/` with `install.sh`, `update.sh` and `uninstall.sh` beside it. Its last line, `packaged <folder>`, names the folder.
 
-5. **Install it** with `dist/Overcoil-<commit>/install.sh`, which checks the bundle, copies it to `~/Applications` (`--to /Applications` for the other place), and links the command-line tool at `~/.local/bin/overcoil` (`--bin <folder>`, or `--no-link` for none). Then open `~/Applications/Overcoil.app` and follow setup.
+5. **Install it** with `dist/Overcoil-<commit>/install.sh`, which checks the bundle, copies it to `/Applications`, or to `~/Applications` when you can't write to `/Applications` (`--to` picks either), and links the command-line tool at `~/.local/bin/overcoil` (`--bin <folder>`, or `--no-link` for none). It refuses while either folder already holds Overcoil. Then open `Overcoil.app` from that folder and follow setup.
 
 To update your copy, build a newer commit, quit Overcoil, and run the new folder's `update.sh`. It needs a newer version than the installed one. To remove it, quit Overcoil and run `uninstall.sh`, with `--remove-data` to delete its data as well.
 

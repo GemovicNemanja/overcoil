@@ -565,7 +565,6 @@ public struct EngineMenuScreen: View {
     var itemRows: [(String, MenuItemRowView)] {
         [("commands", menu.commands), ("secrets", menu.secrets), ("connections", menu.connections),
          ("schedules", menu.schedules)]
-            + (menu.settingsProblem.map { [("settings-problem", $0)] } ?? [])
             + [("settings", menu.openSettings), ("quit", menu.quit)]
     }
 
@@ -758,17 +757,6 @@ public struct EngineMenuScreen: View {
             item("connections", menu.connections, glyph: .link)
             item("schedules", menu.schedules, glyph: .recent)
             EngineAppearanceRow(appearance: menu.appearance, palette: palette, store: store)
-            // The settings file's problem opens the file, as Settings does, and takes its place
-            // among the rows the arrow keys reach.
-            if let problem = menu.settingsProblem {
-                EngineMenuRow(key: "settings-problem", focused: $focused, palette: palette,
-                              action: { store.send(problem.action) }) {
-                    Text(problem.label)
-                        .engineType(12, .medium, color: palette.warn)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                }
-            }
             item("settings", menu.openSettings, glyph: .settings)
             item("quit", menu.quit, glyph: .logOut)
         }
@@ -1194,6 +1182,7 @@ struct EngineWaitingTile: View {
         case .connect: return (.link, palette.raised, palette.body)
         case .request: return (.circleCheck, palette.warnBg, palette.warn)
         case .warning: return (.warning, palette.warnBg, palette.warn)
+        case .settings: return (.settings, palette.warnBg, palette.warn)
         }
     }
 }

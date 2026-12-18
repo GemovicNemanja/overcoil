@@ -103,44 +103,19 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
     /// What the platform started for the press it was handed: the box's words, and the
     /// pasteboard for what the person pastes.
     pub(super) fn fix_handed_off(&mut self, outcome: FixOutcome) -> Result<(), ActionError> {
-        let terminal = setup::terminal_in_use(&self.model);
-        let Some(open) = self.model.windows.result.as_mut() else {
+        let Some(handing) = self
+            .model
+            .windows
+            .result
+            .as_mut()
+            .and_then(|open| open.fix_handing.take())
+        else {
             return Ok(());
         };
-        let Some(handing) = open.fix_handing.take() else {
-            return Ok(());
-        };
-        let target = handing.target;
-        let (done, copy) = match outcome {
-            FixOutcome::Started { terminal } => (
-                strings::fix_with_asked(&strings::fix_target_label(target, terminal)),
-                None,
-            ),
-            FixOutcome::Opened => (strings::fix_with_opened(app_short(target.host)), None),
-            FixOutcome::Paste { command } => (
-                strings::fix_with_paste_in(strings::terminal_label(TerminalApp::Warp)),
-                Some(command),
-            ),
-            FixOutcome::Fallback { reason } => {
-                let app = match target.open_in {
-                    OpenIn::Terminal => strings::terminal_label(terminal),
-                    OpenIn::App => app_short(target.host),
-                };
-                let why = match reason {
-                    FixFallback::NotFound => {
-                        strings::fix_with_not_found(&strings::fix_target_label(target, terminal))
-                    }
-                    FixFallback::ControlCharacter => strings::FIX_WITH_CONTROL_CHARACTER.to_owned(),
-                    FixFallback::LinkTooLong => strings::fix_with_link_too_long(app),
-                    FixFallback::NotOpened => strings::fix_with_not_opened(app),
-                };
-                (
-                    format!("{why} {}", strings::fix_with_paste_in(app)),
-                    Some(handing.prompt),
-                )
-            }
-        };
-        open.fix_done = Some(done);
+        let (done, copy) = outcome_words(&self.model, handing, outcome);
+        if let Some(open) = self.model.windows.result.as_mut() {
+            open.fix_done = Some(done);
+        }
         if let Some(text) = copy {
             self.model.effects.push(Effect::CopyText { text });
         }
@@ -262,6 +237,46 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
     }
 }
 
+/// What a press's outcome says in the past tense, and what goes on the pasteboard: the command
+/// Warp can't be told to run, or the fix prompt when nothing opened.
+pub(super) fn outcome_words(
+    model: &Model,
+    handing: FixHanding,
+    outcome: FixOutcome,
+) -> (String, Option<String>) {
+    let terminal = setup::terminal_in_use(model);
+    let target = handing.target;
+    match outcome {
+        FixOutcome::Started { terminal } => (
+            strings::fix_with_asked(&strings::fix_target_label(target, terminal)),
+            None,
+        ),
+        FixOutcome::Opened => (strings::fix_with_opened(app_short(target.host)), None),
+        FixOutcome::Paste { command } => (
+            strings::fix_with_paste_in(strings::terminal_label(TerminalApp::Warp)),
+            Some(command),
+        ),
+        FixOutcome::Fallback { reason } => {
+            let app = match target.open_in {
+                OpenIn::Terminal => strings::terminal_label(terminal),
+                OpenIn::App => app_short(target.host),
+            };
+            let why = match reason {
+                FixFallback::NotFound => {
+                    strings::fix_with_not_found(&strings::fix_target_label(target, terminal))
+                }
+                FixFallback::ControlCharacter => strings::FIX_WITH_CONTROL_CHARACTER.to_owned(),
+                FixFallback::LinkTooLong => strings::fix_with_link_too_long(app),
+                FixFallback::NotOpened => strings::fix_with_not_opened(app),
+            };
+            (
+                format!("{why} {}", strings::fix_with_paste_in(app)),
+                Some(handing.prompt),
+            )
+        }
+    }
+}
+
 /// Whether `text` has a problem ID's form, `prb_` and 26 characters of the lowercase Crockford
 /// alphabet (`spec/protocol/operations.schema.json`), so nothing else the runtime answered can
 /// reach the prompt, a shell word or a link.
@@ -275,7 +290,7 @@ fn is_problem_id(text: &str) -> bool {
 }
 
 /// The terminal the settings file names, none for the default the platform finds.
-fn terminal_named(model: &Model) -> Option<TerminalApp> {
+pub(super) fn terminal_named(model: &Model) -> Option<TerminalApp> {
     match model.runtime.as_ref()?.settings.agent.terminal {
         AgentTerminal::Default => None,
         AgentTerminal::Terminal => Some(TerminalApp::Terminal),
@@ -294,10 +309,60 @@ fn app_short(host: AgentHost) -> &'static str {
     }
 }
 
-/// Fix with's box and split button, from the settings file's `agent` and `fix_failed_runs` and
-/// the targets the platform found. Until it answers, the default the file names counts as found
-/// and the menu lists no target.
+/// Where a Fix with press is made: a failed run's result, or the settings file's problems.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum FixSurface {
+    Result,
+    Settings,
+}
+
+impl FixSurface {
+    fn press(self, target: Option<FixTarget>) -> Action {
+        match self {
+            Self::Result => Action::from(WindowAction::FixWith { target }),
+            Self::Settings => Action::FixSettingsWith { target },
+        }
+    }
+
+    fn copy(self) -> Action {
+        match self {
+            Self::Result => Action::from(WindowAction::CopyFixPrompt),
+            Self::Settings => Action::CopySettingsFixPrompt,
+        }
+    }
+}
+
+/// Fix with's box and split button on a failed run's result.
 pub(super) fn view(model: &Model, open: &ResultWindowModel) -> FixWithView {
+    let text = if model
+        .presence
+        .asks(overcoil_protocol::presence::PresenceDecision::ApproveVersion)
+    {
+        strings::FIX_WITH_BOX
+    } else {
+        strings::FIX_WITH_BOX_APPROVAL
+    };
+    view_on(
+        model,
+        FixSurface::Result,
+        text,
+        &open.note,
+        open.fix_done.clone(),
+        open.fix_handing.is_some(),
+    )
+}
+
+/// Fix with's split button and its menu on `surface`, from the settings file's `agent` and
+/// `fix_failed_runs` and the targets the platform found. Until it answers, the default the file
+/// names counts as found and the menu lists no target.
+pub(super) fn view_on(
+    model: &Model,
+    surface: FixSurface,
+    text: &str,
+    note: &str,
+    done: Option<String>,
+    handing: bool,
+) -> FixWithView {
     let settings = model
         .runtime
         .as_ref()
@@ -313,9 +378,7 @@ pub(super) fn view(model: &Model, open: &ResultWindowModel) -> FixWithView {
         target: *target,
         label: strings::fix_target_label(*target, terminal),
         default: Some(*target) == main,
-        action: Action::from(WindowAction::FixWith {
-            target: Some(*target),
-        }),
+        action: surface.press(Some(*target)),
     };
     let listed = |open_in: OpenIn| -> Vec<FixWithTargetView> {
         found
@@ -326,23 +389,15 @@ pub(super) fn view(model: &Model, open: &ResultWindowModel) -> FixWithView {
             .collect()
     };
     FixWithView {
-        text: if model
-            .presence
-            .asks(overcoil_protocol::presence::PresenceDecision::ApproveVersion)
-        {
-            strings::FIX_WITH_BOX
-        } else {
-            strings::FIX_WITH_BOX_APPROVAL
-        }
-        .to_owned(),
+        text: text.to_owned(),
         note_placeholder: strings::FIX_WITH_NOTE.to_owned(),
-        note: open.note.clone(),
+        note: note.to_owned(),
         main_label: main.map_or_else(
             || strings::FIX_WITH_ASK.to_owned(),
             |target| strings::fix_with_agent(strings::agent_host_label(target.host)),
         ),
         main_opens_menu: opens_menu,
-        main_action: main.map(|_| Action::from(WindowAction::FixWith { target: None })),
+        main_action: main.map(|_| surface.press(None)),
         main_help: main.map(|target| match target.open_in {
             OpenIn::Terminal => strings::fix_with_terminal_help(
                 strings::terminal_label(terminal),
@@ -355,7 +410,7 @@ pub(super) fn view(model: &Model, open: &ResultWindowModel) -> FixWithView {
         apps_label: strings::FIX_WITH_APPS.to_owned(),
         apps: listed(OpenIn::App),
         copy_prompt: strings::FIX_WITH_COPY_PROMPT.to_owned(),
-        copy_prompt_action: Action::from(WindowAction::CopyFixPrompt),
+        copy_prompt_action: surface.copy(),
         ask_each_time_label: strings::FIX_WITH_ASK_EACH_TIME.to_owned(),
         ask_each_time: settings.fix_failed_runs.ask_each_time,
         ask_each_time_action: Action::SetAskEachTime {
@@ -363,7 +418,7 @@ pub(super) fn view(model: &Model, open: &ResultWindowModel) -> FixWithView {
         },
         default_label: strings::FIX_WITH_DEFAULT.to_owned(),
         menu_opened: Action::RefreshFixTargets,
-        done: open.fix_done.clone(),
-        handing: open.fix_handing.is_some(),
+        done,
+        handing,
     }
 }

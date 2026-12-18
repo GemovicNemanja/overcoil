@@ -38,6 +38,7 @@ pub mod approval;
 pub mod background;
 pub mod bindings;
 pub mod client;
+pub mod copies;
 pub mod core;
 pub mod document;
 pub mod fix_with;

@@ -1,9 +1,10 @@
 //! The rules a flow's approval adds to `decision.admit`'s, as a function of values
 //! (`spec/policy/decisions.md`, approving a flow): no composition error, the children approved
-//! with it and the pins the person reviewed, the grants' form, the flow's own policy against its effective risk, and each grant
-//! the one the runtime derives from its child, within the child's policy, in that order, the
-//! first failing one deciding the answer. The caller supplies what the flow and its children are now and checks everything else
-//! `decision.admit` checks, presence included.
+//! with it and the pins the person reviewed, the grants' form, and each grant the one the runtime
+//! derives from its child, within the child's policy, in that order, the first failing one
+//! deciding the answer. The caller supplies what the flow and its children are now and checks
+//! everything else `decision.admit` checks, presence included, and the flow's own policy, which
+//! records its run setting whatever its effective risk.
 
 use std::collections::BTreeMap;
 
@@ -365,7 +366,7 @@ fn check_pins(
 }
 
 /// Rule 3: one grant per step that takes one, in written order, each naming its step and child,
-/// in the record schema's shape. Whether it is the derived grant is rule 5's.
+/// in the record schema's shape. Whether it is the derived grant is rule 4's.
 fn check_grants(
     flow: &FlowFacts,
     at: &str,
@@ -409,8 +410,8 @@ fn check_grants(
 }
 
 /// The rules a flow's approval adds to `decision.admit`'s, in their order: no composition
-/// error, the pins, the grants' form, the flow's own policy, and each grant the derived one,
-/// within its child's policy in force. No decision widens a child: a derived grant that
+/// error, the pins, the grants' form, and each grant the derived one, within its child's policy
+/// in force. No decision widens a child: a derived grant that
 /// doesn't lie within its child is refused, and so is a decided one that isn't the derived one.
 pub fn check(
     flow: &FlowFacts,
@@ -429,12 +430,6 @@ pub fn check(
     let children = &read;
     let pins = check_pins(flow, children, decision.at, decision.children)?;
     let grants = check_grants(flow, decision.at, decision.step_grants)?;
-    if !crate::decisions::meets_risk_floor(effective_risk(flow, children), decision.policy) {
-        return Err(invalid(
-            &format!("{}/policy", decision.at),
-            "The policy is below the floor the flow\u{2019}s effective risk sets.",
-        ));
-    }
     let taking = flow.steps.iter().filter(|step| step.takes_a_grant());
     for (grant, step) in grants.iter().zip(taking) {
         let child = children.get(&step.child).ok_or_else(|| {

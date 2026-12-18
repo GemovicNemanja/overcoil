@@ -463,6 +463,20 @@ pub fn hand_off_fix(handoff: crate::core::FixHandoff) -> Action {
     }
 }
 
+/// Performs a Fix with press on the settings file's problems for the core's `HandOffSettingsFix`
+/// effect, as `hand_off_fix` performs a run's: the agent opens in the settings file's folder with
+/// a prompt naming the file and each problem, and nothing the file holds. It returns the action
+/// that reports what it started; a shell calls it off its main thread.
+#[uniffi::export]
+pub fn hand_off_settings_fix(handoff: crate::core::SettingsFixHandoff) -> Action {
+    let outcome = crate::fix_with::hand_off_settings(
+        &crate::fix_with::System::new(),
+        &crate::fix_with::SystemLauncher::new(),
+        &handoff,
+    );
+    Action::SettingsFixHandedOff { outcome }
+}
+
 /// Moves this copy into an Applications folder, for the core's `MoveToApplications` effect, and
 /// returns the action that says how it ended (`crate::moving`). Only a copy the core asks from,
 /// one outside the installed locations and the repository's build folders, moves: the bundle is
@@ -631,7 +645,8 @@ fn agent_configuration(host: AgentHost) -> AgentConfiguration {
 /// created; the update's steps
 /// drain it, wait for it to stop, and wait for the new one to answer, and the installed bundle
 /// claims the background item after a swap. Only the installed copy reaches the item
-/// (`background::this_copy`). Progress lines go to
+/// (`background::this_copy`), and a launch beside the copy in use in the other Applications folder
+/// opens that copy once this process ends and exits instead (`crate::copies`). Progress lines go to
 /// standard output as they happen; the last line goes to standard output when the step
 /// succeeded and to standard error otherwise.
 #[uniffi::export]
@@ -654,6 +669,7 @@ pub fn launch_command(arguments: Vec<String>) -> Option<i32> {
         &*background::platform_keychain(),
         &*background::platform_privacy(support),
         &placement,
+        &*platform_copies(),
         &arguments,
         crate::client::session::CLIENT_VERSION,
         &mut std::thread::sleep,
@@ -668,6 +684,26 @@ pub fn launch_command(arguments: Vec<String>) -> Option<i32> {
         eprintln!("{}", outcome.message);
     }
     Some(outcome.code)
+}
+
+/// The copy in the other Applications folder as this process sees it (`crate::copies`): from the
+/// app's own bundle in an Applications folder, the platform's tools; from any other process, such
+/// as a test's, none.
+fn platform_copies() -> Box<dyn crate::copies::OtherCopies> {
+    #[cfg(target_os = "macos")]
+    {
+        let ours = overcoil_platform_macos::process::main_bundle_identifier().as_deref()
+            == Some(background::APP_IDENTIFIER);
+        if let (true, Ok(home)) = (ours, overcoil_platform_macos::process::login_home()) {
+            return Box::new(crate::copies::Copies {
+                system: &crate::moving::System,
+                this: overcoil_platform_macos::process::main_bundle_origin().path,
+                home,
+                pid: std::process::id(),
+            });
+        }
+    }
+    Box::new(crate::copies::NoOtherCopy)
 }
 
 /// The launch's installation steps for the installed copy (`crate::installation`), on a thread

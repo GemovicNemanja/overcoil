@@ -43,7 +43,7 @@ The schemas and the registries are the single source for every shape and every m
 | [decisions.schema.json](decisions.schema.json) | The parameters and result of every operation only the approval endpoint serves |
 | [gates.json](gates.json) | Every gate in evaluation order, with the fact it establishes and the error codes it can produce |
 | [records.json](records.json) | Every payload kind, with its presence requirement and what it supersedes |
-| [policies.json](policies.json) | The policy and scope a new admission records for each run setting, the run setting each recorded policy and scope runs as, the run policies each `risk` allows, the one the app's review screen proposes, and what forces a new admission generation, a changed child of a flow included |
+| [policies.json](policies.json) | The policy and scope a new admission records for each run setting, the run setting each recorded policy and scope runs as, the policy a proposal verification proposes for each `risk`, and what forces a new admission generation, a changed child of a flow included |
 | [errors.json](errors.json) | The error codes this area owns: the ones a human decision on the approval endpoint can return |
 | [guidance/approval.md](guidance/approval.md) | The MCP guidance section on approval, run policies and confirmations ([spec/mcp/guidance.md](../mcp/guidance.md)) |
 | [guidance/flow_approval.md](guidance/flow_approval.md) | The MCP guidance section on approving a flow, its step grants, its confirmations and running it unattended ([spec/mcp/guidance.md](../mcp/guidance.md)) |

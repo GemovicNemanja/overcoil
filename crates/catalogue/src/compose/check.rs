@@ -7,7 +7,7 @@ use overcoil_format::v2::{
     self, Assertion, ChildRef, Condition, ConditionForm, Detach, FlowGraph, FlowService, FlowStep,
     ForEach, Inputs, Kind, Lease, Parameter, Source, SourceForm, StepBody, ValueSchema,
 };
-use overcoil_format::{ByteSpan, Diagnostic, DiagnosticCode, Document, Risk, Severity};
+use overcoil_format::{ByteSpan, Diagnostic, DiagnosticCode, Document, Risk, RunSetting, Severity};
 use serde_json::Value;
 
 use super::types::{Type, fits, fits_parameter};
@@ -162,6 +162,8 @@ struct Child<'a> {
     id: &'a str,
     kind: Kind,
     risk: Risk,
+    /// The file's run setting in force: its `run`, or the default its `risk` gives.
+    run: RunSetting,
     name: &'a str,
     params: Vec<Parameter>,
     outputs: Option<&'a ValueSchema>,
@@ -175,6 +177,7 @@ impl<'a> Child<'a> {
                 id: &command.frontmatter.id,
                 kind: Kind::Work,
                 risk: command.frontmatter.risk,
+                run: command.frontmatter.run_setting(),
                 name: &command.frontmatter.name,
                 params: member.params(),
                 outputs: None,
@@ -184,12 +187,20 @@ impl<'a> Child<'a> {
                 id: &command.frontmatter.id,
                 kind: command.kind,
                 risk: command.frontmatter.risk,
+                run: command.frontmatter.run_setting(),
                 name: &command.frontmatter.name,
                 params: member.params(),
                 outputs: command.frontmatter.outputs.as_ref(),
                 ready: command.frontmatter.ready.as_ref(),
             },
         }
+    }
+
+    /// Whether every run of the child asks for a confirmation because its author marked it
+    /// `confirm` or `destructive` and left it to ask: such a child with `run: automatic` runs as
+    /// any automatic child does (`spec/format/composition.md`, people).
+    fn asks_for_its_risk(&self) -> bool {
+        self.risk != Risk::Low && self.run == RunSetting::TouchId
     }
 
     fn parameter(&self, name: &str) -> Option<&Parameter> {
@@ -450,13 +461,13 @@ impl<'a> Checker<'a> {
                 return Status::Blocked;
             }
         }
-        if child.risk != Risk::Low && step.person.is_none() {
+        if child.asks_for_its_risk() && step.person.is_none() {
             self.report(
                 DiagnosticCode::PersonStepRequired,
                 reference.span,
                 reference.field.clone(),
                 format!(
-                    "The child\u{2019}s risk is {}, so it asks for a confirmation; say with `person` what happens when nobody is there.",
+                    "The child\u{2019}s risk is {} and it asks for Touch ID on every run; say with `person` what happens when nobody is there.",
                     child.risk
                 ),
             );
@@ -482,13 +493,13 @@ impl<'a> Checker<'a> {
         let Some(child) = self.resolve(&service.command, Kind::Service) else {
             return Status::Blocked;
         };
-        if child.risk != Risk::Low {
+        if child.asks_for_its_risk() {
             self.report(
                 DiagnosticCode::ChildConflict,
                 service.command.span,
                 service.command.field.clone(),
                 format!(
-                    "A service runs with nobody in front of it, so its risk is low, not {}.",
+                    "A service runs with nobody in front of it, so a service whose risk is {} says `run: automatic`.",
                     child.risk
                 ),
             );

@@ -45,7 +45,7 @@ mod build {
         ("sw_vers", "echo 27.0\n"),
         ("rustc", "echo 'rustc 1.98.0'\n"),
         // Builds the Release bundle where the build asks for it, carrying the version the
-        // checkout names.
+        // checkout names and every resource but the one `$FAKE_OMIT` names.
         (
             "xcodebuild",
             r#"[ "$1" = -version ] && { echo "Xcode 27.0"; echo "Build version 27A1"; exit 0; }
@@ -65,7 +65,9 @@ for file in MacOS/Overcoil Helpers/overcoil Resources/bash/bash \
   chmod 755 "$app/$file"
 done
 echo plugin > "$app/Resources/Overcoil.streamDeckPlugin"
-echo notices > "$app/Resources/THIRD_PARTY_NOTICES.md"
+for file in THIRD_PARTY_NOTICES.md LICENSE.md NOTICE; do
+  [ "$file" = "${FAKE_OMIT:-}" ] || echo "$file" > "$app/Resources/$file"
+done
 "#,
         ),
         (
@@ -226,7 +228,9 @@ cat "$2"
                 format!("[workspace.package]\nversion = \"{VERSION}\"\n"),
             )
             .unwrap();
-            fs::write(repo.join("THIRD_PARTY_NOTICES.md"), "notices\n").unwrap();
+            for file in ["THIRD_PARTY_NOTICES.md", "LICENSE.md", "NOTICE"] {
+                fs::write(repo.join(file), format!("{file}\n")).unwrap();
+            }
             fs::write(repo.join(".gitignore"), "/dist/\n/target/\n").unwrap();
             let bash = repo.join("target/bash/dist");
             executable(&bash.join("bash"), "#!/bin/sh\nexit 0\n");
@@ -506,6 +510,8 @@ fn a_release_is_signed_with_a_timestamp_notarized_stapled_and_archived() {
         "bundle-checks.sh",
         "signing-team",
         "THIRD_PARTY_NOTICES.md",
+        "LICENSE.md",
+        "NOTICE",
     ] {
         assert!(package.join(packaged).exists(), "{packaged}");
     }
@@ -648,4 +654,26 @@ fn an_archive_holding_more_than_the_bundle_is_refused() {
         stderr(&output)
     );
     assert!(!checkout.zip().exists());
+}
+
+/// A bundle without the third-party notices, the license or its notice packages nothing, since
+/// every copy carries them.
+#[test]
+fn a_bundle_missing_a_notice_or_the_license_is_refused() {
+    for (omitted, refusal) in [
+        (
+            "THIRD_PARTY_NOTICES.md",
+            "the bundle carries no third-party notices",
+        ),
+        ("LICENSE.md", "the bundle carries no LICENSE.md"),
+        ("NOTICE", "the bundle carries no NOTICE"),
+    ] {
+        let mut checkout = Checkout::new();
+        checkout.set("FAKE_OMIT", omitted);
+        let output = checkout.build(&[]);
+        assert_eq!(output.status.code(), Some(1), "{omitted}");
+        assert!(stderr(&output).contains(refusal), "{}", stderr(&output));
+        assert!(checkout.package().is_none(), "{omitted}");
+        assert!(!checkout.zip().exists(), "{omitted}");
+    }
 }

@@ -124,8 +124,8 @@
       "enum": ["low", "confirm", "destructive"]
     },
     "run_setting": {
-      "description": "The file's run setting, present only when it differs from its default, which is when risk is low and run is touch_id (digests.md, the run setting).",
-      "const": "touch_id"
+      "description": "The file's run setting, present only when it differs from its default: touch_id when risk is low, automatic when risk is confirm or destructive (digests.md, the run setting).",
+      "enum": ["automatic", "touch_id"]
     },
     "schedule": {
       "description": "The file's schedules, present only when the file has a schedule member, each with inputs, missed and overlap materialized from their defaults (digests.md, the schedule).",

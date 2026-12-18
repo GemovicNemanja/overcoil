@@ -719,7 +719,6 @@ final class LongContentTests: ShellTestCase {
                 AppearanceOptionView(label: "Light", selected: false, action: .refresh),
                 AppearanceOptionView(label: "Dark", selected: false, action: .refresh),
             ]),
-            settingsProblem: nil,
             openSettings: MenuItemRowView(label: "Settings", detail: nil, shortcut: "\u{2318},", action: .refresh),
             quit: MenuItemRowView(label: "Quit Overcoil", detail: nil, shortcut: "\u{2318}Q", action: .refresh)
         )

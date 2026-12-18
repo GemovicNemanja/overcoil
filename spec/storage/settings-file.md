@@ -117,7 +117,7 @@ A safety key's value in force is its latest `setting_change` record on the signe
   - `connected: false` for a connected client: the `revocation` of its enrollment, as `decision.revoke_client` appends, stopping the flows it started;
   - a `capabilities` list other than the client's, unless its entry also says `connected: false`: a `revocation` of each capability granted apart it leaves out, then a `capability_grant` of each it adds.
 
-  A line asking for what only the app does is not applied, with the problem `needs_the_app`: another path for a registered folder, `connected: true` for a client not connected, which only Connect in Overcoil does, and a `capabilities` list that removes a capability the client's connection granted, adds one granted apart that a client may not ask for, such as `runs.without_approval` ([decisions.md](../policy/decisions.md#requests)), or names a client not connected.
+  A line asking for what only the app does is not applied, with the problem `needs_the_app`: another path for a registered folder, `connected: true` for a client not connected, which only Connect in Overcoil does, and a `capabilities` list that removes a capability the client's connection granted, adds one granted apart that a client may not ask for, such as `runs.without_approval` ([decisions.md](../policy/decisions.md#requests)), or names a client not connected. For a connected client's `capabilities`, the problem names as `other` the first capability the line adds that only the app grants, or else the first it removes that only the app withdraws.
 - **One page per read.** There is at most one pending change per key and scope. The changes one read finds that wait for Touch ID are one page, each on its own line, approved or declined together. The Touch ID dialog never rises by itself for it.
 - **A proposal fires only when its line changes.** The runtime keeps, per safety key and scope, the value it last read. A line that changes to a value other than the one in force proposes it; a line that changes back to the value in force withdraws the pending change, which is then `superseded`; a line that changes to a third value supersedes the pending change with a new one. A declined value isn't asked about again until the line changes.
 - **A line that stays loose after a decline** is reported as declined, and the runtime never rewrites it.
@@ -142,7 +142,7 @@ Nothing stops or waits because of the file.
 - **A preference** whose value is invalid takes its default. A whole file that can't be read, isn't YAML in the format's subset ([parsing.md](../format/parsing.md#yaml-subset)), isn't a mapping or is over 256 KiB keeps the values of the last good read, with the problem reported; the defaults apply only while no read since the runtime started was good. A file being written keeps the last good read until its save settles.
 - **Bounds inside the file.** A list holds at most its key's `max_items`, a text value at most its `max_bytes`, and a scope section at most 256 entries, so one key can't use up the file.
 - **An absent file** is no problem: every key is at its value in force, the defaults for preferences.
-- The menu shows "The settings file has a problem" opening the file while the runtime reports one.
+- While the runtime reports a problem, the menu's Needs you says how many lines aren't applied and opens a page listing each with why ([core-screens.md](../design/core-screens.md#the-settings-files-problems)).
 
 ## Writes
 

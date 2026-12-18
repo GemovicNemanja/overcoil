@@ -219,6 +219,17 @@ pub enum Action {
     /// Shows the Run block's code on the page shown, or hides it again. The code is hidden each
     /// time a page is shown.
     ToggleRunCode,
+    /// Fix with on the settings file's problems: hands them to `target`, making it the default,
+    /// or to the default target when none is given.
+    FixSettingsWith {
+        target: Option<FixTarget>,
+    },
+    /// "Copy fix prompt" on the settings file's problems.
+    CopySettingsFixPrompt,
+    /// What the platform reports a Fix with press on the settings file's problems started.
+    SettingsFixHandedOff {
+        outcome: FixOutcome,
+    },
 
     // Setup's window (`spec/design/core-screens.md`, onboarding).
     /// The welcome's Get started: step 1, the command folder.

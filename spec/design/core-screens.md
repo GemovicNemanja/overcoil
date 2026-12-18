@@ -396,8 +396,9 @@ the menu, and with the icon hidden there is no menu for either to open.
 - **Appearance:** a small three-way switch, System, Light and Dark, that sets the settings file's
   `appearance` at once with no Touch ID ([visual-system.md](visual-system.md#appearance)), as
   `settings.set` ([decisions.md](../policy/decisions.md#preferences-the-app-writes)).
-- **Settings** (⌘,), opening `~/Overcoil/overcoil.yaml` in the person's editor, and "The settings
-  file has a problem" above it while the runtime reports one. ⌘, opens it while the menu shows.
+- **Settings** (⌘,), opening `~/Overcoil/overcoil.yaml` in the person's editor. ⌘, opens it while
+  the menu shows. Lines of the file that aren't applied wait in Needs you
+  ([the settings file's problems](#the-settings-files-problems)).
 - **Quit Overcoil** (⌘Q), which quits the app and never the runtime: runs and schedules go on.
 
 The shortcuts of Settings and Quit sit at the row's end in a column 24 wide, aligned to its right.
@@ -555,6 +556,7 @@ panel headed "Details", each a row:
 
 | Row | Shows |
 |---|---|
+| Risk | Only when the version's run setting is `automatic` and its file's `risk` isn't `low`: "Destructive, as its file says" or "Needs confirmation, as its file says", the author's statement, never the engine's verdict |
 | Runs | The [run setting](#run-settings) |
 | Folder | The command's working folder and each path parameter's `within`, as paths with `~` for the home folder ("~/Feedback") |
 | Schedule | Each schedule the file holds, as its [timing](#timings) with its missed-run policy beside it in `muted` at 12 ("a missed run is skipped"), the timing whole on its line and the policy wrapping beside it where the row is too narrow for both, and under them, on a line of its own, right-aligned in `muted` at 12, "next" and its next due instant in the Day and time form ("next tomorrow at 9:00") when the runtime lists one; or "None" |
@@ -566,6 +568,15 @@ panel headed "Details", each a row:
 
 Last, the [Run block](#the-run-block). The footer says "Approves this
 exact version. Changing the file asks again." with Decline and Approve, which takes Touch ID.
+
+A version whose run setting is `automatic` while its file's `risk` is `confirm` or `destructive`
+(**Decision Approve Destructive Automatic**, [decision 0052](../decisions/0052-let-a-command-of-any-risk-run-automatically.md))
+shows, under the description and above the Details, the notice a window puts at its top, led by
+the warning glyph: "Its file marks it destructive, and it runs without asking you, on its schedule
+too.", or "Its file marks it as needing confirmation, and it runs without asking you, on its
+schedule too." for `confirm`, without ", on its schedule too" when its file holds no schedule. Its
+Details lead with the Risk row. A low-risk version, and one that asks for Touch ID on every run,
+shows neither.
 Decline rejects the proposal, with an optional note for the agent. A file that schedules a
 `touch_id` command shows "It asks for Touch ID on every run, so it can't run on a schedule" in
 place of Approve, and the agent changes the file. So does a file whose approval can't be put
@@ -643,7 +654,9 @@ wrapping as the Run block's code does ([visual-system.md](visual-system.md#long-
 the file the approval in force covered is no longer kept, there is nothing to compare: "Earlier
 version not kept" is the badge, and the panel shows the whole file as it reads now, every line
 unmarked. The page lists no fact rows: What changed names a secret, schedule or button the change
-adds. A note in the attention treatment says
+adds. A changed version whose run
+setting is `automatic` while its file's `risk` is `confirm` or `destructive` shows the review
+page's notice under that line. A note in the attention treatment says
 when the change makes a command need approval that didn't before, such as "It now reads a secret,
 so it needs your Touch ID", or "… so it needs your approval" while approving a version takes no
 Touch ID ([Where Touch ID is asked](#where-touch-id-is-asked)). The footer: "Approves version N. Changing the file asks again." with
@@ -1717,7 +1730,8 @@ and Done on the action fill, with no glyph, which dismisses the failure and clos
 row stays until Done dismisses it, a later check finds nothing newer or stages a release, an
 install succeeds, or `auto_update` reads off. A dismissed failure, and any from a check that ran
 no later, shows no more; a later check that ends in a failure shows its row again. The app keeps
-the dismissal in memory, so the failure shows again once the app opens again.
+the dismissal in memory, so the failure shows again once the app opens again, until the check its
+opening asks for ends ([auto-update.md](../scheduling/auto-update.md#when-it-checks)).
 
 | Reason | The row | The line |
 |---|---|---|
@@ -1739,6 +1753,70 @@ the dismissal in memory, so the failure shows again once the app opens again.
 `<version>` is the version the reason names. Each line but those of `release_key_missing`,
 `install_failed` and `install_rolled_back` ends with "Overcoil tries again tomorrow.", since the next
 check may find it changed.
+
+## The settings file's problems
+
+Artboards: **Menu Row Settings Problem** and **Decision Settings Problem**, each in light and dark.
+
+While `runtime.status` reports problems of the settings file
+([settings-file.md](../storage/settings-file.md#validation)), they wait in the menu's Needs you as
+one row, timed by the read that found them, on the warning tile with the settings glyph, as the
+updater's failure is drawn: "2 settings lines aren’t applied", or "1 settings line isn’t applied",
+and for a problem of the whole file "The settings file isn’t applied"; under it the first problem's
+short form from the table below. The row stays while a read reports a problem and goes with the
+first read that reports none; nothing dismisses it.
+
+It opens a page of the decision window under the window bar "Needs you", which decides nothing:
+the file's path from the home folder and when it was read, "~/Overcoil/overcoil.yaml · read today
+at 17:41", at 12 in the muted ink; the row's title as the heading; the summary "Overcoil skips
+these lines and keeps what’s in force until they change." at 13 in the body ink on a 1.6 line, or
+for a problem of the whole file "Overcoil keeps what’s in force until the file changes."; then a
+panel on the surface fill with the edge border at the large radius, one row per problem in the
+runtime's order, 20 across and 14 down, 6 apart within, an edge rule between rows: the member's
+dotted name in the monospaced face at 12 in the ink, or the file's name for a problem of the whole
+file, with "Line 745" at 12 in the muted ink at the row's end when a line is at fault, and below it
+the problem's sentence from the table at 13 in the body ink on a 1.6 line. Under the panel, at 12
+in the muted ink on a 1.5 line: "Your agent gets these lines and why each was skipped. It can
+correct the file; anything that widens what Overcoil allows still waits for your Touch ID.", or
+"Your agent gets the file’s path and why it was skipped. …" for a problem of the whole file, with
+the words of Fix with's last press under it.
+
+The footer holds "Open file" as the ghost with the file glyph on its left, which opens the file in
+the person's editor as Settings does; and on its right Done as the secondary button, where focus
+starts, which closes the window and decides nothing, and Fix with's split button
+([Fix with](#fix-with)): the same main part, help, menu, picks, "Copy fix prompt", "Ask me each
+time" and words after the press, handing over the problems
+([fix-handoff.md](../policy/fix-handoff.md#the-settings-files-problems)) in place of a run.
+
+| Problem | The row's short form | The sentence |
+|---|---|---|
+| `unreadable` | Overcoil can’t read the file | Overcoil can’t read this file: it has to be a regular file your account owns. |
+| `too_large` | The file is larger than 256 KiB | The file is larger than 256 KiB, so Overcoil doesn’t read it. |
+| `not_yaml` | The file isn’t YAML Overcoil can read | This isn’t YAML Overcoil can read, so the file isn’t applied. |
+| `not_a_mapping`, the whole file | The file isn’t keys with values | The file’s top level isn’t keys with values, so the file isn’t applied. |
+| `not_a_mapping`, a member | A section doesn’t hold keys with values | This has to hold keys with their values under it, so what it holds isn’t applied. |
+| `invalid_value` | A value isn’t one its setting takes | This value isn’t one the setting takes, so the line isn’t applied. |
+| `unknown_member` | A line names no setting Overcoil has | Overcoil has no setting by this name, so it ignores the line. The nearest one is <nearest>. (the last sentence while the runtime names one) |
+| `out_of_scope` | A setting is in a section that can’t take it | This setting can’t be set in this section, so the line isn’t applied. |
+| `unknown_entry` | An entry names something Overcoil doesn’t know | Overcoil doesn’t know the <command, folder, client or schedule> this entry names, so its lines aren’t applied. |
+| `too_many_entries` | A section holds more than 256 entries | This section holds more than 256 entries, so those after the 256th are ignored. |
+| `looser_than_global` | A line is looser than the top-level value | This is looser than the value in force at the top level, and an entry here can only make it stricter. |
+| `no_effect` | A cap is above the top-level value | This cap is above the top-level value, so it changes nothing. |
+| `breaks_rule` | A value disagrees with <other> | This value has to agree with <other>, so the setting keeps the value it had. |
+| `needs_the_app`, a folder's `path` | Only the app can move a folder | Only the app can move a registered folder. Put its path back, or remove the folder and add the new one in Commands. |
+| `needs_the_app`, a client's `connected` | Only the app can connect a client | Only the app can connect <client>. Connect it in Connections, or set this line back to false. |
+| `needs_the_app`, `runs.without_approval` in a client's `capabilities` | Only the app can allow runs without asking | Only the app can let <client> run commands without asking. Allow it in Connections, or take runs.without_approval out of this line. |
+| `needs_the_app`, another capability | Only the app can change what <client> may do | Only the app can change whether <client> has <capability>, so this line isn’t applied. Take that change out of it. |
+| `needs_the_app`, a client not connected | <client> isn’t connected | <client> isn’t connected, so this line can’t change what it may do. Take the line out. |
+| `needs_the_app`, any other line | Only the app can make this change | Only the app can make this change, so the line isn’t applied. |
+| `not_written_back` | A decision couldn’t be written into the file | Overcoil couldn’t write a decision you made in the app into this line, so it may differ from what’s in force. The decision holds, and Overcoil writes the line once it can. |
+
+<client> is the [name the client goes by](#client-names), from the member's entry; the capability is
+the one the problem names as `other` ([operations.schema.json](../protocol/operations.schema.json),
+`settings_problem`), and a problem that names none is a client's not connected. "Connect it in
+Connections" is said only of a client the [Connections window](#the-connections-window) lists, an
+agent host, Raycast or Stream Deck, and "Allow it in Connections" only of an agent host, which is
+the one kind of client that window lets run without approval.
 
 ## Stream Deck
 

@@ -7,11 +7,11 @@ resolver = "3"
 # The product version every executable reports and every bundle carries (scripts/version.sh):
 # `overcoil --version`, `overcoil-runtime --version`, the runtime's hello and the bundles'
 # CFBundleShortVersionString all read this one value, and update.sh tells releases apart by it.
-version = "0.10.1"
+version = "0.10.2"
 edition = "2024"
 publish = false
-# Every crate is source available under the Functional Source License (LICENSE.md).
-license = "FSL-1.1-ALv2"
+# Every crate is under the Apache License 2.0 (LICENSE.md), with its notice in NOTICE.
+license = "Apache-2.0"
 
 # Every crate names its dependencies with `workspace = true`, so one version serves the workspace.
 [workspace.dependencies]

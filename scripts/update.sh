@@ -7,6 +7,9 @@
 #             [--source <new Overcoil.app>] [--after-app-quits <pid>] [--newer-only]
 #             [--reopen-app] [--outcome <file>]
 #
+# --app names the installed Overcoil.app. Without it, the update finds it in ~/Applications or
+# /Applications, wherever an installation put it, and refuses when both hold one and names them,
+# since only the person knows which copy they keep (spec/storage/layout.md, one installed copy).
 # --source names the new bundle, Overcoil.app beside this script unless given. The rest are how
 # the app runs the copy of this script a staged release carries sealed in its bundle, as it
 # quits (spec/scheduling/auto-update.md, the swap; decision 0046): --after-app-quits waits up to
@@ -82,7 +85,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SOURCE="$HERE/Overcoil.app"
-APP="$HOME/Applications/Overcoil.app"
+APP=""
 SUPPORT="$HOME/Library/Application Support/Overcoil"
 LABEL="dev.overcoil.runtime"
 WAIT=120
@@ -236,6 +239,16 @@ TEAM=""
 # shellcheck source=bundle-checks.sh
 . "$HERE/bundle-checks.sh"
 
+if [ -z "$APP" ]; then
+  for installed in "$HOME/Applications/Overcoil.app" "$SHARED_APPLICATIONS/Overcoil.app"; do
+    [ -x "$installed/Contents/MacOS/Overcoil" ] || continue
+    [ -z "$APP" ] ||
+      fail "Overcoil is installed at both $APP and $installed; pass --app with the one to update, and remove the other with its Contents/Resources/uninstall.sh"
+    APP="$installed"
+  done
+  [ -n "$APP" ] ||
+    fail "no installed Overcoil in ~/Applications or /Applications; install it with install.sh, or pass --app with its location"
+fi
 APP="${APP%/}"
 [ "$(basename "$APP")" = Overcoil.app ] || fail "$APP is not an Overcoil.app"
 [ -x "$APP/Contents/MacOS/Overcoil" ] ||

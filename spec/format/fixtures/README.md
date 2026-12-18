@@ -35,7 +35,7 @@ Conformance cases for the command file format, versions 1 and 2. The manifests a
 
 | Kind | Files in `files/` |
 |---|---|
-| Bases for edits | `base.md`, `weekly-report.md` |
+| Bases for edits | `base.md`, `weekly-report.md`, `database-reset.md` |
 | Worked examples | `plan-example-argv.md`, `plan-example-bash.md`, `every-parameter-type.md`, `agent-cli.md`, `database-reset.md` |
 | Adopted scripts | `adopt-backup-name.sh`, the script as the person has it, with `adopt-backup-name.md`, which embeds it; `adopt-disk-report.md`, which calls a script it does not hold |
 | Version 2 bases for edits | `base-2.md`, a work command with outputs, and `base-flow.md`, a two-step flow over it and `base.md` |

@@ -3037,7 +3037,7 @@ fn the_undrain_has_no_parameters_and_answers_the_schema_members() {
 }
 
 #[test]
-fn the_check_for_update_has_no_parameters_and_answers_the_schema_members() {
+fn the_check_for_update_takes_the_schema_parameters_and_answers_the_schema_members() {
     use overcoil_protocol::decisions::{
         CheckRefusal, DecisionCheckForUpdateParams, DecisionCheckForUpdateResult,
     };
@@ -3062,10 +3062,31 @@ fn the_check_for_update_has_no_parameters_and_answers_the_schema_members() {
         pointer(&schema, &format!("{at}/properties/refused/oneOf/1/enum")).unwrap(),
     )
     .unwrap();
+    // The person's check sends no member, so a runtime that knows no `opened` still serves it.
     assert!(
-        member_names(&DecisionCheckForUpdateParams {})
+        member_names(&DecisionCheckForUpdateParams::default())
             .unwrap()
             .is_empty()
+    );
+    enum_matches(
+        &member_names(&DecisionCheckForUpdateParams { opened: true }).unwrap(),
+        &serde_json::Value::Array(
+            pointer(
+                &schema,
+                "/$defs/operations/decision.check_for_update/params/properties",
+            )
+            .unwrap()
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(|key| serde_json::Value::String(key.clone()))
+            .collect(),
+        ),
+    )
+    .unwrap();
+    assert!(
+        serde_json::from_value::<DecisionCheckForUpdateParams>(serde_json::json!({"wait": 1}))
+            .is_err()
     );
 }
 

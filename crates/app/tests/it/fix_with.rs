@@ -15,13 +15,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::cell::RefCell;
 
 use overcoil_app::core::{
-    AgentHost, FixFallback, FixHandoff, FixOutcome, FixTarget, OpenIn, TerminalApp, strings,
+    AgentHost, FixFallback, FixHandoff, FixOutcome, FixTarget, OpenIn, SettingsFixHandoff,
+    SettingsFixLine, TerminalApp, strings,
 };
 use overcoil_app::fix_with::{
     CODEX_APP, CODEX_BUNDLED_PROGRAMS, COMMAND_FILE_TYPE, Fallback, FixLauncher, FixPlatform,
-    Handoff, LINK_MAX_BYTES, Launch, SHELL_SCRIPT_TYPE, SYSTEM_TERMINAL, System, SystemLauncher,
-    ZSH, agent_words, bundle_identifier_of, command_file, command_file_name, desktop_link, detect,
-    hand_off, plan, shell_command, shell_word, terminal_of, terminal_to_open,
+    Handoff, LINK_MAX_BYTES, Launch, SETTINGS_COMMAND_FILE, SHELL_SCRIPT_TYPE, SYSTEM_TERMINAL,
+    System, SystemLauncher, ZSH, agent_words, bundle_identifier_of, command_file,
+    command_file_name, desktop_link, detect, hand_off, hand_off_settings, plan, plan_settings,
+    shell_command, shell_word, terminal_of, terminal_to_open,
 };
 use overcoil_protocol::ops::AgentTerminal;
 
@@ -955,4 +957,77 @@ fn the_command_file_is_owner_only_and_replaces_what_was_there_without_following_
         "overcoil-fix-passwd.command"
     );
     assert_eq!(command_file_name("/x/a b.json"), "overcoil-fix-run.command");
+}
+
+/// A press on the settings file's problems is planned as a run's is: each target opens in the
+/// settings file's folder with the settings prompt and nothing else, a terminal's through its
+/// own `.command` file, and a member holding a control character is never passed.
+#[test]
+fn a_settings_press_opens_the_agent_in_the_settings_folder_with_its_prompt() {
+    use launching::FakeLauncher;
+    const FOLDER: &str = "/Users/someone/Overcoil";
+    const FILE: &str = "/Users/someone/Overcoil/overcoil.yaml";
+    let lines = vec![SettingsFixLine {
+        member: Some("clients.codex.capabilities".to_owned()),
+        line: Some(745),
+        reason: "needs_the_app".to_owned(),
+        sentence: "Only the app can let Codex run commands without asking.".to_owned(),
+    }];
+    let handoff = |target: FixTarget| SettingsFixHandoff {
+        target,
+        folder: FOLDER.to_owned(),
+        file: FILE.to_owned(),
+        lines: lines.clone(),
+        terminal: None,
+    };
+    let prompt = strings::settings_fix_prompt(FILE, &lines);
+    let mac = everything(TerminalApp::Iterm);
+    let detected = detect(&mac);
+    for target in detected.targets() {
+        let planned = plan_settings(&mac, &detected, AgentTerminal::Default, &handoff(target));
+        let program = match target.host {
+            AgentHost::ClaudeCode => Path::new(CLAUDE),
+            AgentHost::Codex => Path::new(CODEX),
+        };
+        match (target.open_in, planned) {
+            (OpenIn::App, Ok(Launch::Link { link })) => {
+                assert_eq!(link, desktop_link(target.host, &prompt, FOLDER));
+            }
+            (OpenIn::Terminal, Ok(Launch::CommandFile { text, .. })) => assert_eq!(
+                text,
+                command_file(&shell_command(target.host, program, FOLDER, &prompt))
+            ),
+            (_, other) => panic!("{target:?} planned {other:?}"),
+        }
+    }
+
+    let claude = FixTarget {
+        host: AgentHost::ClaudeCode,
+        open_in: OpenIn::Terminal,
+    };
+    let launcher = FakeLauncher::default();
+    assert_eq!(
+        hand_off_settings(&mac, &launcher, &handoff(claude)),
+        FixOutcome::Started {
+            terminal: TerminalApp::Iterm
+        }
+    );
+    let written = launcher.written.borrow().clone();
+    assert_eq!(written.len(), 1);
+    assert_eq!(written[0].0, SETTINGS_COMMAND_FILE);
+
+    let mut broken = handoff(claude);
+    broken.lines[0].member = Some("clients.co\ndex.capabilities".to_owned());
+    assert_eq!(
+        plan_settings(&mac, &detected, AgentTerminal::Default, &broken),
+        Err(Fallback::ControlCharacter)
+    );
+    let mut broken = handoff(claude);
+    broken.folder.push('\u{7}');
+    assert_eq!(
+        hand_off_settings(&mac, &FakeLauncher::default(), &broken),
+        FixOutcome::Fallback {
+            reason: FixFallback::ControlCharacter
+        }
+    );
 }

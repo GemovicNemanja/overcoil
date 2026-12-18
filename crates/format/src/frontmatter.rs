@@ -23,7 +23,8 @@ pub(crate) const DEFAULT_MIN_LENGTH: u32 = 0;
 pub(crate) const DEFAULT_MAX_LENGTH: u32 = 4096;
 
 string_enum! {
-    /// The `risk` member: it bounds the run setting and never grants permission.
+    /// The `risk` member: the author's statement of how much a run can change. It sets the run
+    /// setting's default and never grants permission.
     pub enum Risk {
         Low = "low",
         Confirm = "confirm",
@@ -42,8 +43,8 @@ string_enum! {
 
 impl RunSetting {
     /// The run setting of a file that writes `run` as `written`, or leaves it out, with this
-    /// `risk`: a missing `run` is `automatic` with `risk: low` and `touch_id` otherwise. Only a
-    /// valid file is read, and in one `automatic` comes with `risk: low` alone.
+    /// `risk`: a missing `run` is `automatic` with `risk: low` and `touch_id` otherwise; a written
+    /// `run` holds whatever the `risk`.
     pub fn in_force(written: Option<Self>, risk: Risk) -> Self {
         written.unwrap_or(match risk {
             Risk::Low => Self::Automatic,
@@ -52,7 +53,7 @@ impl RunSetting {
     }
 
     /// The canonical form's `run_setting`: the setting when it differs from the default `risk`
-    /// gives it, which in a valid file is only `touch_id` with `risk: low`
+    /// gives it, `touch_id` with `risk: low` or `automatic` with any other `risk`
     /// (`spec/format/digests.md`, the run setting).
     pub(crate) fn canonical(written: Option<Self>, risk: Risk) -> Option<Self> {
         let setting = Self::in_force(written, risk);

@@ -598,6 +598,13 @@ pub trait ApprovalChannel {
         &mut self,
     ) -> Result<overcoil_protocol::decisions::UpdateStatusResult, ChannelError>;
 
+    /// Asks the updater for the check the app's opening makes (`decision.check_for_update` with
+    /// `opened`), which only the approval endpoint serves: whether one starts, and otherwise
+    /// why not.
+    fn check_on_open(
+        &mut self,
+    ) -> Result<overcoil_protocol::decisions::DecisionCheckForUpdateResult, ChannelError>;
+
     /// Reads the pages of safety values the settings file asks for that wait for the person,
     /// oldest read first (`settings.pending`), which only the approval endpoint serves.
     fn pending_settings(
@@ -760,6 +767,12 @@ impl<T: ApprovalChannel + ?Sized> ApprovalChannel for Box<T> {
         &mut self,
     ) -> Result<overcoil_protocol::decisions::UpdateStatusResult, ChannelError> {
         (**self).update_status()
+    }
+
+    fn check_on_open(
+        &mut self,
+    ) -> Result<overcoil_protocol::decisions::DecisionCheckForUpdateResult, ChannelError> {
+        (**self).check_on_open()
     }
 
     fn challenge_root(&mut self, root: &RootDecision) -> Result<RootChallenge, ChannelError> {

@@ -311,6 +311,10 @@ pub struct World {
     pub settings_sets: Vec<overcoil_protocol::decisions::SettingChange>,
     /// What `update.status` answers; none for a runtime that doesn't serve it.
     pub update: Option<overcoil_protocol::decisions::UpdateStatusResult>,
+    /// How many times the app asked for the check its opening makes
+    /// (`decision.check_for_update` with `opened`); a runtime that doesn't serve `update.status`
+    /// doesn't serve it either, and one whose setting reads off refuses it.
+    pub checks_on_open: u32,
     /// Every package `decision.write_repair_file` was asked to write, in order; the file each
     /// is written to is [`fix_file`] of the package.
     pub repair_files: Vec<String>,
@@ -344,6 +348,9 @@ impl World {
         // from the timer's read reach it without a click; the default's own tests in
         // `decision_window` set it back.
         runtime.settings.app.decision_window_opens_itself = true;
+        // The example's settings file has a problem, which waits in Needs you as a page of its
+        // own; the world starts with none, and the tests of that page give the runtime theirs.
+        runtime.settings.problems.clear();
         let roots: RootListResult = examples.result(OperationName::RootList);
         let commands: CommandListResult = examples.result(OperationName::CommandList);
         let show: CommandShowResult = examples.result(OperationName::CommandShow);
@@ -486,6 +493,7 @@ impl World {
                 failure: None,
                 next_check_at: None,
             }),
+            checks_on_open: 0,
             repair_files: Vec::new(),
             cleanup_steps: BTreeMap::new(),
             requests: Vec::new(),
@@ -2472,6 +2480,30 @@ impl ApprovalChannel for FakeChannel {
             Some(update) => Ok(update.clone()),
             None => Err(ChannelError::Refused(Box::new(unknown_operation(
                 "update.status",
+            )))),
+        }
+    }
+
+    fn check_on_open(
+        &mut self,
+    ) -> Result<overcoil_protocol::decisions::DecisionCheckForUpdateResult, ChannelError> {
+        use overcoil_protocol::decisions::{CheckRefusal, DecisionCheckForUpdateResult};
+        let mut world = self.world.borrow_mut();
+        if world.transport_down {
+            return Err(ChannelError::Unavailable("connection refused".to_owned()));
+        }
+        world.checks_on_open += 1;
+        match &world.update {
+            Some(update) if update.auto_update => Ok(DecisionCheckForUpdateResult {
+                started: true,
+                refused: None,
+            }),
+            Some(_) => Ok(DecisionCheckForUpdateResult {
+                started: false,
+                refused: Some(CheckRefusal::AutoUpdateOff),
+            }),
+            None => Err(ChannelError::Refused(Box::new(unknown_operation(
+                "decision.check_for_update",
             )))),
         }
     }

@@ -250,6 +250,15 @@ public struct SystemEffects: EffectPerformer {
                     store.send(answer)
                 }
             }
+        case .handOffSettingsFix(let handoff):
+            // Fix with on the settings file's problems, performed as a run's press is: the
+            // hand-off names the settings file and each problem, never what the file holds.
+            Task.detached {
+                let answer = handOffSettingsFix(handoff: handoff)
+                await MainActor.run {
+                    store.send(answer)
+                }
+            }
         }
     }
 }

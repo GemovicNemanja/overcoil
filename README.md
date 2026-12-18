@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-FSL--1.1--ALv2-2ea44f?style=flat" alt="License: FSL-1.1-ALv2"></a>
+  <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-Apache--2.0-2ea44f?style=flat" alt="License: Apache-2.0"></a>
   <a href="#install"><img src="https://img.shields.io/badge/macOS-15%2B%20on%20Apple%20silicon-0a84ff?style=flat&logo=apple&logoColor=white" alt="macOS 15 or later on Apple silicon"></a>
   <a href="spec/mcp/clients.md"><img src="https://img.shields.io/badge/works%20with-Claude%20Code%20%7C%20Codex-7c3aed?style=flat" alt="Works with Claude Code and Codex"></a>
   <a href="#features"><img src="https://img.shields.io/badge/runs%20from-Raycast%20%7C%20Stream%20Deck%20%7C%20CLI%20%7C%20MCP-e8590c?style=flat" alt="Runs from Raycast, Stream Deck, the command line and MCP"></a>
@@ -24,14 +24,26 @@
   <a href="https://www.linkedin.com/in/nemanja-gemovic"><img src="https://img.shields.io/badge/Creator%20on%20LinkedIn-0a66c2?style=for-the-badge&logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iI2ZmZmZmZiIgZD0iTTIwLjQ1IDIwLjQ1aC0zLjU2di01LjU3YzAtMS4zMy0uMDItMy4wNC0xLjg1LTMuMDQtMS44NSAwLTIuMTQgMS40NS0yLjE0IDIuOTR2NS42N0g5LjM1VjloMy40MXYxLjU2aC4wNWMuNDgtLjkgMS42NC0xLjg1IDMuMzctMS44NSAzLjYgMCA0LjI3IDIuMzcgNC4yNyA1LjQ2djYuMjh6TTUuMzQgNy40M2EyLjA2IDIuMDYgMCAxIDEgMC00LjEzIDIuMDYgMi4wNiAwIDAgMSAwIDQuMTN6TTcuMTIgMjAuNDVIMy41NlY5aDMuNTZ2MTEuNDV6Ii8+PC9zdmc+" alt="Creator on LinkedIn"></a>
 </p>
 
+## Quick start
+
+```sh
+brew install --cask gemovicnemanja/tap/overcoil
+```
+
+1. **Open Overcoil** and follow setup. Choose the agents to connect, Claude Code or Codex, and one Touch ID at the end connects them.
+2. **Ask your agent** to turn something you do by hand into an Overcoil command. It writes the command file and checks it against Overcoil.
+3. **Run it** from Raycast, a Stream Deck key, `overcoil run`, your agent or a schedule. A command that uses a secret, a profile, a schedule or a button waits in the menu bar for your Touch ID first.
+
+It needs a Mac with Apple silicon and macOS 15 or later. [Install](#install) has the download and the rest.
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/comparison-dark.png">
-    <img src="docs/images/comparison-light.png" alt="How Overcoil compares. Open or source available: Overcoil (FSL-1.1) has all four; Autowright (MIT) and n8n (Sustainable Use) run the same steps every run and locally with no account, and partly approve each exact version. Closed source: Claude Code and Codex scheduled tasks and Raycast Automations have none of the four. The four are same steps every run, each exact version approved, Touch ID before a change runs, and runs locally with no account. A footnote explains the Functional Source License: anyone may use, change and share Overcoil for any purpose except a competing commercial product or service, and every version becomes Apache 2.0 two years after its release." width="100%">
+    <img src="docs/images/comparison-light.png" alt="How Overcoil compares. Open or source available: Overcoil (Apache-2.0) has all four; Autowright (MIT) and n8n (Sustainable Use) run the same steps every run and locally with no account, and partly approve each exact version. Closed source: Claude Code and ChatGPT scheduled tasks and Raycast Automations have none of the four. The four are same steps every run, each exact version approved, Touch ID before a change runs, and runs locally with no account. Footnotes: Autowright makes each approved edit a new version, and n8n's workflow reviews are an Enterprise preview. Overcoil's approval covers every command that uses a secret, a profile, a schedule or a button. Overcoil's approval and Touch ID hold by default: the settings file can turn off Touch ID for approvals, and turning it off itself takes Touch ID." width="100%">
   </picture>
 </p>
 
-<p align="center"><sub>Compared from each product's own documentation on 9 December 2026: <a href="https://github.com/hansololz/autowright">Autowright</a>, <a href="https://docs.n8n.io/">n8n</a>, <a href="https://code.claude.com/docs/en/scheduled-tasks">Claude Code scheduled tasks</a>, <a href="https://developers.openai.com/codex/app/automations">Codex automations</a> and <a href="https://manual.raycast.com/ai/automations">Raycast Automations</a>.</sub></p>
+<p align="center"><sub>Compared from each product's own documentation on 17 December 2026: <a href="https://github.com/hansololz/autowright">Autowright</a>, <a href="https://docs.n8n.io/">n8n</a>, <a href="https://code.claude.com/docs/en/scheduled-tasks">Claude Code scheduled tasks</a>, <a href="https://learn.chatgpt.com/docs/automations?surface=app">ChatGPT scheduled tasks</a> and <a href="https://manual.raycast.com/ai/automations">Raycast Automations</a>.</sub></p>
 
 Overcoil turns the things you repeat on your Mac into commands your agents write and you approve. Claude Code or Codex writes each command as a plain Markdown file in your own folder, over MCP. You approve each version with one Touch ID, and any later change comes back to you before it runs again. Approved commands run on demand from Raycast, a Stream Deck key, the command line or your agent, or unattended on a schedule, and every run keeps its output and result.
 
@@ -162,7 +174,7 @@ Then open Overcoil, and it walks you through setup. It keeps itself up to date. 
 
 ## FAQ
 
-**Is Overcoil open source?** No. It is source available under the [Functional Source License](LICENSE.md) (FSL-1.1-ALv2): you may use, copy, modify and share it for any purpose except a competing commercial product or service. Each version becomes Apache 2.0 licensed two years after its release.
+**Is Overcoil open source?** Yes. From version 0.10.2 it is licensed under the [Apache License 2.0](LICENSE.md): you may use, copy, modify and share it for any purpose, under the license's terms. Versions 0.10.1 and earlier were released under the Functional Source License (FSL-1.1-ALv2).
 
 **Does Overcoil send my data anywhere?** No. The runtime, its store and your secrets stay on your Mac, and Overcoil calls no model or service of its own. What a command does is up to that command.
 
@@ -178,7 +190,7 @@ Overcoil was designed in [Wonder](https://wonder.design), and its icons are [Won
 
 ## License
 
-Overcoil is © 2026 Nemanja Gemovic, licensed under the [Functional Source License, Version 1.1, ALv2 Future License](LICENSE.md). Third-party components keep their own licenses, listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+Overcoil is © 2026 Nemanja Gemovic, licensed under the [Apache License, Version 2.0](LICENSE.md), with its notice in [`NOTICE`](NOTICE). Third-party components keep their own licenses, listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). The app carries all three in its `Contents/Resources` folder.
 
 ---
 

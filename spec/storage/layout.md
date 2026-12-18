@@ -74,7 +74,7 @@ The login keychain holds exactly the items `ARCHITECTURE.md` §8.3 lists, and th
 
 ## Installing
 
-Overcoil is installed by a Homebrew cask, which puts `Overcoil.app` in `/Applications`, by a download of the release's archive, which the person moves to `/Applications` or `~/Applications`, or by a release folder's `scripts/install.sh`, which copies it to `~/Applications` unless told `/Applications` ([decision 0047](../decisions/0047-sign-releases-with-developer-id-and-trust-the-team.md)). Only a copy at one of those two places is installed ([decision 0035](../decisions/0035-touch-the-background-item-only-from-the-installed-copy.md)). The script checks the bundle before copying it, and accepts one carrying the download quarantine attribute only when Gatekeeper accepts it; a cask or a download leaves that check to Gatekeeper at the first launch. What the script adds beside the bundle, every launch of an installed copy makes sure of, so the three ways end the same:
+Overcoil is installed by a Homebrew cask, which puts `Overcoil.app` in `/Applications`, by a download of the release's archive, which the person moves to `/Applications` or `~/Applications`, or by a release folder's `scripts/install.sh`, which copies it to `/Applications` when the person can write to it, as the move below does, and otherwise to `~/Applications`, unless `--to` names the other ([decision 0047](../decisions/0047-sign-releases-with-developer-id-and-trust-the-team.md), [decision 0051](../decisions/0051-keep-one-installed-copy-and-hand-a-second-over.md)). Only a copy at one of those two places is installed ([decision 0035](../decisions/0035-touch-the-background-item-only-from-the-installed-copy.md)), and the script refuses while either already holds one. The script checks the bundle before copying it, and accepts one carrying the download quarantine attribute only when Gatekeeper accepts it; a cask or a download leaves that check to Gatekeeper at the first launch. What the script adds beside the bundle, every launch of an installed copy makes sure of, so the three ways end the same:
 
 | What | `install.sh` | Every launch of an installed copy |
 |---|---|---|
@@ -83,7 +83,22 @@ Overcoil is installed by a Homebrew cask, which puts `Overcoil.app` in `/Applica
 | The runtime's background item | Left to the first launch | Registered when the runtime doesn't answer and the item isn't registered ([decision 0004](../decisions/0004-register-the-helper-with-smappservice.md)) |
 | The app's own login item | Left to the first launch | Registered while `menu_bar.open_at_login` is true ([decision 0015](../decisions/0015-host-the-menu-bar-extra-in-the-app-as-a-login-item.md)) |
 
-The launch's steps run off the main thread, show nothing and write one line each to standard error; one that fails is said there and stops nothing. A copy anywhere else does none of them.
+The launch's steps run off the main thread, show nothing and write one line each to standard error; one that fails is said there and stops nothing. A copy anywhere else does none of them, and neither does a second copy, below.
+
+### One installed copy
+
+The account has one background item, one login item for the app, one `~/.local/bin/overcoil` link and one bundle identifier, and the item follows whichever copy last read it ([decision 0035](../decisions/0035-touch-the-background-item-only-from-the-installed-copy.md)). So when `/Applications/Overcoil.app` and `~/Applications/Overcoil.app` both hold the app, as when a cask installs beside an earlier `install.sh`, only one of them is the installed copy ([decision 0051](../decisions/0051-keep-one-installed-copy-and-hand-a-second-over.md)), decided in this order:
+
+1. the copy the runtime runs from, when a process runs the runtime helper inside exactly one of them;
+2. otherwise the later version, by `CFBundleShortVersionString` and then `CFBundleVersion`;
+3. otherwise the copy in `/Applications`.
+
+The other is a second copy, and it never acts on what the installed copy holds:
+
+- **A launch hands over.** Before anything else, a copy in one Applications folder looks at the other. While the copy there is open or is the installed copy, this one starts a shell that waits for this process to end, at most 30 seconds, and runs `open` on that copy, writes one line and quits: it opens no window, connects to no runtime, and reads, registers and unregisters neither item, makes no link and registers nothing with Launch Services. `open` on a copy that is open brings it forward, and a copy that isn't opens and judges again, so the two never run at once and never give way to each other.
+- **Its uninstall leaves the items.** `--unregister-background` from a second copy drains nothing, unregisters neither item, says the installed copy keeps them and succeeds, so removing a second copy by `uninstall.sh` or a cask removes only its bundle and its link. With `--remove-keychain-items` it removes nothing and fails, since the installed copy's runtime uses the keychain items.
+- **Its claim refuses**, as from a copy elsewhere, with nothing read.
+- **The scripts don't guess.** Without `--app`, `update.sh` updates the copy in whichever folder holds one, and `uninstall.sh` run from a release folder removes it; with a copy in each, both refuse, naming the two, and `--app` names the one. `uninstall.sh --remove-data` is refused while the other folder still holds a copy.
 
 ### Moving a copy into Applications
 
@@ -99,7 +114,7 @@ A copy opened from anywhere else, such as `~/Downloads/Overcoil.app` unpacked fr
 
 `scripts/uninstall.sh` removes Overcoil from the account. The app's own executable first drains the runtime and waits for its running runs within the bound, then unregisters the app's own login item when the person turned on the menu bar extra ([decision 0015](../decisions/0015-host-the-menu-bar-extra-in-the-app-as-a-login-item.md)) and then the runtime's background item ([decision 0004](../decisions/0004-register-the-helper-with-smappservice.md), [decision 0040](../decisions/0040-refuse-an-uninstall-before-it-changes-anything-and-remove-kept-data-without-the-app.md)), so an uninstall refused for runs still running unregisters neither; nothing is removed unless the step succeeds. Then the command-line link and the app go.
 
-Every bundle carries the script as `Contents/Resources/uninstall.sh`, sealed by its signature, so a copy installed by the cask or a download uninstalls with `/Applications/Overcoil.app/Contents/Resources/uninstall.sh`, and with `--remove-data` its data goes too. Run from inside an installed copy, it removes that copy; run from anywhere else, such as a release folder, it removes `~/Applications/Overcoil.app`; `--app` names another installed copy either way. The script runs as one function it reads whole before it starts, so removing the bundle it sits in removes nothing it still has to read.
+Every bundle carries the script as `Contents/Resources/uninstall.sh`, sealed by its signature, so a copy installed by the cask or a download uninstalls with `/Applications/Overcoil.app/Contents/Resources/uninstall.sh`, and with `--remove-data` its data goes too. Run from inside an installed copy, it removes that copy; run from anywhere else, such as a release folder, it removes the copy in `~/Applications` or `/Applications`, refusing when both hold one; `--app` names another installed copy either way. The script runs as one function it reads whole before it starts, so removing the bundle it sits in removes nothing it still has to read.
 
 | What | By default | With `--remove-data` |
 |---|---|---|

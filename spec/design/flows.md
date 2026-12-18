@@ -129,8 +129,9 @@ Starts when the person or their agent wants a different running cap, notificatio
 choice; ends when it applies.
 
 1. The menu's Settings, or the agent, edits `~/Overcoil/overcoil.yaml`.
-2. The runtime reads it on save. A value it can't use falls back to its default, and the menu shows
-   "The settings file has a problem" until it is fixed.
+2. The runtime reads it on save. A value it can't use falls back to its default, and the menu's
+   Needs you says how many lines aren't applied until they are fixed; its page offers Fix with
+   ([the settings file's problems](core-screens.md#the-settings-files-problems)).
 
 ## 11. Put a command on a button, or turn it off
 

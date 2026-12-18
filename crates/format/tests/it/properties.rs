@@ -745,11 +745,8 @@ fn frontmatter(rng: &mut Rng) -> Frontmatter {
         (*rng.pick(&["A", "_a", "Z9_", "x", "NO", "yes", "OC", "OCX", "On"])).to_owned()
     });
     let risk = *rng.pick(Risk::ALL);
-    // `automatic` is valid only with `risk: low`, so another risk writes `touch_id` or nothing.
-    let run = rng.chance(2).then(|| match risk {
-        Risk::Low => *rng.pick(RunSetting::ALL),
-        Risk::Confirm | Risk::Destructive => RunSetting::TouchId,
-    });
+    // Every risk takes either run setting.
+    let run = rng.chance(2).then(|| *rng.pick(RunSetting::ALL));
     let params: Option<Vec<Parameter>> = rng.chance(2).then(|| {
         names
             .iter()
@@ -1128,18 +1125,16 @@ fn the_digest_ignores_style_prose_and_written_defaults_and_follows_behavior() {
             .unwrap();
         assert_ne!(executable_digest(&changed), digest, "iteration {iteration}");
 
-        // A low-risk command's run setting is behavior; another risk has only `touch_id`.
-        if front.risk == Risk::Low {
-            let mut other_run = front.clone();
-            other_run.run = Some(match front.run_setting() {
-                RunSetting::Automatic => RunSetting::TouchId,
-                RunSetting::TouchId => RunSetting::Automatic,
-            });
-            let changed = parse(serialize(&other_run, &body(&mut rng, &run_source)).as_bytes())
-                .command
-                .unwrap();
-            assert_ne!(executable_digest(&changed), digest, "iteration {iteration}");
-        }
+        // The run setting is behavior, whatever the risk.
+        let mut other_run = front.clone();
+        other_run.run = Some(match front.run_setting() {
+            RunSetting::Automatic => RunSetting::TouchId,
+            RunSetting::TouchId => RunSetting::Automatic,
+        });
+        let changed = parse(serialize(&other_run, &body(&mut rng, &run_source)).as_bytes())
+            .command
+            .unwrap();
+        assert_ne!(executable_digest(&changed), digest, "iteration {iteration}");
 
         // A schedule is behavior: removing one, or adding one where the command can have one.
         let mut other_schedule = front.clone();

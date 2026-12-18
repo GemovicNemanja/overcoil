@@ -712,13 +712,7 @@ fn a_flows_refusals_point_into_its_own_entry() {
     pointed.dedup();
     assert_eq!(
         pointed,
-        [
-            "approve_children",
-            "children",
-            "policy",
-            "step_grants",
-            "widen"
-        ]
+        ["approve_children", "children", "step_grants", "widen"]
     );
 }
 
@@ -812,8 +806,7 @@ fn a_forecast_derives_grants_and_re_acknowledgments() {
         let command_id = params.command_id.clone();
         let is_flow = command_id == flow.command_id;
         let forecasted = if is_flow {
-            match forecast::flow_forecast(&flow, &children, approve::policy_of(params.policy), &KEY)
-            {
+            match forecast::flow_forecast(&flow, &children, &KEY) {
                 Ok(forecasted) => Some(forecasted),
                 Err(error) => return expect_refusal(expected, &error),
             }

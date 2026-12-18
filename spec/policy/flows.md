@@ -20,7 +20,7 @@ A flow's approval is an `admission` like any command's ([admission.md](admission
 - **No composition error.** A flow with a composition error ([composition.md](../format/composition.md)) can't be approved, and can't run while the error holds.
 - **Step grants.** `flow.step_grants` holds one grant per call step and per service, derived from its child ([below](#step-grants)), except a step whose `person` is `offer`, which never dispatches its child.
 - **The engine's verdict.** `flow.effective_risk` and `flow.unattended` record what the engine resolved when the person approved ([below](#effective-risk-and-unattended-runs)). They are a record of the decision; the gates compute both again and never read them.
-- **The flow's own policy** meets the floor the flow's effective risk sets ([admission.md](admission.md#run-policies)), as a script command's does for its `risk`. It governs the flow's own run and its inputs; each step runs under its step grant.
+- **The flow's own policy** records the flow's own run setting, as a script command's does, whatever its effective risk ([admission.md](admission.md#run-policies)). It governs the flow's own run and its inputs; each step runs under its step grant.
 
 ### Children approved with the flow
 
@@ -42,7 +42,7 @@ A step grant says how a step's child may run inside this flow: its `policy`, a `
 - **A `touch_id` child** gives `confirm`, or, for a child carried over under `confirm_target`, `confirm_target` with the child's own target, so the target its admission names is still shown on the step run's Touch ID page ([admission.md](admission.md#targets)).
 - **A service, and a step with `poll`,** always derive `allow_scoped`: nobody answers a confirmation for a service before its scope starts, or between a poll's attempts. A `touch_id` child there fails the grant's policy, and the flow is refused with `step_grant_exceeds_child` until the child's file runs `automatic` and is approved.
 - **A waiting step** derives its grant as any call step does, `allow_scoped` for an `automatic` child. Opening it is the person's own act in the decision window, so its run always raises a confirmation ([below](#waiting-steps)); answering it needs no presence unless the step run's setting is `touch_id`, since the answer can't widen what the child's approval covers.
-- **No risk floor is checked on a step grant.** A derived grant is never wider than the child's own approval, which met the floor the child's `risk` sets when it was approved, so a destructive child approved under `touch_id` derives `confirm`.
+- **No risk floor is checked on a step grant.** A derived grant is never wider than the child's own approval, which recorded the child's run setting, so a destructive child approved under `touch_id` derives `confirm` and one approved under `automatic` derives `allow_scoped`.
 
 **The scope is mixed.** An `allow_scoped` grant's scope has the kind `mixed` ([invocation.schema.json](invocation.schema.json)), and the runtime derives it from the flow block and the child's declarations alone:
 
@@ -196,13 +196,13 @@ A re-acknowledgment is a new admission generation of the flow, so it sends every
 
 ## Effective risk and unattended runs
 
-Both are facts the engine resolves from author statements and the person's grants; neither is ever shown as a judgment that the flow is safe. The decision window says "its author marked these steps low risk and you approved them", never that the engine showed them to be low risk (`ARCHITECTURE.md` §4.8).
+Both are facts the engine resolves from author statements and the person's grants; neither is ever shown as a judgment that the flow is safe. The decision window says "its author set these steps to run automatically and you approved them", never that the engine showed them to be low risk or safe (`ARCHITECTURE.md` §4.8).
 
 **A step runs without a person** when it is a call step or a service with no `person`, a detached step included. A step with `wait` or `offer` never runs its child without a person, and a step with `skip` never runs in an unattended flow run ([below](#person-steps)). In a flow started by hand a `skip` step runs under its grant like a step with no `person`, so a person is in front of it only when its grant asks for a confirmation.
 
-**The effective risk** of a flow is the highest, in the order `low`, `confirm`, `destructive`, of its own `risk` and the effective risk of the child of every step that runs without a person, a command's effective risk being its `risk`. It sets the floor of the flow's own policy, and scheduling reads it where it reads a script command's `risk`. Composition puts a `person` in front of every child whose `risk` is `confirm` or `destructive` ([composition.md](../format/composition.md#people)), so in a flow with no composition error every child that runs without a person declares `low`, and the effective risk is the flow's own `risk`. Skip steps are left out: a `skip` step runs only in a flow started by hand, and its grant is derived from its child, so a `confirm` or `destructive` child under it, which runs `touch_id`, still raises its confirmation.
+**The effective risk** of a flow is the highest, in the order `low`, `confirm`, `destructive`, of its own `risk` and the effective risk of the child of every step that runs without a person, a command's effective risk being its `risk`. It is recorded with the flow's admission and shown, and a change to it is a change of the verdict ([below](#re-acknowledging-the-flows)); it sets no floor under any policy, and scheduling refuses nothing for it ([schedules.md](../scheduling/schedules.md#flows)). Composition puts a `person` in front of every child whose `risk` is `confirm` or `destructive` and whose run setting is `touch_id` ([composition.md](../format/composition.md#people)), so a child of such a `risk` that runs without a person says `run: automatic`, and the effective risk then names its `risk`. Skip steps are left out: a `skip` step runs only in a flow started by hand, and its grant is derived from its child, so a `touch_id` child under it still raises its confirmation.
 
-**A flow can run unattended** when every step that runs without a person has an `allow_scoped` grant that lies within the child's policy in force; no child of such a step declares a `sensitive` parameter; every sub-flow such a step names can run unattended itself; the flow has no step with `person: wait`; and every pin holds. Every child such a step names then declares `risk: low`, as composition requires. The verdict lists every reason it fails, in written order of the steps, each naming its step ([record.schema.json](record.schema.json), `unattended_reason`):
+**A flow can run unattended** when every step that runs without a person has an `allow_scoped` grant that lies within the child's policy in force; no child of such a step declares a `sensitive` parameter; every sub-flow such a step names can run unattended itself; the flow has no step with `person: wait`; and every pin holds. Every child such a step names then runs `automatic`, whatever `risk` its author declared. The verdict lists every reason it fails, in written order of the steps, each naming its step ([record.schema.json](record.schema.json), `unattended_reason`):
 
 | Reason | The step |
 |---|---|
@@ -252,7 +252,7 @@ Each of these reaches the runtime only on the approval channel ([decisions.md](d
 - stopping a flow and skipping its clean-up steps, in one decision, on the app's Skip clean-up page;
 - letting a withdrawn requester's running flows finish rather than stop.
 
-Which of them need human presence is [presence.md](presence.md)'s, and for approving a flow [decisions.md](decisions.md#approving-a-flow)'s rule 7.
+Which of them need human presence is [presence.md](presence.md)'s, and for approving a flow [decisions.md](decisions.md#approving-a-flow)'s rule 6.
 
 ## Outside this document
 

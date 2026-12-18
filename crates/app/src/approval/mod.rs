@@ -974,13 +974,15 @@ impl ApprovalClient {
         self.typed(DECISION_UNDRAIN, &DecisionUndrainParams {})
     }
 
-    /// `decision.check_for_update`: the updater checks now, or says why it doesn't.
+    /// `decision.check_for_update`: the updater checks now, or says why it doesn't; `opened`
+    /// when the app asks as it opens rather than for the person's `--check-for-update`.
     pub fn check_for_update(
         &mut self,
+        opened: bool,
     ) -> Result<overcoil_protocol::decisions::DecisionCheckForUpdateResult, ClientError> {
         self.typed(
             overcoil_protocol::decisions::DECISION_CHECK_FOR_UPDATE,
-            &overcoil_protocol::decisions::DecisionCheckForUpdateParams {},
+            &overcoil_protocol::decisions::DecisionCheckForUpdateParams { opened },
         )
     }
 

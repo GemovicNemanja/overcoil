@@ -27,7 +27,7 @@ Each release, `v<version>`, is published two ways that hold the same app: `Overc
 
 ## How releases are verified
 
-Overcoil keeps itself up to date while the settings file's `auto_update` is on, as it is unless you turn it off ([decision 0046](spec/decisions/0046-keep-overcoil-up-to-date-with-a-built-in-updater.md)). Each night it asks this repository for a newer `v<version>` tag and takes it only when:
+Overcoil keeps itself up to date while the settings file's `auto_update` is on, as it is unless you turn it off ([decision 0046](spec/decisions/0046-keep-overcoil-up-to-date-with-a-built-in-updater.md)). Each night, and when Overcoil opens, it asks this repository for a newer `v<version>` tag and takes it only when:
 
 - the tag is signed by one of the two release keys, SSH keys only the maintainer holds, one of them a backup kept offline, whose public halves the app carries in its bundle (`scripts/release-signers`, copied to `Contents/Resources/update/release-signers`), and the tag names itself;
 - the signed tag's own message names the release's zip by its SHA-256, and the downloaded `Overcoil-<version>.zip` matches both that hash and the `.sha256` file published beside it, and the bundle in it names that version;

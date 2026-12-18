@@ -290,6 +290,12 @@ pub(crate) struct DecisionModel {
         overcoil_protocol::decisions::PendingRequest,
         Vec<overcoil_protocol::decisions::SecretImportFailure>,
     )>,
+    /// What Fix with's last press on the settings file's problems did, in the words the page
+    /// says it in.
+    pub settings_fix_done: Option<String>,
+    /// A Fix with press on the settings file's problems handed to the platform, until it reports
+    /// what it started.
+    pub settings_fix_handing: Option<FixHanding>,
 }
 
 impl Default for DecisionModel {
@@ -316,6 +322,8 @@ impl Default for DecisionModel {
             code_shown: false,
             ended: None,
             saved_import: None,
+            settings_fix_done: None,
+            settings_fix_handing: None,
         }
     }
 }

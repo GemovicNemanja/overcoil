@@ -1155,15 +1155,6 @@
       ]
     },
     {
-      "name": "run-automatic-needs-low-risk",
-      "covers": "value_not_allowed: run: automatic with a risk other than low, spanning the value of run",
-      "input": {"base": "files/base.md", "edits": [{"replace": "risk: low\n", "with": "risk: confirm\nrun: automatic\n"}]},
-      "revision": "5d68acfa744468011a28e5672326b2134d3fa24d327ade1cc1175fc080fc9817",
-      "diagnostics": [
-        {"code": "value_not_allowed", "severity": "error", "field": "/run", "span": {"start": 117, "end": 126}}
-      ]
-    },
-    {
       "name": "run-not-a-run-setting",
       "covers": "value_not_allowed: run takes automatic or touch_id, never a run policy",
       "input": {"base": "files/base.md", "edits": [{"replace": "risk: low\n", "with": "risk: low\nrun: confirm\n"}]},

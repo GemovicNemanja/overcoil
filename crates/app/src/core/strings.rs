@@ -433,6 +433,50 @@ pub fn stray_copy_refused(bundle: &str) -> String {
     )
 }
 
+// A second copy, in the other Applications folder from the installed copy (`crate::copies`).
+
+/// The launch's line when it gives way to the copy at `app`, which is open or installed.
+pub fn handed_over(app: &std::path::Path) -> String {
+    format!(
+        "Overcoil at {} is the copy in use, so this copy opens it and quits.",
+        app.display()
+    )
+}
+
+/// The launch's line when the copy at `app` could not be opened.
+pub fn hand_over_failed(app: &std::path::Path, reason: &str) -> String {
+    format!(
+        "Overcoil at {app} is the copy in use, but it couldn\u{2019}t be opened ({reason}), so this copy quits without touching it. Open {app} instead.",
+        app = app.display()
+    )
+}
+
+/// The uninstall's step from a second copy: it leaves both items to the installed copy at
+/// `installed`, which still uses them.
+pub fn second_copy_leaves_items(installed: &std::path::Path) -> String {
+    format!(
+        "Overcoil at {} is the installed copy, so this copy left the background item and the login item to it.",
+        installed.display()
+    )
+}
+
+/// The uninstall's step from a second copy asked to delete the keychain items, which the
+/// installed copy's runtime still uses.
+pub fn second_copy_keeps_data(installed: &std::path::Path) -> String {
+    format!(
+        "Overcoil at {installed} is the installed copy and its runtime uses the keychain items, so nothing was removed. Uninstall that copy too, or this one without --remove-data.",
+        installed = installed.display()
+    )
+}
+
+/// The update's claim from a second copy, which leaves the background item where it is.
+pub fn second_copy_claims_nothing(installed: &std::path::Path) -> String {
+    format!(
+        "Overcoil at {} is the installed copy, so this copy leaves the background item to it.",
+        installed.display()
+    )
+}
+
 // The launch's installation steps (`crate::installation`), each one line on standard error.
 
 /// The link step's line once it made the link.
@@ -1424,6 +1468,11 @@ pub fn changed_this_command(client: Option<&str>) -> String {
 /// The facts' panel's heading.
 pub const DETAILS: &str = "Details";
 pub const FACT_RUNS: &str = "Runs";
+/// The review page's first fact row for a version that runs `automatic` with a `risk` other than
+/// `low`, said as the author's statement, never as the engine's verdict.
+pub const FACT_RISK: &str = "Risk";
+pub const RISK_CONFIRM_REVIEW: &str = "Needs confirmation, as its file says";
+pub const RISK_DESTRUCTIVE_REVIEW: &str = "Destructive, as its file says";
 pub const FACT_USES_SECRET: &str = "Uses secret";
 pub const FACT_USES_PROFILE: &str = "Uses profile";
 pub const FACT_FOLDER: &str = "Folder";
@@ -2022,6 +2071,208 @@ pub const RETENTION_DETAILS_ONLY: &str = "Details only";
 pub const RETENTION_DETAILS_ONLY_LINE: &str = "Keeps only when each run happened and how it ended";
 pub const RETENTION_REQUEST_FOOTER: &str = "Removed history can\u{2019}t be brought back.";
 
+// The settings file's lines that aren't applied (`spec/design/core-screens.md`, the settings
+// file's problems): the Needs you row, its page and what Fix with hands the agent.
+
+/// The Needs you row's title and the page's heading: "2 settings lines aren’t applied", "1
+/// settings line isn’t applied", or, for a problem of the whole file, that the file isn't.
+pub fn settings_problems_title(lines: usize, whole_file: bool) -> String {
+    match (whole_file, lines) {
+        (true, _) => "The settings file isn\u{2019}t applied".to_owned(),
+        (false, 1) => "1 settings line isn\u{2019}t applied".to_owned(),
+        (false, lines) => format!("{lines} settings lines aren\u{2019}t applied"),
+    }
+}
+/// Before when the file was read, after its path: "~/Overcoil/overcoil.yaml · read today at
+/// 17:41".
+pub const SETTINGS_PROBLEMS_READ: &str = "read ";
+pub const SETTINGS_PROBLEMS_LINE: &str =
+    "Overcoil skips these lines and keeps what\u{2019}s in force until they change.";
+pub const SETTINGS_PROBLEMS_LINE_WHOLE: &str =
+    "Overcoil keeps what\u{2019}s in force until the file changes.";
+pub const SETTINGS_PROBLEMS_NOTE: &str = "Your agent gets these lines and why each was skipped. It can correct the file; anything that widens what Overcoil allows still waits for your Touch ID.";
+pub const SETTINGS_PROBLEMS_NOTE_WHOLE: &str = "Your agent gets the file\u{2019}s path and why it was skipped. It can correct the file; anything that widens what Overcoil allows still waits for your Touch ID.";
+/// Where a problem is in the file: "Line 745".
+pub fn settings_problem_line(line: u64) -> String {
+    format!("Line {line}")
+}
+/// The settings file's problems page's footer button that opens the file.
+pub const SETTINGS_PROBLEMS_OPEN_FILE: &str = "Open file";
+
+/// Why one line isn't applied, as the page's row says it and the hand-off hands it over, and its
+/// short form, which the Needs you row says of the first one.
+pub(crate) fn settings_problem_words(why: &super::settings_problems::Why<'_>) -> (String, String) {
+    use super::settings_problems::{Entry, Why};
+    match why {
+        Why::Unreadable => (
+            "Overcoil can\u{2019}t read this file: it has to be a regular file your account owns.".to_owned(),
+            "Overcoil can\u{2019}t read the file".to_owned(),
+        ),
+        Why::TooLarge => (
+            "The file is larger than 256 KiB, so Overcoil doesn\u{2019}t read it.".to_owned(),
+            "The file is larger than 256 KiB".to_owned(),
+        ),
+        Why::NotYaml => (
+            "This isn\u{2019}t YAML Overcoil can read, so the file isn\u{2019}t applied.".to_owned(),
+            "The file isn\u{2019}t YAML Overcoil can read".to_owned(),
+        ),
+        Why::NotAMapping { whole_file: true } => (
+            "The file\u{2019}s top level isn\u{2019}t keys with values, so the file isn\u{2019}t applied.".to_owned(),
+            "The file isn\u{2019}t keys with values".to_owned(),
+        ),
+        Why::NotAMapping { whole_file: false } => (
+            "This has to hold keys with their values under it, so what it holds isn\u{2019}t applied.".to_owned(),
+            "A section doesn\u{2019}t hold keys with values".to_owned(),
+        ),
+        Why::InvalidValue => (
+            "This value isn\u{2019}t one the setting takes, so the line isn\u{2019}t applied.".to_owned(),
+            "A value isn\u{2019}t one its setting takes".to_owned(),
+        ),
+        Why::UnknownMember { nearest } => (
+            match nearest {
+                Some(nearest) => format!(
+                    "Overcoil has no setting by this name, so it ignores the line. The nearest one is {nearest}."
+                ),
+                None => "Overcoil has no setting by this name, so it ignores the line.".to_owned(),
+            },
+            "A line names no setting Overcoil has".to_owned(),
+        ),
+        Why::OutOfScope => (
+            "This setting can\u{2019}t be set in this section, so the line isn\u{2019}t applied.".to_owned(),
+            "A setting is in a section that can\u{2019}t take it".to_owned(),
+        ),
+        Why::UnknownEntry { entry } => (
+            match entry {
+                Some(entry) => {
+                    let what = match entry {
+                        Entry::Command => "command",
+                        Entry::Folder => "folder",
+                        Entry::Client => "client",
+                        Entry::Schedule => "schedule",
+                    };
+                    format!(
+                        "Overcoil doesn\u{2019}t know the {what} this entry names, so its lines aren\u{2019}t applied."
+                    )
+                }
+                None => "Overcoil doesn\u{2019}t know what this entry names, so its lines aren\u{2019}t applied.".to_owned(),
+            },
+            "An entry names something Overcoil doesn\u{2019}t know".to_owned(),
+        ),
+        Why::TooManyEntries => (
+            "This section holds more than 256 entries, so those after the 256th are ignored.".to_owned(),
+            "A section holds more than 256 entries".to_owned(),
+        ),
+        Why::LooserThanGlobal => (
+            "This is looser than the value in force at the top level, and an entry here can only make it stricter.".to_owned(),
+            "A line is looser than the top-level value".to_owned(),
+        ),
+        Why::NoEffect => (
+            "This cap is above the top-level value, so it changes nothing.".to_owned(),
+            "A cap is above the top-level value".to_owned(),
+        ),
+        Why::BreaksRule { other: Some(other) } => (
+            format!("This value has to agree with {other}, so the setting keeps the value it had."),
+            format!("A value disagrees with {other}"),
+        ),
+        Why::BreaksRule { other: None } => (
+            "This value breaks a rule between settings, so the setting keeps the value it had.".to_owned(),
+            "A value breaks a rule between settings".to_owned(),
+        ),
+        Why::FolderPath => (
+            "Only the app can move a registered folder. Put its path back, or remove the folder and add the new one in Commands.".to_owned(),
+            "Only the app can move a folder".to_owned(),
+        ),
+        Why::ClientConnected { client, in_connections } => (
+            if *in_connections {
+                format!("Only the app can connect {client}. Connect it in Connections, or set this line back to false.")
+            } else {
+                format!("Only the app can connect {client}. Set this line back to false.")
+            },
+            "Only the app can connect a client".to_owned(),
+        ),
+        Why::RunsWithoutAsking { client, in_connections } => (
+            if *in_connections {
+                format!("Only the app can let {client} run commands without asking. Allow it in Connections, or take runs.without_approval out of this line.")
+            } else {
+                format!("Only the app can let {client} run commands without asking. Take runs.without_approval out of this line.")
+            },
+            "Only the app can allow runs without asking".to_owned(),
+        ),
+        Why::Capability { client, capability } => (
+            format!("Only the app can change whether {client} has {capability}, so this line isn\u{2019}t applied. Take that change out of it."),
+            format!("Only the app can change what {client} may do"),
+        ),
+        Why::NotConnected { client } => (
+            format!("{client} isn\u{2019}t connected, so this line can\u{2019}t change what it may do. Take the line out."),
+            format!("{client} isn\u{2019}t connected"),
+        ),
+        Why::OnlyTheApp => (
+            "Only the app can make this change, so the line isn\u{2019}t applied.".to_owned(),
+            "Only the app can make this change".to_owned(),
+        ),
+        Why::NotWrittenBack => (
+            "Overcoil couldn\u{2019}t write a decision you made in the app into this line, so it may differ from what\u{2019}s in force. The decision holds, and Overcoil writes the line once it can.".to_owned(),
+            "A decision couldn\u{2019}t be written into the file".to_owned(),
+        ),
+    }
+}
+
+/// The prompt Fix with hands the person\u{2019}s agent for the settings file\u{2019}s problems
+/// (`spec/policy/fix-handoff.md`, the settings file\u{2019}s problems): fixed words with the
+/// file\u{2019}s path and, for each problem, its line, its member, its reason\u{2019}s code and
+/// the page\u{2019}s sentence, and nothing of the file\u{2019}s contents. While a problem is one
+/// only the app can put right, the prompt says that only the person can, in the window that does
+/// it, and that the agent may only offer to take the line out.
+pub fn settings_fix_prompt(file: &str, lines: &[super::state::SettingsFixLine]) -> String {
+    let whole_file = lines.iter().any(|line| line.member.is_none());
+    let mut prompt = if whole_file {
+        format!("Overcoil didn\u{2019}t apply its settings file {file}.")
+    } else if lines.len() == 1 {
+        format!("Overcoil didn\u{2019}t apply 1 line of its settings file {file}.")
+    } else {
+        format!(
+            "Overcoil didn\u{2019}t apply {} lines of its settings file {file}.",
+            lines.len()
+        )
+    };
+    for line in lines {
+        let place = match (line.line, line.member.as_deref()) {
+            (Some(number), Some(member)) => format!("Line {number}, {member}"),
+            (None, Some(member)) => member.to_owned(),
+            (Some(number), None) => format!("Line {number}, the whole file"),
+            (None, None) => "The whole file".to_owned(),
+        };
+        prompt.push_str(&format!(" {place} ({}): {}", line.reason, line.sentence));
+    }
+    prompt.push_str(
+        " Correct the file so Overcoil can apply it, and keep every other line and comment as it is.",
+    );
+    let only_the_app = |prefix: &str| {
+        lines.iter().any(|line| {
+            line.reason == "needs_the_app"
+                && line
+                    .member
+                    .as_deref()
+                    .is_some_and(|member| member.starts_with(prefix))
+        })
+    };
+    let window = match (only_the_app("clients."), only_the_app("folders.")) {
+        (true, true) => Some("Overcoil\u{2019}s Connections or Commands window"),
+        (true, false) => Some("Overcoil\u{2019}s Connections window"),
+        (false, true) => Some("Overcoil\u{2019}s Commands window"),
+        (false, false) => lines
+            .iter()
+            .any(|line| line.reason == "needs_the_app")
+            .then_some("the Overcoil app"),
+    };
+    if let Some(window) = window {
+        prompt.push_str(&format!(
+            " A needs_the_app line asks for what only the person can grant, in {window}. Never try to grant it any other way: you may only offer to take that line out."
+        ));
+    }
+    prompt
+}
+
 // A page of safety values the settings file asks for (`spec/design/core-screens.md`, other
 // pages).
 
@@ -2104,6 +2355,18 @@ pub fn kept_duration(ms: u64) -> String {
 
 // Run settings (`spec/design/core-screens.md`, run settings).
 pub const RUN_SETTING_AUTOMATIC_REVIEW: &str = "Automatically, without asking";
+/// The notice on the page of a version that runs `automatic` while its file marks it `confirm`
+/// (`marks` "as needing confirmation") or `destructive` (`marks` "destructive"), saying that its
+/// schedules run it unasked too when its file holds any.
+pub fn automatic_risk_notice(marks: &str, scheduled: bool) -> String {
+    if scheduled {
+        format!("Its file marks it {marks}, and it runs without asking you, on its schedule too.")
+    } else {
+        format!("Its file marks it {marks}, and it runs without asking you.")
+    }
+}
+pub const RISK_CONFIRM_MARKS: &str = "as needing confirmation";
+pub const RISK_DESTRUCTIVE_MARKS: &str = "destructive";
 pub const RUN_SETTING_TOUCH_ID_REVIEW: &str = "Asks for Touch ID on every run";
 /// The name a Stream Deck client goes by.
 pub const CLIENT_STREAM_DECK: &str = "Stream Deck";
@@ -2353,7 +2616,6 @@ pub const ENGINE_MENU_APPEARANCE: &str = "Appearance";
 pub const ENGINE_MENU_APPEARANCE_SYSTEM: &str = "System";
 pub const ENGINE_MENU_APPEARANCE_LIGHT: &str = "Light";
 pub const ENGINE_MENU_APPEARANCE_DARK: &str = "Dark";
-pub const ENGINE_MENU_SETTINGS_PROBLEM: &str = "The settings file has a problem";
 /// The row that opens the settings file in the person's editor.
 pub const ENGINE_MENU_SETTINGS: &str = "Settings";
 /// The shortcut beside Settings.
@@ -3020,6 +3282,10 @@ pub const UPDATE_SCRIPT_FAILED: &str =
     "The update check couldn\u{2019}t run. Run overcoil doctor to see why.";
 pub const UPDATE_NOT_STARTED: &str =
     "The staged update didn\u{2019}t start, so Overcoil stays as it is until it opens again.";
+/// The platform log's line when the update check the app's opening asks for can't be asked
+/// for, followed by the reason.
+pub const UPDATE_OPEN_CHECK_FAILED: &str =
+    "Overcoil couldn\u{2019}t ask for an update check as it opened:";
 
 /// The line of a failure about a release, naming its version.
 pub fn update_failed_for(

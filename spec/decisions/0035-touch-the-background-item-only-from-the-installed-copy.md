@@ -3,7 +3,7 @@
 **Status:** Proposed
 **Date:** 2026-12-08
 **Supersedes:** —
-**Superseded by:** 0048 in part: the menu's note naming `~/Applications/Overcoil.app`
+**Superseded by:** 0048 in part: the menu's note naming `~/Applications/Overcoil.app`; 0051 in part: that a copy at either installed location is the installed copy
 
 ## Context
 

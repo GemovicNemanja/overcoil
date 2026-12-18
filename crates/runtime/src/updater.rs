@@ -9,15 +9,21 @@
 //! runtime log. It still takes a place of the running cap while it runs ([`Updater::places`]),
 //! and a drain or the runtime's stop ends it as a cancellation ends a run.
 //!
-//! The due instants, the cursor's rules and the outcome file are pure ([`latest_due`],
-//! [`next_due`], [`decide`], [`read_outcome`], [`read_install`]), so they are tested without a
-//! clock; [`run_loop`] drives them.
+//! Besides the daily check, the app's opening asks for one (`decision.check_for_update` with
+//! `opened`), and the runtime's start checks again while a check's failure is kept; neither
+//! starts within [`MIN_GAP_MS`] of the last check, so an app or a runtime started again and again
+//! doesn't ask the repository again and again.
+//!
+//! The due instants, the cursor's rules, the minimum gap and the outcome file are pure
+//! ([`latest_due`], [`next_due`], [`decide`], [`unasked_refusal`], [`start_check_due`],
+//! [`read_outcome`], [`read_install`]), so they are tested without a clock; [`run_loop`] drives
+//! them.
 
 use std::fs;
 use std::io;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -26,7 +32,7 @@ use jiff::civil::Time;
 use jiff::tz::TimeZone;
 use overcoil_engine::process::{BoundedError, Groups, Invocation, run_bounded};
 use overcoil_protocol::decisions::{
-    StagedRelease, UpdateCheck, UpdateFailure, UpdateOutcome, UpdateStatusResult,
+    CheckRefusal, StagedRelease, UpdateCheck, UpdateFailure, UpdateOutcome, UpdateStatusResult,
 };
 use overcoil_protocol::time::to_time;
 use serde::{Deserialize, Serialize};
@@ -43,6 +49,11 @@ pub const CHECK_HOUR: i8 = 3;
 
 /// How late a missed check may still run: 20 hours.
 pub const LATE_BOUND_MS: i64 = 20 * 60 * 60 * 1000;
+
+/// The least time between the last check, from its start or its end, and one the app's opening
+/// or the runtime's start asks for: 10 minutes. The daily check and the person's own aren't held
+/// by it.
+pub const MIN_GAP_MS: i64 = 10 * 60 * 1000;
 
 /// How often the updater evaluates at most, so a Mac that slept through 03:00 checks within
 /// minutes of its wake.
@@ -283,6 +294,51 @@ pub fn decide(cursor: Option<i64>, latest: i64, now_ms: i64) -> Decision {
     }
 }
 
+/// Whether `at`, a check's start or end, is less than [`MIN_GAP_MS`] before `now_ms`. An instant
+/// after `now_ms`, as after the clock was set back, holds nothing, so a clock moved back doesn't
+/// stop the checks it asks for.
+pub fn within_gap(at: Option<i64>, now_ms: i64) -> bool {
+    at.is_some_and(|at| {
+        let since = now_ms.saturating_sub(at);
+        (0..MIN_GAP_MS).contains(&since)
+    })
+}
+
+/// Why a check the app's opening asks for, or the runtime's start, doesn't start, once the
+/// refusals every check has passed: an install's failure is kept, which a check would clear
+/// before the person reads it, or the last check ended, or one this runtime started began, less
+/// than [`MIN_GAP_MS`] before `now_ms` (`spec/scheduling/auto-update.md`, when it checks).
+pub fn unasked_refusal(kept: &Kept, started_ms: Option<i64>, now_ms: i64) -> Option<CheckRefusal> {
+    if kept
+        .failure
+        .as_ref()
+        .is_some_and(|failure| is_install_failure(failure.reason))
+    {
+        Some(CheckRefusal::InstallFailure)
+    } else if within_gap(kept.last_check.as_ref().map(|check| check.at_ms), now_ms)
+        || within_gap(started_ms, now_ms)
+    {
+        Some(CheckRefusal::CheckedRecently)
+    } else {
+        None
+    }
+}
+
+/// Whether the runtime's first evaluation checks again: a check's failure is kept, and nothing
+/// [`unasked_refusal`] names holds it.
+pub fn start_check_due(kept: &Kept, started_ms: Option<i64>, now_ms: i64) -> bool {
+    kept.failure.is_some() && unasked_refusal(kept, started_ms, now_ms).is_none()
+}
+
+/// Whether `reason` is an install's failure, which the update the app started left, rather than
+/// a check's.
+fn is_install_failure(reason: UpdateOutcome) -> bool {
+    matches!(
+        reason,
+        UpdateOutcome::InstallFailed | UpdateOutcome::InstallRolledBack
+    )
+}
+
 /// What the script wrote: its outcome and the version it names.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Outcome {
@@ -489,8 +545,14 @@ pub struct Updater {
     holding: AtomicBool,
     /// Whether a check is under way, from taking its place to its end.
     checking: AtomicBool,
-    /// Whether the person asked for a check now (`decision.check_for_update`).
+    /// Whether the person or the app's opening asked for a check now
+    /// (`decision.check_for_update`).
     requested: AtomicBool,
+    /// Whether the evaluation that may check again at the start is still to come.
+    at_start: AtomicBool,
+    /// When the last check this runtime started began, or [`i64::MIN`] before the first: a check
+    /// a drain or the stop ends records no end, and still counts for the minimum gap.
+    started_ms: AtomicI64,
     /// Wakes the loop: a change of the setting, an undrain, a place freed.
     nudge: Notify,
     /// True while the runtime drains, which stops a check under way.
@@ -512,6 +574,8 @@ impl Updater {
             holding: AtomicBool::new(false),
             checking: AtomicBool::new(false),
             requested: AtomicBool::new(false),
+            at_start: AtomicBool::new(true),
+            started_ms: AtomicI64::new(i64::MIN),
             nudge: Notify::new(),
             drained: watch::channel(false).0,
         }
@@ -532,6 +596,12 @@ impl Updater {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+
+    /// When the last check this runtime started began.
+    fn started(&self) -> Option<i64> {
+        let at = self.started_ms.load(Ordering::SeqCst);
+        (at != i64::MIN).then_some(at)
     }
 
     /// Wakes the loop.
@@ -755,8 +825,11 @@ pub async fn evaluate(shared: &Arc<Shared>, stop: &mut watch::Receiver<bool>) {
     let Some(latest) = latest_due(&zone, now) else {
         return;
     };
-    // A check the person asked for runs now, and moves no cursor.
-    let asked = updater.requested.swap(false, Ordering::SeqCst);
+    // A check the person or the app's opening asked for runs now, and moves no cursor; so does
+    // the one the first evaluation after the start makes while a check's failure is kept.
+    let at_start = updater.at_start.swap(false, Ordering::SeqCst)
+        && start_check_due(&updater.kept(), updater.started(), now);
+    let asked = updater.requested.swap(false, Ordering::SeqCst) || at_start;
     let due = match decide(updater.kept().cursor_ms, latest, now) {
         Decision::Check(due) => Some(Some(due)),
         Decision::Settle(due) => {
@@ -767,6 +840,7 @@ pub async fn evaluate(shared: &Arc<Shared>, stop: &mut watch::Receiver<bool>) {
     };
     if let Some(due) = due {
         updater.checking.store(true, Ordering::SeqCst);
+        updater.started_ms.store(now, Ordering::SeqCst);
         let ended = check(shared, stop).await;
         updater.checking.store(false, Ordering::SeqCst);
         if let Some(ended) = ended {
@@ -788,7 +862,8 @@ pub async fn evaluate(shared: &Arc<Shared>, stop: &mut watch::Receiver<bool>) {
 }
 
 /// `decision.check_for_update`: a check now, when the runtime runs from an installed copy, the
-/// setting is on, it doesn't drain and runs none (`spec/policy/decisions.md`).
+/// setting is on, it doesn't drain and runs none (`spec/policy/decisions.md`); one the app's
+/// opening asks for, `opened`, also only when [`unasked_refusal`] names nothing.
 pub async fn check_for_update(
     shared: &Arc<Shared>,
     params: &serde_json::Map<String, serde_json::Value>,
@@ -797,9 +872,9 @@ pub async fn check_for_update(
     Box<overcoil_protocol::envelope::ProtocolError>,
 > {
     use overcoil_protocol::decisions::{
-        CheckRefusal, DecisionCheckForUpdateParams, DecisionCheckForUpdateResult,
+        DecisionCheckForUpdateParams, DecisionCheckForUpdateResult,
     };
-    let _: DecisionCheckForUpdateParams = crate::ops::parse_params(params)?;
+    let asked: DecisionCheckForUpdateParams = crate::ops::parse_params(params)?;
     let updater = &shared.updater;
     let refused = if updater.setup().is_none() {
         Some(CheckRefusal::NotInstalled)
@@ -807,9 +882,13 @@ pub async fn check_for_update(
         Some(CheckRefusal::AutoUpdateOff)
     } else if shared.is_draining() {
         Some(CheckRefusal::Draining)
-    } else if updater.checking.load(Ordering::SeqCst)
-        || updater.requested.swap(true, Ordering::SeqCst)
+    } else if updater.checking.load(Ordering::SeqCst) || updater.requested.load(Ordering::SeqCst) {
+        Some(CheckRefusal::Checking)
+    } else if asked.opened
+        && let Some(refusal) = unasked_refusal(&updater.kept(), updater.started(), shared.now_ms())
     {
+        Some(refusal)
+    } else if updater.requested.swap(true, Ordering::SeqCst) {
         Some(CheckRefusal::Checking)
     } else {
         updater.nudge();
@@ -1100,6 +1179,112 @@ mod tests {
             decide(Some(earlier - 5 * 86_400_000), due, due + 60_000),
             Decision::Check(due)
         );
+    }
+
+    #[test]
+    fn the_minimum_gap_holds_from_a_checks_start_or_end_for_ten_minutes() {
+        let now = ms("2026-12-17T09:00:00Z");
+        assert_eq!(MIN_GAP_MS, 600_000);
+        assert!(!within_gap(None, now));
+        assert!(within_gap(Some(now), now));
+        assert!(within_gap(Some(now - MIN_GAP_MS + 1), now));
+        assert!(!within_gap(Some(now - MIN_GAP_MS), now));
+        // An instant ahead of the clock, as after the clock was set back, holds nothing.
+        assert!(!within_gap(Some(now + 1), now));
+    }
+
+    fn failed_at(reason: UpdateOutcome, at_ms: i64) -> Kept {
+        Kept {
+            last_check: Some(KeptCheck {
+                at_ms,
+                outcome: reason,
+            }),
+            failure: Some(KeptFailure {
+                reason,
+                version: None,
+                at_ms,
+            }),
+            ..Kept::default()
+        }
+    }
+
+    #[test]
+    fn a_check_the_opening_asks_for_keeps_the_gap_and_leaves_an_install_failure() {
+        let now = ms("2026-12-17T09:00:00Z");
+        // Nothing kept: it checks.
+        assert_eq!(unasked_refusal(&Kept::default(), None, now), None);
+        // A check that ended within the gap holds it, whatever it ended with.
+        for outcome in [UpdateOutcome::UpToDate, UpdateOutcome::NetworkUnreachable] {
+            let kept = failed_at(outcome, now - MIN_GAP_MS + 1);
+            assert_eq!(
+                unasked_refusal(&kept, None, now),
+                Some(CheckRefusal::CheckedRecently),
+                "{outcome}"
+            );
+            let kept = failed_at(outcome, now - MIN_GAP_MS);
+            assert_eq!(unasked_refusal(&kept, None, now), None, "{outcome}");
+        }
+        // So does one this runtime started that recorded no end.
+        assert_eq!(
+            unasked_refusal(&Kept::default(), Some(now - 60_000), now),
+            Some(CheckRefusal::CheckedRecently)
+        );
+        assert_eq!(
+            unasked_refusal(&Kept::default(), Some(now - MIN_GAP_MS), now),
+            None
+        );
+        // An install's failure waits for the person, long after the gap.
+        for reason in [
+            UpdateOutcome::InstallFailed,
+            UpdateOutcome::InstallRolledBack,
+        ] {
+            let kept = Kept {
+                failure: Some(KeptFailure {
+                    reason,
+                    version: Some("1.2.5".to_owned()),
+                    at_ms: now - 86_400_000,
+                }),
+                ..Kept::default()
+            };
+            assert_eq!(
+                unasked_refusal(&kept, None, now),
+                Some(CheckRefusal::InstallFailure),
+                "{reason}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_start_checks_again_only_while_a_checks_failure_is_kept_past_the_gap() {
+        let now = ms("2026-12-17T09:00:00Z");
+        let hours_ago = now - 6 * 3_600_000;
+        assert!(start_check_due(
+            &failed_at(UpdateOutcome::NetworkUnreachable, hours_ago),
+            None,
+            now
+        ));
+        // No failure, or one that ended well, leaves the start to the daily check.
+        assert!(!start_check_due(&Kept::default(), None, now));
+        let mut ended_well = failed_at(UpdateOutcome::UpToDate, hours_ago);
+        ended_well.failure = None;
+        assert!(!start_check_due(&ended_well, None, now));
+        // A runtime started again within the gap doesn't check again.
+        assert!(!start_check_due(
+            &failed_at(UpdateOutcome::NetworkUnreachable, now - 60_000),
+            None,
+            now
+        ));
+        assert!(!start_check_due(
+            &failed_at(UpdateOutcome::NetworkUnreachable, hours_ago),
+            Some(now - 60_000),
+            now
+        ));
+        // An install's failure isn't a check's.
+        assert!(!start_check_due(
+            &failed_at(UpdateOutcome::InstallRolledBack, hours_ago),
+            None,
+            now
+        ));
     }
 
     #[test]

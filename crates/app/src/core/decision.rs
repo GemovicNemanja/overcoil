@@ -235,6 +235,10 @@ pub(crate) fn pages(model: &Model) -> Vec<DecisionPage> {
     if let Some(failure) = super::updates::failure(model) {
         timed.push((since(&failure.at), 1, DecisionPage::Update));
     }
+    if !super::settings_problems::problems(model).is_empty() {
+        let at = super::settings_problems::read_at(model).map_or(0, since);
+        timed.push((at, 1, DecisionPage::SettingsProblems));
+    }
     // A stable sort keeps the runtime's own order among pages of one instant.
     timed.sort_by_key(|(at, rank, _)| (*at, *rank));
     blockers_first(
@@ -406,6 +410,7 @@ fn waiting_icon(model: &Model, page: &DecisionPage) -> WaitingIcon {
         | DecisionPage::Request { .. }
         | DecisionPage::Settings { .. } => WaitingIcon::Request,
         DecisionPage::Update => WaitingIcon::Warning,
+        DecisionPage::SettingsProblems => WaitingIcon::Settings,
         DecisionPage::Command { command_id } => {
             let changed = model
                 .command(command_id)
@@ -494,6 +499,7 @@ fn row_words(model: &Model, page: &DecisionPage) -> Option<(String, String)> {
             let failure = super::updates::failure_view(model)?;
             (failure.title, failure.detail)
         }
+        DecisionPage::SettingsProblems => super::settings_problems::row_words(model)?,
         // A flow's clean-up waits for nothing, so Needs you has no row for it.
         DecisionPage::Cleanup { .. } => return None,
     })
@@ -667,6 +673,7 @@ fn page_view(
         DecisionPage::Settings { page_id } => settings_parts(model, page_id)?,
         DecisionPage::Cleanup { run_id } => super::cleanup::parts(model, run_id)?,
         DecisionPage::Update => update_parts(model)?,
+        DecisionPage::SettingsProblems => settings_problems_parts(model)?,
     };
     let decision = &model.decision;
     let stage = decision.stage.clone();
@@ -776,6 +783,33 @@ fn run_setting(review: &ReviewModel) -> RunSetting {
     document(review).map_or(RunSetting::TouchId, |document| document.run_setting())
 }
 
+/// The words for a waiting version's `risk` when its run setting in force is `automatic` and its
+/// file's `risk` isn't `low`: the Risk row's value and how the notice says the file marks it
+/// (`spec/design/core-screens.md`, review). None for every other version, which shows neither.
+fn automatic_above_low(
+    document: &overcoil_format::Document,
+) -> Option<(&'static str, &'static str)> {
+    let risk = match document {
+        overcoil_format::Document::V1(command) => command.frontmatter.risk,
+        overcoil_format::Document::V2(command) => command.frontmatter.risk,
+    };
+    if document.run_setting() != RunSetting::Automatic {
+        return None;
+    }
+    labels::risk_review_words(risk)
+}
+
+/// The notice a waiting version's page shows under its summary when it runs `automatic` and its
+/// file's `risk` isn't `low`, naming its schedules when its file holds any.
+fn automatic_risk_notice(review: &ReviewModel) -> Option<String> {
+    let document = document(review)?;
+    let (_, marks) = automatic_above_low(&document)?;
+    Some(strings::automatic_risk_notice(
+        marks,
+        !schedule_entries(&document).is_empty(),
+    ))
+}
+
 /// The policy and scope `spec/policy/policies.json`'s `run_settings` records for a run
 /// setting, which `decision.admit` must carry.
 fn recorded(setting: RunSetting) -> Result<(RunPolicy, bool), ActionError> {
@@ -858,6 +892,10 @@ fn facts(model: &Model, review: &ReviewModel) -> Vec<FactRowView> {
     let command_id = show.core.id.clone().unwrap_or_default();
     let document = document(review);
     let mut rows = Vec::new();
+    // The author's statement, never the engine's verdict, first when nothing asks before a run.
+    if let Some((words, _)) = document.as_ref().and_then(automatic_above_low) {
+        rows.push(row(strings::FACT_RISK, vec![fact(words)]));
+    }
     let setting = run_setting(review);
     rows.push(marked(
         FactIcon::Runs,
@@ -1364,6 +1402,7 @@ fn command_parts(model: &Model, command_id: &str) -> Option<Parts> {
             body: DecisionBody::Review {
                 review: ReviewPageView {
                     description: None,
+                    notice: None,
                     facts_label: strings::DETAILS.to_owned(),
                     facts: Vec::new(),
                     run_block: None,
@@ -1418,6 +1457,7 @@ fn command_parts(model: &Model, command_id: &str) -> Option<Parts> {
             body: DecisionBody::Changed {
                 changed: ChangedPageView {
                     line,
+                    notice: automatic_risk_notice(review),
                     changes_label: strings::WHAT_CHANGED.to_owned(),
                     changes,
                     diff,
@@ -1462,6 +1502,7 @@ fn command_parts(model: &Model, command_id: &str) -> Option<Parts> {
         body: DecisionBody::Review {
             review: ReviewPageView {
                 description,
+                notice: automatic_risk_notice(review),
                 facts_label: strings::DETAILS.to_owned(),
                 facts,
                 run_block: run_block(review, model.decision.code_shown),
@@ -2672,6 +2713,23 @@ fn update_parts(model: &Model) -> Option<Parts> {
     })
 }
 
+/// The settings file's problems page (`spec/design/core-screens.md`, the settings file's
+/// problems): the file and when it was read, the heading, a row for each problem, and Done,
+/// which decides nothing. Its footer holds Open file and Fix with, which the body carries.
+fn settings_problems_parts(model: &Model) -> Option<Parts> {
+    let (title, problems) = super::settings_problems::page(model)?;
+    Some(Parts {
+        asked: super::settings_problems::asked(model),
+        title,
+        body: DecisionBody::SettingsProblems { problems },
+        footer: String::new(),
+        dismiss: strings::DONE,
+        decide: None,
+        refusal: None,
+        noted: false,
+    })
+}
+
 /// A page of safety values the settings file asks for (`spec/design/core-screens.md`, safety
 /// settings): its heading, the panel of changes, and the footer every page has.
 fn settings_parts(model: &Model, page_id: &str) -> Option<Parts> {
@@ -3244,6 +3302,7 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
             | DecisionPage::Request { .. }
             | DecisionPage::Settings { .. }
             | DecisionPage::Update
+            | DecisionPage::SettingsProblems
             | DecisionPage::Cleanup { .. } => Ok(()),
         }
     }
@@ -3582,6 +3641,7 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
             | DecisionPage::Offer { .. }
             | DecisionPage::Cleanup { .. }
             | DecisionPage::Update
+            | DecisionPage::SettingsProblems
             | DecisionPage::Recovery
             | DecisionPage::Reapproval => return Err(ActionError::NoDecisionOpen),
         })
@@ -3894,10 +3954,12 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
             }
             // Done on the updater's failure dismisses it until a later check fails again.
             DecisionPage::Update => self.dismiss_update_failure(),
-            // Let it clean up decides nothing: the clean-up steps run.
-            DecisionPage::Recovery | DecisionPage::Reapproval | DecisionPage::Cleanup { .. } => {
-                self.close_decisions()
-            }
+            // Let it clean up decides nothing: the clean-up steps run. Done on the settings
+            // file's problems decides nothing either: the row stays while a read reports them.
+            DecisionPage::Recovery
+            | DecisionPage::Reapproval
+            | DecisionPage::Cleanup { .. }
+            | DecisionPage::SettingsProblems => self.close_decisions(),
         }
     }
 

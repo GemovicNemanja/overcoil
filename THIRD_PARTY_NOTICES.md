@@ -1,6 +1,6 @@
 # Third-party notices
 
-Overcoil's own code is under the Functional Source License ([`LICENSE.md`](LICENSE.md)). The works below are someone else's and keep their own licenses, which this file or the files it names carry in full, except the Rust crates, whose licenses their own manifests name.
+Overcoil's own code is under the Apache License 2.0 ([`LICENSE.md`](LICENSE.md)) from release 0.10.2, and was under the Functional Source License, FSL-1.1-ALv2, up to 0.10.1. The works below are someone else's and keep their own licenses, which this file or the files it names carry in full, except the Rust crates, whose licenses their own manifests name.
 
 ## Inter
 

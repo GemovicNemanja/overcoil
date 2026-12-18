@@ -233,6 +233,7 @@ pub(crate) mod samples {
             panic!("a review page");
         };
         assert_eq!(review.facts[0].icon, Some(FactIcon::Runs));
+        assert_eq!(review.notice, None, "a low-risk command shows no notice");
         assert!(review.run_block.is_some_and(|block| !block.shown));
         support::record_screen("engine-approve-new", &app);
         // Decision Approve New Command · Code Shown: the same page with its code shown.
@@ -243,6 +244,147 @@ pub(crate) mod samples {
         };
         assert!(review.run_block.is_some_and(|block| block.shown));
         support::record_screen("engine-approve-new-code-shown", &app);
+    }
+
+    /// The example command proposed as the canvas's "Clear old build caches": `risk` and `run` as
+    /// `frontmatter` writes them, the canvas's folder, its six lines of Bash, the schedules
+    /// `schedule` holds and a Raycast button, with two saved examples that passed.
+    fn proposed_clear_caches(world: &Rc<RefCell<World>>, frontmatter: &str, schedule: &str) {
+        use overcoil_protocol::ops::{
+            ExampleCase, ExampleListResult, ExampleVerification, VerificationStatus,
+        };
+        decisions::proposed(world);
+        titled(
+            world,
+            "Clear old build caches",
+            Some(
+                "Deletes build folders in your Projects folder that haven\u{2019}t changed in 14 days. Deleted files don\u{2019}t go to the Trash.",
+            ),
+        );
+        let mut held = world.borrow_mut();
+        let id = held.commands[0].core.id.clone().unwrap();
+        let mut source = support::file_with(
+            &held,
+            &[
+                "cd ~/Projects",
+                "find . -type d \\( -name build -o -name dist -o -name .next \\) \\",
+                "  -prune -mtime +14 -print > \"$OC_STATE/cleared\"",
+                "while IFS= read -r folder; do",
+                "  rm -rf \"$folder\"",
+                "done < \"$OC_STATE/cleared\"",
+            ],
+        );
+        assert!(source.content.contains("risk: low\n"), "{}", source.content);
+        source.content = source
+            .content
+            .replace("risk: low\n", frontmatter)
+            .replace("  path: \".\"\n", "  path: \"./Projects\"\n")
+            .replace(
+                "timeout_seconds: 10\n",
+                &format!("timeout_seconds: 10\nbuttons: [raycast]\n{schedule}"),
+            );
+        source.size = source.content.len() as u64;
+        held.sources.insert(id.clone(), source);
+        let digest = {
+            let (entry, show) = held.command_mut();
+            if let Some(authored) = show.authored.as_mut() {
+                authored.cwd = Some(overcoil_format::Cwd::Workspace {
+                    workspace: "home".to_owned(),
+                    path: "./Projects".to_owned(),
+                });
+            }
+            entry.core.source.path = "clear-build-caches.md".to_owned();
+            show.core.source.path = "clear-build-caches.md".to_owned();
+            show.core.executable_digest.clone().unwrap_or_default()
+        };
+        held.example_listing = Some(ExampleListResult {
+            command_id: id,
+            examples_revision: Some("e".repeat(64)),
+            cases: ["one-old-folder", "nothing-old"]
+                .iter()
+                .map(|name| ExampleCase {
+                    name: (*name).to_owned(),
+                    files: None,
+                })
+                .collect(),
+            verification: vec![ExampleVerification {
+                executable_digest: digest,
+                examples_revision: "e".repeat(64),
+                status: VerificationStatus::Passed,
+                verification_id: None,
+            }],
+        });
+    }
+
+    /// Decision Approve Destructive Automatic: a version its file marks destructive that runs
+    /// without asking, on a schedule. The notice under its description says so, and the Risk row
+    /// leads its Details in the author's words.
+    #[test]
+    fn approve_destructive_automatic() {
+        let world = shared();
+        proposed_clear_caches(
+            &world,
+            "risk: destructive\nrun: automatic\n",
+            "schedule:\n  - timing: {kind: weekly, days: [sunday], times: [\"20:00\"], time_zone: Europe/Belgrade}\n",
+        );
+        written_by(&world, "claude-code", decisions::AGENT);
+        let app = refreshed(&world);
+        let DecisionBody::Review { review } = body(&app) else {
+            panic!("a review page");
+        };
+        assert_eq!(
+            review.notice.as_deref(),
+            Some(
+                "Its file marks it destructive, and it runs without asking you, on its schedule too."
+            )
+        );
+        assert_eq!(review.facts[0].label, strings::FACT_RISK);
+        assert_eq!(
+            review.facts[0].values[0].text,
+            "Destructive, as its file says"
+        );
+        assert_eq!(review.facts[0].icon, None);
+        assert_eq!(review.facts[1].icon, Some(FactIcon::Runs));
+        assert_eq!(
+            review.facts[1].values[0].text,
+            strings::RUN_SETTING_AUTOMATIC_REVIEW
+        );
+        support::record_screen("engine-approve-destructive-automatic", &app);
+    }
+
+    /// A version its file marks `confirm` that runs without asking and holds no schedule: the
+    /// notice names no schedule. One that leaves `run` out asks on every run and shows neither the
+    /// notice nor the Risk row, as a low-risk command's page doesn't.
+    #[test]
+    fn approve_confirm_automatic_and_touch_id() {
+        let world = shared();
+        proposed_clear_caches(&world, "risk: confirm\nrun: automatic\n", "");
+        let app = refreshed(&world);
+        let DecisionBody::Review { review } = body(&app) else {
+            panic!("a review page");
+        };
+        assert_eq!(
+            review.notice.as_deref(),
+            Some("Its file marks it as needing confirmation, and it runs without asking you.")
+        );
+        assert_eq!(review.facts[0].label, strings::FACT_RISK);
+        assert_eq!(
+            review.facts[0].values[0].text,
+            "Needs confirmation, as its file says"
+        );
+
+        let world = shared();
+        proposed_clear_caches(&world, "risk: destructive\n", "");
+        let app = refreshed(&world);
+        let DecisionBody::Review { review } = body(&app) else {
+            panic!("a review page");
+        };
+        assert_eq!(review.notice, None);
+        assert_eq!(review.facts[0].icon, Some(FactIcon::Runs));
+        assert_eq!(
+            review.facts[0].values[0].text,
+            strings::RUN_SETTING_TOUCH_ID_REVIEW
+        );
     }
 
     /// Decision Approve Changed Command: a changed version with its diff against the version

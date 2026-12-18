@@ -33,6 +33,7 @@ use std::time::Duration;
 use crate::approval::{ApprovalClient, ClientError as ApprovalError};
 use crate::client::Paths;
 use crate::client::session::CLIENT_VERSION;
+use crate::copies::OtherCopies;
 use crate::core::placement::Placement;
 use crate::core::{Action, BackgroundStatus, strings};
 
@@ -656,6 +657,11 @@ pub fn check_for_update(runtime: &mut dyn Drain) -> LaunchOutcome {
             }
             Some(CheckRefusal::Draining) => failed(strings::UPDATE_CHECK_DRAINING.to_owned()),
             Some(CheckRefusal::Checking) => failed(strings::UPDATE_CHECK_CHECKING.to_owned()),
+            // These answer only the check the app's opening asks for, never the person's; a
+            // runtime that sends one anyway is named as it said it.
+            Some(refusal @ (CheckRefusal::InstallFailure | CheckRefusal::CheckedRecently)) => {
+                failed(format!("{} {refusal}", strings::UPDATE_CHECK_FAILED))
+            }
         },
         Ok(None) => failed(strings::UPDATE_CHECK_NO_RUNTIME.to_owned()),
         Err(reason) => failed(format!("{} {reason}", strings::UPDATE_CHECK_FAILED)),
@@ -734,7 +740,11 @@ pub const WAIT_OPTION: &str = "--wait";
 /// The step the app's executable runs instead of opening its window, or `None` to open it.
 /// `placement` is where this copy runs from: the steps that reach the background item or the
 /// app's own login item, the uninstall's and the claim, refuse from anywhere but an installed
-/// location, with nothing drained, read or unregistered. `version` is this build's product
+/// location, with nothing drained, read or unregistered. `copies` is the copy in the other
+/// Applications folder (`crate::copies`): a launch for the window gives way to it while it is open
+/// or the installed copy, opening it once this process ends, and while it is the installed copy
+/// the uninstall's step leaves both items to it and succeeds, refusing only to delete the
+/// keychain items its runtime uses, and the claim refuses. `version` is this build's product
 /// version, which [`AWAIT_RUNTIME_OPTION`] expects.
 #[expect(
     clippy::too_many_arguments,
@@ -747,19 +757,51 @@ pub fn launch_command(
     keychain: &dyn KeychainItems,
     privacy: &dyn CommandPrivacy,
     placement: &Placement,
+    copies: &dyn OtherCopies,
     arguments: &[String],
     version: &str,
     sleep: &mut dyn FnMut(Duration),
     say: &mut dyn FnMut(&str),
 ) -> Option<LaunchOutcome> {
-    match launch_request(arguments) {
-        LaunchRequest::Window => None,
+    let request = launch_request(arguments);
+    // Only a copy in an Applications folder can have another in the other one, and only the
+    // launch and the steps on the items ask about it.
+    let other = match request {
+        LaunchRequest::Window | LaunchRequest::Unregister { .. } | LaunchRequest::Claim
+            if placement.is_installed() =>
+        {
+            copies.other()
+        }
+        _ => None,
+    };
+    let installed_elsewhere = other.as_ref().filter(|other| other.installed);
+    match request {
+        LaunchRequest::Window => other
+            .filter(crate::copies::hands_over)
+            .map(|other| hand_over(copies, &other.bundle)),
         LaunchRequest::Usage => Some(LaunchOutcome {
             code: 2,
             message: strings::LAUNCH_USAGE.to_owned(),
         }),
         LaunchRequest::Unregister { .. } if !placement.is_installed() => elsewhere(placement),
-        LaunchRequest::Claim => Some(claim(item, placement)),
+        LaunchRequest::Unregister {
+            remove_keychain_items,
+            ..
+        } if installed_elsewhere.is_some() => installed_elsewhere.map(|installed| LaunchOutcome {
+            code: i32::from(remove_keychain_items),
+            message: if remove_keychain_items {
+                strings::second_copy_keeps_data(&installed.bundle)
+            } else {
+                strings::second_copy_leaves_items(&installed.bundle)
+            },
+        }),
+        LaunchRequest::Claim => Some(match installed_elsewhere {
+            Some(installed) => LaunchOutcome {
+                code: 1,
+                message: strings::second_copy_claims_nothing(&installed.bundle),
+            },
+            None => claim(item, placement),
+        }),
         LaunchRequest::Undrain => Some(undrain(runtime)),
         LaunchRequest::CheckForUpdate => Some(check_for_update(runtime)),
         LaunchRequest::Unregister {
@@ -789,6 +831,21 @@ pub fn launch_command(
             wait_seconds,
             sleep,
         )),
+    }
+}
+
+/// A launch's hand-over to the copy at `app` in the other Applications folder: it opens once this
+/// process ends, and this process ends with the line that says so, or with why it couldn't.
+fn hand_over(copies: &dyn OtherCopies, app: &std::path::Path) -> LaunchOutcome {
+    match copies.hand_over(app) {
+        Ok(()) => LaunchOutcome {
+            code: 0,
+            message: strings::handed_over(app),
+        },
+        Err(reason) => LaunchOutcome {
+            code: 1,
+            message: strings::hand_over_failed(app, &reason),
+        },
     }
 }
 
@@ -843,7 +900,7 @@ impl Drain for ChannelDrain {
             Err(error) => return Err(error.to_string()),
         };
         client
-            .check_for_update()
+            .check_for_update(false)
             .map(Some)
             .map_err(|error| error.to_string())
     }

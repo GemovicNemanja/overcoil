@@ -1,9 +1,8 @@
 //! The embedding phase (`scripts/embed-executables.sh`) against a disposable bundle: the
 //! executables it places are fakes that report the workspace version, the Stream Deck plugin's
-//! installer is a zip holding only its manifest, the third-party notices are a stand-in file, and
-//! `plutil`, which stamps the app's property
-//! list, is a fake earlier on `PATH`, so the tests run on Linux as on macOS. Building a real bundle
-//! is `make app`.
+//! installer is a zip holding only its manifest, the third-party notices, the license and its
+//! notice are stand-in files, and `plutil`, which stamps the app's property list, is a fake earlier
+//! on `PATH`, so the tests run on Linux as on macOS. Building a real bundle is `make app`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -37,9 +36,13 @@ mod bundle {
         repo_root().join("THIRD_PARTY_NOTICES.md")
     }
 
+    /// The files the bundle carries under `Resources` with the repository's of the same name: the
+    /// license Overcoil is under and its notice.
+    pub const LEGAL: [&str; 2] = ["LICENSE.md", "NOTICE"];
+
     /// A bundle's Contents directory as Xcode leaves it before the embedding phase, beside a
-    /// cargo target directory of fake executables, the plugin's installer and the third-party
-    /// notices, removed when dropped.
+    /// cargo target directory of fake executables, the plugin's installer, the third-party
+    /// notices, the license and its notice, removed when dropped.
     pub struct Bundle {
         dir: PathBuf,
         pub contents: PathBuf,
@@ -47,6 +50,8 @@ mod bundle {
         fakes: PathBuf,
         pub installer: PathBuf,
         pub notices: PathBuf,
+        /// The stand-ins for `LEGAL`, in its order.
+        pub legal: [PathBuf; 2],
     }
 
     /// Writes an installer at `path` whose manifest names `version`, zipped as the pack script
@@ -98,6 +103,11 @@ mod bundle {
             installer(&installer_path, &format!("{}.0", env!("CARGO_PKG_VERSION")));
             let notices = dir.join("THIRD_PARTY_NOTICES.md");
             fs::write(&notices, "the third-party notices\n").unwrap();
+            let legal = LEGAL.map(|name| {
+                let path = dir.join(name);
+                fs::write(&path, format!("the stand-in {name}\n")).unwrap();
+                path
+            });
             Self {
                 dir,
                 contents,
@@ -105,6 +115,7 @@ mod bundle {
                 fakes,
                 installer: installer_path,
                 notices,
+                legal,
             }
         }
 
@@ -112,7 +123,8 @@ mod bundle {
             self.run(Some(&self.notices))
         }
 
-        /// Embeds with the notices the script takes when none is given: the repository's own.
+        /// Embeds with the notices, the license and its notice the script takes when none is
+        /// given: the repository's own.
         pub fn embed_with_the_repository_notices(&self) -> Output {
             self.run(None)
         }
@@ -125,7 +137,7 @@ mod bundle {
                 .arg(&self.target)
                 .arg(&self.installer);
             if let Some(notices) = notices {
-                command.arg(notices);
+                command.arg(notices).args(&self.legal);
             }
             command
                 .env_remove("CONFIGURATION")
@@ -147,7 +159,7 @@ mod bundle {
     }
 }
 
-use bundle::{Bundle, ICON, installer, repo_root, repository_notices};
+use bundle::{Bundle, ICON, LEGAL, installer, repo_root, repository_notices};
 
 #[test]
 fn the_runtime_helper_carries_the_app_icon() {
@@ -312,6 +324,57 @@ fn the_bundle_carries_the_repository_notices_by_default() {
         fs::read(bundle.contents.join("Resources/THIRD_PARTY_NOTICES.md")).unwrap(),
         fs::read(repository_notices()).unwrap()
     );
+    for name in LEGAL {
+        assert_eq!(
+            fs::read(bundle.contents.join("Resources").join(name)).unwrap(),
+            fs::read(repo_root().join(name)).unwrap(),
+            "{name}"
+        );
+    }
+}
+
+/// Apache 2.0 asks every copy to carry the license and its notice, so the bundle carries the
+/// repository's `LICENSE.md` and `NOTICE`, and a build without either is refused.
+#[test]
+fn the_bundle_carries_the_license_and_its_notice() {
+    let bundle = Bundle::new();
+    fs::write(bundle.contents.join(ICON), b"the app icon").unwrap();
+    let output = bundle.embed();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    for (name, stand_in) in LEGAL.iter().zip(&bundle.legal) {
+        assert_eq!(
+            fs::read(bundle.contents.join("Resources").join(name)).unwrap(),
+            fs::read(stand_in).unwrap(),
+            "{name}"
+        );
+    }
+
+    for (missing, name) in LEGAL.iter().enumerate() {
+        let bundle = Bundle::new();
+        fs::write(bundle.contents.join(ICON), b"the app icon").unwrap();
+        fs::remove_file(&bundle.legal[missing]).unwrap();
+        let output = bundle.embed();
+        assert!(!output.status.success(), "{name}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains(&format!("{name} is missing")),
+            "the refusal names {name}: {stderr}"
+        );
+        assert!(
+            !bundle.helper().exists(),
+            "nothing is embedded without {name}"
+        );
+        for carried in LEGAL {
+            assert!(
+                !bundle.contents.join("Resources").join(carried).exists(),
+                "{carried} without {name}"
+            );
+        }
+    }
 }
 
 /// The updater's scripts travel sealed in the bundle (decision 0046): the check the runtime

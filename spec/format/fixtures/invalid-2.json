@@ -568,15 +568,6 @@
       ]
     },
     {
-      "name": "flow-run-automatic-needs-low-risk",
-      "covers": "value_not_allowed: a flow's run: automatic with a risk other than low has field /run and spans the frontmatter value",
-      "input": {"base": "files/base-flow.md", "edits": [{"replace": "risk: low\n", "with": "risk: destructive\nrun: automatic\n"}]},
-      "revision": "2602b72427bf3e43f189729f767f11a7cfdb107af09950da7ffde09f3e7e90d0",
-      "diagnostics": [
-        {"code": "value_not_allowed", "severity": "error", "field": "/run", "span": {"start": 115, "end": 124}}
-      ]
-    },
-    {
       "name": "service-schedule",
       "covers": "value_not_allowed: a service can't have a schedule, spanning the value of schedule, and its entries' inputs aren't judged",
       "input": {"base": "files/service-command.md", "edits": [{"replace": "timeout_seconds: 86400\n", "with": "timeout_seconds: 86400\nschedule:\n  - timing: {kind: daily, times: [\"09:00\"], time_zone: UTC}\n"}]},

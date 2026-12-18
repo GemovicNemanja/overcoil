@@ -141,12 +141,9 @@ Version 2 only. A flow block holds no code: its content is one YAML document in 
 
 ## The run setting
 
-`run` says how an approved run of the command proceeds: `automatic`, with no prompt, or `touch_id`, with the person's Touch ID on every run ([approval.md](../policy/approval.md#the-run-setting)). The schemas declare its values; these rules relate it to other members. Both format versions take it, every kind of version 2 command included.
+`run` says how an approved run of the command proceeds: `automatic`, with no prompt, or `touch_id`, with the person's Touch ID on every run ([approval.md](../policy/approval.md#the-run-setting)). The schemas declare its values. Both format versions take it, every kind of version 2 command included.
 
-| Rule | Code | Span |
-|---|---|---|
-| `run` is `automatic` and `risk` isn't `low` | `value_not_allowed` | The value of `run` |
-
+- **Every `risk` takes either value.** `risk` is the author's statement of what a run can change, and `run` says whether the person is asked before each run; a `destructive` command may say `run: automatic` and keep its honest `risk` ([decision 0052](../decisions/0052-let-a-command-of-any-risk-run-automatically.md)).
 - **A missing `run` means `automatic` when `risk` is `low`, and `touch_id` when it is `confirm` or `destructive`.** Writing that default and leaving `run` out mean the same and give the same digest ([digests.md](digests.md#the-run-setting)).
 - **It is behavior.** It is inside the executable digest, so changing it is a new version that needs approval, and nothing outside the file sets it.
 - **It grew both versions in place** ([README.md](README.md#versions)): a file that leaves it out reads as it did before the member existed, and an implementation that predates it refuses a file that writes it with `field_unknown`.

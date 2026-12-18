@@ -52,12 +52,12 @@
       }
     },
     "risk": {
-      "description": "Bounds the run setting: run: automatic needs low, and the default of run follows it (parsing.md, the run setting). Never grants permission.",
+      "description": "The author's statement of what a run can change. The default of run follows it (parsing.md, the run setting). Never grants permission.",
       "type": "string",
       "enum": ["low", "confirm", "destructive"]
     },
     "run": {
-      "description": "How an approved run proceeds: automatic, with no prompt, or touch_id, with Touch ID on every run. Absent, automatic when risk is low and touch_id otherwise; automatic needs risk low (parsing.md, the run setting).",
+      "description": "How an approved run proceeds: automatic, with no prompt, or touch_id, with Touch ID on every run. Absent, automatic when risk is low and touch_id otherwise; either value holds with every risk (parsing.md, the run setting).",
       "type": "string",
       "enum": ["automatic", "touch_id"]
     },

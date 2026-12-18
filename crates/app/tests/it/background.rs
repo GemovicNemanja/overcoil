@@ -18,6 +18,7 @@ use overcoil_app::background::{
     REMOVE_KEYCHAIN_ITEMS_OPTION, UNREGISTER_OPTION, Unsupported,
 };
 use overcoil_app::bindings;
+use overcoil_app::copies::NoOtherCopy;
 use overcoil_app::core::placement::Placement;
 use overcoil_app::core::{Action, BackgroundStatus, Effect, Tone, strings};
 use support::{Core, World, core, shared};
@@ -688,6 +689,7 @@ fn the_claim_reads_the_item_from_the_installed_copy_only() {
             &keychain,
             &FakePrivacy::default(),
             placement,
+            &NoOtherCopy,
             &args(&words),
             "1.2.3",
             &mut |_| panic!("nothing is waited for"),
@@ -968,6 +970,7 @@ fn only_the_option_runs_the_uninstall_step_and_its_wait_is_bounded() {
             &keychain,
             &FakePrivacy::default(),
             &Placement::Installed,
+            &NoOtherCopy,
             &args(arguments),
             "1.2.3",
             &mut |_| {},
@@ -1370,6 +1373,7 @@ mod update {
             &keychain,
             &FakePrivacy::default(),
             &Placement::Installed,
+            &NoOtherCopy,
             &args(&words),
             "1.2.3",
             &mut |pause| {
@@ -1898,6 +1902,20 @@ fn the_check_for_update_step_says_whether_a_check_started() {
             (refused.code, refused.message.as_str()),
             (1, words),
             "{refusal}"
+        );
+    }
+    // The opening's own refusals never answer the person's check; one that comes anyway is
+    // named, and the step fails.
+    for refusal in [CheckRefusal::InstallFailure, CheckRefusal::CheckedRecently] {
+        runtime.checked = Ok(Some(DecisionCheckForUpdateResult {
+            started: false,
+            refused: Some(refusal),
+        }));
+        let refused = background::check_for_update(&mut runtime);
+        assert_eq!(refused.code, 1);
+        assert_eq!(
+            refused.message,
+            format!("{} {}", strings::UPDATE_CHECK_FAILED, refusal.as_str())
         );
     }
     runtime.checked = Ok(None);

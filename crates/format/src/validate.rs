@@ -647,7 +647,6 @@ impl Validator {
         if self.version == Version::Two {
             self.service_members(entries);
         }
-        self.run_setting(entries);
         let max_timeout = match self.version {
             Version::One => MAX_WORK_TIMEOUT,
             Version::Two => MAX_TIMEOUT_2,
@@ -987,30 +986,6 @@ impl Validator {
                     ),
                 );
             }
-        }
-    }
-
-    /// `run: automatic` needs `risk: low` (`spec/format/parsing.md`, the run setting), judged only
-    /// when both are values their schema allows, so a bad one is reported once, for itself.
-    fn run_setting(&mut self, entries: &[Entry]) {
-        let text = |key: &str| {
-            Self::member(entries, key).and_then(|node| match &node.value {
-                Value::String(text) => Some((text.as_str(), node.span)),
-                _ => None,
-            })
-        };
-        if let (Some(("automatic", span)), Some((risk, _))) = (text("run"), text("risk"))
-            && risk != "low"
-            && RISKS.contains(&risk)
-        {
-            self.report(
-                DiagnosticCode::ValueNotAllowed,
-                span,
-                "/run",
-                format!(
-                    "`run: automatic` needs `risk: low`; a command whose risk is `{risk}` asks for Touch ID on every run, so leave `run` out or write `touch_id`."
-                ),
-            );
         }
     }
 

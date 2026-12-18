@@ -358,6 +358,9 @@ exit "${FAKE_STEP_EXIT:-0}"
 
     static NEXT: AtomicU64 = AtomicU64::new(0);
 
+    /// The line naming the shared Applications folder in the scripts that look at it.
+    const SHARED_LINE: &str = "SHARED_APPLICATIONS=/Applications\n";
+
     /// A release directory beside the fakes and an empty home folder, removed when dropped.
     pub struct World {
         pub dir: PathBuf,
@@ -383,13 +386,29 @@ exit "${FAKE_STEP_EXIT:-0}"
             for (name, body) in FAKES {
                 executable(&fakes.join(name), &format!("#!/usr/bin/env bash\n{body}"));
             }
+            // The scripts' shared Applications folder is one in the world, which no test makes
+            // unless it needs one, so the default installation lands in the home folder's.
+            let shared = dir.join("shared");
             for script in [
                 "install.sh",
                 "update.sh",
                 "uninstall.sh",
                 "bundle-checks.sh",
             ] {
-                let text = fs::read_to_string(repo_root().join("scripts").join(script)).unwrap();
+                let mut text =
+                    fs::read_to_string(repo_root().join("scripts").join(script)).unwrap();
+                // install.sh and update.sh take the folder from bundle-checks.sh, which they
+                // source; uninstall.sh ships alone in the bundle and names it itself.
+                let names = ["uninstall.sh", "bundle-checks.sh"].contains(&script);
+                assert_eq!(
+                    text.matches(SHARED_LINE).count(),
+                    usize::from(names),
+                    "{script}"
+                );
+                text = text.replace(
+                    SHARED_LINE,
+                    &format!("SHARED_APPLICATIONS={}\n", shared.display()),
+                );
                 executable(&release.join(script), &text);
             }
             fs::write(
@@ -587,6 +606,15 @@ exit "${FAKE_STEP_EXIT:-0}"
             self.home.join("Applications/Overcoil.app")
         }
 
+        /// The world's shared Applications folder, which the scripts take for /Applications.
+        pub fn shared_folder(&self) -> PathBuf {
+            self.dir.join("shared")
+        }
+
+        pub fn shared(&self) -> PathBuf {
+            self.shared_folder().join("Overcoil.app")
+        }
+
         pub fn link(&self) -> PathBuf {
             self.home.join(".local/bin/overcoil")
         }
@@ -681,6 +709,25 @@ exit "${FAKE_STEP_EXIT:-0}"
     fn domain() -> String {
         let uid = String::from_utf8(Command::new("id").arg("-u").output().unwrap().stdout).unwrap();
         format!("gui/{}/", uid.trim())
+    }
+
+    /// A copy of the release's bundle at `to`, as an earlier installation in that folder left it,
+    /// marked `marker` and at the previous version.
+    pub fn earlier_copy(world: &World, to: &Path, marker: &str) {
+        fs::create_dir_all(to.parent().unwrap()).unwrap();
+        let copied = Command::new("cp")
+            .arg("-R")
+            .arg(world.release.join("Overcoil.app"))
+            .arg(to)
+            .status()
+            .unwrap();
+        assert!(copied.success());
+        fs::write(to.join("Contents/marker"), marker).unwrap();
+        fs::write(
+            to.join("Contents/Info.plist"),
+            plist(PREVIOUS_VERSION, false),
+        )
+        .unwrap();
     }
 
     impl Drop for World {
@@ -1846,13 +1893,6 @@ fn with_remove_data_the_defaults_files_cfprefsd_writes_back_go_too() {
     );
 }
 
-/// Whether this machine holds an Overcoil.app at the shared installed location, which the
-/// scripts look at as they find it, so a removal without the app is refused here.
-fn shared_copy_installed() -> bool {
-    let shared = Path::new("/Applications/Overcoil.app");
-    shared.exists() || fs::symlink_metadata(shared).is_ok()
-}
-
 #[test]
 fn after_an_uninstall_that_kept_the_data_remove_data_removes_it_without_the_app() {
     let mut world = World::new();
@@ -1876,12 +1916,6 @@ fn after_an_uninstall_that_kept_the_data_remove_data_removes_it_without_the_app(
 
     fs::write(&world.log, "").unwrap();
     let output = world.uninstall(&["--remove-data"]);
-    if shared_copy_installed() {
-        assert_eq!(output.status.code(), Some(1));
-        assert!(stderr(&output).contains("pass --app with its location"));
-        assert!(support.join("store/overcoil.db").is_file());
-        return;
-    }
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     let calls = world.calls();
     assert!(
@@ -2006,9 +2040,6 @@ fn after_an_uninstall_that_kept_the_data_remove_data_removes_it_without_the_app(
 
 #[test]
 fn without_the_app_remove_data_names_the_records_it_could_not_remove_and_goes_on() {
-    if shared_copy_installed() {
-        return;
-    }
     let mut world = World::new();
     let support = world.home.join("Library/Application Support/Overcoil");
     let bundles = command_bundles(&support);
@@ -2053,13 +2084,11 @@ fn without_the_app_remove_data_removes_nothing_while_overcoil_runs_or_a_keychain
         world.set(running, "1");
         let output = world.uninstall(&["--remove-data"]);
         assert_eq!(output.status.code(), Some(1), "{running}");
-        if !shared_copy_installed() {
-            assert!(
-                stderr(&output).contains("still running, so nothing was removed"),
-                "{}",
-                stderr(&output)
-            );
-        }
+        assert!(
+            stderr(&output).contains("still running, so nothing was removed"),
+            "{}",
+            stderr(&output)
+        );
         assert!(support.join("store/overcoil.db").is_file());
         assert_eq!(world.keychain_count("dev.overcoil.policy-chain"), 2);
         assert!(
@@ -2085,9 +2114,6 @@ fn without_the_app_remove_data_removes_nothing_while_overcoil_runs_or_a_keychain
     world.set("FAKE_DEFAULTS_DOMAINS", "dev.overcoil.app");
     let output = world.uninstall(&["--remove-data"]);
     assert_eq!(output.status.code(), Some(1));
-    if shared_copy_installed() {
-        return;
-    }
     let err = stderr(&output);
     assert!(
         err.contains(
@@ -2121,15 +2147,13 @@ fn without_remove_data_or_beside_an_installed_copy_a_missing_app_removes_nothing
     let (support, _) = data(&world);
     let output = world.uninstall(&[]);
     assert_eq!(output.status.code(), Some(1));
-    if !shared_copy_installed() {
-        assert!(
-            stderr(&output).contains(
-                "pass --app with its location, or --remove-data to remove the data an earlier uninstall kept"
-            ),
-            "{}",
-            stderr(&output)
-        );
-    }
+    assert!(
+        stderr(&output).contains(
+            "pass --app with its location, or --remove-data to remove the data an earlier uninstall kept"
+        ),
+        "{}",
+        stderr(&output)
+    );
     assert!(support.join("store/overcoil.db").is_file());
 
     // --app naming a missing copy while one is installed: the data belongs to that one, so
@@ -3672,4 +3696,178 @@ fn with_remove_data_the_updaters_caches_go_too() {
         "{}",
         stdout(&output)
     );
+}
+
+#[test]
+fn a_default_installation_goes_to_the_shared_folder_when_it_can_be_written() {
+    let world = World::new();
+    fs::create_dir_all(world.shared_folder()).unwrap();
+    let output = world.install(&[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(world.shared().join("Contents/MacOS/Overcoil").is_file());
+    assert!(
+        world.applications().is_empty(),
+        "{:?}",
+        world.applications()
+    );
+    assert_eq!(
+        fs::read_link(world.link()).unwrap(),
+        world.shared().join("Contents/Helpers/overcoil")
+    );
+    assert_eq!(
+        world.registered(),
+        [
+            "lsregister -f <dir>/shared/Overcoil.app <dir>/shared/Overcoil.app/Contents/Library/LoginItems/OvercoilRuntime.app"
+        ]
+    );
+
+    // A shared folder the person can't write to, or none, leaves the home folder's.
+    let world = World::new();
+    fs::create_dir_all(world.shared_folder()).unwrap();
+    fs::set_permissions(world.shared_folder(), fs::Permissions::from_mode(0o555)).unwrap();
+    let output = world.install(&[]);
+    fs::set_permissions(world.shared_folder(), fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(world.installed().is_dir());
+    assert!(!world.shared().exists());
+}
+
+#[test]
+fn an_installation_beside_a_copy_in_either_folder_is_refused() {
+    for in_home in [true, false] {
+        let world = World::new();
+        fs::create_dir_all(world.shared_folder()).unwrap();
+        let (existing, other) = if in_home {
+            (world.installed(), world.shared())
+        } else {
+            (world.shared(), world.installed())
+        };
+        earlier_copy(&world, &existing, "kept");
+        let to = other.parent().unwrap().to_str().unwrap().to_owned();
+        let output = world.install(&["--to", &to, "--no-link"]);
+        assert_eq!(output.status.code(), Some(1), "{}", stdout(&output));
+        assert!(
+            stderr(&output).contains(&format!("{} already exists", existing.display())),
+            "{}",
+            stderr(&output)
+        );
+        assert!(
+            !other.exists(),
+            "nothing was copied beside {}",
+            existing.display()
+        );
+        assert_eq!(
+            fs::read_to_string(existing.join("Contents/marker")).unwrap(),
+            "kept"
+        );
+        // Refused before the bundle is checked or anything in it starts.
+        assert!(world.calls().is_empty(), "{:?}", world.calls());
+    }
+}
+
+#[test]
+fn an_update_finds_the_installed_copy_in_either_folder_and_refuses_two() {
+    let world = World::new();
+    earlier_copy(&world, &world.shared(), "shared");
+    fs::write(format!("{}.running", world.log.display()), "").unwrap();
+    let output = world.update(&[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        fs::read_to_string(world.shared().join("Contents/marker")).unwrap(),
+        "new"
+    );
+    assert!(world.applications().is_empty());
+    assert!(
+        stdout(&output).contains(&format!("updated {}\n", world.shared().display())),
+        "{}",
+        stdout(&output)
+    );
+
+    // With a copy in each folder, the update names both and changes nothing.
+    let world = World::new();
+    earlier_copy(&world, &world.installed(), "home");
+    earlier_copy(&world, &world.shared(), "shared");
+    let output = world.update(&[]);
+    assert_eq!(output.status.code(), Some(1));
+    let err = stderr(&output);
+    assert!(
+        err.contains(&format!(
+            "Overcoil is installed at both {} and {}; pass --app",
+            world.installed().display(),
+            world.shared().display()
+        )),
+        "{err}"
+    );
+    assert_eq!(world.installed_marker(), "home");
+    assert_eq!(
+        fs::read_to_string(world.shared().join("Contents/marker")).unwrap(),
+        "shared"
+    );
+    assert!(world.steps().is_empty(), "{:?}", world.steps());
+    // --app names the one to update.
+    fs::write(format!("{}.running", world.log.display()), "").unwrap();
+    let app = world.installed();
+    let output = world.update(&["--app", app.to_str().unwrap()]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(world.installed_marker(), "new");
+    assert_eq!(
+        fs::read_to_string(world.shared().join("Contents/marker")).unwrap(),
+        "shared"
+    );
+}
+
+#[test]
+fn an_uninstall_finds_the_copy_in_either_folder_and_keeps_the_data_another_copy_uses() {
+    let world = World::new();
+    earlier_copy(&world, &world.shared(), "shared");
+    let output = world.uninstall(&[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(!world.shared().exists());
+    assert!(
+        world
+            .calls()
+            .contains(&"Overcoil --unregister-background".to_owned()),
+        "{:?}",
+        world.calls()
+    );
+
+    // A copy in each folder: from a release folder, the uninstall names both and removes nothing.
+    let world = World::new();
+    earlier_copy(&world, &world.installed(), "home");
+    earlier_copy(&world, &world.shared(), "shared");
+    let (support, _) = data(&world);
+    let output = world.uninstall(&["--remove-data"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(
+        stderr(&output).contains(&format!(
+            "Overcoil is installed at both {} and {}; pass --app with the one to remove",
+            world.installed().display(),
+            world.shared().display()
+        )),
+        "{}",
+        stderr(&output)
+    );
+    // Naming one with --remove-data is refused too, since the other copy's runtime uses the
+    // data: no step runs and nothing goes.
+    let shared = world.shared();
+    let output = world.uninstall(&["--remove-data", "--app", shared.to_str().unwrap()]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(
+        stderr(&output).contains(&format!(
+            "Overcoil is also installed at {}, whose runtime uses the data --remove-data removes, so nothing was removed",
+            world.installed().display()
+        )),
+        "{}",
+        stderr(&output)
+    );
+    assert!(world.steps().is_empty(), "{:?}", world.steps());
+    assert!(world.shared().is_dir() && world.installed().is_dir());
+    assert!(support.join("store/overcoil.db").is_file());
+    // Without it, the copy the bundle's own uninstall sits in goes, and the other stays.
+    let script = carried_uninstall(&world, &world.shared());
+    let output = world.run(&script, &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(!world.shared().exists());
+    assert_eq!(world.installed_marker(), "home");
+    assert!(support.join("store/overcoil.db").is_file());
 }

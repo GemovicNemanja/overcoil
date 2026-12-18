@@ -47,17 +47,14 @@
   "risk": [
     {
       "risk": "low",
-      "allowed": ["allow_scoped", "confirm", "confirm_target"],
       "proposed": "confirm"
     },
     {
       "risk": "confirm",
-      "allowed": ["confirm", "confirm_target"],
       "proposed": "confirm"
     },
     {
       "risk": "destructive",
-      "allowed": ["confirm_target"],
       "proposed": "confirm_target"
     }
   ],

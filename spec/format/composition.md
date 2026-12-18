@@ -15,10 +15,10 @@ A step's child is the command whose `id` the step's `command` or `flow` member g
 | The ID names a valid command. An ID that names nothing, an invalid file, or a command several files claim, is unresolved, and no other rule checks that step or service. | `child_unresolved` | The `id` value |
 | `command` names a work command, `flow` names a flow, and a service names a service ([runners.md](runners.md)). A child of the wrong kind gets no other check. | `child_conflict` | The child mapping |
 | A step with `retry` names a child whose `risk` is `low` | `child_conflict` | The `retry` key |
-| A service names a child whose `risk` is `low` | `child_conflict` | The child mapping |
+| A service names a child whose `risk` is `low`, or whose `run` is `automatic` ([parsing.md](parsing.md#the-run-setting)) | `child_conflict` | The child mapping |
 | A `name` hint equals the command's name | `child_name_mismatch`, a warning | The `name` value |
 
-A service has no `person` and nobody in front of it, so a service that asks for a confirmation could never start; requiring `risk: low` makes that a check error instead of a stuck flow ([People](#people)).
+A service has no `person` and nobody in front of it, so a service that asks for a confirmation could never start; requiring `risk: low` or `run: automatic` makes that a check error instead of a stuck flow ([People](#people)). A low-risk service that says `run: touch_id` is refused at the flow's approval instead ([flows.md](../policy/flows.md#step-grants)).
 
 **The hint is never the name.** A child's `name` hint is outside the digest, so it can change after approval. Review and every other surface name a child by the resolved command's `name`, and show the hint only beside a `child_name_mismatch` warning.
 
@@ -99,11 +99,11 @@ A condition over a sensitive value would let it choose which steps run, and how 
 
 ## People
 
-A child whose `risk` is `confirm` or `destructive` asks for a confirmation every time it runs, so its step must say what happens when no person is there. Which policies need a confirmation, and what each `person` value does, belong to the `policy` area.
+A child whose `risk` is `confirm` or `destructive` and whose file leaves `run` at its default, `touch_id`, asks for a confirmation every time it runs, so its step must say what happens when no person is there. Such a child that says `run: automatic` runs as any automatic child does and needs no `person` ([parsing.md](parsing.md#the-run-setting)). Which policies need a confirmation, and what each `person` value does, belong to the `policy` area.
 
 | Rule | Code | Span |
 |---|---|---|
-| A step whose child's `risk` is `confirm` or `destructive` declares `person` | `person_step_required` | The child mapping |
+| A step whose child's `risk` is `confirm` or `destructive` and whose child's `run` isn't `automatic` declares `person` | `person_step_required` | The child mapping |
 
 ## Fan-out bounds
 
@@ -115,6 +115,6 @@ A warning, because a producer may declare a larger bound than it ever reaches. A
 
 ## What a flow relies on from a child
 
-Composition reads only what a child's file declares: its kind, `risk`, `params`, `outputs` and `ready`, and for a sub-flow its own composition errors. Everything else about a child, such as its profiles, secrets and effects, is in its own approval, which the flow's approval pins (`ARCHITECTURE.md` §4.9).
+Composition reads only what a child's file declares: its kind, `risk`, `run`, `params`, `outputs` and `ready`, and for a sub-flow its own composition errors. Everything else about a child, such as its profiles, secrets and effects, is in its own approval, which the flow's approval pins (`ARCHITECTURE.md` §4.9).
 
 A Run block's source is opaque here: the format extracts no facts from an `argv` or `bash` block. An agent CLI's tool list, its permission mode and the prompts it reads are words inside that source, so a change to any of them is a change to the child's Run block like any other, and a new executable digest. The format never reports a child as unchanged because only such words changed. Which changes to a child are trust-relevant, and what the person must review again, belong to the `policy` area.

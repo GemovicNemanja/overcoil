@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Installs Overcoil for the current user from the release directory this script ships in
-# (scripts/build-release.sh): the signed Overcoil.app into ~/Applications and a link to its
-# command-line tool in ~/.local/bin. It needs no administrator rights and changes nothing
-# outside those two places but the records Launch Services keeps of the installed bundle. It does
-# not open the app: the app registers its background item the first time the person opens it
-# (decision 0004).
+# (scripts/build-release.sh): the signed Overcoil.app into /Applications, or ~/Applications when
+# the person can't write to /Applications, and a link to its command-line tool in ~/.local/bin.
+# It needs no administrator password and changes nothing outside those two places but the
+# records Launch Services keeps of the installed bundle. It does not open the app: the app
+# registers its background item the first time the person opens it (decision 0004).
 #
 #   install.sh [--to <applications folder>] [--bin <folder for the overcoil link> | --no-link]
 #
@@ -12,13 +12,13 @@
 # (decision 0047), and again once copied: a bundle carrying the download quarantine attribute
 # only when Gatekeeper accepts it, asked before anything in it starts; its signature; the team
 # with the explicit requirement of decision 0047 on every executable; and every executable
-# reporting the version the bundle names. The team is the release's signing-team, or, when an
-# Overcoil is already installed at either place, that copy's own team, whose designated
-# requirement the new bundle must then satisfy too.
+# reporting the version the bundle names. The team is the release's signing-team.
 #
-# --to takes ~/Applications, the default, or /Applications: only a copy at one of those two
-# places reads, registers or unregisters the background item, and a copy anywhere else leaves it
-# alone and says so, so an installation elsewhere would never start its runtime.
+# The default folder is the one a Homebrew cask and the app's own move to Applications take
+# (spec/storage/layout.md, installing): /Applications when the person can write to it, and
+# otherwise ~/Applications. --to takes either of them: only a copy at one of those two places
+# reads, registers or unregisters the background item, and a copy anywhere else leaves it alone
+# and says so, so an installation elsewhere would never start its runtime.
 #
 # Once the bundle is in place, it and its runtime helper are registered with Launch Services
 # (bundle-checks.sh), so the Dock, Finder and notifications take the icon this version carries:
@@ -27,13 +27,15 @@
 # nothing starts it. It only registers, within REGISTER_WAIT seconds; a registration that fails,
 # finds no lsregister or does not finish is said, and the installation still succeeds.
 #
-# An existing installation is left untouched; update.sh replaces one, and uninstall.sh removes
-# one. Exit status: 0 installed, 1 refused or failed, 2 usage.
+# An Overcoil already installed in either folder is left untouched and the installation refused,
+# so the Mac never holds a second copy beside it (spec/storage/layout.md, one installed copy);
+# update.sh replaces one, and uninstall.sh removes one. Exit status: 0 installed, 1 refused or
+# failed, 2 usage.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SOURCE="$HERE/Overcoil.app"
-TO="$HOME/Applications"
+TO=""
 BIN="$HOME/.local/bin"
 LINK=1
 
@@ -65,26 +67,29 @@ TEAM="$(grep -v '^#' "$HERE/signing-team" 2>/dev/null | head -1)"
 # shellcheck source=bundle-checks.sh
 . "$HERE/bundle-checks.sh"
 
+if [ -z "$TO" ]; then
+  if [ -d "$SHARED_APPLICATIONS" ] && [ -w "$SHARED_APPLICATIONS" ]; then
+    TO="$SHARED_APPLICATIONS"
+  else
+    TO="$HOME/Applications"
+  fi
+fi
 TO="${TO%/}"
 case "$TO" in
-  "$HOME/Applications" | /Applications) ;;
+  "$HOME/Applications" | "$SHARED_APPLICATIONS") ;;
   *) fail "$TO is not ~/Applications or /Applications, the two places Overcoil runs its background item from; a copy anywhere else leaves it alone" ;;
 esac
 
-# A copy already installed at either place is the one a person trusts.
-INSTALLED=""
-for existing in "$HOME/Applications/Overcoil.app" /Applications/Overcoil.app; do
-  if [ -d "$existing" ]; then
-    INSTALLED="$existing"
-    break
+# A copy already installed at either place stays the only one: a second beside it would act on
+# the same background item, login item and link.
+for existing in "$HOME/Applications/Overcoil.app" "$SHARED_APPLICATIONS/Overcoil.app"; do
+  if [ -e "$existing" ] || [ -L "$existing" ]; then
+    fail "$existing already exists; update it with update.sh, or run uninstall.sh first"
   fi
 done
-verify_release_bundle "$SOURCE" "$INSTALLED"
+verify_release_bundle "$SOURCE" ""
 
 TARGET="$TO/Overcoil.app"
-if [ -e "$TARGET" ] || [ -L "$TARGET" ]; then
-  fail "$TARGET already exists; update it with update.sh, or run uninstall.sh first"
-fi
 if [ "$LINK" = 1 ]; then
   LINK_PATH="$BIN/overcoil"
   if [ -e "$LINK_PATH" ] || [ -L "$LINK_PATH" ]; then

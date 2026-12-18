@@ -1,5 +1,6 @@
 //! The updater as the app sees it (`spec/scheduling/auto-update.md`, `spec/design/core-screens.md`,
-//! updates): the failure's row and its words, setup's checkbox and what it writes, the start of a
+//! updates): the check the app's opening asks for, the failure's row and its words, setup's
+//! checkbox and what it writes, the start of a
 //! staged update only when nothing runs, waits or is open and only once, the app's quit once it
 //! started, the install's notification opening the menu, the program the start runs, and the
 //! installed copy's own sealed checks judging the staged bundle.
@@ -534,4 +535,48 @@ fn a_failure_is_a_needs_you_row_whose_page_says_why_and_done_dismisses_it() {
         panic!("the update page");
     };
     assert!(update.versions.is_empty());
+}
+
+/// The app's opening, at login too, asks the updater for its check once; the timer's reads and
+/// a refresh never ask again. A refusal changes nothing the app shows, and a runtime that doesn't
+/// serve the check leaves the launch as it was, with a line on the platform's log.
+#[test]
+fn the_apps_opening_asks_for_an_update_check_once() {
+    use overcoil_app::core::strings;
+    for at_login in [false, true] {
+        let world = shared();
+        let mut app = core(&world);
+        assert_eq!(world.borrow().checks_on_open, 0);
+        app.dispatch(Action::Launched { at_login }).unwrap();
+        assert_eq!(world.borrow().checks_on_open, 1, "at_login {at_login}");
+        app.dispatch(Action::Refresh).unwrap();
+        app.dispatch(Action::RefreshPending).unwrap();
+        assert_eq!(world.borrow().checks_on_open, 1, "at_login {at_login}");
+    }
+
+    // With the setting off the runtime refuses it, as it refuses the person's check, and nothing
+    // shows.
+    let world = shared();
+    world.borrow_mut().update = Some(status(false));
+    let mut app = core(&world);
+    app.dispatch(Action::Launched { at_login: false }).unwrap();
+    assert_eq!(world.borrow().checks_on_open, 1);
+    assert_eq!(app.update_failure(), None);
+    assert!(
+        !app.state()
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Log { .. }))
+    );
+
+    // A runtime that serves no updater: the launch still reads everything, and says why on the
+    // platform's log.
+    let world = shared();
+    world.borrow_mut().update = None;
+    let mut app = core(&world);
+    app.dispatch(Action::Launched { at_login: false }).unwrap();
+    assert!(app.state().effects.iter().any(|effect| matches!(
+        effect,
+        Effect::Log { line } if line.starts_with(strings::UPDATE_OPEN_CHECK_FAILED)
+    )));
 }

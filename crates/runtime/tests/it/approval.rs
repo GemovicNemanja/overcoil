@@ -402,7 +402,7 @@ async fn decisions_of_the_wrong_shape_and_stale_decisions_are_refused() {
     assert_eq!(code, "revision_conflict");
     assert_eq!(details["current_revision"], shown["full_file_revision"]);
 
-    // A policy below the floor the command's risk sets.
+    // A destructive file that leaves `run` out is `touch_id`, so `allow_scoped` isn't what it records.
     let destructive_shown = app
         .call(
             "command.show",
@@ -1006,36 +1006,47 @@ async fn the_app_passes_the_caller_gate_and_other_principals_still_need_the_capa
 }
 
 /// A new approval records the file's run setting as `policies.json` records it, walking the
-/// registry's `run_settings`: a low-risk file that writes each setting is approved with its
-/// row's policy and scope, and refused at `policy` under every other row's. A destructive file,
-/// `touch_id` by default, is approved as `confirm`, which meets its floor.
+/// registry's `run_settings` for every `risk`: a file that writes each setting is approved with
+/// its row's policy and scope whatever its `risk`, and refused at `policy` under every other
+/// row's. A destructive file that leaves `run` out is `touch_id`, so it is approved as `confirm`
+/// and refused as `allow_scoped`; one that writes `run: automatic` is approved as
+/// `allow_scoped` and its run goes through with no confirmation.
 #[tokio::test]
 async fn an_approval_records_the_files_run_setting() {
     let registry = overcoil_fixtures::spec_json("policy/policies.json").unwrap();
     let rows = registry["run_settings"].as_array().unwrap().clone();
     assert!(!rows.is_empty());
     let temp = Temp::new();
+    let risks = ["low", "confirm", "destructive"];
+    let cases: Vec<(&str, &Value)> = risks
+        .iter()
+        .flat_map(|risk| rows.iter().map(move |row| (*risk, row)))
+        .collect();
     let id = |index: usize| format!("4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b{:04}", 10 + index);
-    for (index, row) in rows.iter().enumerate() {
+    for (index, (risk, row)) in cases.iter().enumerate() {
         let run = row["run"].as_str().unwrap();
         let text = String::from_utf8(support::variant(
             &format!("{:04}", 10 + index),
-            &format!("runs-{}", run.replace('_', "-")),
+            &format!("runs-{risk}-{}", run.replace('_', "-")),
             "[\"/usr/bin/true\"]",
         ))
         .unwrap()
-        .replace("risk: low\n", &format!("risk: low\nrun: {run}\n"));
+        .replace("risk: low\n", &format!("risk: {risk}\nrun: {run}\n"));
         temp.write_command(&format!("runs-{index}"), text.as_bytes());
     }
-    let destructive = String::from_utf8(support::variant("0020", "erases", "[\"/usr/bin/true\"]"))
+    let destructive = String::from_utf8(support::variant("0030", "erases", "[\"/usr/bin/true\"]"))
         .unwrap()
         .replace("risk: low\n", "risk: destructive\n");
     temp.write_command("erases", destructive.as_bytes());
+    {
+        let mut store = temp.open_store();
+        temp.register_root(&mut store);
+    }
     let running = start_runtime(&temp).await;
     let mut app = Client::connect(&running.approval_socket()).await;
     assert!(app.hello().await.ok);
 
-    for (index, row) in rows.iter().enumerate() {
+    for (index, (risk, row)) in cases.iter().enumerate() {
         let command_id = id(index);
         let shown = app
             .call("command.show", json!({"command": command_id}), None)
@@ -1062,38 +1073,74 @@ async fn an_approval_records_the_files_run_setting() {
             assert_eq!(
                 error_of(&refused).1,
                 Some("/params/decision/policy"),
-                "{row} as {other}"
+                "{risk} {row} as {other}"
             );
         }
         let admitted = app
             .admit(json!({"decision": decided(&row["policy"], &row["scope"])}))
             .await;
-        assert!(admitted.ok, "{row}: {:?}", admitted.error);
+        assert!(admitted.ok, "{risk} {row}: {:?}", admitted.error);
         let records = temp.open_store().records().unwrap();
         let Some(Payload::Admission(admission)) = records.last().map(|r| &r.payload) else {
-            panic!("{row}: an admission was appended");
+            panic!("{risk} {row}: an admission was appended");
         };
-        assert_eq!(admission.policy.as_str(), row["policy"], "{row}");
+        assert_eq!(admission.policy.as_str(), row["policy"], "{risk} {row}");
         assert_eq!(
             serde_json::to_value(&admission.scope).unwrap(),
             match &row["scope"] {
                 Value::String(kind) => json!({"kind": kind}),
                 other => other.clone(),
             },
-            "{row}"
+            "{risk} {row}"
         );
     }
 
-    let erases = "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b0020";
+    let erases = "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b0030";
     let shown = app
         .call("command.show", json!({"command": erases}), None)
         .await
         .result
         .unwrap();
+    let mut scoped = decision(&shown, "allow_scoped", json!({"kind": "any_valid"}));
+    scoped["command_id"] = json!(erases);
+    let refused = app
+        .call(
+            "decision.admit",
+            json!({"decision": scoped, "presence": null}),
+            None,
+        )
+        .await;
+    assert_eq!(
+        error_of(&refused).1,
+        Some("/params/decision/policy"),
+        "a destructive file that leaves run out asks on every run"
+    );
     let mut confirmed = decision(&shown, "confirm", Value::Null);
     confirmed["command_id"] = json!(erases);
     let admitted = app.admit(json!({"decision": confirmed})).await;
     assert!(admitted.ok, "{:?}", admitted.error);
+
+    // The destructive command its file runs `automatic` goes through with no confirmation.
+    let automatic = cases
+        .iter()
+        .position(|(risk, row)| *risk == "destructive" && row["run"] == "automatic")
+        .unwrap();
+    let mut cli = Client::connect(&running.protocol_socket()).await;
+    assert!(cli.authenticate(&temp.credential()).await.ok);
+    let requested = cli
+        .call(
+            "run.request",
+            json!({"command": id(automatic), "inputs": {}, "expected_schema_digest": null}),
+            Some("destructive-automatic"),
+        )
+        .await;
+    assert!(requested.ok, "{:?}", requested.error);
+    let run_id = requested.result.unwrap()["run_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let run = cli.wait_for_run(&run_id).await;
+    assert_eq!(run["state"], "succeeded", "{run:?}");
     running.stop().await;
 }
 

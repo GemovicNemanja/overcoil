@@ -29,7 +29,7 @@ use std::sync::{Arc, OnceLock, PoisonError};
 use serde_json::{Map, Value, json};
 
 use overcoil_engine::profile::{self as profile_rules, ProfileError};
-use overcoil_format::{Button, EnvValue, Risk, RunSetting};
+use overcoil_format::{Button, EnvValue, RunSetting};
 use overcoil_protocol::decisions::{
     ADMISSION_FORECAST, AdmissionDecision, CLIENT_PENDING, DECISION_ADMIT, DECISION_ANSWER_WAIT,
     DECISION_ARCHIVE_COMMAND, DECISION_ARTIFACT, DECISION_CHALLENGE, DECISION_CHECK_FOR_UPDATE,
@@ -94,36 +94,11 @@ use overcoil_protocol::presence::PresenceDecision;
 
 const POLICIES_JSON: &str = include_str!("../../../spec/policy/policies.json");
 
-/// Whether a command's or a flow's own policy meets the floor its `risk` sets: one
-/// `policies.json` allows for it, or `confirm`, which records `touch_id` and so asks on every run
-/// as `confirm_target` now does (`spec/policy/approval.md`, admissions recorded under the run
-/// policies). A destructive command's new approval records `confirm`.
-pub(crate) fn meets_risk_floor(risk: Risk, policy: Policy) -> bool {
-    policy == Policy::Confirm || allowed_policies(risk).contains(&policy)
-}
-
 /// `policies.json`, parsed once; null when the embedded registry doesn't parse, so every reader
 /// finds nothing and fails closed.
 fn policies_registry() -> &'static Value {
     static REGISTRY: OnceLock<Value> = OnceLock::new();
     REGISTRY.get_or_init(|| serde_json::from_str(POLICIES_JSON).unwrap_or(Value::Null))
-}
-
-/// The policies `spec/policy/policies.json` allows for a `risk` value.
-pub(crate) fn allowed_policies(risk: Risk) -> Vec<Policy> {
-    policies_registry()
-        .get("risk")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .find(|row| row.get("risk").and_then(Value::as_str) == Some(risk.as_str()))
-        .and_then(|row| row.get("allowed"))
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .filter_map(|name| Policy::ALL.iter().copied().find(|p| p.as_str() == name))
-        .collect()
 }
 
 pub(crate) fn invalid(field: &str, message: &str) -> Box<ProtocolError> {
@@ -441,7 +416,6 @@ pub(crate) fn examples_held(
 /// work command's, service's or flow's.
 struct Subject<'a> {
     entry: &'a Entry,
-    risk: Risk,
     /// The file's run setting in force: its `run`, or the default its `risk` gives.
     run_setting: RunSetting,
     /// The declared parameters' names.
@@ -485,7 +459,6 @@ fn subject<'a>(
         // as a version 1 command's does; a flow lists no profiles.
         return Ok(Subject {
             entry,
-            risk: command.frontmatter.risk,
             run_setting: command.frontmatter.run_setting(),
             params: entry
                 .params()
@@ -523,7 +496,6 @@ fn subject<'a>(
     };
     Ok(Subject {
         entry,
-        risk: command.frontmatter.risk,
         run_setting: command.frontmatter.run_setting(),
         params: command
             .frontmatter
@@ -562,7 +534,7 @@ fn secret_references(env: Option<&BTreeMap<String, EnvValue>>) -> Vec<SecretGran
 pub(crate) enum PolicyRule {
     /// The file's run setting, as `policies.json` records it: every new approval.
     RunSetting,
-    /// The prior approval it repeats, any policy the command's `risk` allows: a command
+    /// The prior approval it repeats, whatever its policy: a command
     /// re-approved together with others after a re-trust, which carries its approval over
     /// (`spec/policy/decisions.md`, re-approving unchanged commands together).
     PriorApproval,
@@ -624,12 +596,6 @@ pub(crate) fn build_admission(
         RunPolicy::AllowScoped => Policy::AllowScoped,
         RunPolicy::ConfirmTarget => Policy::ConfirmTarget,
     };
-    if !meets_risk_floor(subject.risk, policy) {
-        return Err(invalid(
-            &format!("{at}/policy"),
-            "The policy is below the floor the command\u{2019}s risk sets.",
-        ));
-    }
     let scope: Option<Scope> = match (&decision.scope, policy) {
         (Some(scope), Policy::AllowScoped) => Some(
             serde_json::from_value(Value::Object(scope.clone())).map_err(|_| {

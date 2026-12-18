@@ -198,6 +198,18 @@
       "schema_digest_changed": false
     },
     {
+      "name": "flow-run-automatic-for-destructive-risk",
+      "covers": "a flow's run: automatic with risk destructive is accepted, and is behavior and the canonical member run_setting",
+      "before": "base-flow",
+      "input": {"base": "files/base-flow.md", "edits": [{"replace": "risk: low\n", "with": "risk: destructive\nrun: automatic\n"}]},
+      "revision": "2602b72427bf3e43f189729f767f11a7cfdb107af09950da7ffde09f3e7e90d0",
+      "canonical": "{\"canonicalization\":2,\"cwd\":null,\"effects\":null,\"env\":null,\"exclusive\":null,\"format\":2,\"id\":\"ac6d5b7f-2a8e-4d4f-b1b2-6e7f8091a2b3\",\"lifetime\":null,\"max_parallel\":1,\"outputs\":null,\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":null,\"ready\":null,\"ready_timeout_seconds\":null,\"risk\":\"destructive\",\"run\":{\"flow\":{\"steps\":[{\"command\":{\"id\":\"9b5c4a6e-1f7d-4c3e-a0a1-5d6e7f809102\"},\"id\":\"first\",\"inputs\":{\"word\":{\"input\":\"word\"}}},{\"command\":{\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\"},\"id\":\"second\",\"inputs\":{\"word\":{\"from\":\"first\",\"output\":\"/word\"}}}]},\"runner\":\"flow\"},\"run_setting\":\"automatic\",\"success_exit_codes\":null,\"timeout_seconds\":600}",
+      "executable_digest": "74f1c564db8139885af402b20b60a3e790d86035c2e0c5c031760fb942300d79",
+      "schema_digest": "2a960846f9d6371a19bdc3c512c0b306cccfff286de7faf851f353d1de02288e",
+      "executable_digest_changed": true,
+      "schema_digest_changed": false
+    },
+    {
       "name": "schedule-version-2",
       "covers": "a version 2 work command's schedule is the canonical member schedule, every member as written",
       "before": "base-typed",

@@ -320,12 +320,6 @@ fn the_menu_counts_what_each_window_holds_and_lists_recent_runs() {
     ] {
         assert_eq!(row.shortcut, None, "{}", row.label);
     }
-    // The example's settings file has a problem, and its line opens the file as Settings does.
-    assert!(!world.borrow().runtime.settings.problems.is_empty());
-    assert_eq!(
-        menu.settings_problem.map(|row| row.action),
-        Some(act(WindowAction::OpenSettingsFile))
-    );
 }
 
 /// A run that failed says so by its red cross alone: its Recent line is when it ended and who
@@ -444,51 +438,6 @@ pub(crate) mod refusals {
 }
 
 use refusals::{asked_by, refuse};
-
-/// While the runtime reports a problem with the settings file, the menu's line saying so opens
-/// the file, as Settings does, closing the menu and deciding nothing; a line the file asks for
-/// that only the app grants, such as a client's runs without approval, is such a problem.
-#[test]
-fn the_settings_problem_line_opens_the_settings_file() {
-    use overcoil_protocol::ops::{SettingsProblem, SettingsProblemReason};
-    let world = world();
-    world.borrow_mut().runtime.settings.problems = vec![SettingsProblem {
-        member: Some("clients.codex.capabilities".to_owned()),
-        line: Some(36),
-        reason: SettingsProblemReason::NeedsTheApp,
-        nearest: None,
-        other: None,
-    }];
-    let mut app = support::core_at_home(&world);
-    app.dispatch(Action::Refresh).unwrap();
-    let menu = app.state().menu.clone().expect("the menu was read");
-    let problem = menu
-        .settings_problem
-        .expect("the problem shows in the menu");
-    assert_eq!(problem.label, strings::ENGINE_MENU_SETTINGS_PROBLEM);
-    assert_eq!(problem.detail, None);
-    assert_eq!(problem.shortcut, None, "only Settings answers ⌘,");
-    assert_eq!(problem.action, act(WindowAction::OpenSettingsFile));
-    assert_eq!(problem.action, menu.open_settings.action);
-
-    app.dispatch(problem.action).unwrap();
-    let effects = &app.state().effects;
-    assert!(effects.contains(&Effect::CloseMenu), "{effects:?}");
-    assert!(
-        effects.contains(&Effect::OpenPath {
-            path: format!("{}/Overcoil/overcoil.yaml", support::SAMPLE_HOME),
-        }),
-        "{effects:?}"
-    );
-    assert!(world.borrow().challenges.is_empty());
-    assert!(world.borrow().decisions.is_empty());
-    assert!(world.borrow().settings_sets.is_empty());
-
-    // Once the runtime reports none, the line goes.
-    world.borrow_mut().runtime.settings.problems.clear();
-    app.dispatch(Action::Refresh).unwrap();
-    assert_eq!(app.state().menu.clone().unwrap().settings_problem, None);
-}
 
 /// A run refused before it started shows in Recent with a cross, says it didn't start and why in
 /// a few words, then who asked for it; its result says why in the runtime's words in place of

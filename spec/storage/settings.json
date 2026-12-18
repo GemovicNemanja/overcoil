@@ -3050,11 +3050,6 @@
       "why": "Overcoil doesn’t record which prompt files a run reads, so nothing could tell that one changed since approval and refuse the run; pinning them would send a command back on every pull."
     },
     {
-      "name": "approval.automatic_requires_low_risk",
-      "value": "`run: automatic` only with `risk: low`; `check` refuses otherwise",
-      "why": "`check` reads only the file’s bytes and means the same on every Mac (format contract)."
-    },
-    {
       "name": "approval.carried_over_policies",
       "value": "`allow_scoped` reads as `automatic` (inside its scope), `confirm` and `confirm_target` as `touch_id`, until the file changes",
       "why": "Migration of earlier admissions."
@@ -3171,7 +3166,7 @@
     },
     {
       "name": "attention.settings_problem",
-      "value": "The menu shows \"The settings file has a problem\" opening the file",
+      "value": "The menu's Needs you says how many lines aren't applied and opens a page with why each isn't",
       "why": "The only place a broken file is seen."
     },
     {
@@ -3823,11 +3818,6 @@
       "name": "scheduling.backlog",
       "value": "Missed occurrences coalesce; at most one run per schedule per evaluation",
       "why": "The scheduler’s contract (spec/scheduling/missed-runs.md, decision 0001); `authoring.missed` chooses what a new schedule does."
-    },
-    {
-      "name": "scheduling.confirm_destructive_unattended",
-      "value": "`confirm` and `destructive` work never runs without a person",
-      "why": "`run: automatic` needs `risk: low` in the file, so such a command can’t be scheduled whatever settings say."
     },
     {
       "name": "scheduling.default_missed_policy",

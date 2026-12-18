@@ -221,15 +221,6 @@ pub(crate) fn menu(model: &Model) -> Option<MenuView> {
             })
             .collect(),
         },
-        settings_problem: settings
-            .is_some_and(|settings| !settings.problems.is_empty())
-            .then(|| {
-                item(
-                    strings::ENGINE_MENU_SETTINGS_PROBLEM,
-                    None,
-                    Action::from(WindowAction::OpenSettingsFile),
-                )
-            }),
         open_settings: shortcut_item(
             strings::ENGINE_MENU_SETTINGS,
             strings::ENGINE_MENU_SETTINGS_KEY,

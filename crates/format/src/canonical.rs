@@ -413,17 +413,19 @@ mod tests {
         );
     }
 
-    /// `run_setting` is a member exactly when `run` differs from the default `risk` gives it,
-    /// which a valid file can only do as `touch_id` with `risk: low`.
+    /// `run_setting` is a member exactly when `run` differs from the default `risk` gives it:
+    /// `touch_id` with `risk: low`, or `automatic` with any other `risk`.
     #[test]
     fn the_run_setting_is_a_member_only_off_its_default() {
         for risk in Risk::ALL {
             for written in [None, Some(RunSetting::Automatic), Some(RunSetting::TouchId)] {
-                let expected = (*risk == Risk::Low && written == Some(RunSetting::TouchId))
-                    .then_some(RunSetting::TouchId);
-                if *risk != Risk::Low && written == Some(RunSetting::Automatic) {
-                    continue;
-                }
+                let expected = match (*risk, written) {
+                    (Risk::Low, Some(RunSetting::TouchId)) => Some(RunSetting::TouchId),
+                    (Risk::Confirm | Risk::Destructive, Some(RunSetting::Automatic)) => {
+                        Some(RunSetting::Automatic)
+                    }
+                    _ => None,
+                };
                 assert_eq!(
                     RunSetting::canonical(written, *risk),
                     expected,

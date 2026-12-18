@@ -42,6 +42,7 @@ mod running_flows;
 mod schedule_edit;
 mod schedule_stop;
 mod schedules;
+mod settings_problems;
 mod setup;
 mod status;
 mod stop_run;
@@ -368,7 +369,10 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
             Action::Refresh => self.refresh(),
             Action::Launched { .. } => {
                 self.ask_to_move();
-                self.refresh()
+                let refreshed = self.refresh();
+                // Whatever the read found, the opening asks for its update check once.
+                self.check_on_open();
+                refreshed
             }
             Action::MoveToApplications => self.move_to_applications(),
             Action::QuitUnmoved => self.quit_unmoved(),
@@ -407,6 +411,9 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
             Action::CancelDecline => self.cancel_decline(),
             Action::OpenDecisionFile => self.open_decision_file(),
             Action::ToggleRunCode => self.toggle_run_code(),
+            Action::FixSettingsWith { target } => self.fix_settings_with(target),
+            Action::CopySettingsFixPrompt => self.copy_settings_fix_prompt(),
+            Action::SettingsFixHandedOff { outcome } => self.settings_fix_handed_off(outcome),
             Action::SetupGetStarted => self.setup_get_started(),
             Action::SetupBack => self.setup_back(),
             Action::SetupForward => self.setup_forward(),

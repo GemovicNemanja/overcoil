@@ -2901,18 +2901,25 @@ impl UpdateOutcome {
     }
 }
 
-/// `decision.check_for_update` parameters: none.
+/// `decision.check_for_update` parameters: `opened` when the app sends it as it opens, rather
+/// than for the person's `--check-for-update`; left out, the person's.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct DecisionCheckForUpdateParams {}
+pub struct DecisionCheckForUpdateParams {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub opened: bool,
+}
 
 string_enum! {
-    /// Why `decision.check_for_update` started no check.
+    /// Why `decision.check_for_update` started no check. `install_failure` and
+    /// `checked_recently` answer only a check the app's opening asks for.
     pub enum CheckRefusal {
         AutoUpdateOff = "auto_update_off",
         NotInstalled = "not_installed",
         Draining = "draining",
         Checking = "checking",
+        InstallFailure = "install_failure",
+        CheckedRecently = "checked_recently",
     }
 }
 

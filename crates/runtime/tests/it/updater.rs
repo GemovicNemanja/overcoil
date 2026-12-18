@@ -4,9 +4,11 @@
 //! until a check ends well, the setting off runs no check, a check waits for a place of the
 //! running cap, a staged release is judged by the installed copy's own sealed checks and a
 //! refusal is the failure, an install's outcome is read once at the start, a check is due at 03:00
-//! in the clock's zone, and `decision.undrain`
-//! returns a drained runtime to service. Nothing here reaches the network, a keychain or launchd: the script
-//! is a file the test writes, and it only writes files under the test's folder.
+//! in the clock's zone, the app's opening checks at most once within the minimum gap and leaves an
+//! install's failure alone, the start checks again while a check's failure is kept, and
+//! `decision.undrain` returns a drained runtime to service. Nothing here reaches the network, a
+//! keychain or launchd: the script is a file the test writes, and it only writes files under the
+//! test's folder.
 
 #![cfg(debug_assertions)]
 
@@ -609,8 +611,11 @@ async fn a_check_holds_a_place_of_the_running_cap_until_it_ends() {
 
 #[tokio::test]
 async fn an_install_is_read_once_at_the_start_and_posts_its_notice() {
-    let state = json!({"cursor_ms": due(), "last_check": null,
-        "failure": {"reason": "hash_mismatch", "version": "1.2.4", "at_ms": 1},
+    // The failing check ended a minute before the clock, within the minimum gap, so neither
+    // runtime's start checks again.
+    let state = json!({"cursor_ms": due(),
+        "last_check": {"at_ms": due(), "outcome": "hash_mismatch"},
+        "failure": {"reason": "hash_mismatch", "version": "1.2.4", "at_ms": due()},
         "staged": "1.2.4", "skip_version": null});
     // The world writes the outcome file through its cache, which exists only once it is built,
     // so the runtime is stopped, the file written, and a second runtime started over the same
@@ -877,4 +882,165 @@ async fn a_check_is_refused_while_the_setting_is_off_or_from_no_installed_copy()
         json!({"started": false, "refused": "not_installed"})
     );
     running.stop().await;
+}
+
+/// Waits within [`BOUND`] until `update.status` reports a check that ended later than `before`,
+/// the `last_check` it reported earlier.
+async fn checked_again(app: &mut Client, before: &Value) -> Value {
+    let deadline = std::time::Instant::now() + BOUND;
+    loop {
+        let now = status(app).await;
+        if now["last_check"]["at"] != before["last_check"]["at"] {
+            return now;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "no later check ended: {now}"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+/// The app's opening asks for a check with `opened`: it runs now and moves no cursor, as the
+/// person's does, and another within the minimum gap of the last check's end is refused until
+/// the clock passes it. The person's own check isn't held by the gap.
+#[tokio::test]
+async fn a_check_the_apps_opening_asks_for_runs_at_most_once_within_the_gap() {
+    use overcoil_runtime::updater::MIN_GAP_MS;
+    // The cursor is at today's due instant, so nothing is due.
+    let state = json!({"cursor_ms": due(), "last_check": null, "failure": null,
+        "staged": null, "skip_version": null});
+    let opened_at = due() + 60_000;
+    let mut world = world(
+        opened_at,
+        r#"{"outcome":"up_to_date","version":null}"#,
+        Some(state),
+        None,
+        overcoil_runtime::gates::Limits::default(),
+    )
+    .await;
+    let opened = json!({"opened": true});
+    let refused = world
+        .local
+        .call("decision.check_for_update", opened.clone(), None)
+        .await;
+    assert_eq!(refused.error.unwrap().code, "approval_channel_required");
+    let asked = world
+        .app
+        .call("decision.check_for_update", opened.clone(), None)
+        .await;
+    assert_eq!(
+        Value::Object(asked.result.unwrap()),
+        json!({"started": true, "refused": null})
+    );
+    let first = checked(&mut world.app).await;
+    assert_eq!(first["last_check"]["outcome"], "up_to_date");
+    // Opened again just inside the gap: refused, and nothing starts.
+    world
+        .clock
+        .0
+        .store(opened_at + MIN_GAP_MS - 1, Ordering::SeqCst);
+    let again = world
+        .app
+        .call("decision.check_for_update", opened.clone(), None)
+        .await;
+    assert_eq!(
+        Value::Object(again.result.unwrap()),
+        json!({"started": false, "refused": "checked_recently"})
+    );
+    // Once the gap passed, the opening checks again.
+    world
+        .clock
+        .0
+        .store(opened_at + MIN_GAP_MS, Ordering::SeqCst);
+    let again = world
+        .app
+        .call("decision.check_for_update", opened.clone(), None)
+        .await;
+    assert_eq!(again.result.unwrap()["started"], true);
+    let second = checked_again(&mut world.app, &first).await;
+    // The person's check, a moment after it ended, isn't held.
+    world
+        .clock
+        .0
+        .store(opened_at + MIN_GAP_MS + 1, Ordering::SeqCst);
+    let persons = world
+        .app
+        .call("decision.check_for_update", json!({}), None)
+        .await;
+    assert_eq!(persons.result.unwrap()["started"], true);
+    checked_again(&mut world.app, &second).await;
+    let kept: Value =
+        serde_json::from_slice(&fs::read(world.temp.support.join("updater.json")).unwrap())
+            .unwrap();
+    assert_eq!(kept["cursor_ms"], due());
+    world.running.stop().await;
+}
+
+/// While an install's failure is kept, the opening checks nothing, so the row stays for the
+/// person to read; the person's own check still runs.
+#[tokio::test]
+async fn the_opening_leaves_an_install_failure_for_the_person() {
+    let state = json!({"cursor_ms": due(), "last_check": null,
+        "failure": {"reason": "install_rolled_back", "version": "1.2.5", "at_ms": due() - 86_400_000},
+        "staged": null, "skip_version": "1.2.5"});
+    let mut world = world(
+        due() + 60_000,
+        r#"{"outcome":"up_to_date","version":null}"#,
+        Some(state),
+        None,
+        overcoil_runtime::gates::Limits::default(),
+    )
+    .await;
+    let opened = world
+        .app
+        .call("decision.check_for_update", json!({"opened": true}), None)
+        .await;
+    assert_eq!(
+        Value::Object(opened.result.unwrap()),
+        json!({"started": false, "refused": "install_failure"})
+    );
+    assert_eq!(
+        status(&mut world.app).await["failure"]["reason"],
+        "install_rolled_back"
+    );
+    world.running.stop().await;
+}
+
+/// While a check's failure is kept, the runtime checks again at its first evaluation, without
+/// waiting for 03:00, and moves no cursor; a check that ends well clears the failure.
+#[tokio::test]
+async fn the_start_checks_again_while_a_checks_failure_is_kept() {
+    let failed_at = due() - 6 * 3_600_000;
+    let state = json!({"cursor_ms": due(),
+        "last_check": {"at_ms": failed_at, "outcome": "network_unreachable"},
+        "failure": {"reason": "network_unreachable", "version": null, "at_ms": failed_at},
+        "staged": null, "skip_version": null});
+    let mut world = world(
+        due() + 60_000,
+        r#"{"outcome":"up_to_date","version":null}"#,
+        Some(state),
+        None,
+        overcoil_runtime::gates::Limits::default(),
+    )
+    .await;
+    let deadline = std::time::Instant::now() + BOUND;
+    let now = loop {
+        let now = status(&mut world.app).await;
+        if now["last_check"]["outcome"] == "up_to_date" {
+            break now;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "no check at the start: {now}"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    assert_eq!(now["failure"], Value::Null);
+    assert!(world.record.join("args").exists());
+    let kept: Value =
+        serde_json::from_slice(&fs::read(world.temp.support.join("updater.json")).unwrap())
+            .unwrap();
+    assert_eq!(kept["cursor_ms"], due());
+    world.running.stop().await;
 }

@@ -2,8 +2,9 @@
 # Builds the Overcoil release a person installs: the release executables, the pinned Bash and the
 # Stream Deck plugin's installer in the Release bundle, signed once each with the identity
 # OC_SIGN_IDENTITY names, a secure timestamp and the designated requirement of decision 0047,
-# notarized, stapled and verified, and packaged beside the install, update and uninstall scripts
-# and the third-party notices in dist/Overcoil-<commit>/, with the archive a release publishes,
+# notarized, stapled and verified, and packaged beside the install, update and uninstall scripts,
+# Overcoil's license, its notice and the third-party notices, which the bundle carries too, in
+# dist/Overcoil-<commit>/, with the archive a release publishes,
 # Overcoil-<version>.zip, and its SHA-256 beside it there and in dist/ (ARCHITECTURE.md sections 2.3 and
 # 2.4).
 #
@@ -98,6 +99,10 @@ APP="$BUILD/Overcoil.app"
   { echo "build-release: the bundle carries no Stream Deck plugin" >&2; exit 1; }
 [ -f "$APP/Contents/Resources/THIRD_PARTY_NOTICES.md" ] ||
   { echo "build-release: the bundle carries no third-party notices" >&2; exit 1; }
+for legal in LICENSE.md NOTICE; do
+  [ -f "$APP/Contents/Resources/$legal" ] ||
+    { echo "build-release: the bundle carries no $legal" >&2; exit 1; }
+done
 STAMPED="$(plutil -extract CFBundleShortVersionString raw -o - "$APP/Contents/Info.plist")"
 [ "$STAMPED" = "$PRODUCT_VERSION" ] ||
   { echo "build-release: the bundle names version '$STAMPED', not $PRODUCT_VERSION" >&2; exit 1; }
@@ -156,7 +161,8 @@ mkdir -p "$PACKAGE"
 # ditto keeps the signatures and extended attributes the bundle carries.
 ditto "$APP" "$PACKAGE/Overcoil.app"
 cp "$REPO/scripts/install.sh" "$REPO/scripts/update.sh" "$REPO/scripts/uninstall.sh" \
-  "$REPO/scripts/bundle-checks.sh" "$REPO/scripts/signing-team" "$REPO/THIRD_PARTY_NOTICES.md" "$PACKAGE/"
+  "$REPO/scripts/bundle-checks.sh" "$REPO/scripts/signing-team" "$REPO/THIRD_PARTY_NOTICES.md" \
+  "$REPO/LICENSE.md" "$REPO/NOTICE" "$PACKAGE/"
 # The archive a release publishes, from the packaged bundle, and its SHA-256, which the BUILD
 # record repeats. Both are written into the package, which publishing reads beside BUILD, and
 # linked into dist/, where the release's archive is looked for by its version.

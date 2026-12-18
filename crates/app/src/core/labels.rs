@@ -335,6 +335,21 @@ pub fn run_setting_review_words(setting: overcoil_format::RunSetting) -> &'stati
     }
 }
 
+/// A `risk` above `low` as a review page's Risk row says it, and as its notice says the file
+/// marks it (`spec/design/core-screens.md`, review); none for `low`, which shows neither.
+pub fn risk_review_words(risk: overcoil_format::Risk) -> Option<(&'static str, &'static str)> {
+    match risk {
+        overcoil_format::Risk::Low => None,
+        overcoil_format::Risk::Confirm => {
+            Some((strings::RISK_CONFIRM_REVIEW, strings::RISK_CONFIRM_MARKS))
+        }
+        overcoil_format::Risk::Destructive => Some((
+            strings::RISK_DESTRUCTIVE_REVIEW,
+            strings::RISK_DESTRUCTIVE_MARKS,
+        )),
+    }
+}
+
 /// What a capability lets a client do, in the sentence a request to connect shows.
 pub fn capability_sentence(capability: Capability) -> &'static str {
     match capability {

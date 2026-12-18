@@ -12,7 +12,8 @@
 # from a download or a Homebrew cask uninstalls with
 # /Applications/Overcoil.app/Contents/Resources/uninstall.sh. Run from inside an installed copy,
 # it uninstalls that copy unless --app names another; run from anywhere else, such as a release
-# folder, it uninstalls ~/Applications/Overcoil.app unless --app names another. Removing the bundle
+# folder, it uninstalls the copy in ~/Applications or /Applications unless --app names another,
+# and refuses when both hold one, since only the person knows which copy they keep. Removing the bundle
 # it runs from is safe: the whole script is read before anything is removed, since everything
 # after the definitions runs as one function called on the last line, and bash goes on reading
 # from the file it opened, which stays readable until it closes it.
@@ -28,6 +29,11 @@
 # the background item, which only an administrator can remove; any inert entry macOS keeps for
 # the app's own login item; and the runtime log folder, ~/Library/Logs/Overcoil. The script prints
 # them.
+#
+# The app's step from a second copy, one in the other Applications folder from the installed copy
+# (spec/storage/layout.md, one installed copy), leaves both items to the installed copy and
+# succeeds, so only that bundle and its link go. --remove-data is refused while an Overcoil stays
+# in the other Applications folder, since its runtime uses the data.
 #
 # With --remove-data, the app's step also removes the privacy records macOS keeps for each
 # command's own bundle under the support directory (decision 0028), naming any it can't, and
@@ -55,12 +61,17 @@
 # directory still in place, 2 usage.
 set -euo pipefail
 
+# The Applications folder for every user of the Mac, the installed location beside
+# ~/Applications.
+SHARED_APPLICATIONS=/Applications
+INSTALLED_LOCATIONS=("$HOME/Applications/Overcoil.app" "$SHARED_APPLICATIONS/Overcoil.app")
+
 # The installed copy this script sits inside, as Contents/Resources/uninstall.sh, if any.
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+APP=""
 case "$HERE" in
-  "$HOME/Applications/Overcoil.app/Contents/Resources" | /Applications/Overcoil.app/Contents/Resources)
+  "$HOME/Applications/Overcoil.app/Contents/Resources" | "$SHARED_APPLICATIONS/Overcoil.app/Contents/Resources")
     APP="${HERE%/Contents/Resources}" ;;
-  *) APP="$HOME/Applications/Overcoil.app" ;;
 esac
 BIN="$HOME/.local/bin"
 WAIT=()
@@ -87,6 +98,15 @@ fail() {
 }
 
 [ "$(uname -s)" = Darwin ] || fail "Overcoil uninstalls only on macOS"
+if [ -z "$APP" ]; then
+  for installed in "${INSTALLED_LOCATIONS[@]}"; do
+    [ -e "$installed" ] || [ -L "$installed" ] || continue
+    [ -z "$APP" ] ||
+      fail "Overcoil is installed at both $APP and $installed; pass --app with the one to remove"
+    APP="$installed"
+  done
+  APP="${APP:-$HOME/Applications/Overcoil.app}"
+fi
 APP="${APP%/}"
 [ "$(basename "$APP")" = Overcoil.app ] || fail "$APP is not an Overcoil.app"
 EXECUTABLE="$APP/Contents/MacOS/Overcoil"
@@ -106,7 +126,7 @@ KEYCHAIN_ITEMS_AT_MOST=10000
 # Whether an Overcoil.app is at $APP or at either installed location, as a folder or a link.
 any_app() {
   local app
-  for app in "$APP" "$HOME/Applications/Overcoil.app" /Applications/Overcoil.app; do
+  for app in "$APP" "${INSTALLED_LOCATIONS[@]}"; do
     if [ -e "$app" ] || [ -L "$app" ]; then
       return 0
     fi
@@ -305,6 +325,16 @@ main() {
     remove_link
     say_kept_with_remove_data
     exit 0
+  fi
+
+  # Another installed copy's runtime keeps using the data, and the app's step leaves its items.
+  if [ ${#REMOVE_DATA[@]} -gt 0 ]; then
+    for other in "${INSTALLED_LOCATIONS[@]}"; do
+      [ "$other" != "$APP" ] || continue
+      if [ -e "$other" ] || [ -L "$other" ]; then
+        fail "Overcoil is also installed at $other, whose runtime uses the data --remove-data removes, so nothing was removed; uninstall that copy too, or this one without --remove-data"
+      fi
+    done
   fi
 
   # An app left open, with its window or only its menu bar item, would keep running from a bundle

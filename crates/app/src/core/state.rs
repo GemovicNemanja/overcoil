@@ -283,6 +283,12 @@ pub enum Effect {
     HandOffFix {
         handoff: FixHandoff,
     },
+    /// Start what Fix with on the settings file's problems starts, through
+    /// `bindings::hand_off_settings_fix`, which plans and performs it as a run's press is, then
+    /// dispatch what it returns.
+    HandOffSettingsFix {
+        handoff: SettingsFixHandoff,
+    },
     /// Run the host's official installer, dispatching `AgentInstallProgress` for each phase the
     /// installer's listener hears, then dispatch what `bindings::install_agent` returns.
     InstallAgent {
@@ -1027,6 +1033,10 @@ pub enum DecisionPage {
     /// The updater's failure, which stays until a later check ends well or the setting reads
     /// off; Done closes the window and decides nothing.
     Update,
+    /// The settings file's lines the latest read didn't apply, or its one problem of the whole
+    /// file, which stay while the runtime reports them; Done closes the window and decides
+    /// nothing.
+    SettingsProblems,
 }
 
 /// The window titled "Needs you", while it is open: the pager and the page shown. It has no
@@ -1131,6 +1141,10 @@ pub struct DeclineNoteView {
 /// What a page shows between its title and its footer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "uniffi records cross the boundary by value, so the settings problems page can't box its Fix with view"
+)]
 pub enum DecisionBody {
     Review { review: ReviewPageView },
     Changed { changed: ChangedPageView },
@@ -1147,6 +1161,33 @@ pub enum DecisionBody {
     Recovery { recovery: RecoveryView },
     Reapproval { reapproval: ReapprovalView },
     Update { update: UpdatePageView },
+    SettingsProblems { problems: SettingsProblemsPageView },
+}
+
+/// The settings file's problems page (`spec/design/core-screens.md`, the settings file's
+/// problems): the summary, one row per problem, the note on what Fix with hands over and the
+/// words of the last press, and the footer's Open file and Fix with. Its heading and the line
+/// naming the file and when it was read are the page's own.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct SettingsProblemsPageView {
+    pub line: String,
+    pub rows: Vec<SettingsProblemRowView>,
+    /// What Fix with hands the person's agent.
+    pub note: String,
+    /// "Open file", opening the settings file in the person's editor.
+    pub open_file: WindowButtonView,
+    /// Fix with's split button and its menu; `done` says what its last press did.
+    pub fix_with: FixWithView,
+}
+
+/// One problem: the member's dotted name as the file writes it, or the file's name for a problem
+/// of the whole file; "Line 12" when a line is at fault; and why the line isn't applied.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct SettingsProblemRowView {
+    pub member: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
+    pub reason: String,
 }
 
 /// The updater's failure page: the reason's whole line, and the installed version and the
@@ -1253,6 +1294,12 @@ pub struct ReviewPageView {
     /// The author's description, in the paper treatment.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// The notice under the description, led by the warning glyph, when the version runs
+    /// `automatic` and its file's `risk` isn't `low`: "Its file marks it destructive, and it runs
+    /// without asking you, on its schedule too." Absent for every other version.
+    #[uniffi(default = None)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notice: Option<String>,
     /// "Details", the facts' panel's heading.
     pub facts_label: String,
     pub facts: Vec<FactRowView>,
@@ -1272,6 +1319,10 @@ pub struct ReviewPageView {
 pub struct ChangedPageView {
     /// The version approved and when, and that nothing runs until this one is approved.
     pub line: Vec<StatusPart>,
+    /// The notice under the line, as a review page's ([`ReviewPageView::notice`]).
+    #[uniffi(default = None)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notice: Option<String>,
     pub changes_label: String,
     pub changes: Vec<FactValueView>,
     /// The whole file's hunks against the file the approval in force covered, lines on
@@ -1540,6 +1591,8 @@ pub enum WaitingIcon {
     Request,
     /// Something that went wrong and that only the person can put right: the updater's failure.
     Warning,
+    /// Lines of the settings file that aren't applied.
+    Settings,
 }
 
 /// A row of the menu's Needs you: a page waiting in the decision window, with its title, its
@@ -2027,10 +2080,6 @@ pub struct MenuView {
     /// Schedules, with how many are active and how many paused, opening the Schedules window.
     pub schedules: MenuItemRowView,
     pub appearance: AppearanceSwitchView,
-    /// "The settings file has a problem", while the runtime reports one, opening the settings
-    /// file as Settings does, so the person can read the line the problem names.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub settings_problem: Option<MenuItemRowView>,
     /// Settings, with its shortcut, opening the settings file.
     pub open_settings: MenuItemRowView,
     pub quit: MenuItemRowView,
@@ -2846,6 +2895,32 @@ pub struct FixHandoff {
     pub problem: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub terminal: Option<TerminalApp>,
+}
+
+/// What Fix with on the settings file's problems hands to the platform for one press
+/// (`spec/policy/fix-handoff.md`, the settings file's problems): the target, the settings file's
+/// folder and path, each problem's member, line, reason and sentence, and the terminal the
+/// settings file names, none for the default. Nothing of the file's contents.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct SettingsFixHandoff {
+    pub target: FixTarget,
+    pub folder: String,
+    pub file: String,
+    pub lines: Vec<SettingsFixLine>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal: Option<TerminalApp>,
+}
+
+/// One problem as the settings hand-off names it: the member's dotted name, none for the whole
+/// file, its line, the reason's code as `runtime.status` reports it, and the page's sentence.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct SettingsFixLine {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub member: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<u64>,
+    pub reason: String,
+    pub sentence: String,
 }
 
 /// What a Fix with press started, as the platform reports it.

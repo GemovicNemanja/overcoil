@@ -1512,9 +1512,10 @@ pub struct FixFailedRuns {
 }
 
 /// One problem of the settings file: the member's dotted name, none for the whole file, and its
-/// line from 1, none when no line is at fault; for an unknown member the nearest catalogue key,
-/// and for a broken rule the other key of the rule. An earlier release's runtime leaves the last
-/// two out.
+/// line from 1, none when no line is at fault; for an unknown member the nearest catalogue key;
+/// and for a broken rule the other key of the rule, and for a connected client's capabilities
+/// that only the app can change the capability it can. An earlier release's runtime leaves the
+/// last two out.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SettingsProblem {

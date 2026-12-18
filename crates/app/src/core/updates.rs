@@ -1,6 +1,7 @@
 //! The updater as the app sees it (`spec/scheduling/auto-update.md`, decision 0046): what
-//! `update.status` reports, the Needs you row and page of its failure and its dismissal, setup's
-//! checkbox, and the moment the app starts the update of a staged release and quits. The updater
+//! `update.status` reports, the check the app's opening asks for, the Needs you row and page of
+//! its failure and its dismissal, setup's checkbox, and the moment the app starts the update of a
+//! staged release and quits. The updater
 //! is no command and no run, so nothing here reads the catalogue or a run.
 
 use overcoil_protocol::decisions::{SettingChange, UpdateFailure, UpdateOutcome};
@@ -157,6 +158,21 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
                 .push(Effect::InstallUpdate { staged_app });
         }
         Ok(())
+    }
+
+    /// The app's opening, at login too: asks the updater for the check it makes as the app opens
+    /// (`decision.check_for_update` with `opened`), which the runtime refuses while the setting
+    /// reads off, within the minimum gap of the last check and while an install's failure is
+    /// kept. The answer changes nothing the app shows: what a check finds reaches the app through
+    /// `update.status` on the timer's reads, and a staged release installs as any check's does
+    /// ([`ready_to_install`]). A refusal, or a runtime that doesn't serve it or doesn't answer,
+    /// leaves the check to the next opening and the daily one.
+    pub(crate) fn check_on_open(&mut self) {
+        if let Err(error) = self.channel.check_on_open() {
+            self.model.effects.push(Effect::Log {
+                line: format!("{} {error}", strings::UPDATE_OPEN_CHECK_FAILED),
+            });
+        }
     }
 
     /// Setup's checkbox: `auto_update` written off, or on, which waits for Touch ID on its page

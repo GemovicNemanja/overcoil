@@ -2201,15 +2201,21 @@
         }
       },
       "decision.check_for_update": {
-        "params": { "type": "object", "additionalProperties": false },
+        "params": {
+          "type": "object",
+          "properties": {
+            "opened": { "type": "boolean", "description": "True when the app sends it as it opens; left out, the person's check. A check the app's opening asks for keeps the minimum gap and leaves an install's failure for the person." }
+          },
+          "additionalProperties": false
+        },
         "result": {
           "type": "object",
           "required": ["started", "refused"],
           "properties": {
             "started": { "type": "boolean", "description": "Whether a check starts now." },
             "refused": {
-              "oneOf": [{ "type": "null" }, { "enum": ["auto_update_off", "not_installed", "draining", "checking"] }],
-              "description": "Why no check starts: auto_update reads off, the runtime runs from no installed copy, it drains, or a check is under way."
+              "oneOf": [{ "type": "null" }, { "enum": ["auto_update_off", "not_installed", "draining", "checking", "install_failure", "checked_recently"] }],
+              "description": "Why no check starts: auto_update reads off, the runtime runs from no installed copy, it drains, or a check is under way or asked for; for a check the app's opening asks for, also an install's failure is kept, or a check ended or started within the minimum gap."
             }
           },
           "additionalProperties": false

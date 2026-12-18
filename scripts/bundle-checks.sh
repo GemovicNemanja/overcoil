@@ -17,6 +17,11 @@
 # releases is refused. Last, the new bundle must satisfy the installed app's own designated
 # requirement, which is what the privacy database and the keychain hold it to.
 
+# The Applications folder for every user of the Mac: where an installation goes by default, as a
+# Homebrew cask and the app's own move put it, and the installed location beside
+# ~/Applications (spec/storage/layout.md, installing).
+SHARED_APPLICATIONS=/Applications
+
 # What an installation is made of: the app, the runtime helper, the command-line tool and the
 # bundled Bash, each signed by the team with the explicit requirement.
 executables() {
@@ -227,7 +232,7 @@ register_with_launch_services() {
   local app="$1" name status=0
   name="$(basename "$0" .sh)"
   case "$app" in
-    "$HOME/Applications/Overcoil.app" | /Applications/Overcoil.app) ;;
+    "$HOME/Applications/Overcoil.app" | "$SHARED_APPLICATIONS/Overcoil.app") ;;
     *)
       echo "$name: $app is not in ~/Applications or /Applications, so it was not registered with Launch Services" >&2
       return 1 ;;

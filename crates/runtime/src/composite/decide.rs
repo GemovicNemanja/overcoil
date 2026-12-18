@@ -546,7 +546,7 @@ fn child_examples(
     })
 }
 
-/// The rules a flow's approval adds (`spec/policy/decisions.md`, approving a flow, rules 1 to 5),
+/// The rules a flow's approval adds (`spec/policy/decisions.md`, approving a flow, rules 1 to 4),
 /// after `decision.admit`'s own: `at` is the decision's pointer.
 pub(crate) fn plan_flow(
     ctx: &Deciding<'_>,

@@ -308,6 +308,12 @@ impl System {
         Self::run(program, options, paths, bound).is_ok_and(|status| status.success())
     }
 
+    /// Whether a process whose command line matches the extended regular expression `pattern`
+    /// runs, through `pgrep -f`.
+    pub(crate) fn running(pattern: &str) -> bool {
+        Self::succeeds("/usr/bin/pgrep", &["-f", pattern], &[], STEP_WAIT)
+    }
+
     fn checked(
         program: &str,
         options: &[&str],

@@ -203,29 +203,74 @@ final class EngineWindowsTests: ShellTestCase {
         XCTAssertEqual(EngineMenuFootRow.shortcutColumn, 24)
     }
 
-    /// The settings file's problem is a row the arrow keys reach, just above Settings, and
-    /// pressing it sends the core's action; without a problem there is no such row.
-    func testTheSettingsProblemIsARowThatSendsTheCoresAction() throws {
+    /// The settings file's problems wait in Needs you on the warning tile with the settings glyph,
+    /// as the updater's failure does, and the foot rows keep no row of their own for them.
+    func testTheSettingsProblemsWaitInNeedsYouOnTheWarningTile() throws {
+        for palette in [EnginePalette.light, .dark] {
+            let look = EngineWaitingTile(icon: .settings, palette: palette).look
+            XCTAssertEqual(look.0, .settings)
+            XCTAssertEqual(look.1, palette.warnBg)
+            XCTAssertEqual(look.2, palette.warn)
+        }
         let item = MenuItemRowView(label: "Quit Overcoil", detail: nil, action: .refresh)
-        let problem = MenuItemRowView(label: "The settings file has a problem", detail: nil,
-                                      action: .window(act: .openSettingsFile))
-        func menu(_ problem: MenuItemRowView?) -> MenuView {
-            MenuView(
-                icon: MenuIconView(running: false, needsYou: false, label: "Overcoil"),
-                title: "Overcoil", wordmark: WordmarkView(strong: "Over", rest: "coil"),
-                chip: nil, strayCopy: nil,
-                needsYouLabel: nil, needsYou: [], runningLabel: nil, running: [], recentLabel: nil, recent: [],
-                commands: item, secrets: item, connections: item, schedules: item,
-                appearance: AppearanceSwitchView(label: "Appearance", options: []),
-                settingsProblem: problem, openSettings: item, quit: item
+        let row = WaitingPageView(
+            page: .settingsProblems, icon: .settings, title: "2 settings lines aren\u{2019}t applied",
+            words: "Only the app can allow runs without asking",
+            open: .openDecisions(page: .settingsProblems)
+        )
+        let menu = MenuView(
+            icon: MenuIconView(running: false, needsYou: true, label: "Overcoil"),
+            title: "Overcoil", wordmark: WordmarkView(strong: "Over", rest: "coil"),
+            chip: nil, strayCopy: nil,
+            needsYouLabel: "Needs you \u{b7} 1", needsYou: [row], runningLabel: nil, running: [], recentLabel: nil,
+            recent: [],
+            commands: item, secrets: item, connections: item, schedules: item,
+            appearance: AppearanceSwitchView(label: "Appearance", options: []),
+            openSettings: item, quit: item
+        )
+        let rows = EngineMenuScreen(menu: menu, store: try store()).rows
+        XCTAssertEqual(rows.map(\.key),
+                       ["needs-0", "commands", "secrets", "connections", "schedules", "settings", "quit"])
+        XCTAssertEqual(rows.first?.action, .openDecisions(page: .settingsProblems))
+    }
+
+    /// The settings file's problems page draws at the canvas's width with every row, however long
+    /// the member's name, and no taller than the window's bound with thirty of them.
+    func testTheSettingsProblemsPageKeepsItsWidth() throws {
+        let store = try store()
+        func window(rows: Int) -> DecisionWindowView {
+            let problems = SettingsProblemsPageView(
+                line: "Overcoil skips these lines and keeps what\u{2019}s in force until they change.",
+                rows: (0..<rows).map { index in
+                    SettingsProblemRowView(
+                        member: "clients.\(String(repeating: "long-client-name-", count: 6))\(index).capabilities",
+                        line: "Line \(700 + index)",
+                        reason: "Only the app can let Codex run commands without asking. Allow it in Connections, or take runs.without_approval out of this line."
+                    )
+                },
+                note: "Your agent gets these lines and why each was skipped. It can correct the file; anything that widens what Overcoil allows still waits for your Touch ID.",
+                openFile: button("Open file"),
+                fixWith: FixWithButtonTests.fix(terminals: [], apps: [])
+            )
+            let page = DecisionPageView(
+                key: .settingsProblems, announcement: "2 settings lines aren\u{2019}t applied",
+                asked: [.words(text: "~/Overcoil/overcoil.yaml \u{b7} read today at 17:41", tone: nil)],
+                title: "2 settings lines aren\u{2019}t applied", body: .settingsProblems(problems: problems),
+                footer: "",
+                dismiss: DecisionButton(label: "Done", action: .dismissDecision, touchId: false, touchIdLabel: nil, enabled: true),
+                decide: nil, refusal: nil, refused: nil, stage: .deciding, waiting: nil, note: nil
+            )
+            return DecisionWindowView(
+                title: "Needs you", position: nil, previousLabel: "Previous", previous: nil, nextLabel: "Next",
+                next: nil, page: page, close: .closeDecisions
             )
         }
-        let store = try store()
-        let rows = EngineMenuScreen(menu: menu(problem), store: store).rows
-        XCTAssertEqual(rows.map(\.key),
-                       ["commands", "secrets", "connections", "schedules", "settings-problem", "settings", "quit"])
-        XCTAssertEqual(rows.first(where: { $0.key == "settings-problem" })?.action, .window(act: .openSettingsFile))
-        XCTAssertFalse(EngineMenuScreen(menu: menu(nil), store: store).rows.map(\.key).contains("settings-problem"))
+        for count in [1, 30] {
+            let size = drawn(DecisionWindowScreen(window: window(rows: count), store: store))
+            XCTAssertEqual(size.width, EngineMetrics.windowWidth, "\(count) rows")
+            XCTAssertLessThanOrEqual(size.height, EngineMetrics.windowMaxHeight, "\(count) rows")
+        }
+        XCTAssertEqual(OffscreenRendererCount.windows(), 0)
     }
 
     func testTheAddRowsHintTakesTheInkOfItsTone() {

@@ -188,7 +188,7 @@
       "additionalProperties": false
     },
     "settings_problem": {
-      "description": "One problem of the settings file (spec/storage/settings-file.md, validation and a broken file). member is the dotted name as the file writes it, a scope entry's prefix included, such as clients.claude-code.runs.at_the_same_time, and null for a problem of the whole file; line counts from 1, and is null when no line is at fault. nearest is, for unknown_member, the catalogue name nearest the member that may stand where it was written, and null otherwise or when none is near; other is, for breaks_rule, the key whose value in force the line must agree with, and null otherwise.",
+      "description": "One problem of the settings file (spec/storage/settings-file.md, validation and a broken file). member is the dotted name as the file writes it, a scope entry's prefix included, such as clients.claude-code.runs.at_the_same_time, and null for a problem of the whole file; line counts from 1, and is null when no line is at fault. nearest is, for unknown_member, the catalogue name nearest the member that may stand where it was written, and null otherwise or when none is near; other is, for breaks_rule, the key whose value in force the line must agree with; for needs_the_app on a connected client's capabilities, the first capability the line adds that only the app grants, or else the first it removes that only the app withdraws; and null otherwise.",
       "type": "object",
       "required": ["member", "line", "reason", "nearest", "other"],
       "properties": {

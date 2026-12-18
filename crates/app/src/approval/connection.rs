@@ -1012,6 +1012,13 @@ impl ApprovalChannel for SharedConnection {
             .map_err(channel_error)
     }
 
+    fn check_on_open(
+        &mut self,
+    ) -> Result<overcoil_protocol::decisions::DecisionCheckForUpdateResult, ChannelError> {
+        self.with(|connection| connection.exchange(|client| client.check_for_update(true)))
+            .map_err(channel_error)
+    }
+
     fn pending_settings(&mut self) -> Result<Vec<SettingsPage>, ChannelError> {
         self.with(|connection| connection.exchange(|client| client.pending_settings()))
             .map(|result| result.pages)
