@@ -30,16 +30,19 @@ public struct SchedulesWindowScreen: View {
                         .fixedSize(horizontal: false, vertical: true)
                     if let note = window.note {
                         EngineQuietNote(text: note, glyph: Self.noteGlyph(window.noteGlyph), palette: palette)
+                            .engineTransition(.reveal)
                     }
                     if let empty = window.empty {
                         Text(empty).engineType(13, color: palette.muted)
                     } else {
                         EngineBox(palette: palette) {
                             VStack(spacing: 0) {
-                                ForEach(Array(window.rows.enumerated()), id: \.offset) { index, schedule in
-                                    row(schedule, last: index == window.rows.count - 1)
+                                ForEach(window.rows, id: \.scheduleId) { schedule in
+                                    row(schedule, last: schedule.scheduleId == window.rows.last?.scheduleId)
+                                        .engineTransition(.list)
                                 }
                             }
+                            .engineAnimates(.list, value: window.rows.map(\.scheduleId))
                             .padding(LineBox.border)
                         }
                     }
@@ -128,6 +131,7 @@ public struct SchedulesWindowScreen: View {
             if let editor = row.editor {
                 ScheduleEditPanel(view: editor, palette: palette, send: send)
                     .ruled(.bottom, last ? nil : palette.edge)
+                    .engineTransition(.reveal)
             }
         }
         .accessibilityElement(children: .contain)
@@ -154,6 +158,8 @@ struct ScheduleEditPanel: View {
     let palette: EnginePalette
     let send: (Action) -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     static let chip: CGFloat = 28
     static let timeWidth: CGFloat = 64
     static let fieldHeight: CGFloat = EngineMetrics.cardButtonHeight
@@ -179,6 +185,7 @@ struct ScheduleEditPanel: View {
                             .fixedSize()
                     }
                 }
+                .engineTransition(.reveal)
             }
             HStack(spacing: 8) {
                 Text(view.hint)
@@ -196,11 +203,24 @@ struct ScheduleEditPanel: View {
                     .fixedSize()
             }
         }
+        // Another kind's controls fade in where the last kind's were, and a refusal opens in place.
+        .engineAnimates(.reveal, value: Self.shape(view))
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(palette.inset)
         .accessibilityElement(children: .contain)
+    }
+
+    /// What changes the panel's shape: its kind, how many times it holds and whether it refuses.
+    struct Shape: Equatable {
+        let kind: String
+        let times: Int
+        let refuses: Bool
+    }
+
+    static func shape(_ view: ScheduleEditView) -> Shape {
+        Shape(kind: String(describing: view.kind), times: view.times.count, refuses: view.refusal != nil)
     }
 
     /// The controls the core's kind takes, after the select.
@@ -246,23 +266,33 @@ struct ScheduleEditPanel: View {
     }
 
     /// A day chip: 28 square at radius 6, the action fill and its ink when chosen, the surface
-    /// inside the control edge otherwise.
+    /// inside the control edge otherwise. The chosen look grows from the chip's middle over the
+    /// other on `state`, and shrinks back into it, so the letter stays sharp on whichever fill is
+    /// under it; a crossfade of the fill and the ink passed through grey on grey. Under Reduce
+    /// Motion the chosen look fades instead.
     func dayChip(_ day: ScheduleDayView) -> some View {
-        Button { send(day.action) } label: {
-            Text(day.letter)
-                .engineType(12, .medium, color: day.selected ? palette.actionText : palette.body)
-                .frame(width: Self.chip, height: Self.chip)
-                .background(
-                    RoundedRectangle(cornerRadius: EngineMetrics.radiusMedium)
-                        .fill(day.selected ? palette.action : palette.surface)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: EngineMetrics.radiusMedium)
-                        .strokeBorder(day.selected ? Color.clear : palette.controlEdge, lineWidth: 1)
-                )
-                .contentShape(RoundedRectangle(cornerRadius: EngineMetrics.radiusMedium))
+        let shape = RoundedRectangle(cornerRadius: EngineMetrics.radiusMedium)
+        return Button { send(day.action) } label: {
+            ZStack {
+                Text(day.letter)
+                    .engineType(12, .medium, color: palette.body)
+                    .frame(width: Self.chip, height: Self.chip)
+                    .background(shape.fill(palette.surface))
+                    // The edge goes with the chosen look, so none shows round its corners.
+                    .overlay(shape.strokeBorder(palette.controlEdge.opacity(day.selected ? 0 : 1), lineWidth: 1))
+                Text(day.letter)
+                    .engineType(12, .medium, color: palette.actionText)
+                    .frame(width: Self.chip, height: Self.chip)
+                    .background(shape.fill(palette.action))
+                    .mask(shape.scaleEffect(day.selected || reduceMotion ? 1 : 0.001))
+                    .opacity(day.selected || !reduceMotion ? 1 : 0)
+            }
+            .contentShape(shape)
+            .engineAnimates(.state, value: day.selected)
         }
-        .buttonStyle(.wholeLabel)
+        // Pressed, it dims to `press` and eases back as the core's answer moves its look on
+        // `state`; the plain style's deep dim snapped back first, a flash before the change.
+        .buttonStyle(EngineIconPressStyle())
         .accessibilityLabel(day.name)
         .accessibilityAddTraits(day.selected ? .isSelected : [])
     }

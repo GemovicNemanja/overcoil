@@ -147,6 +147,44 @@ Fix with's menu and the small questions stay solid.
   backdrop, as the canvas's stage does, blurred by 40 and saturated 1.5 times under the tint in
   place of the system's material.
 
+## Motion
+
+Motion says what changed and where it went, and never makes the person wait: a control stays
+usable while it moves, and a change that interrupts a motion carries it on from where it is at
+the speed it has. Every motion is one of five tokens. A spring is given as its perceptual
+duration and bounce; every spring has no bounce but the selection's front edge.
+
+| Token | Motion | With Reduce Motion | For |
+|---|---|---|---|
+| `select` | Two edges: the one in the direction of travel on a spring of 0.26 s, bounce 0.12; the other on 0.36 s, bounce 0 | No travel: the thumb fades out where it was and in where it lands, 0.15 s ease in and out | The Appearance switch's thumb |
+| `state` | A spring of 0.24 s | 0.15 s ease in and out, a switch's knob fading where it is instead of sliding | A switch's knob, a check, a chip, a step's mark, a day chip, the stepper and a progress bar, a label's ink and weight, a footer's sentence, and counts, whose changed digits roll |
+| `reveal` | In on a spring of 0.3 s, fading in as it moves 4 into place from the side it comes from; out on 0.2 s, fading | Fading only: in 0.15 s ease out, out 0.1 s ease in | A question asked in place, the schedule editor and its kind's controls, the opened output and code, the runtime's chip, a window's next page, which fades in where the last one was |
+| `list` | A spring of 0.35 s: a row fades in as it moves 6 down into place, a row leaving fades, and the rows around them close the gap on the same spring | Fading only, 0.15 s ease in and out, the rows around closing the gap on the same curve | Rows of Needs you, Running, Recent, the menu's sections and the Commands, Secrets, Schedules and Connections windows |
+| `press` | In at once to 85% opacity; back in 0.12 s ease out | The same | Every pill, icon button and day chip; a row that is a button keeps the system's press |
+
+- **The Appearance switch** has one thumb under its options, never one per option. Its two
+  edges each follow a spring of their own, so the thumb stretches toward the option it moves to,
+  by about a quarter of the distance (11 for one option), and settles within 0.45 s as its back
+  edge catches up. Each option keeps the width of its label at 12 medium, so the labels stay
+  still under it, and the chosen ink and weight crossfade on `state`. It moves once the app says
+  which option is chosen, and is placed without motion when the menu first lays out. It keeps
+  its [glass](#glass) and its solid look while it moves.
+- **A window's frame** grows to the height that fits its content on the system's own animated
+  resize, its top edge still, when what the app's next state shows in an open window, such as the
+  schedule editor, a note or the output's box, adds a point or more. It takes its height at once
+  when it opens, while the person resizes it, under Reduce Motion and when it shrinks. What
+  arrives or leaves inside it moves on its own token: a view that adds height takes its room at
+  once and fades into it, the window growing to show it, and one that leaves gives its room back
+  at once.
+- **A day chip** chosen takes the action fill and its ink from its middle out, growing to its
+  edge on `state`, and gives them back the same way; the letter is sharp on whichever fill is
+  under it, never grey on grey. Under Reduce Motion the chosen look fades.
+- **The running loader** turns once a second, linear, in the menu's Running and a run's chip;
+  under Reduce Motion it is still.
+- **Never animated:** keyboard focus moving between the menu's rows, hover, the elapsed time,
+  output lines as they stream, the palette when the appearance changes, windows opening and
+  closing, a window's frame shrinking, and the menu panel opening, which are the system's.
+
 ## Color roles
 
 ### The Graphite tokens
@@ -663,7 +701,8 @@ The icon and the menu ([core-screens.md](core-screens.md#the-menu)).
   across and 2 down, the chosen one on `glass-control-thumb` at 12 medium in `ink`, the others with
   no fill in `body`; where the glass is solid, an `inset` track inside an `edge` border at radius
   6, 2 in, its options at 12, 8 across and 2 down at radius 4, the chosen one at 12 medium in `ink`
-  on `surface` inside an `edge` border, the others in `muted`),
+  on `surface` inside an `edge` border, the others in `muted`; its thumb moves as
+  [Motion](#motion) says),
   Settings led by settings with "⌘,", and Quit Overcoil led by log-out with "⌘Q", the two shortcuts at 12 in
   `muted` aligned to the right of a column 24 wide.
 

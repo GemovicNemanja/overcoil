@@ -3071,6 +3071,7 @@ fn offer_row(model: &Model, tool: Tool, stage: &ApprovalStage) -> Option<Connect
         }
     });
     Some(ConnectionRowView {
+        key: format!("tool:{}", tool.principal_name()),
         principal_id: None,
         name: card.name,
         pill: card.status,
@@ -3088,6 +3089,7 @@ fn offer_row(model: &Model, tool: Tool, stage: &ApprovalStage) -> Option<Connect
 /// its button, and Disconnect.
 fn connected_row(model: &Model, client: &ClientEntry, stage: &ApprovalStage) -> ConnectionRowView {
     ConnectionRowView {
+        key: format!("client:{}", client.principal_id),
         principal_id: Some(client.principal_id.clone()),
         // The command-line tool's row is "Terminal", as the line saying who asked names it.
         name: labels::asker_label(&client.name),

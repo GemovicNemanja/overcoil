@@ -3,7 +3,7 @@
 **Status:** Proposed
 **Date:** 2026-12-15
 **Supersedes:** none
-**Superseded by:** none
+**Superseded by:** 0054 in part: that the helper's application delegate stops the runtime for every quit event, and that `willPowerOffNotification` is not used
 
 ## Context
 

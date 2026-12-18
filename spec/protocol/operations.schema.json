@@ -1662,7 +1662,7 @@
     "log_event": {
       "enum": [
         "runtime_started", "runtime_start_failed", "store_created", "store_migrated", "integrity_lockdown", "runtime_draining",
-        "runtime_stopping", "runtime_stopped", "session_failed", "peer_refused", "problem_recorded", "panic", "schedule_missed",
+        "runtime_stopping", "runtime_stopped", "runtime_quit_refused", "session_failed", "peer_refused", "problem_recorded", "panic", "schedule_missed",
         "schedule_unreadable", "scheduler_failed", "schedules_held", "power_state_stuck", "processes_left_running", "run_record_failed", "dispatch_failed",
         "store_read_failed", "housekeeping_failed", "problem_not_recorded", "catalogue_scan_failed", "watch_failed",
         "keychain_item_left", "keychain_restore_failed", "file_move_failed", "raycast_export_failed",

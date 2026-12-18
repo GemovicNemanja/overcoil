@@ -2,6 +2,18 @@
 
 The notes of each published version of Overcoil, newest first. Each version's section says what changed since the published version before it: what you can do now and what was fixed. Its GitHub release page shows the same notes.
 
+## 0.10.3 - 2026-12-18
+
+**Motion**
+
+- The app moves with spring animations: panels such as a schedule's editor, notes and Show code fade in as they open, rows ease into lists, the Appearance switch's thumb stretches as it slides, and buttons answer a press. A window grows on macOS's own resize when its content does. With Reduce Motion on, things fade in place instead of moving.
+
+**Fixes**
+
+- The background runtime keeps running when something asks Overcoil to quit while the app is closed, such as a script running `quit app "Overcoil"`. Before, it stopped, and runs and schedules waited until you opened the app again. It now stops only for a logout, restart or shut down.
+
+Install it with `brew install --cask gemovicnemanja/tap/overcoil`, or download Overcoil-0.10.3.zip from this release. It needs a Mac with Apple silicon and macOS 15 or later.
+
 ## 0.10.2 - 2026-12-18
 
 **Run without asking**

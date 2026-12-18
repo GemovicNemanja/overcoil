@@ -27,6 +27,7 @@ Each line is one entry: a JSON object of the shape `log_entry` in [operations.sc
 | `runtime_draining` | `info` | A person drained the runtime for an uninstall or update ([decisions.md](../policy/decisions.md#draining)) | null | none |
 | `runtime_stopping` | `info` | The runtime was asked to stop | null | none |
 | `runtime_stopped` | `info` | The runtime removed its endpoints and is about to release its lock | null | none |
+| `runtime_quit_refused` | `warning` | The runtime helper refused a quit Apple event that didn't end the session, so the runtime goes on serving ([transport.md](../protocol/transport.md#singleton-startup)) | null | none |
 | `session_failed` | `warning` | A connection closed because a frame broke the framing or wasn't a single JSON object ([transport.md](../protocol/transport.md)), or reading it failed. The message names the endpoint, `protocol` or `approval`, and for a failed read the operating system error's kind | `invalid_frame`, or null for a failed read | none |
 | `peer_refused` | `warning` | The approval endpoint refused a peer it couldn't verify ([transport.md](../protocol/transport.md)) | The rejection's kind: `identity_unavailable`, `user_differs`, `code_not_found`, `dynamic_check_failed`, `static_check_failed`, `peer_replaced` or `no_verifier` | none |
 | `problem_recorded` | `warning` | A problem was recorded in the problem log ([operations.md](../protocol/operations.md#problems)). The message names its kind | The problem's `code`, or its `reason` when it has no code | `problem_id` |

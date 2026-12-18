@@ -170,6 +170,9 @@ pub enum Event {
     Draining,
     Stopping,
     Stopped,
+    /// The helper refused a quit event that didn't end the session, so the runtime goes on
+    /// serving.
+    QuitRefused,
     /// A session that closed because a frame broke the framing (`os_error` none) or a read
     /// failed.
     SessionFailed {
@@ -698,6 +701,13 @@ pub fn entry(event: &Event, at_ms: i64) -> LogEntry {
             LogLevel::Info,
             LogEvent::RuntimeStopped,
             "The runtime stopped.".to_owned(),
+            None,
+        ),
+        Event::QuitRefused => (
+            LogLevel::Warning,
+            LogEvent::RuntimeQuitRefused,
+            "The runtime refused a quit that wasn\u{2019}t a logout, restart or shut down, so it goes on serving."
+                .to_owned(),
             None,
         ),
         Event::SessionFailed { endpoint, os_error } => {
@@ -1238,6 +1248,22 @@ mod tests {
         assert_eq!(first["ids"], serde_json::json!({}));
         assert_eq!(first["code"], serde_json::Value::Null);
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A quit the helper refused is a warning with no code and no IDs, in the runtime\u{2019}s
+    /// own words, which name neither who sent it nor why.
+    #[test]
+    fn a_refused_quit_is_a_warning_with_no_code() {
+        let written = entry(&Event::QuitRefused, 0);
+        assert_eq!(written.event, LogEvent::RuntimeQuitRefused);
+        assert_eq!(written.level, LogLevel::Warning);
+        assert_eq!(written.code, None);
+        assert_eq!(written.ids, LogIds::default());
+        assert!(
+            overcoil_fixtures::words::straight_apostrophe(&written.message).is_none(),
+            "{}",
+            written.message
+        );
     }
 
     #[test]

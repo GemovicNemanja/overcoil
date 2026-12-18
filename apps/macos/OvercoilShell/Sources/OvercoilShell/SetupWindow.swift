@@ -62,7 +62,7 @@ public struct SetupWindowScreen: View {
                     }
                 }
             }
-            .id(window.page)
+            .enginePage(window.page)
             if let footer = window.footer {
                 SetupNavFooter(nav: footer, palette: palette, store: store)
             } else if case .welcome(let welcome) = window.body {
@@ -97,12 +97,21 @@ struct SetupStepper: View {
     var body: some View {
         HStack(spacing: 6) {
             ForEach(Array(reached.enumerated()), id: \.offset) { _, filled in
+                // A step newly reached fills from its leading edge.
                 Capsule()
-                    .fill(filled ? palette.action : palette.raised)
+                    .fill(palette.raised)
+                    .overlay(alignment: .leading) {
+                        GeometryReader { proxy in
+                            Capsule()
+                                .fill(palette.action)
+                                .frame(width: filled ? proxy.size.width : 0)
+                        }
+                    }
                     .frame(height: 4)
                     .frame(maxWidth: .infinity)
             }
         }
+        .engineAnimates(.state, value: reached)
         .padding(.horizontal, EngineMetrics.setupAcross)
         .padding(.top, 24)
         .accessibilityHidden(true)
@@ -214,7 +223,7 @@ struct SetupSmallPillStyle: ButtonStyle {
                 .strokeBorder(palette.controlEdge, lineWidth: 1)
         )
         .contentShape(RoundedRectangle(cornerRadius: EngineMetrics.radiusMedium))
-        .opacity(configuration.isPressed ? 0.85 : 1)
+        .enginePressed(configuration.isPressed)
     }
 }
 
@@ -454,6 +463,7 @@ struct SetupCheckbox: View {
                     }
                 }
                 .frame(width: 16, height: 16)
+                .engineCrossfade(check.checked)
                 .padding(.top, 2)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(check.title).engineType(13, .medium, color: palette.ink)
@@ -489,6 +499,7 @@ struct SetupConnectStep: View {
             }
             if let folder = connect.raycastFolder {
                 RaycastFolderBox(folder: folder, palette: palette) { store.perform(effect: $0) }
+                    .engineTransition(.reveal)
             }
             ForEach(Array(connect.notes.enumerated()), id: \.offset) { _, note in
                 Text(note)
@@ -500,6 +511,7 @@ struct SetupConnectStep: View {
                 SetupAgentChoice(agent: agent, palette: palette, store: store)
             }
         }
+        .engineAnimates(.reveal, value: connect.raycastFolder != nil)
     }
 }
 
@@ -559,6 +571,14 @@ struct SetupToolCard: View {
 
     static let minHeight: CGFloat = 64
 
+    /// What the card's end shows: its button, its check that takes the choice back, the check
+    /// of a connected tool, or nothing.
+    static func end(_ card: SetupToolCardView) -> String {
+        if let button = card.button { return "button " + button.label }
+        if card.unchoose != nil { return "unchoose" }
+        return card.connected ? "connected" : "none"
+    }
+
     var body: some View {
         SetupCard(palette: palette) {
             HStack(spacing: 12) {
@@ -584,6 +604,7 @@ struct SetupToolCard: View {
                 Spacer(minLength: 0)
                 // A connected card that still offers something, as Stream Deck's does while the
                 // plugin isn't the bundle's, shows its button in the check's place.
+                Group {
                 if let button = card.button {
                     SetupSmallButton(button: button, compact: true, palette: palette, store: store)
                 } else if let unchoose = card.unchoose {
@@ -599,6 +620,9 @@ struct SetupToolCard: View {
                     EngineGlyphView(glyph: .check, size: 16, color: palette.ok)
                         .accessibilityHidden(true)
                 }
+                }
+                // Its check fades in as the tool is chosen or connected, in place of its button.
+                .engineCrossfade(Self.end(card))
             }
             .padding(.horizontal, 16 + LineBox.border)
             .padding(.vertical, 12 + LineBox.border)
@@ -631,6 +655,8 @@ struct SetupProgressBar: View {
                     .frame(width: proxy.size.width * CGFloat(min(percent, 100)) / 100)
             }
         }
+        // It eases toward its value with no bounce, so it never runs backward.
+        .engineAnimates(.state, value: percent)
         .frame(height: 4)
         .accessibilityHidden(true)
     }

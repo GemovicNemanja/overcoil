@@ -367,19 +367,28 @@ pub fn notifications() -> PlatformNotifications {
 }
 
 /// Serves the main thread for the rest of the process's life, so the notification center's
-/// delegate receives clicks, and calls `on_quit` there when the application is asked to quit, as
-/// loginwindow asks the helper at logout once the helper has held off sudden termination
+/// delegate receives clicks. When the application is asked to quit it calls `on_quit` there if
+/// the quit ends the session, as loginwindow's does at logout once the helper has held off sudden
+/// termination, and `on_refused` for any other quit, which it refuses
 /// (`overcoil_platform_macos::termination`). It never returns; the process ends by exiting from
 /// another thread.
-pub fn serve_main_thread(on_quit: Box<dyn Fn() + Send + Sync>) -> ! {
+pub fn serve_main_thread(
+    on_quit: Box<dyn Fn() + Send + Sync>,
+    on_refused: Box<dyn Fn() + Send + Sync>,
+) -> ! {
     #[cfg(target_os = "macos")]
     {
-        overcoil_platform_macos::notify::run_application(on_quit)
+        overcoil_platform_macos::notify::run_application(
+            overcoil_platform_macos::termination::QuitHandlers {
+                stop: on_quit,
+                refused: on_refused,
+            },
+        )
     }
     #[cfg(not(target_os = "macos"))]
     {
         // No application is asked to quit here; signals stop the runtime.
-        drop(on_quit);
+        drop((on_quit, on_refused));
         loop {
             std::thread::park();
         }

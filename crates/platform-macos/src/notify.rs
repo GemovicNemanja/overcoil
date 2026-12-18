@@ -479,20 +479,21 @@ fn wait<T>(rx: &mpsc::Receiver<T>, timeout: Duration) -> Result<T, NotifyError> 
 /// Serves the main queue for the rest of the process's life as an application with no Dock
 /// icon, no menu bar and no window, so the notification center's delegate receives clicks.
 /// The process holds off sudden termination first, so a logout sends it a quit event, which
-/// calls `on_terminate` on the main thread (`crate::termination`). Called on the main thread; it
-/// never returns, and the process ends by exiting.
+/// calls `on_quit.stop` on the main thread; any quit that doesn't end the session calls
+/// `on_quit.refused` and is cancelled (`crate::termination`). Called on the main thread; it never
+/// returns, and the process ends by exiting.
 #[expect(
     unsafe_code,
     reason = "NSApplication is reached through the Objective-C runtime by class name"
 )]
-pub fn run_application(on_terminate: Box<dyn Fn() + Send + Sync>) -> ! {
+pub fn run_application(on_quit: crate::termination::QuitHandlers) -> ! {
     if let Err(error) = crate::termination::hold_off_sudden_termination() {
         // Without the mark a logout kills the process, and the next start stops what its runs
         // left, as after any kill.
         eprintln!("overcoil-runtime: sudden termination is not held off: {error}");
     }
     if let Some(class) = AnyClass::get(c"NSApplication") {
-        let delegate = crate::termination::TerminationDelegate::new(on_terminate);
+        let delegate = crate::termination::TerminationDelegate::new(on_quit);
         // SAFETY: sharedApplication creates or returns the application object and takes no
         // arguments; setActivationPolicy: takes an NSInteger, setDelegate: an object that
         // answers the delegate methods it implements, and run takes none.
@@ -501,8 +502,11 @@ pub fn run_application(on_terminate: Box<dyn Fn() + Send + Sync>) -> ! {
             if !app.is_null() {
                 let _: Bool = msg_send![app, setActivationPolicy: ACTIVATION_POLICY_PROHIBITED];
                 let _: () = msg_send![app, setDelegate: &*delegate];
-                // The application holds its delegate weakly; this one lives as long as the
-                // process.
+                // NSWorkspace says when the session is powering off, in case loginwindow's quit
+                // event gives no reason.
+                delegate.observe_power_off();
+                // The application and the notification center hold the delegate weakly; this one
+                // lives as long as the process.
                 std::mem::forget(delegate);
                 let _: () = msg_send![app, run];
             }

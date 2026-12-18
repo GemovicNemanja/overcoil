@@ -1883,7 +1883,7 @@ pub(crate) mod samples {
             clients.push(windows::client(
                 "stream-deck",
                 ClientKind::StreamDeck,
-                "prn_01j8x3p0a2b4c6d8e0f2g4h6d1",
+                "prn_01j8x3p0a2b4c6d8e0f2g4h6d3",
             ));
             // The command-line tool, granted access to every run.
             let mut terminal =
@@ -1917,6 +1917,10 @@ pub(crate) mod samples {
             .clone()
             .expect("the Connections window opens");
         assert_eq!(window.rows.len(), 5);
+        // The shell keeps each row by its key, so no two rows share one.
+        let keys: std::collections::BTreeSet<&str> =
+            window.rows.iter().map(|row| row.key.as_str()).collect();
+        assert_eq!(keys.len(), window.rows.len());
         assert_eq!(window.rows[4].name, "Terminal");
         assert_eq!(window.rows[4].line, "Runs commands and reads its own runs");
         assert_eq!(window.rows[3].grants[0].button.label, "Install plugin");

@@ -44,10 +44,12 @@ public struct CommandsWindowScreen: View {
                         .fixedSize(horizontal: false, vertical: true)
                     if let note = window.note {
                         EngineQuietNote(text: note, glyph: .touchID, palette: palette)
+                            .engineTransition(.reveal)
                     }
                     list
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .engineAnimates(.reveal, value: window.note)
                 .padding(.horizontal, EngineMetrics.bodyAcross)
                 .padding(.vertical, EngineMetrics.bodyDown)
             }
@@ -70,13 +72,16 @@ public struct CommandsWindowScreen: View {
         EngineBox(palette: palette) {
             VStack(spacing: 0) {
                 header
-                ForEach(Array(window.folders.enumerated()), id: \.offset) { _, folder in
+                ForEach(window.folders, id: \.name) { folder in
                     folderHeader(folder)
+                        .engineTransition(.list)
                     if let removing = folder.removing {
                         EngineRemoveFolderQuestion(question: removing, palette: palette, send: send)
+                            .engineTransition(.reveal)
                     }
-                    ForEach(Array(folder.rows.enumerated()), id: \.offset) { _, row in
+                    ForEach(folder.rows, id: \.commandId) { row in
                         commandRow(row)
+                            .engineTransition(.list)
                     }
                 }
                 if let archived = window.archivedLabel {
@@ -88,13 +93,23 @@ public struct CommandsWindowScreen: View {
                         .background(palette.raised)
                         .ruled(.bottom, palette.edge)
                         .accessibilityAddTraits(.isHeader)
-                    ForEach(Array(window.archived.enumerated()), id: \.offset) { _, row in
+                    ForEach(window.archived, id: \.commandId) { row in
                         archivedRow(row)
+                            .engineTransition(.list)
                     }
                 }
             }
+            .engineAnimates(.list, value: Self.rows(window))
+            .engineAnimates(.reveal, value: window.folders.map { $0.removing != nil })
             .padding(LineBox.border)
         }
+    }
+
+    /// The list's rows by their keys, folders and archived included: a row that joins or leaves
+    /// animates on `list`.
+    static func rows(_ window: CommandsWindowView) -> [String] {
+        window.folders.flatMap { ["folder:" + $0.name] + $0.rows.map(\.commandId) }
+            + window.archived.map { "archived:" + $0.commandId }
     }
 
     /// The table's header, 36 high on the raised fill over its rule, 20 across, its columns 12
@@ -357,28 +372,45 @@ struct EngineButtonSwitch: View {
     }
 }
 
-/// How Graphite's switch looks, on or off: 32 by 18, its knob 2 in from its end.
+/// How Graphite's switch looks, on or off: 32 by 18, its knob 2 in from its end. It has one
+/// knob, which slides to its other end on `state` as the core turns it on or off while its track
+/// and its knob's fill and ring crossfade; under Reduce Motion the knob stays put at each end and
+/// the two crossfade.
 struct EngineSwitchLook: View {
     let on: Bool
     let palette: EnginePalette
 
+    static let size = CGSize(width: 32, height: 18)
+
     var body: some View {
-        ZStack(alignment: on ? .trailing : .leading) {
-            if on {
-                Capsule().fill(palette.action)
-                Circle().fill(palette.actionText)
-                    .frame(width: 14, height: 14)
-                    .padding(.horizontal, 2)
-            } else {
+        EngineMotionLookReader { look in
+            ZStack(alignment: .topLeading) {
                 Capsule().fill(palette.raised)
-                Capsule().strokeBorder(palette.edge, lineWidth: 1)
-                Circle().fill(Self.offKnob(palette).fill)
-                    .overlay(Circle().strokeBorder(Self.offKnob(palette).ring, lineWidth: 1))
-                    .frame(width: 12, height: 12)
-                    .padding(.horizontal, 2 + LineBox.border)
+                    .overlay(Capsule().strokeBorder(palette.edge, lineWidth: 1))
+                    .engineShown(!on)
+                Capsule().fill(palette.action)
+                    .engineShown(on)
+                if look.reduceMotion {
+                    knob(on: false).engineShown(!on)
+                    knob(on: true).engineShown(on)
+                } else {
+                    knob(on: on)
+                }
             }
+            .frame(width: Self.size.width, height: Self.size.height)
+            .engineAnimates(.state, value: on)
         }
-        .frame(width: 32, height: 18)
+    }
+
+    /// The knob at one end: on, 14 across in the action text, 2 in from the end; off, 12 across,
+    /// the surface inside the control edge's ring, 2 in from its start inside the track's edge.
+    func knob(on: Bool) -> some View {
+        let side: CGFloat = on ? 14 : 12
+        let center = on ? Self.size.width - 2 - side / 2 : 2 + LineBox.border + side / 2
+        return Circle().fill(on ? palette.actionText : Self.offKnob(palette).fill)
+            .overlay(Circle().strokeBorder(Self.offKnob(palette).ring.opacity(on ? 0 : 1), lineWidth: 1))
+            .frame(width: side, height: side)
+            .position(x: center, y: Self.size.height / 2)
     }
 
     /// The off knob, the same in both appearances: the surface inside the control edge's ring.

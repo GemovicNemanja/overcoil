@@ -434,13 +434,58 @@ enum EngineActionOrigin {
 /// new content is fitted where it arrives, but a change that is the window's own state, such as
 /// the result's opened output or the recovery page's disclosure, brings no snapshot, and the
 /// hosting view's constraints alone never grow a window whose body can scroll.
+///
+/// Its root view never changes: each snapshot's content reaches it through `show(_:)`, which
+/// publishes it to the root and lays it out at once, so the window is fitted to it as a new root
+/// view was. A new root view is a new update in which SwiftUI runs no insertion or removal
+/// transition, so a panel, a note or the output's box shown by an `if` popped in; published, the
+/// same content arrives on the views' own animations inside the window.
 final class EngineWindowHost: NSHostingView<AnyView> {
     /// Called after the content's size changed, during SwiftUI's update.
     var contentSizeChanged: (() -> Void)?
+    /// What the root view shows.
+    let content: EngineWindowContent
+
+    required init(rootView: AnyView) {
+        let content = EngineWindowContent(view: rootView)
+        self.content = content
+        super.init(rootView: AnyView(EngineWindowRoot(content: content)))
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Shows `view` in place of what the window showed, laid out at once, so the window fits it
+    /// where it arrives.
+    func show(_ view: AnyView) {
+        content.view = view
+        layoutSubtreeIfNeeded()
+    }
 
     override func invalidateIntrinsicContentSize() {
         super.invalidateIntrinsicContentSize()
         contentSizeChanged?()
+    }
+}
+
+/// The content a window's root view shows, replaced with each snapshot.
+@MainActor
+final class EngineWindowContent: ObservableObject {
+    @Published var view: AnyView
+
+    init(view: AnyView) {
+        self.view = view
+    }
+}
+
+/// A window's one root view, showing its content as it is published.
+struct EngineWindowRoot: View {
+    @ObservedObject var content: EngineWindowContent
+
+    var body: some View {
+        content.view
     }
 }
 
@@ -473,6 +518,8 @@ final class EngineWindowFollower: NSObject, EngineWindowsFollowing, NSWindowDele
         guard let self, let window = windows[key], let host = hosts[key] else { return }
         fit(window, host: host, isNew: false)
     }
+    /// The size each window is on its way to on an animated resize, until it gets there.
+    private var resizing: [String: CGSize] = [:]
     private weak var store: ShellStore?
     private var lastState: OvercoilCore.State?
     /// Each open window's close action as its view last gave it, which its close button sends
@@ -592,6 +639,7 @@ final class EngineWindowFollower: NSObject, EngineWindowsFollowing, NSWindowDele
         hosts[key] = nil
         closeActions[key] = nil
         let window = windows.removeValue(forKey: key)
+        resizing[key] = nil
         window?.delegate = nil
         return window
     }
@@ -600,7 +648,7 @@ final class EngineWindowFollower: NSObject, EngineWindowsFollowing, NSWindowDele
     /// yet ordered.
     private func show(_ surface: EngineSurface, content: AnyView, title: String, screen: NSScreen?) -> NSWindow {
         if let window = windows[surface.key], let host = hosts[surface.key] {
-            host.rootView = Self.hosted(content)
+            host.show(Self.hosted(content))
             window.title = title
             fit(window, host: host, isNew: false)
             return window
@@ -725,9 +773,35 @@ final class EngineWindowFollower: NSObject, EngineWindowsFollowing, NSWindowDele
             visible: visible,
             others: isNew ? openFrames(besides: window, on: visible) : []
         )
-        // An open window the person moved stays where they put it until its size changes.
-        guard isNew || frame.size != window.frame.size else { return }
-        window.setFrame(frame, display: true)
+        let key = window.identifier?.rawValue ?? ""
+        if resizing[key] == window.frame.size { resizing[key] = nil }
+        guard Self.resizes(isNew: isNew, current: window.frame.size, fitted: frame.size, resizingTo: resizing[key]) else { return }
+        let animate = Self.animatesResize(
+            isNew: isNew, onScreen: window.isVisible, liveResize: window.inLiveResize,
+            reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+            from: window.frame.size, to: frame.size
+        )
+        resizing[key] = animate ? frame.size : nil
+        window.setFrame(frame, display: true, animate: animate)
+        if window.frame.size == frame.size { resizing[key] = nil }
+        // A size the content took while the resize ran is fitted at the next turn.
+        if animate { refits.request(key) }
+    }
+
+    /// Whether a window of `current` size fitted to `fitted` takes a new frame: a new window
+    /// always; an open one the person moved stays where they put it until its size changes, and
+    /// one on its way to `fitted` on an animated resize already, as a fit its own frames bring
+    /// finds it, asks for nothing.
+    static func resizes(isNew: Bool, current: CGSize, fitted: CGSize, resizingTo: CGSize?) -> Bool {
+        isNew || (fitted != current && fitted != resizingTo)
+    }
+
+    /// Whether a window's frame takes its new size on the system's own animated resize: an open
+    /// window on the screen whose height changes by a point or more, and never one opening, one
+    /// the person is resizing or under Reduce Motion, which take their size at once.
+    static func animatesResize(isNew: Bool, onScreen: Bool, liveResize: Bool, reduceMotion: Bool,
+                               from: CGSize, to: CGSize) -> Bool {
+        !isNew && onScreen && !liveResize && !reduceMotion && abs(to.height - from.height) >= 1
     }
 
     /// The frames of Overcoil's other windows showing on the screen whose visible frame is

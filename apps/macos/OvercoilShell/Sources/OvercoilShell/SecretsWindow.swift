@@ -35,6 +35,7 @@ public struct SecretsWindowScreen: View {
                         .fixedSize(horizontal: false, vertical: true)
                     if let note = window.note {
                         EngineQuietNote(text: note, glyph: .key, palette: palette)
+                            .engineTransition(.reveal)
                     }
                     EngineBox(palette: palette) {
                         VStack(spacing: 0) {
@@ -43,10 +44,12 @@ public struct SecretsWindowScreen: View {
                                 store.secretField = addField
                                 send(window.addRow.save.action)
                             }
-                            ForEach(Array(window.rows.enumerated()), id: \.offset) { _, secret in
+                            ForEach(window.rows, id: \.name) { secret in
                                 row(secret)
                             }
                         }
+                        .engineAnimates(.list, value: window.rows.map(\.name))
+                        .engineAnimates(.reveal, value: window.replacing?.name)
                         .padding(LineBox.border)
                     }
                     if let empty = window.empty {
@@ -54,9 +57,12 @@ public struct SecretsWindowScreen: View {
                     }
                     if let deleting = window.deleting {
                         EngineWindowQuestion(question: deleting, palette: palette, send: send)
+                            .engineTransition(.reveal)
                     }
                 }
+                .engineAnimates(.reveal, value: window.deleting != nil)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .engineAnimates(.reveal, value: window.note)
                 .padding(.horizontal, EngineMetrics.bodyAcross)
                 .padding(.vertical, EngineMetrics.bodyDown)
             }
@@ -119,6 +125,7 @@ public struct SecretsWindowScreen: View {
         .frame(minHeight: 57 - LineBox.border)
         .ruled(.bottom, palette.edge)
         .accessibilityElement(children: .contain)
+        .engineTransition(.list)
         if let replacing = window.replacing, replacing.name == row.name {
             SecretReplaceField(view: replacing, value: field, palette: palette) {
                 // The value this field holds is the one its Save asks for.
@@ -128,6 +135,7 @@ public struct SecretsWindowScreen: View {
                 field.text = ""
                 send(replacing.cancel.action)
             }
+            .engineTransition(.reveal)
         }
     }
 }

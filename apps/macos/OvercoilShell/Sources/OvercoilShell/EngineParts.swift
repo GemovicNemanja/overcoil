@@ -130,6 +130,7 @@ struct EnginePager: View {
             Text(position)
                 .engineType(12, color: palette.muted)
                 .fixedSize()
+                .engineNumber(position)
             arrow(.chevronRight, label: nextLabel, action: next)
         }
     }
@@ -186,7 +187,7 @@ struct EnginePillStyle: ButtonStyle {
         .background(RoundedRectangle(cornerRadius: EngineMetrics.radiusMedium).fill(look.fill))
         .overlay(RoundedRectangle(cornerRadius: EngineMetrics.radiusMedium).strokeBorder(look.edge, lineWidth: 1))
         .contentShape(RoundedRectangle(cornerRadius: EngineMetrics.radiusMedium))
-        .opacity(configuration.isPressed ? 0.85 : 1)
+        .enginePressed(configuration.isPressed)
     }
 
     var look: (fill: Color, edge: Color, ink: Color) {
@@ -224,12 +225,16 @@ struct EngineFooter<Buttons: View>: View {
                     .foregroundStyle(noteColor ?? palette.muted)
                     .frame(maxWidth: noteWidth, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
+                    // Fades in and out; a new sentence takes its place at once, since greedy
+                    // text measured inside a crossfade's stack lays out taller.
+                    .engineTransition(.state)
             }
             Spacer(minLength: 0)
             HStack(spacing: 8) {
                 buttons()
             }
         }
+        .engineAnimates(.state, value: note)
         .padding(.horizontal, EngineMetrics.bodyAcross)
         .padding(.vertical, EngineMetrics.footerDown)
         .background(palette.surface)
@@ -266,11 +271,14 @@ struct EngineLeadingFooter: View {
                 Text(note)
                     .engineType(12, leading: EngineLeading.normal, color: noteColor ?? palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
+                    .engineCrossfade(note)
+                    .engineTransition(.state)
             }
             Spacer(minLength: 0)
             EngineWindowButton(button: done, kind: .primary, palette: palette, send: send)
                 .keyboardShortcut(.cancelAction)
         }
+        .engineAnimates(.state, value: note)
         .padding(.horizontal, EngineMetrics.bodyAcross)
         .padding(.vertical, EngineMetrics.footerDown)
         .background(palette.surface)
@@ -306,11 +314,17 @@ struct EngineBadge: View {
     let ink: Color
     let fill: Color
     var compact = false
+    /// Whether its glyph is the loader turning, as a run under way's chip draws it.
+    var spins = false
 
     var body: some View {
         HStack(spacing: 6) {
             if let glyph {
-                EngineGlyphView(glyph: glyph, size: 14, color: ink)
+                if spins {
+                    EngineGlyphView(glyph: glyph, size: 14, color: ink).engineSpinning()
+                } else {
+                    EngineGlyphView(glyph: glyph, size: 14, color: ink)
+                }
             }
             Text(text)
                 .engineType(11, .medium, color: ink)
@@ -583,18 +597,30 @@ struct EngineIconButton: View {
         } label: {
             EngineGlyphView(glyph: Self.glyph(view.icon), size: compact ? Self.compactGlyphSize : Self.glyphSize,
                             color: glyphColor())
+                // Pause turning to Resume, or Disable to Enable, crossfades in place.
+                .engineCrossfade(view.icon)
                 .frame(width: compact ? Self.compactSide : Self.side, height: compact ? Self.compactSide : Self.side)
                 .background(RoundedRectangle(cornerRadius: EngineMetrics.radiusMedium).fill(palette.surface))
                 .overlay(RoundedRectangle(cornerRadius: EngineMetrics.radiusMedium)
                     .strokeBorder(palette.controlEdge, lineWidth: LineBox.border))
                 .contentShape(RoundedRectangle(cornerRadius: EngineMetrics.radiusMedium))
         }
-        .buttonStyle(.wholeLabel)
+        .buttonStyle(EngineIconPressStyle())
         .disabled(!isOn)
         .opacity(isOn ? 1 : Self.offOpacity)
         .engineTooltip(view.help)
         .accessibilityLabel(view.label)
         .accessibilityHint(view.hint ?? "")
+    }
+}
+
+/// An icon button's press: the whole label takes the click, and it dims at once on press and
+/// eases back on release, as every button does (`EngineMotion`, press).
+struct EngineIconPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .contentShape(Rectangle())
+            .enginePressed(configuration.isPressed)
     }
 }
 
@@ -637,7 +663,7 @@ struct EngineSmallPillStyle: ButtonStyle {
         .background(RoundedRectangle(cornerRadius: radius).fill(look.fill))
         .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(look.edge, lineWidth: 1))
         .contentShape(RoundedRectangle(cornerRadius: radius))
-        .opacity(configuration.isPressed ? 0.85 : 1)
+        .enginePressed(configuration.isPressed)
     }
 
     var look: (fill: Color, edge: Color, ink: Color) {
@@ -680,19 +706,22 @@ struct EngineFooterLink: View {
 }
 
 /// A window's table: a panel with a rule under every row, the last one's beside the panel's own
-/// edge, as the Graphite tables draw them.
-struct EngineList<Row: View>: View {
-    let count: Int
+/// edge, as the Graphite tables draw them. Each row is keyed by the core's identity for it, so a
+/// row that joins or leaves moves alone, on `list`.
+struct EngineList<Item, Key: Hashable, Row: View>: View {
+    let items: [Item]
+    let key: KeyPath<Item, Key>
     let palette: EnginePalette
-    @ViewBuilder let row: (Int) -> Row
+    @ViewBuilder let row: (Item) -> Row
 
     var body: some View {
         EngineBox(palette: palette) {
             VStack(spacing: 0) {
-                ForEach(0..<count, id: \.self) { index in
-                    row(index)
+                ForEach(items, id: key) { item in
+                    row(item).engineTransition(.list)
                 }
             }
+            .engineAnimates(.list, value: items.map { $0[keyPath: key] })
             .padding(LineBox.border)
         }
     }

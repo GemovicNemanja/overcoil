@@ -35,14 +35,16 @@ public struct ConnectionsWindowScreen: View {
                         .fixedSize(horizontal: false, vertical: true)
                     if let note = window.note {
                         EngineQuietNote(text: note, glyph: .infoCircle, palette: palette)
+                            .engineTransition(.reveal)
                     }
                     if !window.rows.isEmpty {
-                        EngineList(count: window.rows.count, palette: palette) { index in
-                            row(window.rows[index])
+                        EngineList(items: window.rows, key: \.key, palette: palette) { connection in
+                            row(connection)
                         }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .engineAnimates(.reveal, value: window.note)
                 .padding(.horizontal, EngineMetrics.bodyAcross)
                 .padding(.vertical, EngineMetrics.bodyDown)
             }
@@ -67,6 +69,11 @@ public struct ConnectionsWindowScreen: View {
     /// that, beside its button at its top end (Disconnect as an icon button, or Connect with the
     /// Touch ID mark, or Install); then each line under it in a box of its own across the row's whole width, under
     /// the button too. A screen reader hears the words, then the lines, then the button.
+    /// What changes a row's shape: its grants, its detail and Raycast's folder.
+    static func shape(_ row: ConnectionRowView) -> [String] {
+        row.grants.map(\.label) + [row.detail ?? "", row.folder == nil ? "" : "folder"]
+    }
+
     func row(_ row: ConnectionRowView) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 16) {
@@ -90,6 +97,7 @@ public struct ConnectionsWindowScreen: View {
                         Text(detail)
                             .engineType(12, color: palette.muted)
                             .fixedSize(horizontal: false, vertical: true)
+                            .engineTransition(.reveal)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -109,13 +117,17 @@ public struct ConnectionsWindowScreen: View {
                 grantLine(grant)
                     .padding(.top, Self.grantGap)
                     .accessibilitySortPriority(2)
+                    .engineTransition(.reveal)
             }
             if let folder = row.folder {
                 RaycastFolderBox(folder: folder, palette: palette) { store.perform(effect: $0) }
                     .padding(.top, Self.grantGap)
                     .accessibilitySortPriority(2)
+                    .engineTransition(.reveal)
             }
         }
+        // A grant, a detail or Raycast's folder opens in place; the pill's words change on `state`.
+        .engineAnimates(.reveal, value: Self.shape(row))
         .padding(.horizontal, 20)
         .padding(.vertical, 16)
         .ruled(.bottom, palette.edge)

@@ -153,6 +153,7 @@ public struct RecoverySheet: View {
                         Text(recovery.storeLabel).engineType(12, .medium, color: palette.body)
                         Text(recovery.storeSummary).engineType(12, color: palette.muted)
                         EngineGlyphView(glyph: storeShown ? .chevronUp : .chevronDown, size: 14, color: palette.body)
+                            .engineCrossfade(storeShown)
                     }
                     .contentShape(Rectangle())
                 }
@@ -160,8 +161,10 @@ public struct RecoverySheet: View {
                 .accessibilityAddTraits(storeShown ? [.isButton, .isSelected] : .isButton)
                 if storeShown {
                     storeGroups
+                        .engineTransition(.reveal)
                 }
             }
+            .engineAnimates(.reveal, value: storeShown)
             .padding(.horizontal, EngineMetrics.factAcross)
             .padding(.vertical, EngineMetrics.factDown)
             .frame(maxWidth: .infinity, alignment: .leading)

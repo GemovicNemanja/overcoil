@@ -227,8 +227,10 @@ fn main() -> ExitCode {
     }
     // The notification center delivers a click to the main thread's run loop, so the runtime
     // serves from another thread and the process exits when it stops. A quit the application is
-    // asked for stops the runtime from there.
+    // asked for at logout, restart or shut down stops the runtime from there; any other quit is
+    // refused and logged.
     let log = config.log.clone();
+    let refusals = config.log.clone();
     let serving = request.clone();
     let spawned = std::thread::Builder::new()
         .name("runtime".to_owned())
@@ -238,5 +240,8 @@ fn main() -> ExitCode {
         log.record(&Event::StartFailed { code: None });
         return ExitCode::FAILURE;
     }
-    platform::serve_main_thread(Box::new(move || request.request()))
+    platform::serve_main_thread(
+        Box::new(move || request.request()),
+        Box::new(move || refusals.record(&Event::QuitRefused)),
+    )
 }

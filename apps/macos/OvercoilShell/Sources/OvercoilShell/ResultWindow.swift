@@ -37,9 +37,11 @@ public struct ResultWindowScreen: View {
             // The question Stop asks, across the window above the footer, while it asks.
             if let question = result.stopQuestion {
                 EngineStopRunQuestion(question: question, place: .window, palette: palette, send: send)
+                    .engineTransition(.reveal, from: .bottom)
             }
             footer
         }
+        .engineAnimates(.reveal, value: result.stopQuestion != nil)
         .engineCanvas(width: EngineMetrics.windowWidth)
         .background(palette.pane)
         .background {
@@ -81,7 +83,15 @@ public struct ResultWindowScreen: View {
                 ResultFixBox(fix: fix, palette: palette, store: store)
             }
         }
+        .engineAnimates(.reveal, value: Self.boxShown(result.output, open: outputOpen))
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Whether the output shows in its box rather than folded: the person opened it, or the core
+    /// never folded it. Either way the box arrives on `reveal`, as when a running result's output
+    /// grows past the fold.
+    static func boxShown(_ output: ResultOutputView?, open: Bool) -> Bool {
+        output.map { !$0.folded || open } ?? false
     }
 
     var head: some View {
@@ -138,8 +148,11 @@ public struct ResultWindowScreen: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.wholeLabel)
+            // The folded panel gives its place to the output at once, which fades in there.
+            .transition(EngineMotion.pageTransition)
         } else {
             ResultOutputBox(output: output, palette: palette, send: send)
+                .engineTransition(.reveal)
         }
     }
 
@@ -155,6 +168,7 @@ public struct ResultWindowScreen: View {
                 Text(refusal)
                     .engineType(12, leading: EngineLeading.standard, color: palette.attention)
                     .fixedSize(horizontal: false, vertical: true)
+                    .engineTransition(.state)
             }
             Spacer(minLength: 0)
             HStack(spacing: 8) {
@@ -198,6 +212,7 @@ public struct ResultWindowScreen: View {
                 }
             }
         }
+        .engineAnimates(.reveal, value: result.refusal)
         .padding(.horizontal, EngineMetrics.bodyAcross)
         .padding(.vertical, EngineMetrics.footerDown)
         .background(palette.quiet)
@@ -216,7 +231,16 @@ struct ResultOutcomeChip: View {
 
     var body: some View {
         let (fill, ink, glyph) = look
-        EngineBadge(text: word, glyph: glyph, ink: ink, fill: fill)
+        // A run that ends changes the chip in place: its fill, ink and mark crossfade.
+        EngineBadge(text: word, glyph: glyph, ink: ink, fill: fill, spins: running)
+            .engineCrossfade(Look(word: word, tone: tone, running: running))
+    }
+
+    /// What the chip shows, whose change crossfades it.
+    struct Look: Hashable {
+        let word: String
+        let tone: Tone
+        let running: Bool
     }
 
     var look: (Color, Color, EngineGlyph?) {
@@ -427,6 +451,8 @@ struct ResultOutputBox: View {
                                     line(entry)
                                 }
                             }
+                            // Streamed lines arrive as they are written, never animated.
+                            .engineStill()
                         }
                     }
                     if let whole = output.whole {

@@ -318,6 +318,64 @@ fn every_tool_is_listed_in_setups_order_connected_or_offering_connect() {
     assert_eq!(deck.line, strings::CONNECTIONS_WINDOW_STREAM_DECK_LINE);
 }
 
+/// Every row has a key of its own that a read again keeps, so a row that joins or leaves the
+/// list moves alone: a tool not connected by the tool, a connected client by its principal, and
+/// a tool once connected under its client's key in place of the tool's.
+#[test]
+fn every_row_keeps_a_key_of_its_own_across_reads() {
+    fn keys(app: &Core) -> Vec<String> {
+        rows(app).into_iter().map(|row| row.key).collect()
+    }
+    let support = Support::new();
+    let (world, mut app) = opened(&support);
+    stream_deck(&mut app, true, None);
+    let offered = keys(&app);
+    assert_eq!(
+        offered,
+        [
+            "tool:claude-code",
+            "tool:codex",
+            "tool:raycast",
+            "tool:stream-deck"
+        ]
+    );
+    app.dispatch(Action::Refresh).unwrap();
+    assert_eq!(keys(&app), offered, "a read again keeps every key");
+
+    {
+        let mut held = world.borrow_mut();
+        let clients = held.clients.as_mut().unwrap();
+        clients.push(crate::windows::helpers::client(
+            "codex",
+            ClientKind::Mcp,
+            crate::windows::helpers::CODEX,
+        ));
+        clients.push(crate::windows::helpers::client(
+            "cli",
+            ClientKind::Cli,
+            "prn_01j8x3p0a2b4c6d8e0f2g4h6d2",
+        ));
+    }
+    app.dispatch(Action::Refresh).unwrap();
+    let connected = keys(&app);
+    assert_eq!(
+        connected,
+        [
+            "tool:claude-code".to_owned(),
+            format!("client:{}", crate::windows::helpers::CODEX),
+            "tool:raycast".to_owned(),
+            "tool:stream-deck".to_owned(),
+            "client:prn_01j8x3p0a2b4c6d8e0f2g4h6d2".to_owned(),
+        ]
+    );
+    let mut unique = connected.clone();
+    unique.sort();
+    unique.dedup();
+    assert_eq!(unique.len(), connected.len(), "no two rows share a key");
+    app.dispatch(Action::Refresh).unwrap();
+    assert_eq!(keys(&app), connected, "a read again keeps every key");
+}
+
 /// An agent host's Connect is setup's one press: the shell configures the host, the app begins
 /// exactly its enrollment and approves it with Touch ID, granting the whole `mcp` set and every
 /// registered folder. The window has no switch, so even with setup's on the press grants no

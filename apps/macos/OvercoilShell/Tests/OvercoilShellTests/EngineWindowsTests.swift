@@ -55,11 +55,11 @@ final class EngineWindowsTests: ShellTestCase {
         XCTAssertEqual(drawn(SecretsWindowScreen(window: secrets, store: store)).width, EngineMetrics.windowWidth)
         let connections = ConnectionsWindowView(
             title: "Connections", subtitle: "Tools.", rows: [
-                ConnectionRowView(principalId: "prn", name: "Codex", pill: "Connected", pillTone: .success,
+                ConnectionRowView(key: "client:prn", principalId: "prn", name: "Codex", pill: "Connected", pillTone: .success,
                                   line: "Runs commands", detail: nil,
                                   grants: [GrantLineView(label: "Sees scheduled runs", button: button("Withdraw"))],
                                   button: nil, disconnect: iconButton(.disconnect, "Disconnect")),
-                ConnectionRowView(principalId: nil, name: "Raycast", pill: "Not connected", pillTone: .neutral,
+                ConnectionRowView(key: "tool:raycast", principalId: nil, name: "Raycast", pill: "Not connected", pillTone: .neutral,
                                   line: "Puts commands with a Raycast button in Raycast", detail: nil,
                                   grants: [], button: button("Connect", touchID: true)),
             ],
@@ -111,8 +111,8 @@ final class EngineWindowsTests: ShellTestCase {
         XCTAssertEqual(OffscreenRendererCount.windows(), 0)
     }
 
-    /// The edit panel's view model for `kind`, as the core gives it.
-    func editor(_ kind: ScheduleEditKind, refusal: String? = nil) -> ScheduleEditView {
+    /// The edit panel's view model for `kind`, as the core gives it, its first `chosen` days chosen.
+    func editor(_ kind: ScheduleEditKind, refusal: String? = nil, chosen: Int = 5) -> ScheduleEditView {
         let option = { (label: String, selected: Bool) in
             ScheduleEditOptionView(label: label, selected: selected, action: .refresh)
         }
@@ -122,7 +122,7 @@ final class EngineWindowsTests: ShellTestCase {
             kinds: [option("Weekly", kind == .weekly), option("Daily", kind == .daily),
                     option("Interval", kind == .interval), option("Once", kind == .once)],
             days: kind == .weekly ? letters.enumerated().map { index, letter in
-                ScheduleDayView(letter: letter, name: "Day \(index)", selected: index < 5, action: .refresh)
+                ScheduleDayView(letter: letter, name: "Day \(index)", selected: index < chosen, action: .refresh)
             } : [],
             atLabel: "at", times: kind == .interval ? [] : (kind == .daily ? ["07:00", "19:30"] : ["09:00"]),
             timeLabel: "Time", everyLabel: "every", every: "6", everyFieldLabel: "How many",
@@ -134,14 +134,14 @@ final class EngineWindowsTests: ShellTestCase {
         )
     }
 
-    func schedulesWindow(editing kind: ScheduleEditKind?, refusal: String? = nil) -> SchedulesWindowView {
+    func schedulesWindow(editing kind: ScheduleEditKind?, refusal: String? = nil, chosen: Int = 5) -> SchedulesWindowView {
         SchedulesWindowView(
             title: "Schedules", subtitle: "Every schedule.", note: "A note.", noteGlyph: .clock, rows: [
                 ScheduleRowView(scheduleId: "s1", title: "Fetch Slack feedback",
                                 line: [.words(text: "Weekdays at 9:00", tone: nil)],
                                 button: kind == nil ? iconButton(.pause, "Pause") : nil,
                                 edit: kind == nil ? iconButton(.edit, "Edit timing") : nil,
-                                editor: kind.map { editor($0, refusal: refusal) }),
+                                editor: kind.map { editor($0, refusal: refusal, chosen: chosen) }),
                 ScheduleRowView(scheduleId: "s2", title: "Clear developer caches",
                                 line: [.words(text: "Every 6 hours", tone: nil)],
                                 button: iconButton(.pause, "Pause"), edit: iconButton(.edit, "Edit timing")),
@@ -230,7 +230,7 @@ final class EngineWindowsTests: ShellTestCase {
         )
         let rows = EngineMenuScreen(menu: menu, store: try store()).rows
         XCTAssertEqual(rows.map(\.key),
-                       ["needs-0", "commands", "secrets", "connections", "schedules", "settings", "quit"])
+                       [EngineMenuScreen.needsKey(row), "commands", "secrets", "connections", "schedules", "settings", "quit"])
         XCTAssertEqual(rows.first?.action, .openDecisions(page: .settingsProblems))
     }
 
@@ -355,7 +355,7 @@ final class EngineWindowsTests: ShellTestCase {
         final class Widths { var seen: [CGFloat] = [] }
         let store = try store()
         let row = ConnectionRowView(
-            principalId: "prn", name: "Claude Code", pill: "Connected", pillTone: .success,
+            key: "client:prn", principalId: "prn", name: "Claude Code", pill: "Connected", pillTone: .success,
             line: "Runs commands and reads its own runs", detail: nil,
             grants: [
                 GrantLineView(label: "Sees scheduled runs", button: button("Withdraw")),

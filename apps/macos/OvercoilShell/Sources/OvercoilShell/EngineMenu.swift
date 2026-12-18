@@ -292,72 +292,6 @@ protocol EngineIconHolding: AnyObject {
 
 extension NSButton: EngineIconHolding {}
 
-/// What turns the flowing icon's frames: the display's refresh, or a stand-in in a test.
-@MainActor
-protocol EngineIconTicking: AnyObject {
-    var isRunning: Bool { get }
-    /// Calls `tick` about `rate` times a second until `stop()`, in place of any earlier `tick`,
-    /// with the time, in seconds on the media clock, at which what it puts will be on screen.
-    func start(rate: Double, _ tick: @escaping @MainActor (TimeInterval) -> Void)
-    func stop()
-}
-
-/// The flow's clock, which runs only while it turns frames: the display link of the screen the
-/// status item is on, asked for `rate` ticks a second and allowed up to the display's own rate,
-/// so each frame goes up on the first of the display's refreshes from `EngineIconImage.tickLead` of
-/// a frame before it is due, never between two;
-/// a tick that finds the frame it already put puts nothing. With no screen to follow, a timer on
-/// the main run loop, in every mode, stands in.
-@MainActor
-final class EngineIconDisplayLink: NSObject, EngineIconTicking {
-    private let screen: @MainActor () -> NSScreen?
-    private var link: CADisplayLink?
-    private var timer: Timer?
-    private var tick: (@MainActor (TimeInterval) -> Void)?
-
-    init(screen: @escaping @MainActor () -> NSScreen? = EngineIconDisplayLink.statusItemScreen) {
-        self.screen = screen
-    }
-
-    /// The screen the first status item's button is on, or the main screen.
-    static func statusItemScreen() -> NSScreen? {
-        EngineMenuPanel.statusItems().lazy.compactMap { $0.button?.window?.screen }.first ?? NSScreen.main
-    }
-
-    var isRunning: Bool { link != nil || timer != nil }
-
-    func start(rate: Double, _ tick: @escaping @MainActor (TimeInterval) -> Void) {
-        stop()
-        self.tick = tick
-        if let screen = screen() {
-            let link = screen.displayLink(target: self, selector: #selector(step(_:)))
-            let wanted = Float(rate)
-            let most = max(wanted, Float(screen.maximumFramesPerSecond))
-            link.preferredFrameRateRange = CAFrameRateRange(minimum: wanted, maximum: most, preferred: wanted)
-            link.add(to: .main, forMode: .common)
-            self.link = link
-        } else {
-            let timer = Timer(timeInterval: 1 / rate, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.tick?(CACurrentMediaTime()) }
-            }
-            RunLoop.main.add(timer, forMode: .common)
-            self.timer = timer
-        }
-    }
-
-    @objc private func step(_ link: CADisplayLink) {
-        tick?(link.targetTimestamp)
-    }
-
-    func stop() {
-        link?.invalidate()
-        link = nil
-        timer?.invalidate()
-        timer = nil
-        tick = nil
-    }
-}
-
 /// Holds the image the menu bar icon shows for the current snapshot's icon, which
 /// `EngineIconLabel` draws: the icon's still image, or while the coil flows the frame it is at.
 /// The store hands it every snapshot's icon and again on each turn of its timer, and it
@@ -377,7 +311,7 @@ final class EngineIconFollower: ObservableObject {
     /// The buttons whose words for a screen reader it keeps on the icon's: the app's status
     /// items' by default.
     private let holders: @MainActor () -> [EngineIconHolding]
-    private let ticker: EngineIconTicking
+    private let ticker: EngineTicking
     /// Whether the Mac asks for less motion, read each time the icon is followed or turned.
     private let reducesMotion: () -> Bool
     /// The icon last followed.
@@ -391,12 +325,12 @@ final class EngineIconFollower: ObservableObject {
 
     init(
         holders: @escaping @MainActor () -> [EngineIconHolding] = { EngineMenuPanel.statusItems().compactMap(\.button) },
-        ticker: EngineIconTicking? = nil,
+        ticker: EngineTicking? = nil,
         reducesMotion: @escaping () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
     ) {
         self.holders = holders
         // The display link is the main actor's, so it is made here rather than as a default argument.
-        self.ticker = ticker ?? EngineIconDisplayLink()
+        self.ticker = ticker ?? EngineDisplayLink()
         self.reducesMotion = reducesMotion
     }
 
@@ -555,7 +489,7 @@ public struct EngineMenuScreen: View {
     /// Every row's key and its action, in the order they are drawn.
     var rows: [(key: String, action: Action)] {
         var rows: [(key: String, action: Action)] = []
-        for (index, row) in menu.needsYou.enumerated() { rows.append(("needs-\(index)", row.open)) }
+        for row in menu.needsYou { rows.append((Self.needsKey(row), row.open)) }
         for row in menu.running { rows.append(("running-\(row.runId)", row.open)) }
         for row in menu.recent { rows.append(("recent-\(row.runId)", row.open)) }
         for (key, item) in itemRows { rows.append((key, item.action)) }
@@ -566,6 +500,22 @@ public struct EngineMenuScreen: View {
         [("commands", menu.commands), ("secrets", menu.secrets), ("connections", menu.connections),
          ("schedules", menu.schedules)]
             + [("settings", menu.openSettings), ("quit", menu.quit)]
+    }
+
+    /// A Needs you row's key, by the page it opens, so a row keeps it while others come and go.
+    static func needsKey(_ row: WaitingPageView) -> String {
+        "needs-\(String(describing: row.page))"
+    }
+
+    /// What the sections' rows are, by their keys: a row that joins or leaves animates on `list`.
+    struct Rows: Equatable {
+        let needsYou: [DecisionPage]
+        let running: [String]
+        let recent: [String]
+    }
+
+    var shownRows: Rows {
+        Rows(needsYou: menu.needsYou.map(\.page), running: menu.running.map(\.runId), recent: menu.recent.map(\.runId))
     }
 
     func move(by step: Int) -> KeyPress.Result {
@@ -592,6 +542,7 @@ public struct EngineMenuScreen: View {
                 Text(help)
                     .engineType(12, leading: EngineLeading.relaxed, color: palette.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .engineTransition(.reveal)
             }
             // A copy run from outside the installed locations, which leaves the background item
             // alone, says so under the chip in the same words' style.
@@ -604,6 +555,7 @@ public struct EngineMenuScreen: View {
         .padding(.horizontal, 16)
         .padding(.top, 14)
         .padding(.bottom, 12)
+        .engineAnimates(.reveal, value: menu.chip)
         .ruled(.bottom, palette.edge)
     }
 
@@ -616,10 +568,11 @@ public struct EngineMenuScreen: View {
         ScrollViewReader { scroller in
             EngineScrollingBody {
                 VStack(alignment: .leading, spacing: 0) {
-                    if !menu.needsYou.isEmpty { needsYou }
-                    if !menu.running.isEmpty { running }
-                    if !menu.recent.isEmpty { recent }
+                    if !menu.needsYou.isEmpty { needsYou.engineTransition(.list) }
+                    if !menu.running.isEmpty { running.engineTransition(.list) }
+                    if !menu.recent.isEmpty { recent.engineTransition(.list) }
                 }
+                .engineAnimates(.list, value: shownRows)
             }
             .onChange(of: focused) { _, key in
                 if let key { scroller.scrollTo(key) }
@@ -631,6 +584,7 @@ public struct EngineMenuScreen: View {
     func label(_ text: String) -> some View {
         Text(text)
             .engineType(11, .medium, color: palette.muted)
+            .engineNumber(text)
             .accessibilityAddTraits(.isHeader)
     }
 
@@ -647,8 +601,8 @@ public struct EngineMenuScreen: View {
             if let title = menu.needsYouLabel {
                 listLabel(title)
             }
-            ForEach(Array(menu.needsYou.enumerated()), id: \.offset) { index, row in
-                EngineMenuRow(key: "needs-\(index)", focused: $focused, palette: palette, action: { store.send(row.open) }) {
+            ForEach(menu.needsYou, id: \.page) { row in
+                EngineMenuRow(key: Self.needsKey(row), focused: $focused, palette: palette, action: { store.send(row.open) }) {
                     HStack(spacing: 12) {
                         EngineWaitingTile(icon: row.icon, palette: palette)
                         VStack(alignment: .leading, spacing: 0) {
@@ -662,6 +616,7 @@ public struct EngineMenuScreen: View {
                     }
                     .padding(8)
                 }
+                .engineTransition(.list)
             }
         }
         .padding(8)
@@ -680,6 +635,7 @@ public struct EngineMenuScreen: View {
                             HStack(alignment: .top, spacing: 10) {
                                 // Centred on the title's line box, as the canvas centres it.
                                 EngineGlyphView(glyph: .loader, size: 16, color: palette.muted)
+                                    .engineSpinning()
                                     .frame(height: 13 * EngineLeading.standard)
                                 VStack(alignment: .leading, spacing: 0) {
                                     Text(row.title).engineType(13, .medium, color: palette.body)
@@ -690,7 +646,7 @@ public struct EngineMenuScreen: View {
                             }
                             Spacer(minLength: 0)
                             if let elapsed = row.elapsed {
-                                Text(elapsed).engineType(12, color: palette.muted)
+                                Text(elapsed).engineType(12, color: palette.muted).engineStill()
                             }
                         }
                     }
@@ -698,11 +654,14 @@ public struct EngineMenuScreen: View {
                         EngineIconButton(view: stop, palette: palette, compact: true) { store.send($0) }
                     }
                 }
+                .engineTransition(.list)
                 if let question = row.stopQuestion {
                     EngineStopRunQuestion(question: question, place: .menu, palette: palette) { store.send($0) }
+                        .engineTransition(.reveal)
                 }
             }
         }
+        .engineAnimates(.reveal, value: menu.running.map { $0.stopQuestion != nil })
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .ruled(.top, rule(after: !menu.needsYou.isEmpty))
@@ -744,6 +703,7 @@ public struct EngineMenuScreen: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel([row.title, row.word, StatusLine.plain(row.line)].joined(separator: ", "))
                 }
+                .engineTransition(.list)
             }
         }
         .padding(8)
@@ -1089,8 +1049,10 @@ struct EngineMenuRow<Content: View>: View {
         .focused(focused, equals: key)
         .id(key)
         .background(
+            // Keyboard focus moves between rows at once, as a native menu's does.
             RoundedRectangle(cornerRadius: EngineMetrics.radiusMedium)
                 .fill(focused.wrappedValue == key ? palette.raised : Color.clear)
+                .engineStill()
         )
     }
 }
@@ -1119,6 +1081,7 @@ struct EngineMenuBrandRow: View {
             Spacer(minLength: 0)
             if let chip {
                 EngineRuntimeChip(word: chip.word, tone: chip.tone, palette: palette)
+                    .engineTransition(.state)
             }
         }
         .frame(minHeight: Self.minHeight)
@@ -1231,7 +1194,7 @@ struct EngineMenuFootRow: View {
             Text(label).engineType(13, color: palette.body)
             Spacer(minLength: 0)
             if let detail {
-                Text(detail).engineType(12, color: palette.muted).fixedSize()
+                Text(detail).engineType(12, color: palette.muted).fixedSize().engineNumber(detail)
             }
             if let shortcut {
                 Text(shortcut)
@@ -1250,17 +1213,50 @@ struct EngineMenuFootRow: View {
 /// its options 2 apart, the chosen option on a pill of its own. With Reduce transparency or
 /// Increase contrast it is solid: an inset track inside an edge at radius 6, 2 in, the chosen
 /// option on the surface inside an edge at radius 4.
+///
+/// The chosen option's pill is one thumb under the options, which travels to the option the core
+/// says is chosen with its two edges on two springs (`EngineEdgeSprings`), so it stretches toward
+/// where it goes and settles as its back edge catches up; under Reduce Motion it fades out where
+/// it was and in where it lands. Every option holds the width of its chosen face, so the labels
+/// stay still under it, and each label's ink and weight crossfade. The thumb moves only when the
+/// core's next snapshot names another option, never on the click itself.
 struct EngineAppearanceRow: View {
     let appearance: AppearanceSwitchView
     let palette: EnginePalette
     let store: ShellStore
+    /// The thumb's edges, which follow the chosen option's measured frame.
+    @StateObject private var springs: EngineEdgeSprings
+    /// Each option's frame in the track, by its place.
+    @SwiftUI.State private var frames: [Int: CGRect] = [:]
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(appearance: AppearanceSwitchView, palette: EnginePalette, store: ShellStore, springs: EngineEdgeSprings? = nil) {
+        self.appearance = appearance
+        self.palette = palette
+        self.store = store
+        _springs = StateObject(wrappedValue: springs ?? EngineEdgeSprings())
+    }
+
+    /// The coordinate space the options' frames are measured in.
+    static let trackSpace = "engine-appearance-track"
 
     /// Whether the switch is drawn in glass in this environment.
     var glass: Bool {
         EngineGlass.switchIsGlass(EngineGlassLook(reduceTransparency: reduceTransparency, increaseContrast: contrast == .increased))
+    }
+
+    /// The chosen option's place, as the core says it.
+    var chosen: Int? {
+        appearance.options.firstIndex(where: \.selected)
+    }
+
+    /// Whether the one thumb under the options draws the chosen pill: once it has been placed,
+    /// unless Reduce Motion fades each option's own.
+    var travels: Bool {
+        !reduceMotion && springs.edges != nil
     }
 
     var body: some View {
@@ -1276,15 +1272,34 @@ struct EngineAppearanceRow: View {
         .frame(height: 36)
     }
 
+    /// Where the thumb is to be: the options' frames and the chosen one.
+    struct Placement: Equatable {
+        let frames: [Int: CGRect]
+        let chosen: Int?
+    }
+
     @ViewBuilder var track: some View {
+        let travels = self.travels
         let options = HStack(spacing: 2) {
-            ForEach(Array(appearance.options.enumerated()), id: \.offset) { _, option in
+            ForEach(Array(appearance.options.enumerated()), id: \.offset) { index, option in
                 Button { store.send(option.action) } label: {
-                    self.option(option)
+                    self.option(option, ownThumb: !travels)
                 }
                 .buttonStyle(.wholeLabel)
+                .accessibilityLabel(option.label)
                 .accessibilityAddTraits(option.selected ? .isSelected : [])
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.trackSpace)) } action: { frames[index] = $0 }
             }
+        }
+        .background(alignment: .topLeading) {
+            if travels, let chosen, let frame = frames[chosen] {
+                EngineSelectionThumb(springs: springs, top: frame.minY, height: frame.height,
+                                     glass: glass, palette: palette, pill: EngineGlassTokens.of(scheme).controlThumb)
+            }
+        }
+        .coordinateSpace(.named(Self.trackSpace))
+        .onChange(of: Placement(frames: frames, chosen: chosen), initial: true) { _, placement in
+            follow(placement)
         }
         .padding(2 + LineBox.border)
         if glass {
@@ -1296,33 +1311,40 @@ struct EngineAppearanceRow: View {
         }
     }
 
-    /// One option, 2 down and 10 across in glass or 8 solid; the chosen one's edge adds its point
-    /// outside that, as the canvas's border does.
-    @ViewBuilder func option(_ option: AppearanceOptionView) -> some View {
+    /// Hands the chosen option's frame to the thumb's edges.
+    func follow(_ placement: Placement) {
+        guard let chosen = placement.chosen, let frame = placement.frames[chosen] else { return }
+        springs.follow(EngineEdgeSprings.Edges(leading: frame.minX, trailing: frame.maxX), chosen: chosen,
+                       reduceMotion: reduceMotion)
+    }
+
+    /// One option, 2 down and 10 across in glass or 8 solid, with the point the chosen pill's
+    /// edge takes outside that, as the canvas's border adds it: its label in the chosen face, at
+    /// 12 medium in the ink, over the other face, at 12 in the body ink in glass or the muted ink
+    /// solid, the one shown crossfading on `state`. The chosen face holds the option's width
+    /// whichever is chosen. With `ownThumb` the option draws the chosen pill itself, fading on
+    /// `select`, as it does under Reduce Motion and before the thumb is placed.
+    func option(_ option: AppearanceOptionView, ownThumb: Bool = true) -> some View {
         let selected = option.selected
-        if glass {
-            let text = Text(option.label)
-                .engineType(12, selected ? .medium : .regular, color: selected ? palette.ink : palette.body)
-                .padding(.horizontal, Self.glassAcross)
-                .padding(.vertical, 2)
-                .padding(selected ? LineBox.border : 0)
-                .contentShape(Capsule())
-            if selected {
-                text.engineGlassPill(EngineGlassTokens.of(scheme).controlThumb)
-            } else {
-                text
-            }
-        } else {
-            let shape = RoundedRectangle(cornerRadius: EngineMetrics.radiusSmall)
+        return ZStack {
             Text(option.label)
-                .engineType(12, selected ? .medium : .regular, color: selected ? palette.ink : palette.muted)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 2)
-                .padding(selected ? LineBox.border : 0)
-                .background(shape.fill(selected ? Self.chosen(palette).fill : Color.clear))
-                .overlay(shape.strokeBorder(selected ? Self.chosen(palette).edge : Color.clear, lineWidth: 1))
-                .contentShape(shape)
+                .engineType(12, .medium, color: palette.ink)
+                .engineShown(selected)
+            Text(option.label)
+                .engineType(12, .regular, color: glass ? palette.body : palette.muted)
+                .engineShown(!selected)
         }
+        .fixedSize()
+        .padding(.horizontal, glass ? Self.glassAcross : 8)
+        .padding(.vertical, 2)
+        .padding(LineBox.border)
+        .background {
+            if ownThumb {
+                EngineSelectionThumb.pill(glass: glass, palette: palette, pill: EngineGlassTokens.of(scheme).controlThumb)
+                    .engineShown(selected, .select)
+            }
+        }
+        .contentShape(glass ? AnyShape(Capsule()) : AnyShape(RoundedRectangle(cornerRadius: EngineMetrics.radiusSmall)))
     }
 
     /// An option's padding across in glass.
@@ -1332,5 +1354,39 @@ struct EngineAppearanceRow: View {
     /// surface inside the edge.
     static func chosen(_ palette: EnginePalette) -> (fill: Color, edge: Color) {
         (palette.surface, palette.edge)
+    }
+}
+
+/// The Appearance switch's one thumb: the chosen pill between its two edges as they are now, drawn
+/// at its true width each frame, so its corners, edge, highlight and shadow stay exact while it
+/// stretches.
+struct EngineSelectionThumb: View {
+    @ObservedObject var springs: EngineEdgeSprings
+    let top: CGFloat
+    let height: CGFloat
+    let glass: Bool
+    let palette: EnginePalette
+    let pill: EngineGlassPill
+
+    var body: some View {
+        if let edges = springs.edges {
+            Self.pill(glass: glass, palette: palette, pill: pill)
+                .frame(width: max(edges.width, 0), height: height)
+                .offset(x: edges.leading, y: top)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    /// The chosen pill filling its frame: glass on `glass-control-thumb`, or solid on the surface
+    /// inside the edge at radius 4.
+    @ViewBuilder static func pill(glass: Bool, palette: EnginePalette, pill: EngineGlassPill) -> some View {
+        if glass {
+            Color.clear.engineGlassPill(pill)
+        } else {
+            let shape = RoundedRectangle(cornerRadius: EngineMetrics.radiusSmall)
+            shape.fill(EngineAppearanceRow.chosen(palette).fill)
+                .overlay(shape.strokeBorder(EngineAppearanceRow.chosen(palette).edge, lineWidth: 1))
+        }
     }
 }

@@ -47,7 +47,7 @@ public struct DecisionWindowScreen: View {
         VStack(spacing: 0) {
             EngineWindowBar(title: window.title, pager: pager, palette: palette)
             DecisionPageScreen(page: window.page, palette: palette, store: store)
-                .id(window.page.key)
+                .enginePage(window.page.key)
         }
         .engineCanvas(width: Self.width(window))
         .background(palette.pane)
@@ -123,9 +123,11 @@ struct DecisionPageScreen: View {
             }
             if let refused = page.refused {
                 DecisionRefusalBox(refused: refused, palette: palette, send: send)
+                    .engineTransition(.reveal)
             }
             blocks
         }
+        .engineAnimates(.reveal, value: page.refused != nil)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -730,8 +732,10 @@ struct DecisionRunBlock: View {
         } content: {
             if block.shown {
                 DecisionCodeLines(lines: block.lines, palette: palette)
+                    .engineTransition(.reveal)
             }
         }
+        .engineAnimates(.reveal, value: block.shown)
     }
 }
 
@@ -1068,6 +1072,7 @@ struct DecisionSecretField: View {
                 .accessibilityLabel(page.fieldLabel)
                 Button { revealed.toggle() } label: {
                     EngineGlyphView(glyph: revealed ? .eyeOff : .eye, size: 16, color: palette.muted)
+                        .engineCrossfade(revealed)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.wholeLabel)
@@ -1119,6 +1124,7 @@ struct DecisionStepList: View {
         ForEach(Array(lines.enumerated()), id: \.offset) { _, step in
             HStack(spacing: 12) {
                 mark(step)
+                    .engineCrossfade(step.mark)
                 Text(step.title)
                     .engineType(13, stands(step) ? .medium : .regular, color: titleColor(step))
                     .fixedSize(horizontal: false, vertical: true)

@@ -46,8 +46,8 @@
 //!   settings file's `confirmations.drop_on_screen_lock`.
 //! - `termination`: the runtime helper marked as a process that must not be ended suddenly, so
 //!   loginwindow sends it a quit event at logout instead of `SIGKILL`, and the application
-//!   delegate that turns that event into the runtime's stop (`ARCHITECTURE.md` §5.6), with the
-//!   `notifications` feature, which only the runtime enables.
+//!   delegate that turns a quit that ends the session into the runtime's stop and refuses any
+//!   other (`ARCHITECTURE.md` §5.6), with the `notifications` feature, which only the runtime enables.
 //!
 //! - `handlers`: what Launch Services opens a content type or a link scheme with, and where an
 //!   application is installed, read for Fix with (`spec/policy/fix-handoff.md`), with the

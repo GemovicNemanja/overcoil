@@ -413,7 +413,7 @@ final class EngineSurfacesTests: ShellTestCase {
     /// Stands in for the flow's display link: it ticks only when a test fires it, at the time
     /// the test gives.
     @MainActor
-    final class ManualTicker: EngineIconTicking {
+    final class ManualTicker: EngineTicking {
         private var tick: (@MainActor (TimeInterval) -> Void)?
         private(set) var rate: Double?
         private(set) var starts = 0
@@ -682,7 +682,7 @@ final class EngineSurfacesTests: ShellTestCase {
     /// or with none, the timer that stands in for it.
     @MainActor
     func testTheFlowsClockRunsUntilStopped() {
-        for link in [EngineIconDisplayLink(), EngineIconDisplayLink(screen: { nil })] {
+        for link in [EngineDisplayLink(), EngineDisplayLink(screen: { nil })] {
             XCTAssertFalse(link.isRunning)
             link.start(rate: 30) { _ in }
             XCTAssertTrue(link.isRunning)

@@ -2689,6 +2689,10 @@ pub struct ConnectionsWindowView {
 /// as setup's card says it and that card's one action, Connect or Install.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
 pub struct ConnectionRowView {
+    /// What the row stands for while the window shows it, the same at every read: the connected
+    /// client's principal, or the tool not connected. A shell keys the row's place in its list by
+    /// it, so a row that joins or leaves moves alone.
+    pub key: String,
     /// The connected client's principal; none for a tool not connected.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub principal_id: Option<String>,

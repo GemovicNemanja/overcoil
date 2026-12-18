@@ -3267,6 +3267,7 @@ string_enum! {
         RuntimeDraining = "runtime_draining",
         RuntimeStopping = "runtime_stopping",
         RuntimeStopped = "runtime_stopped",
+        RuntimeQuitRefused = "runtime_quit_refused",
         SessionFailed = "session_failed",
         PeerRefused = "peer_refused",
         ProblemRecorded = "problem_recorded",

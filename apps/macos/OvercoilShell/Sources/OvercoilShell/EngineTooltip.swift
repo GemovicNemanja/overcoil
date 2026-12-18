@@ -139,14 +139,21 @@ struct EngineTooltipHost: ViewModifier {
 
     func body(content: Content) -> some View {
         content.overlayPreferenceValue(EngineTooltipKey.self) { request in
-            if let request {
-                GeometryReader { proxy in
-                    EngineTooltipLayout(anchor: proxy[request.anchor]) {
-                        EngineTooltipCard(text: request.text, palette: .of(scheme))
+            // The card fades in and out, a little faster out, and never moves: another control's
+            // help is a card of its own.
+            ZStack {
+                if let request {
+                    GeometryReader { proxy in
+                        EngineTooltipLayout(anchor: proxy[request.anchor]) {
+                            EngineTooltipCard(text: request.text, palette: .of(scheme))
+                        }
                     }
+                    .allowsHitTesting(false)
+                    .id(request.text)
+                    .transition(EngineMotion.tooltipTransition)
                 }
-                .allowsHitTesting(false)
             }
+            .animation(EngineMotion.tooltip(shown: request != nil), value: request?.text)
         }
     }
 }

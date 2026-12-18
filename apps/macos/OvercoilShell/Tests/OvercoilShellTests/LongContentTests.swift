@@ -181,11 +181,11 @@ final class LongContentTests: ShellTestCase {
         let connections = ConnectionsWindowView(
             title: "Connections", subtitle: "Tools.",
             rows: [
-                ConnectionRowView(principalId: "prn", name: Self.token(120), pill: "Connected", pillTone: .success,
+                ConnectionRowView(key: "client:prn", principalId: "prn", name: Self.token(120), pill: "Connected", pillTone: .success,
                                   line: Self.prose(200), detail: nil,
                                   grants: [GrantLineView(label: Self.prose(120), button: button("Withdraw"))],
                                   button: nil, disconnect: iconButton(.disconnect, "Disconnect")),
-                ConnectionRowView(principalId: nil, name: Self.token(120), pill: "Not connected", pillTone: .neutral,
+                ConnectionRowView(key: "tool:other", principalId: nil, name: Self.token(120), pill: "Not connected", pillTone: .neutral,
                                   line: Self.prose(200), detail: Self.prose(200),
                                   grants: [], button: button("Connect")),
             ],
@@ -511,7 +511,7 @@ final class LongContentTests: ShellTestCase {
         let connections = ConnectionsWindowView(
             title: "Connections", subtitle: "Tools.",
             rows: (0..<30).map { index in
-                ConnectionRowView(principalId: "prn\(index)", name: index % 4 == 0 ? Self.token(120) : "Agent \(index)",
+                ConnectionRowView(key: "client:prn\(index)", principalId: "prn\(index)", name: index % 4 == 0 ? Self.token(120) : "Agent \(index)",
                                   pill: "Connected", pillTone: .success, line: Self.prose(120), detail: nil,
                                   grants: [GrantLineView(label: "Sees scheduled runs", button: button("Withdraw"))],
                                   button: nil, disconnect: iconButton(.disconnect, "Disconnect"))
