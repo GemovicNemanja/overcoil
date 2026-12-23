@@ -3,7 +3,7 @@
 **Status:** Proposed
 **Date:** 2026-12-04
 **Supersedes:** 0025, in part: the copy a run without approval starts from
-**Superseded by:** —
+**Superseded by:** 0056 in part: that a `bash` run without approval starts from its command's bundle whatever signs the bundled Bash; 0065 in part: that the runtime signs nothing and a bundle's program keeps the bundled Bash's signature
 
 ## Context
 

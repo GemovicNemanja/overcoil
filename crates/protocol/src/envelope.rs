@@ -148,9 +148,9 @@ pub struct Span {
 }
 
 string_enum! {
-    /// A diagnostic's severity: the `format` area's error and warning, and the note only the
-    /// findings `check` adds use (`spec/environment/checks.md`). An error makes what it names
-    /// invalid; a warning or a note never does, and a note asks for no change.
+    /// A diagnostic's severity: the `format` area's error, warning and note, which the findings
+    /// `check` adds use too (`spec/environment/checks.md`). An error makes what it names invalid;
+    /// a warning or a note never does, and a note asks for no change.
     pub enum DiagnosticSeverity {
         Error = "error",
         Warning = "warning",
@@ -163,6 +163,7 @@ impl From<Severity> for DiagnosticSeverity {
         match severity {
             Severity::Error => Self::Error,
             Severity::Warning => Self::Warning,
+            Severity::Note => Self::Note,
         }
     }
 }

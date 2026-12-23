@@ -9,12 +9,12 @@
   "properties": {
     "code": {
       "type": "string",
-      "enum": ["file_too_large", "encoding_invalid", "frontmatter_invalid", "format_version_unsupported", "yaml_syntax", "yaml_unsupported", "yaml_duplicate_key", "yaml_ambiguous_scalar", "yaml_number_out_of_range", "field_missing", "field_unknown", "field_type", "value_range", "value_length", "item_count", "list_duplicate", "value_not_allowed", "value_format", "param_conflict", "param_default_invalid", "pattern_invalid", "limit_exceeded", "run_block_missing", "run_section_duplicate", "run_section_content", "run_fence_invalid", "run_runner_unsupported", "run_heading_ignored", "argv_json_invalid", "argv_shape_invalid", "argv_program_invalid", "argv_param_undeclared"]
+      "enum": ["file_too_large", "encoding_invalid", "frontmatter_invalid", "format_version_unsupported", "yaml_syntax", "yaml_unsupported", "yaml_duplicate_key", "yaml_ambiguous_scalar", "yaml_number_out_of_range", "field_missing", "field_unknown", "field_ignored", "field_type", "value_range", "value_length", "item_count", "list_duplicate", "value_not_allowed", "value_format", "param_conflict", "param_default_invalid", "pattern_invalid", "limit_exceeded", "run_block_missing", "run_section_duplicate", "run_section_content", "run_fence_invalid", "run_runner_unsupported", "run_heading_ignored", "argv_json_invalid", "argv_shape_invalid", "argv_program_invalid", "argv_param_undeclared"]
     },
     "severity": {
-      "description": "An error makes the file invalid; a warning never does.",
+      "description": "An error makes the file invalid; a warning never does, and a note asks for no change.",
       "type": "string",
-      "enum": ["error", "warning"]
+      "enum": ["error", "warning", "note"]
     },
     "span": {
       "description": "Half-open byte offsets into the original file bytes.",
@@ -56,9 +56,25 @@
     }
   },
   "else": {
-    "properties": {
-      "severity": {
-        "const": "error"
+    "if": {
+      "properties": {
+        "code": {
+          "const": "field_ignored"
+        }
+      }
+    },
+    "then": {
+      "properties": {
+        "severity": {
+          "const": "note"
+        }
+      }
+    },
+    "else": {
+      "properties": {
+        "severity": {
+          "const": "error"
+        }
       }
     }
   }

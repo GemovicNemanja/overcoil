@@ -1612,8 +1612,12 @@ pub enum ScheduleDecision {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         running_flows: Option<RunningFlows>,
     },
-    /// A paused schedule resumed, naming the generation it runs against.
-    Resume { generation: u64 },
+    /// A paused schedule resumed, naming the generation it runs against, or null, never left out,
+    /// for a command that runs without approval.
+    Resume {
+        #[serde(deserialize_with = "Option::deserialize")]
+        generation: Option<u64>,
+    },
 }
 
 impl ScheduleDecision {
@@ -2217,6 +2221,7 @@ mod tests {
             serde_json::json!({"kind": "resume", "generation": 1, "running_flows": "finish"}),
             serde_json::json!({"kind": "resume", "generation": 2, "allow_saved_inputs": true}),
             serde_json::json!({"kind": "grant", "generation": 1}),
+            serde_json::json!({"kind": "resume"}),
         ] {
             assert!(
                 serde_json::from_value::<ScheduleDecision>(refused.clone()).is_err(),
@@ -2229,8 +2234,20 @@ mod tests {
             "presence": null
         }))
         .unwrap();
-        assert_eq!(params.decision, ScheduleDecision::Resume { generation: 2 });
+        assert_eq!(
+            params.decision,
+            ScheduleDecision::Resume {
+                generation: Some(2)
+            }
+        );
         assert_eq!(params.decision.running_flows(), None);
+        assert_eq!(
+            serde_json::from_value::<ScheduleDecision>(
+                serde_json::json!({"kind": "resume", "generation": null})
+            )
+            .unwrap(),
+            ScheduleDecision::Resume { generation: None }
+        );
         // presence is required, even when null
         assert!(
             serde_json::from_value::<DecisionScheduleParams>(serde_json::json!({
@@ -2241,7 +2258,9 @@ mod tests {
         );
         let challenge = DecisionChallengeParams::schedule(ScheduleChoice {
             schedule_id: "sch_01j8x3k9m2p4q6r8s0t2v4w6y8".to_owned(),
-            decision: ScheduleDecision::Resume { generation: 1 },
+            decision: ScheduleDecision::Resume {
+                generation: Some(1),
+            },
         });
         assert_eq!(
             serde_json::to_value(challenge).unwrap(),
@@ -2631,6 +2650,15 @@ pub struct DecisionRegisterRootResult {
     pub decision_fingerprint: String,
 }
 
+/// Reads a member whose one value is true: leaving it out is how it says anything else.
+fn only_true<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    if bool::deserialize(deserializer)? {
+        Ok(true)
+    } else {
+        Err(serde::de::Error::custom("the member is true or absent"))
+    }
+}
+
 /// What first-run setup decides under one presence assertion (`spec/policy/decisions.md`,
 /// `decision.setup`): the first folder's registration under the root ID a `register_root`
 /// challenge drew, and the enrollments the app began for the tools the person chose, in the
@@ -2638,6 +2666,15 @@ pub struct DecisionRegisterRootResult {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SetupDecision {
+    /// True when the person turned off running low-risk commands without asking, which records
+    /// `approval.needed_when.access` as true ahead of the folder (`spec/policy/eligibility.md`,
+    /// the setting and setup); absent when it stayed on, and never false.
+    #[serde(
+        default,
+        deserialize_with = "only_true",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub ask_for_access: bool,
     pub root_id: RootId,
     pub register_root: RootDecision,
     pub enrollments: Vec<EnrollmentDecision>,
@@ -2995,6 +3032,12 @@ pub enum SettingChange {
     /// on over a recorded off waits for the person's Touch ID (`spec/storage/settings-file.md`).
     #[serde(rename = "auto_update")]
     AutoUpdate(bool),
+    /// Setup's "Run low-risk commands without asking" once a folder is registered, turned the
+    /// other way: true asks before low-risk work uses a saved secret, a profile or a protected
+    /// location. A safety value too: true applies on save, and false over a recorded true waits
+    /// for the person's Touch ID.
+    #[serde(rename = "approval.needed_when.access")]
+    AskForAccess(bool),
 }
 
 impl SettingChange {
@@ -3006,6 +3049,7 @@ impl SettingChange {
             Self::AgentOpenIn(_) => "agent.open_in",
             Self::AskEachTime(_) => "fix_failed_runs.ask_each_time",
             Self::AutoUpdate(_) => "auto_update",
+            Self::AskForAccess(_) => "approval.needed_when.access",
         }
     }
 
@@ -3015,8 +3059,13 @@ impl SettingChange {
             Self::Appearance(value) => value.as_str(),
             Self::AgentUse(value) => value.as_str(),
             Self::AgentOpenIn(value) => value.as_str(),
-            Self::AskEachTime(true) | Self::AutoUpdate(true) => "true",
-            Self::AskEachTime(false) | Self::AutoUpdate(false) => "false",
+            Self::AskEachTime(value) | Self::AutoUpdate(value) | Self::AskForAccess(value) => {
+                if value {
+                    "true"
+                } else {
+                    "false"
+                }
+            }
         }
     }
 }

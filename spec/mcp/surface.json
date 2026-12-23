@@ -228,14 +228,14 @@
       "schema": "protocol",
       "op": "proposal.create",
       "title": "Create a proposal",
-      "description": "Writes a new command file into a root this client may write. The command starts unapproved; unless it uses nothing Overcoil adds, it cannot run until the person approves it."
+      "description": "Writes a new command file into a root this client may write. The command starts unapproved; when `needs_approval` is true, it cannot run until the person approves it."
     },
     {
       "tool": "proposal_update",
       "schema": "protocol",
       "op": "proposal.update",
       "title": "Update a proposal",
-      "description": "Changes a command file against the revision you expect: the whole content, or edits, each replacing one exact old text with a new one. A behavior change sends the command back for review."
+      "description": "Changes a command file against the revision you expect: the whole content, or edits, each replacing one exact old text with a new one. A behavior change sends a command that needs approval back for review."
     },
     {
       "tool": "repair_build",
@@ -312,7 +312,7 @@
       "schema": "protocol",
       "op": "run.request",
       "title": "Request a run",
-      "description": "Requests a run of an approved command. The run may wait for the person to confirm it; no tool confirms one."
+      "description": "Requests a run of a command that is approved or needs no approval. The run may wait for the person to confirm it; no tool confirms one."
     },
     {
       "tool": "run_status",
@@ -435,7 +435,7 @@
     {
       "id": "approval",
       "owner": "policy",
-      "states": "Which commands need approval, a protected folder their file puts their runs in among them, that such a command cannot run before the person approves it, that one tap approves each version and changed executable content needs approval again, what the file's run setting decides, that no tool approves or grants anything, how to ask the person for a decision only they make, and what a run waiting for a confirmation means."
+      "states": "Which commands need approval and that a low-risk one doesn't, that a command that does cannot run before the person approves it, what naming a protected folder gives a run, that one tap approves each version and changed executable content needs approval again, what the file's run setting decides, that no tool approves or grants anything, how to ask the person for a decision only they make, and what a run waiting for a confirmation means."
     },
     {
       "id": "command_file",
@@ -465,12 +465,12 @@
     {
       "id": "scheduling",
       "owner": "scheduling",
-      "states": "What a schedule proposal must state, that a schedule is enabled only in the app, and what this client reads of scheduled runs once the person lets it."
+      "states": "What a schedule proposal must state, that a low-risk command's schedule turns on by itself and any other with its version's approval, that only the person pauses one, in the app, and what this client reads of scheduled runs once the person lets it."
     },
     {
       "id": "workflow",
       "owner": "mcp",
-      "states": "The order the tools are meant to be used in: validate content, create or update a proposal, ask the person to review it, preview, run, save examples, verify."
+      "states": "The order the tools are meant to be used in: validate content, choose the risk, create or update a proposal, ask the person to review one that needs approval, preview, run, save examples, verify."
     },
     {
       "id": "version_2",
@@ -485,7 +485,7 @@
     {
       "id": "flow_approval",
       "owner": "policy",
-      "states": "That a flow's children are approved first, or with the flow when they need no approval, and pinned, the step grants the person chooses and that none exceeds its child's approval, the confirmations a flow started by hand raises, what running unattended requires, and what an offer is."
+      "states": "That a low-risk flow needs no approval and asks only where a step does, and for any other flow that its children are approved first, or with the flow when they need no approval, and pinned, the step grants the person chooses and that none exceeds its child's approval, the confirmations a flow started by hand raises, what running unattended requires, and what an offer is."
     },
     {
       "id": "flow_patterns",

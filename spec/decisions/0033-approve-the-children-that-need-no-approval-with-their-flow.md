@@ -3,7 +3,7 @@
 **Status:** Proposed
 **Date:** 2026-12-07
 **Supersedes:** 0013 and 0024 in part: that every child of a flow is approved on its own before the flow
-**Superseded by:** —
+**Superseded by:** 0069 in part: that a sub-flow is always approved on its own page first
 
 ## Context
 

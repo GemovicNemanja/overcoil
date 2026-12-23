@@ -3,7 +3,7 @@
 **Status:** Proposed
 **Date:** 2026-11-24
 **Supersedes:** —
-**Superseded by:** 0028, in part: the copy a run without approval starts from; 0030 in part: that every client starts runs without approval; an agent host needs the person's grant
+**Superseded by:** 0028, in part: the copy a run without approval starts from; 0030 in part: that every client starts runs without approval; an agent host needs the person's grant; 0062 in part: that a run without approval always starts disclaimed
 
 ## Context
 

@@ -13,10 +13,11 @@ use serde_json::json;
 use overcoil_catalogue::{Catalogue, Composition, Entry, MAX_FLOW_DEPTH, Member};
 use overcoil_engine::bind::Bound;
 use overcoil_format::v2::{self, Kind};
-use overcoil_format::{Document, Risk, Severity, parse_document};
+use overcoil_format::{Document, Risk, RunSetting, Severity, parse_document};
 use overcoil_protocol::envelope::ProtocolError;
 use overcoil_store::chain::ChainRecord;
-use overcoil_store::policy::{Admission, StepGrant, UnattendedVerdict};
+use overcoil_store::invocation::Scope;
+use overcoil_store::policy::{Admission, Policy, StepGrant, UnattendedVerdict};
 use overcoil_store::profiles::ProfileRow;
 
 use super::approve::{Approved, ChildFacts, FlowFacts};
@@ -25,15 +26,18 @@ use crate::chain::{ChainView, Current};
 use crate::digests;
 use crate::error;
 use crate::gates;
+use crate::unapproved::{self, WithoutApproval};
 
 /// What the rules read: the catalogue the decision took one snapshot of, the composition of its
-/// valid files, the records, the stored profiles and the commitment key.
+/// valid files, the records, the stored profiles and the commitment key; and what decides a run
+/// without approval, where a flow without approval is judged.
 pub(crate) struct World<'a> {
     pub catalogue: &'a Catalogue,
     pub composition: &'a Composition,
     pub records: &'a [ChainRecord],
     pub profiles: &'a [ProfileRow],
     pub key: &'a [u8],
+    pub without_approval: Option<WithoutApproval<'a>>,
 }
 
 fn not_approved(reason: &str, message: &str) -> Box<ProtocolError> {
@@ -66,6 +70,14 @@ impl<'a> World<'a> {
         let flow = member.flow()?;
         let entry = crate::flows::flow_entry(self.catalogue, command_id)?;
         Some((flow, entry))
+    }
+
+    /// Whether the version an entry holds runs without approval as a child of a flow; false where
+    /// nothing that decides it was given.
+    fn child_runs_without_approval(&self, entry: &Entry) -> bool {
+        self.without_approval.as_ref().is_some_and(|facts| {
+            unapproved::child_runs_without_approval(entry, &self.chain(), facts)
+        })
     }
 
     /// What a flow's file holds that its approval reads.
@@ -127,6 +139,7 @@ impl<'a> World<'a> {
             full_file_revision: String::new(),
             generation,
             approval: Err(unsupported_child()),
+            without_approval: None,
             runs_unattended: false,
             with_flow: None,
         };
@@ -151,6 +164,9 @@ impl<'a> World<'a> {
                     return Some(facts);
                 };
                 facts.full_file_revision = entry.full_file_revision.clone().unwrap_or_default();
+                facts.without_approval = self
+                    .child_runs_without_approval(entry)
+                    .then(|| document.run_setting());
                 facts.approval = gates::definition_of(entry, command_id, &entry.bytes, None)
                     .and_then(|definition| {
                         gates::admission(&self.chain(), entry, &definition, self.profiles)
@@ -187,11 +203,20 @@ impl<'a> World<'a> {
                             policy: self.policy_in_force(command_id, &admission.payload),
                             admission: admission.payload,
                         });
-                facts.runs_unattended = facts.approved().is_some_and(|approved| {
-                    self.verdict_now(&flow, &children, &approved.admission)
-                        .1
-                        .eligible
-                });
+                facts.without_approval = self
+                    .child_runs_without_approval(entry)
+                    .then(|| document.run_setting());
+                facts.runs_unattended = match facts.approved() {
+                    Some(approved) => {
+                        self.verdict_now(&flow, &children, &approved.admission)
+                            .1
+                            .eligible
+                    }
+                    None => {
+                        facts.without_approval.is_some()
+                            && self.verdict_without_approval(&flow, &children).1.eligible
+                    }
+                };
             }
             _ => {
                 facts.full_file_revision = overcoil_format::full_file_revision(
@@ -338,6 +363,41 @@ impl<'a> World<'a> {
                 .find(|pin| pin.command_id == child)
                 .is_some_and(|pin| self.pin_holds(pin, children))
         })
+    }
+
+    /// The verdict of a flow that runs without approval (`spec/policy/flows.md`, a flow without
+    /// approval): each step is judged as its child runs now, without approval or under its own
+    /// approval, which must cover any inputs, and there is no pin to check.
+    pub fn verdict_without_approval(
+        &self,
+        flow: &FlowFacts,
+        children: &BTreeMap<String, ChildFacts>,
+    ) -> (Risk, UnattendedVerdict) {
+        let steps: Vec<VerdictStep> = flow
+            .steps
+            .iter()
+            .map(|step| {
+                let child = children.get(&step.child);
+                let automatic = child.and_then(|child| match child.without_approval {
+                    Some(setting) => Some(setting == RunSetting::Automatic),
+                    None => child.approved().map(|approved| {
+                        approved.policy.policy == Policy::AllowScoped
+                            && approved.policy.scope == Some(Scope::AnyValid)
+                    }),
+                });
+                VerdictStep {
+                    grant: automatic.map(|automatic| {
+                        if automatic {
+                            (Policy::AllowScoped, true)
+                        } else {
+                            (Policy::Confirm, true)
+                        }
+                    }),
+                    ..verdict_step(step, child, &[], &|_| child.is_some())
+                }
+            })
+            .collect();
+        rules::verdict(flow.risk, &steps)
     }
 
     /// A flow's verdict with `grants`, each judged against its child's policy in force, and

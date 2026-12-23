@@ -43,7 +43,7 @@ mod helpers {
         NewOffer {
             offer_id: offer_id.to_owned(),
             command_id: CHILD_COMMAND.to_owned(),
-            generation: 1,
+            generation: Some(1),
             inputs_json: "{}".to_owned(),
             lifetime_ms: OFFER_LIFETIME_MS,
         }
@@ -1063,7 +1063,10 @@ fn a_services_run_takes_no_place_in_the_running_limit_across_a_reopen() {
             "run_later",
             NOW_MS + 1_000,
             |facts| {
-                places = Some(facts.boundary.running);
+                places = Some((
+                    facts.boundary.running,
+                    facts.boundary.client_slots.as_ref().map(|(_, held)| *held),
+                ));
                 StepDispatchDecision::Wait
             },
             &mut never,
@@ -1072,8 +1075,8 @@ fn a_services_run_takes_no_place_in_the_running_limit_across_a_reopen() {
     assert_eq!(outcome, DispatchOutcome::Waiting);
     assert_eq!(
         places,
-        Some(1),
-        "the boundary counts the work step and not the service"
+        Some((1, Some(1))),
+        "the running limit and the requester's own count the work step and not the service"
     );
     assert_eq!(store.run_counts().unwrap(), (1, 1));
     assert_eq!(store.serving_count().unwrap(), 1);

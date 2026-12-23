@@ -23,9 +23,9 @@ use overcoil_protocol::decisions::{
     TakeOfferChoice, WaitAnswer,
 };
 use overcoil_protocol::ops::{
-    ClientKind, ClientRequestKind, CommandShowResult, CommandSourceResult, EnvKind, InputValue,
-    PendingPerson, PendingPersonKind, ProfileUse, ReviewState, RunPolicy, StepLane, StepRow,
-    VerificationStatus,
+    ClientKind, ClientRequestKind, CommandShowResult, CommandSourceResult, CommandSummary, EnvKind,
+    InputValue, PendingPerson, PendingPersonKind, ProfileUse, ReviewState, RunPolicy, StepLane,
+    StepRow, VerificationStatus,
 };
 use overcoil_protocol::presence::{
     PRESENCE_ASSERTION_VERSION, PresenceAssertion, PresenceDecision,
@@ -37,16 +37,17 @@ use super::channel::{
     Admission, ChannelError, Decision, RequestAnswer, RequestDecline, SecretGrant, SecretInput,
     SecretSlot, SettingsDecision,
 };
+use super::low_risk::Asks;
 use super::model::{CommandFile, Model, ProfileLookup, ReviewModel, ValueWait, title_of};
 use super::state::{
     AgentRunsSwitchView, AppWindow, ApprovalStage, ChangedChildView, ChangedPageView, CodeLine,
     ConnectIcon, ConnectPageView, DecisionBody, DecisionButton, DecisionPage, DecisionPageView,
     DecisionStepLineView, DecisionWindowView, DeclineNoteView, Effect, FactIcon, FactRowView,
-    FactValueView, FailureCause, FlowDecisionStepLineView, FlowEdgeLineView, LineMark,
-    OfferPageView, PairingCodeView, PresenceResult, RequestPageView, ReviewPageView, RowTone,
-    RunBlockView, RunPageView, SecretPageView, SecretsPageView, SecretsRowView, SettingRowView,
-    SettingsPageView, StatusPart, StepLineMark, StepPageView, TimeStyle, WaitingIcon,
-    WaitingPageView,
+    FactValueView, FailureCause, FlowDecisionStepLineView, FlowEdgeLineView, FlowInnerCommandView,
+    LineMark, OfferPageView, PairingCodeView, PresenceResult, RequestPageView, ReviewPageView,
+    RowTone, RunBlockView, RunPageView, SecretPageView, SecretsPageView, SecretsRowView,
+    SettingRowView, SettingsPageView, StatusPart, StepLineMark, StepPageView, TimeStyle,
+    WaitingIcon, WaitingPageView,
 };
 use super::status::{time, words};
 use super::{Action, ActionError, AppCore, ApprovalChannel, ProtocolClient, labels, strings};
@@ -249,7 +250,7 @@ pub(crate) fn pages(model: &Model) -> Vec<DecisionPage> {
 
 /// The pages that must be decided before `page` can be: for a command, each secret name its
 /// file uses with nothing saved, and for a flow, each command its file names as a step or
-/// service. Whether such a page waits is the order's to find.
+/// service, and each its sub-flows run. Whether such a page waits is the order's to find.
 fn blockers(model: &Model, page: &DecisionPage) -> Vec<DecisionPage> {
     let DecisionPage::Command { command_id } = page else {
         return Vec::new();
@@ -382,10 +383,23 @@ pub(crate) fn derive(model: &Model) -> Option<DecisionWindowView> {
     })
 }
 
-/// The menu's Needs you: one row per page waiting, in the window's order, each with its title
-/// and its words, opening the window at its page.
-pub(crate) fn waiting_rows(model: &Model) -> Vec<WaitingPageView> {
-    pages(model)
+/// The most rows the menu's Needs you gives one flow's offers, besides the row for the rest.
+const OFFER_ROWS_MOST: usize = 3;
+
+/// The menu's Needs you: what waits, in rows and in number.
+pub(crate) struct WaitingRows {
+    /// In the window's order: one row per page waiting, each with its title and its words, opening
+    /// the window at its page, except a flow's offers past its first three.
+    pub(crate) rows: Vec<WaitingPageView>,
+    /// How many pages wait, each offer among them.
+    pub(crate) count: usize,
+}
+
+/// The menu's Needs you (`spec/design/core-screens.md`, the menu). A flow's offers past its first
+/// [`OFFER_ROWS_MOST`] are one row in the place of the next one, whose page it opens; a single
+/// one left over keeps its own row.
+pub(crate) fn waiting_rows(model: &Model) -> WaitingRows {
+    let mut rows: Vec<WaitingPageView> = pages(model)
         .into_iter()
         .filter_map(|page| {
             let (title, words) = row_words(model, &page)?;
@@ -399,7 +413,43 @@ pub(crate) fn waiting_rows(model: &Model) -> Vec<WaitingPageView> {
                 words,
             })
         })
-        .collect()
+        .collect();
+    let count = rows.len();
+    let mut offered: BTreeMap<&str, usize> = BTreeMap::new();
+    for flow in rows
+        .iter()
+        .filter_map(|row| offering_flow(model, &row.page))
+    {
+        *offered.entry(&flow.id).or_default() += 1;
+    }
+    let mut listed: BTreeMap<&str, usize> = BTreeMap::new();
+    rows.retain_mut(|row| {
+        let Some(flow) = offering_flow(model, &row.page) else {
+            return true;
+        };
+        let place = listed.entry(&flow.id).or_default();
+        *place += 1;
+        let left = offered
+            .get(flow.id.as_str())
+            .map_or(0, |all| all.saturating_sub(OFFER_ROWS_MOST));
+        if *place <= OFFER_ROWS_MOST || left <= 1 {
+            return true;
+        }
+        row.title = strings::offers_left(left);
+        row.words = strings::offers_left_asked(&model.summary_title(flow));
+        *place == OFFER_ROWS_MOST + 1
+    });
+    WaitingRows { rows, count }
+}
+
+/// The flow that made the offer `page` shows; none for any other page.
+fn offering_flow<'m>(model: &'m Model, page: &DecisionPage) -> Option<&'m CommandSummary> {
+    match page {
+        DecisionPage::Offer { offer_id } => {
+            listed_offer(model, offer_id).map(|listed| &listed.flow)
+        }
+        _ => None,
+    }
 }
 
 /// What a page asks for, which its Needs you row's tile shows.
@@ -422,10 +472,10 @@ fn waiting_icon(model: &Model, page: &DecisionPage) -> WaitingIcon {
             }
         }
         DecisionPage::Secret { .. } => WaitingIcon::Secret,
-        DecisionPage::Run { .. }
-        | DecisionPage::Step { .. }
-        | DecisionPage::Offer { .. }
-        | DecisionPage::Cleanup { .. } => WaitingIcon::Run,
+        DecisionPage::Run { .. } | DecisionPage::Step { .. } | DecisionPage::Cleanup { .. } => {
+            WaitingIcon::Run
+        }
+        DecisionPage::Offer { .. } => WaitingIcon::Offer,
         DecisionPage::Connect { .. } => WaitingIcon::Connect,
     }
 }
@@ -471,10 +521,16 @@ fn row_words(model: &Model, page: &DecisionPage) -> Option<(String, String)> {
         }
         DecisionPage::Offer { offer_id } => {
             let listed = listed_offer(model, offer_id)?;
-            (
-                model.summary_title(&listed.child),
-                strings::offer_asked(&model.summary_title(&listed.flow)),
-            )
+            let child = model.summary_title(&listed.child);
+            let flow = model.summary_title(&listed.flow);
+            // An offer made for a fan-out's item is named by the item, whose text a step wrote.
+            match &listed.item_label {
+                Some(label) => (
+                    crate::document::output::escaped_text(label),
+                    strings::item_offer_asked(&child, &flow),
+                ),
+                None => (child, strings::offer_asked(&flow)),
+            }
         }
         DecisionPage::Connect { enrollment_id } => {
             let request = enrollment(model, enrollment_id)?;
@@ -783,31 +839,26 @@ fn run_setting(review: &ReviewModel) -> RunSetting {
     document(review).map_or(RunSetting::TouchId, |document| document.run_setting())
 }
 
-/// The words for a waiting version's `risk` when its run setting in force is `automatic` and its
-/// file's `risk` isn't `low`: the Risk row's value and how the notice says the file marks it
-/// (`spec/design/core-screens.md`, review). None for every other version, which shows neither.
-fn automatic_above_low(
-    document: &overcoil_format::Document,
-) -> Option<(&'static str, &'static str)> {
-    let risk = match document {
+/// A document's `risk`, as its author wrote it.
+fn risk(document: &overcoil_format::Document) -> overcoil_format::Risk {
+    match document {
         overcoil_format::Document::V1(command) => command.frontmatter.risk,
         overcoil_format::Document::V2(command) => command.frontmatter.risk,
-    };
-    if document.run_setting() != RunSetting::Automatic {
-        return None;
     }
-    labels::risk_review_words(risk)
 }
 
-/// The notice a waiting version's page shows under its summary when it runs `automatic` and its
-/// file's `risk` isn't `low`, naming its schedules when its file holds any.
+/// Whether a waiting version runs `automatic` though its file marks it high risk
+/// (`spec/design/core-screens.md`, review): its page then has the Risk row and the notice, which
+/// every other version has neither of.
+fn automatic_high_risk(document: &overcoil_format::Document) -> bool {
+    document.run_setting() == RunSetting::Automatic && labels::high_risk(risk(document))
+}
+
+/// The notice such a version's page shows under its summary, naming its schedules when its file
+/// holds any.
 fn automatic_risk_notice(review: &ReviewModel) -> Option<String> {
-    let document = document(review)?;
-    let (_, marks) = automatic_above_low(&document)?;
-    Some(strings::automatic_risk_notice(
-        marks,
-        !schedule_entries(&document).is_empty(),
-    ))
+    let document = document(review).filter(automatic_high_risk)?;
+    Some(strings::automatic_risk_notice(!schedule_entries(&document).is_empty()).to_owned())
 }
 
 /// The policy and scope `spec/policy/policies.json`'s `run_settings` records for a run
@@ -893,8 +944,11 @@ fn facts(model: &Model, review: &ReviewModel) -> Vec<FactRowView> {
     let document = document(review);
     let mut rows = Vec::new();
     // The author's statement, never the engine's verdict, first when nothing asks before a run.
-    if let Some((words, _)) = document.as_ref().and_then(automatic_above_low) {
-        rows.push(row(strings::FACT_RISK, vec![fact(words)]));
+    if document.as_ref().is_some_and(automatic_high_risk) {
+        rows.push(row(
+            strings::FACT_RISK,
+            vec![fact(strings::RISK_HIGH_REVIEW)],
+        ));
     }
     let setting = run_setting(review);
     rows.push(marked(
@@ -1133,6 +1187,7 @@ fn flow_lines(model: &Model, review: &ReviewModel) -> (Vec<FlowDecisionStepLineV
             .enumerate()
         {
             let child = step.child.as_deref().and_then(|id| model.command(id));
+            let mut inner = Vec::new();
             let runs = match child {
                 Some(entry) if entry.core.review_state == Some(ReviewState::Approved) => {
                     match entry.core.effective_policy {
@@ -1145,6 +1200,7 @@ fn flow_lines(model: &Model, review: &ReviewModel) -> (Vec<FlowDecisionStepLineV
                     .as_deref()
                     .is_some_and(|id| super::flow_approval::is_approved_with_flow(review, id)) =>
                 {
+                    inner = inner_lines(model, review, step.child.as_deref().unwrap_or_default());
                     strings::STEP_APPROVED_WITH_FLOW
                 }
                 _ => strings::STEP_NOT_APPROVED,
@@ -1153,6 +1209,7 @@ fn flow_lines(model: &Model, review: &ReviewModel) -> (Vec<FlowDecisionStepLineV
                 number: (index + 1).to_string(),
                 child: child.map_or_else(|| step.step.clone(), title_of),
                 runs: runs.to_owned(),
+                inner,
             });
         }
     }
@@ -1165,6 +1222,41 @@ fn flow_lines(model: &Model, review: &ReviewModel) -> (Vec<FlowDecisionStepLineV
         Vec::new()
     };
     (steps, reacknowledges)
+}
+
+/// The commands inside the sub-flow `id` that the flow's tap approves with it, each by its title
+/// with the saved secrets and the profiles its file names.
+fn inner_lines(model: &Model, review: &ReviewModel, id: &str) -> Vec<FlowInnerCommandView> {
+    super::flow_approval::approved_inside(review, id)
+        .into_iter()
+        .map(|inner| {
+            let mut uses: Vec<String> = Vec::new();
+            let show = review
+                .flow
+                .as_ref()
+                .and_then(|flow| flow.children.get(inner))
+                .map(|facts| &facts.show);
+            let secrets = show
+                .into_iter()
+                .flat_map(secret_references)
+                .map(|(slot, _)| slot);
+            let profiles = show
+                .and_then(|show| show.authored.as_ref())
+                .into_iter()
+                .flat_map(|authored| authored.profiles.iter().cloned());
+            for name in secrets.chain(profiles) {
+                if !uses.contains(&name) {
+                    uses.push(name);
+                }
+            }
+            FlowInnerCommandView {
+                title: model
+                    .command(inner)
+                    .map_or_else(|| inner.to_owned(), title_of),
+                uses: (!uses.is_empty()).then(|| strings::inner_command_uses(&uses)),
+            }
+        })
+        .collect()
 }
 
 /// A flow's dynamic edges, each an input a step binds to a value decided at run time, in the
@@ -1263,12 +1355,25 @@ fn step_title(model: &Model, review: &ReviewModel, step: &str) -> String {
         .map_or_else(|| step.to_owned(), title_of)
 }
 
-/// Why a flow can't be approved yet, naming the child that isn't approved by its title, and
-/// saying so when it is a flow.
+/// Why a flow can't be approved yet, naming the child that isn't approved by its title, saying
+/// so when it is a flow, and naming a command inside a sub-flow as the one to approve first.
 fn child_not_approved(model: &Model, review: &ReviewModel, command_id: &str) -> String {
     let title = model
         .command(command_id)
         .map_or_else(|| command_id.to_owned(), title_of);
+    let named = review
+        .flow
+        .as_ref()
+        .and_then(|flow| super::flow_review::graph_of(&flow.graph))
+        .is_none_or(|graph| {
+            graph
+                .children
+                .iter()
+                .any(|child| child.command_id == command_id)
+        });
+    if !named {
+        return strings::flow_inner_command_not_approved(&title);
+    }
     let sub_flow = review
         .flow
         .as_ref()
@@ -1295,6 +1400,23 @@ fn steps_approved_with_flow(review: &ReviewModel) -> usize {
                 .filter(|id| super::flow_approval::is_approved_with_flow(review, id))
                 .count()
         })
+}
+
+/// A flow's footer when its tap approves something with it: how many commands, once a sub-flow
+/// is among them, and otherwise how many of the steps it lists. None when it approves only the
+/// flow.
+fn with_flow_footer(
+    review: &ReviewModel,
+    steps: impl Fn(usize) -> String,
+    commands: impl Fn(usize) -> String,
+) -> Option<String> {
+    if let Some(count) = super::flow_approval::commands_with_sub_flows(review) {
+        return Some(commands(count));
+    }
+    match steps_approved_with_flow(review) {
+        0 => None,
+        count => Some(steps(count)),
+    }
 }
 
 /// The admission the command page's tap records: the file's current digests, the policy and
@@ -1436,6 +1558,7 @@ fn command_parts(model: &Model, command_id: &str) -> Option<Parts> {
         let (mut changes, diff, attention) = what_changed(
             review,
             model.presence.asks(PresenceDecision::ApproveVersion),
+            super::low_risk::gains(model),
         );
         let file_name = model
             .file_path(entry)
@@ -1477,10 +1600,12 @@ fn command_parts(model: &Model, command_id: &str) -> Option<Parts> {
                     reacknowledges,
                 },
             },
-            footer: match steps_approved_with_flow(review) {
-                0 => strings::approve_version_footer(version),
-                marked => strings::approve_version_with_steps_footer(version, marked),
-            },
+            footer: with_flow_footer(
+                review,
+                |steps| strings::approve_version_with_steps_footer(version, steps),
+                |commands| strings::approve_version_with_commands_footer(version, commands),
+            )
+            .unwrap_or_else(|| strings::approve_version_footer(version)),
             dismiss: strings::DECLINE,
             decide,
             refusal: refused,
@@ -1492,10 +1617,12 @@ fn command_parts(model: &Model, command_id: &str) -> Option<Parts> {
         .authored
         .as_ref()
         .and_then(|authored| authored.description.clone());
-    let footer = match steps_approved_with_flow(review) {
-        0 => strings::APPROVE_FOOTER.to_owned(),
-        marked => strings::approve_flow_with_steps_footer(marked),
-    };
+    let footer = with_flow_footer(
+        review,
+        strings::approve_flow_with_steps_footer,
+        strings::approve_flow_with_commands_footer,
+    )
+    .unwrap_or_else(|| strings::APPROVE_FOOTER.to_owned());
     Some(Parts {
         asked: asked(strings::proposed_new_command(writer), at),
         title,
@@ -1522,8 +1649,8 @@ fn command_parts(model: &Model, command_id: &str) -> Option<Parts> {
     })
 }
 
-/// The commands a flow runs whose pin no longer holds, as What changed chips in written order of
-/// the steps, each once, and the latest instant one of their current files was observed.
+/// The commands a flow runs whose pin no longer holds, those inside a sub-flow its tap may approve
+/// included, as What changed chips in written order of the steps, each once, and the latest instant one of their current files was observed.
 fn changed_children<'r>(
     model: &Model,
     review: &'r ReviewModel,
@@ -1531,27 +1658,9 @@ fn changed_children<'r>(
     let Some(flow) = review.flow.as_ref() else {
         return (Vec::new(), None);
     };
-    let Some(graph) = super::flow_review::graph_of(&flow.graph) else {
-        return (Vec::new(), None);
-    };
-    let unheld: Vec<&str> = graph
-        .children
-        .iter()
-        .filter(|child| child.pin.as_ref().is_some_and(|pin| !pin.holds))
-        .map(|child| child.command_id.as_str())
-        .collect();
     let mut chips = Vec::new();
-    let mut named = BTreeSet::new();
     let mut latest: Option<&str> = None;
-    for id in graph
-        .steps
-        .iter()
-        .filter_map(|step| step.child.as_deref())
-        .filter(|id| unheld.contains(id))
-    {
-        if !named.insert(id) {
-            continue;
-        }
+    for id in flow.changed() {
         let title = model.command(id).map_or_else(|| id.to_owned(), title_of);
         chips.push(FactValueView {
             chip: true,
@@ -1571,20 +1680,16 @@ fn changed_children<'r>(
     (chips, latest)
 }
 
-/// Each child the flow's tap approves with it again whose pin no longer holds, in written order
-/// of the steps, with the diff of its file against the file its approval covered
+/// Each command the flow's tap approves with it again whose pin no longer holds, at any depth, in
+/// written order of the steps, with the diff of its file against the file its approval covered
 /// (`spec/policy/flows.md`, child revisions), so the one Touch ID covers no change the page
 /// didn't show.
 fn changed_child_views(model: &Model, review: &ReviewModel) -> Vec<ChangedChildView> {
     let Some(flow) = review.flow.as_ref() else {
         return Vec::new();
     };
-    let Some(graph) = super::flow_review::graph_of(&flow.graph) else {
-        return Vec::new();
-    };
-    let mut named = BTreeSet::new();
     let mut views = Vec::new();
-    for id in graph.steps.iter().filter_map(|step| step.child.as_deref()) {
+    for id in flow.changed() {
         let Some(changed) = flow
             .children
             .get(id)
@@ -1592,7 +1697,7 @@ fn changed_child_views(model: &Model, review: &ReviewModel) -> Vec<ChangedChildV
         else {
             continue;
         };
-        if !super::flow_approval::is_approved_with_flow(review, id) || !named.insert(id) {
+        if !super::flow_approval::is_approved_with_flow(review, id) {
             continue;
         }
         let title = model.command(id).map_or_else(|| id.to_owned(), title_of);
@@ -1810,12 +1915,15 @@ fn description(document: &overcoil_format::Document) -> Option<&str> {
 
 /// What changed since the approved file, as chips, the file's diff, and the note when the
 /// change makes the command need approval it didn't before, naming Touch ID only while
-/// `touch_id` says approving a version asks for it. Every member of what an approval covers
+/// `touch_id` says approving a version asks for it. A high-risk command needed approval
+/// anyway, so nothing added is why; for any other, `gains` says what the approval settings can
+/// make why. Every member of what an approval covers
 /// that changed makes a chip, so a change outside the Run block is named too. Without the
 /// approved file's bytes a chip says so and the diff is the whole current file.
 fn what_changed(
     review: &ReviewModel,
     touch_id: bool,
+    gains: super::low_risk::Gains,
 ) -> (Vec<FactValueView>, Vec<CodeLine>, Option<String>) {
     let needs = |with_touch_id: &str, approval: &str| {
         Some(if touch_id { with_touch_id } else { approval }.to_owned())
@@ -1845,13 +1953,14 @@ fn what_changed(
     let mut attention = None;
     if let (Some(before), Some(now)) = (&before_document, &now_document) {
         let members = changed_members(before, now);
+        let high = labels::high_risk(risk(now));
         if members.contains("run") && run_lines.unwrap_or(0) == 0 {
             chips.push(chip(strings::RUN_BLOCK_RUNNER_CHANGED));
         }
         let before_secrets = document_secrets(before);
         for name in document_secrets(now) {
             if !before_secrets.contains(&name) {
-                if before_secrets.is_empty() && attention.is_none() {
+                if before_secrets.is_empty() && attention.is_none() && gains.secret && !high {
                     attention = needs(
                         strings::NOW_READS_SECRET,
                         strings::NOW_READS_SECRET_APPROVAL,
@@ -1874,7 +1983,7 @@ fn what_changed(
             _ => None,
         };
         if let Some(words) = schedule_chip {
-            if then.is_empty() && attention.is_none() {
+            if then.is_empty() && attention.is_none() && gains.other && !high {
                 attention = needs(strings::NOW_SCHEDULED, strings::NOW_SCHEDULED_APPROVAL);
             }
             chips.push(chip(words));
@@ -1882,7 +1991,7 @@ fn what_changed(
         let then_buttons = before.buttons();
         for button in now.buttons() {
             if !then_buttons.contains(&button) {
-                if then_buttons.is_empty() && attention.is_none() {
+                if then_buttons.is_empty() && attention.is_none() && gains.other && !high {
                     attention = needs(strings::NOW_ON_BUTTON, strings::NOW_ON_BUTTON_APPROVAL);
                 }
                 chips.push(chip(&strings::button_added(button_words(button))));
@@ -1922,6 +2031,14 @@ fn document_secrets(document: &overcoil_format::Document) -> Vec<String> {
 
 fn secret_parts(model: &Model, name: &str) -> Option<Parts> {
     let first = first_needing(model, name)?;
+    let (note, footer) = match super::low_risk::for_secrets(model) {
+        Asks::Nothing => (strings::secret_note(name), strings::SECRET_FOOTER),
+        Asks::Access => (
+            strings::secret_note_asking(name),
+            strings::SECRET_FOOTER_ASKING,
+        ),
+        Asks::Chosen => (strings::secret_note(name), strings::SECRET_FOOTER_CHOSEN),
+    };
     Some(Parts {
         asked: Vec::new(),
         title: strings::save_secret_named(name),
@@ -1931,10 +2048,10 @@ fn secret_parts(model: &Model, name: &str) -> Option<Parts> {
                 line: strings::secret_used_by(&title_of(first)),
                 value_label: strings::SECRET_VALUE_LABEL.to_owned(),
                 field_label: strings::SECRET_FIELD_LABEL.to_owned(),
-                note: strings::secret_note(name),
+                note,
             },
         },
-        footer: strings::SECRET_FOOTER.to_owned(),
+        footer: footer.to_owned(),
         dismiss: strings::NOT_NOW,
         decide: Some((
             strings::SAVE.to_owned(),
@@ -2340,12 +2457,13 @@ fn connect_parts(model: &Model, enrollment_id: &str) -> Option<Parts> {
                 }),
                 can,
                 cannot,
-                agent_runs: (request.kind == ClientKind::Mcp).then(|| {
+                agent_runs: super::clients::may_allow_runs(request).then(|| {
                     let on = super::clients::allows_runs(model, request);
                     AgentRunsSwitchView {
                         title: strings::AGENT_RUNS_TITLE.to_owned(),
-                        detail: strings::AGENT_RUNS_DETAIL.to_owned(),
+                        detail: super::low_risk::agent_runs_detail(model, &name),
                         on,
+                        enabled: true,
                         toggle: Action::SetConnectAgentRuns {
                             enrollment_id: request.enrollment_id.clone(),
                             on: !on,
@@ -2788,7 +2906,17 @@ fn request_parts(model: &Model, request_id: &str) -> Option<Parts> {
                     secrets: import_view(
                         model,
                         &import,
-                        strings::secret_import_line(&asker, import.entries.len()),
+                        match super::low_risk::for_secrets(model) {
+                            Asks::Nothing => {
+                                strings::secret_import_line(&asker, import.entries.len())
+                            }
+                            Asks::Access => {
+                                strings::secret_import_line_asking(&asker, import.entries.len())
+                            }
+                            Asks::Chosen => {
+                                strings::secret_import_line_chosen(&asker, import.entries.len())
+                            }
+                        },
                         &[],
                     ),
                 },
@@ -2809,7 +2937,12 @@ fn request_parts(model: &Model, request_id: &str) -> Option<Parts> {
             (
                 DecisionBody::Secrets {
                     secrets: SecretsPageView {
-                        line: strings::SECRET_TYPED_LINE.to_owned(),
+                        line: match super::low_risk::for_secrets(model) {
+                            Asks::Nothing => strings::SECRET_TYPED_LINE,
+                            Asks::Access => strings::SECRET_TYPED_LINE_ASKING,
+                            Asks::Chosen => strings::SECRET_TYPED_LINE_CHOSEN,
+                        }
+                        .to_owned(),
                         from_label: strings::SECRETS_FROM.to_owned(),
                         from: strings::SECRET_TYPED_FROM.to_owned(),
                         from_code: false,
@@ -2951,6 +3084,11 @@ fn request_parts(model: &Model, request_id: &str) -> Option<Parts> {
             let path = model
                 .under_home(text_of(decision, "path").unwrap_or_default())
                 .into_owned();
+            let line = if super::low_risk::any_ask(model) {
+                strings::FOLDER_REQUEST_LINE_CHOSEN
+            } else {
+                strings::FOLDER_REQUEST_LINE
+            };
             let mut folder = code(path);
             if decision.get("create").and_then(Json::as_bool) == Some(true) {
                 folder.note = Some(strings::FOLDER_CREATES_IT.to_owned());
@@ -2960,7 +3098,7 @@ fn request_parts(model: &Model, request_id: &str) -> Option<Parts> {
                 DecisionBody::Request {
                     request: RequestPageView {
                         facts_label: None,
-                        line: Some(vec![words(strings::FOLDER_REQUEST_LINE)]),
+                        line: Some(vec![words(line)]),
                         facts: vec![
                             marked(FactIcon::Folder, strings::FACT_FOLDER, vec![folder]),
                             marked(
@@ -3062,19 +3200,29 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
                 .decision
                 .files
                 .get(&id)
-                .filter(|file| file.full_file_revision == revision)
+                .filter(|file| {
+                    file.full_file_revision == revision
+                        && file
+                            .flows
+                            .iter()
+                            .all(|(flow, read)| self.file_revision(flow).as_ref() == Some(read))
+                })
                 .cloned();
             let file = match known {
                 Some(file) => file,
                 None => match ops::command_show(&mut self.client, &id) {
-                    Ok(show) => CommandFile {
-                        full_file_revision: revision,
-                        secrets: secret_references(&show)
-                            .into_iter()
-                            .map(|(slot, _)| slot)
-                            .collect(),
-                        children: self.read_flow_children(&show)?,
-                    },
+                    Ok(show) => {
+                        let (children, flows) = self.read_flow_children(&show)?;
+                        CommandFile {
+                            full_file_revision: revision,
+                            secrets: secret_references(&show)
+                                .into_iter()
+                                .map(|(slot, _)| slot)
+                                .collect(),
+                            children,
+                            flows,
+                        }
+                    }
                     Err(ClientError::Refused(_)) => continue,
                     Err(error) => return Err(error.into()),
                 },

@@ -117,9 +117,8 @@ pub enum Action {
     ConnectAgent {
         host: AgentHost,
     },
-    /// The switch "Run commands that need no approval" on setup's connect step, which an agent
-    /// host's Connect reads, so its one Touch ID also lets the host run commands that need no
-    /// approval.
+    /// The switch "Let agents run low-risk commands" on setup's connect step, which an agent
+    /// host's Connect reads, so its one Touch ID also lets the host run them without approval.
     SetAgentRuns {
         on: bool,
     },
@@ -226,6 +225,17 @@ pub enum Action {
     },
     /// "Copy fix prompt" on the settings file's problems.
     CopySettingsFixPrompt,
+    /// Copy path on Raycast's folder below setup's cards: the folder's whole path on the
+    /// pasteboard.
+    CopySetupRaycastFolder,
+    /// The system's response to a copy control. Only a successful write gets a check.
+    CopyFinished {
+        request: u64,
+        written: bool,
+    },
+    /// The shell's answer to `Effect::EndCopiedAfter` once its time has passed: the copy control
+    /// that said "Copied" reads as before.
+    CopiedEnded,
     /// What the platform reports a Fix with press on the settings file's problems started.
     SettingsFixHandedOff {
         outcome: FixOutcome,
@@ -250,6 +260,10 @@ pub enum Action {
     /// Turns "Keep Overcoil up to date" off or on: the settings file's `auto_update`, whose
     /// turning on waits for Touch ID once the runtime recorded it off.
     ToggleSetupAutoUpdate,
+    /// Turns "Run low-risk commands without asking" off or on: `approval.needed_when.access`,
+    /// recorded for Set up while no folder is registered. Once one is, turning it off applies at
+    /// once and turning it on again waits for Touch ID.
+    ToggleSetupLowRisk,
     /// Move to Applications, on the question a copy opened outside the Applications folders
     /// asks: moves it there (`Effect::MoveToApplications`), answered by `MoveFinished`.
     MoveToApplications,
@@ -400,6 +414,10 @@ pub enum WindowAction {
     ResultRunAgain,
     /// Copy details: the run's facts and output on the pasteboard.
     CopyResultDetails,
+    /// Copy link on one of the result's link buttons: its whole address on the pasteboard.
+    CopyResultLink {
+        url: String,
+    },
     /// Shows the whole log in place of its last lines, or the last lines again.
     ToggleResultLog,
     /// Fix with's note as the person types it.
@@ -496,6 +514,9 @@ pub enum WindowAction {
     CommandsCancelRemoveFolder,
     OpenConnectionsWindow,
     CloseConnectionsWindow,
+    /// Copy path on Raycast's folder under Raycast's row: the folder's whole path on the
+    /// pasteboard.
+    ConnectionsCopyRaycastFolder,
     /// Disconnect, at once, with Touch ID only when the settings file asks it, asking first
     /// whether the flows the client started stop or finish while any runs.
     ConnectionsDisconnect {
@@ -520,8 +541,7 @@ pub enum WindowAction {
         principal_id: String,
     },
     /// Connect on the row of an agent host that isn't connected: setup's one press
-    /// (`ConnectAgent`), with no grant to run commands without approval, since the window has no
-    /// switch for it; Allow grants it afterwards.
+    /// (`ConnectAgent`), which reads the row's own switch.
     ConnectionsConnectAgent {
         host: AgentHost,
     },
@@ -530,6 +550,11 @@ pub enum WindowAction {
     /// does.
     ConnectionsInstallAgent {
         host: AgentHost,
+    },
+    /// The switch under an agent host that isn't connected, which its Connect and Install read.
+    ConnectionsSetAgentRuns {
+        host: AgentHost,
+        on: bool,
     },
     /// Settings: the settings file in the person's editor.
     OpenSettingsFile,
@@ -566,6 +591,8 @@ impl Action {
                 | Self::AgentConfigured { .. }
                 | Self::FixTargetsFound { .. }
                 | Self::MoveFinished { .. }
+                | Self::CopyFinished { .. }
+                | Self::CopiedEnded
                 | Self::Window {
                     act: WindowAction::FixHandedOff { .. }
                 }

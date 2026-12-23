@@ -42,6 +42,21 @@ pub(crate) mod helpers {
         next_due_at: Option<&'static str>,
     }
 
+    /// Weekly metrics report with no approval in force, by a file that needs one or not.
+    pub fn without_admission(world: &Rc<RefCell<World>>, needs_approval: bool) {
+        let mut world = world.borrow_mut();
+        let detail = world.schedule_details.get_mut(METRICS).unwrap();
+        detail.admission_generation = None;
+        let command = detail.schedule.command_id.clone();
+        world
+            .commands
+            .iter_mut()
+            .find(|entry| entry.core.id.as_deref() == Some(command.as_str()))
+            .unwrap()
+            .core
+            .needs_approval = Some(needs_approval);
+    }
+
     /// The canvas's four schedules, each of its own command, in the runtime's order: Fetch Slack
     /// feedback on weekdays at 9:00 and Clear developer caches every 6 hours, both on; Weekly
     /// metrics report on Mondays at 8:30, paused; and Morning cleanup every day at 7:00, under
@@ -576,7 +591,7 @@ fn a_rows_pause_and_resume_take_no_touch_id() {
         decisions(&world).as_slice(),
         [(Decision::Schedule(choice), false)]
             if choice.schedule_id == CACHES
-                && choice.decision == ScheduleDecision::Resume { generation: 1 }
+                && choice.decision == ScheduleDecision::Resume { generation: Some(1) }
     ));
     assert_eq!(row(&app, CACHES).button.unwrap().label, "Pause");
 
@@ -597,18 +612,31 @@ fn a_rows_pause_and_resume_take_no_touch_id() {
     assert!(decisions(&world).is_empty());
 }
 
-/// A paused schedule whose command has no approval in force has no version to resume against,
-/// so its Resume is off.
+/// A paused schedule whose command runs without approval is resumed naming no generation.
 #[test]
-fn resume_is_off_without_an_approval_in_force() {
+fn a_schedule_without_approval_resumes_naming_no_generation() {
     let world = world();
     canvas(&world);
-    world
-        .borrow_mut()
-        .schedule_details
-        .get_mut(METRICS)
-        .unwrap()
-        .admission_generation = None;
+    helpers::without_admission(&world, false);
+    let mut app = opened(&world);
+    let resume = row(&app, METRICS).button.unwrap();
+    assert_eq!(resume.label, "Resume");
+    app.dispatch(resume.action.unwrap()).unwrap();
+    assert!(matches!(
+        decisions(&world).as_slice(),
+        [(Decision::Schedule(choice), false)]
+            if choice.schedule_id == METRICS
+                && choice.decision == ScheduleDecision::Resume { generation: None }
+    ));
+}
+
+/// A paused schedule whose command has no approval in force, and doesn't run without one, has no
+/// version to resume against, so its Resume is off.
+#[test]
+fn resume_is_off_with_nothing_to_resume_against() {
+    let world = world();
+    canvas(&world);
+    helpers::without_admission(&world, true);
     let app = opened(&world);
     assert!(row(&app, METRICS).button.unwrap().off);
 }
@@ -655,7 +683,12 @@ fn pause_all_and_resume_all() {
             assert!(!presence);
             match decision {
                 Decision::Schedule(choice) => {
-                    assert_eq!(choice.decision, ScheduleDecision::Resume { generation: 1 });
+                    assert_eq!(
+                        choice.decision,
+                        ScheduleDecision::Resume {
+                            generation: Some(1)
+                        }
+                    );
                     choice.schedule_id
                 }
                 other => panic!("{other:?}"),

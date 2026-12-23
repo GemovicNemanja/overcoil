@@ -5,8 +5,8 @@
 use std::collections::BTreeMap;
 
 use overcoil_protocol::ops::{
-    ArtifactEntry, CommandGraphResult, GraphStep, PendingPerson, ResultGetResult, Run, StepKind,
-    StepLane, StepRow, StepSettled,
+    ArtifactEntry, CommandGraphResult, GraphStep, PendingPerson, ResultGetResult, Run, RunState,
+    StepKind, StepLane, StepRow, StepSettled, TaskStatus,
 };
 use serde_json::{Map, Value as Json};
 
@@ -14,7 +14,7 @@ use crate::client::{ClientError, ProtocolClient, ops};
 
 use super::channel::ApprovalChannel;
 use super::error::ActionError;
-use super::{AppCore, result};
+use super::{AppCore, result, strings};
 
 /// What the core read of a flow's run beside its record.
 #[derive(Debug)]
@@ -38,6 +38,88 @@ pub(crate) struct FlowRunModel {
     /// `artifact.list` of each step run whose result names deliverables, by run ID, read once
     /// the flow's run ended, for the file its summary opens.
     pub kept: BTreeMap<String, Vec<ArtifactEntry>>,
+}
+
+impl FlowRunModel {
+    /// Prefer the concrete failure to a fan-out or scope recording the same failure. A
+    /// fan-out refused before expanding has its own cause, so it keeps its place in order.
+    fn failed_row(&self) -> Option<&StepRow> {
+        let mut failed = self.steps.iter().filter(|row| row.failed == Some(true));
+        failed
+            .clone()
+            .find(|row| {
+                row.settled == Some(StepSettled::Refused)
+                    || (!row.fans_out && row.kind != StepKind::Scope)
+            })
+            .or_else(|| failed.next())
+    }
+
+    pub(super) fn failed_step(&self) -> Option<String> {
+        let row = self.failed_row()?;
+        let child = row.run_id.as_ref().and_then(|id| self.runs.get(id));
+        let read = row.run_id.as_ref().and_then(|id| self.results.get(id));
+        let state = child
+            .map(|run| run.state)
+            .or(row.run_state)
+            .or_else(|| read.map(|r| r.state));
+        let process = child
+            .and_then(|run| run.process_outcome.as_ref())
+            .or_else(|| read.and_then(|r| r.process_outcome.as_ref()));
+        let task = read
+            .and_then(|r| r.task_outcome.as_ref())
+            .or_else(|| child.and_then(|run| run.task_outcome.as_ref()));
+        let refused = row.settled == Some(StepSettled::Refused);
+        let spawn_error = process.and_then(|outcome| outcome.spawn_error.as_deref());
+        let started = !refused && state != Some(RunState::Rejected) && spawn_error.is_none();
+        let reason = if refused {
+            row.reason
+                .as_deref()
+                .and_then(strings::step_refused_reason)
+                .map(str::to_owned)
+        } else if state == Some(RunState::Rejected) {
+            child
+                .and_then(|run| run.rejection.as_ref())
+                .map(|error| error.message.clone())
+        } else if let Some(error) = spawn_error {
+            Some(error.to_owned())
+        } else {
+            let summary = read.and_then(result::reported).and_then(result::summary);
+            match state {
+                Some(RunState::TimedOut) => Some(strings::STEP_TIMEOUT.to_owned()),
+                Some(RunState::Cancelled) => Some(strings::STEP_CANCELLED.to_owned()),
+                Some(RunState::InterruptedUnknown) => Some(strings::STEP_INTERRUPTED.to_owned()),
+                _ if task.is_some_and(|outcome| outcome.outputs_accepted == Some(false)) => {
+                    Some(strings::STEP_OUTPUTS_MISSING.to_owned())
+                }
+                _ if summary.is_some() => summary,
+                Some(RunState::Succeeded)
+                    if task.and_then(|t| t.status).or(row.task_status)
+                        == Some(TaskStatus::Failed) =>
+                {
+                    Some(strings::STEP_TASK_FAILED.to_owned())
+                }
+                Some(RunState::Failed) => process.and_then(|outcome| {
+                    result::process_line(
+                        outcome,
+                        RunState::Failed,
+                        child.and_then(|run| run.accepted_exit_codes.as_deref()),
+                    )
+                }),
+                _ => None,
+            }
+        };
+        // Item labels can be derived from inputs. Copy only the ordinal to the clipboard.
+        let item = row
+            .items
+            .last()
+            .map(|index| strings::item_label(None, *index));
+        Some(strings::result_step_failed(
+            &row.step,
+            item.as_deref(),
+            started,
+            reason.as_deref(),
+        ))
+    }
 }
 
 /// The flow's graph, or why there is none.
@@ -100,6 +182,11 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
                 .collect()
         };
         let mut named: Vec<String> = opened;
+        if result::ended(run.state)
+            && let Some(id) = flow.failed_row().and_then(|row| row.run_id.as_ref())
+        {
+            named.push(id.clone());
+        }
         for row in &flow.steps {
             if row.lane == StepLane::Active
                 && let Some(run_id) = &row.run_id

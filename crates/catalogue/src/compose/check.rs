@@ -197,10 +197,19 @@ impl<'a> Child<'a> {
     }
 
     /// Whether every run of the child asks for a confirmation because its author marked it
-    /// `confirm` or `destructive` and left it to ask: such a child with `run: automatic` runs as
+    /// `confirm` or `high` and left it to ask: such a child with `run: automatic` runs as
     /// any automatic child does (`spec/format/composition.md`, people).
     fn asks_for_its_risk(&self) -> bool {
         self.risk != Risk::Low && self.run == RunSetting::TouchId
+    }
+
+    /// The child's `risk` as a message names it: `high` for either word the file may write it
+    /// with, and `confirm`, which asks on every run, as the file does.
+    fn risk_word(&self) -> &'static str {
+        match self.risk {
+            Risk::Destructive => "high",
+            other => other.as_str(),
+        }
     }
 
     fn parameter(&self, name: &str) -> Option<&Parameter> {
@@ -427,7 +436,7 @@ impl<'a> Checker<'a> {
                 format!("{}/retry", step.field),
                 format!(
                     "Only a low-risk child is retried, and this one\u{2019}s risk is {}.",
-                    child.risk
+                    child.risk_word()
                 ),
             );
         }
@@ -468,7 +477,7 @@ impl<'a> Checker<'a> {
                 reference.field.clone(),
                 format!(
                     "The child\u{2019}s risk is {} and it asks for Touch ID on every run; say with `person` what happens when nobody is there.",
-                    child.risk
+                    child.risk_word()
                 ),
             );
         }
@@ -500,7 +509,7 @@ impl<'a> Checker<'a> {
                 service.command.field.clone(),
                 format!(
                     "A service runs with nobody in front of it, so a service whose risk is {} says `run: automatic`.",
-                    child.risk
+                    child.risk_word()
                 ),
             );
         }

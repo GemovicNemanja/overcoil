@@ -89,6 +89,40 @@ pub struct EnvEntry {
     pub source: EnvSource,
 }
 
+string_enum! {
+    /// What let an evaluated command run (`spec/policy/eligibility.md`): `ordinary` for a run
+    /// without approval, `admitted` for one under the command's approval.
+    pub enum EligibilityBasis {
+        Ordinary = "ordinary",
+        Admitted = "admitted",
+    }
+}
+
+string_enum! {
+    /// How a run's process starts (`spec/policy/eligibility.md`, what a run without approval
+    /// gets): under Overcoil's responsibility, and so with its Full Disk Access, or as its own.
+    pub enum Responsibility {
+        Disclaimed = "disclaimed",
+        Overcoil = "overcoil",
+    }
+}
+
+/// The evidence of one evaluated command (`spec/policy/dispatch.md`, eligibility evidence).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Eligibility {
+    pub basis: EligibilityBasis,
+    pub command_id: CommandId,
+    /// The version evaluated, its signature lines left out.
+    pub content_revision: Revision,
+    /// The scripts a review read, none while nothing reviews them.
+    pub dependency_revision: Option<Hash>,
+    /// None for a flow, which has no process.
+    pub responsibility: Option<Responsibility>,
+    /// The record of the review relied on, none while nothing reviews scripts.
+    pub review: Option<u64>,
+}
+
 /// Every policy record sequence number the preparation relied on, except the requester's own
 /// record, which the caller gate reads at the boundary: the fingerprint is the same whoever asks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -101,6 +135,11 @@ pub struct Basis {
     /// for every other run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub children: Option<Vec<u64>>,
+    /// What each evaluated command ran on, ordered by command ID, captured children included;
+    /// absent for an invocation recorded before it was kept, and for a case run of a proposal
+    /// verification, which no eligibility decides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eligibility: Option<Vec<Eligibility>>,
     /// For a flow's step run, the flow's admission, which holds the step grant; absent for every
     /// other run.
     #[serde(default, skip_serializing_if = "Option::is_none")]

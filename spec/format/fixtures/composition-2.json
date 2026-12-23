@@ -357,6 +357,18 @@
       ]
     },
     {
+      "name": "person-step-required-high",
+      "covers": "person_step_required: a high-risk child that leaves run out asks for Touch ID on every run",
+      "files": [
+        {"file": "files/base-flow.md"},
+        {"base": "files/base-2.md", "edits": [{"replace": "risk: low", "with": "risk: high"}]},
+        {"file": "files/base.md"}
+      ],
+      "diagnostics": [
+        {"code": "person_step_required", "severity": "error", "field": "/run/steps/0/command", "span": {"start": 312, "end": 374}}
+      ]
+    },
+    {
       "name": "composes-automatic-destructive-child",
       "covers": "person_step_required: a destructive child that says run: automatic runs as any automatic child does, so its step needs no person",
       "files": [

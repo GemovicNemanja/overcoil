@@ -6,19 +6,27 @@
 
 use overcoil_protocol::envelope::{Diagnostic, DiagnosticSeverity};
 use overcoil_protocol::ops::{
-    CatalogueState, ClientKind, InputValue, Inputs, RequestedBy, RequesterKind, ResultFileState,
-    Run, RunPolicy, RunState, TaskOutcome, TaskStatus,
+    CatalogueState, ClientKind, InputValue, Inputs, ProcessOutcome, RequestedBy, RequesterKind,
+    ResultFileState, ResultGetResult, Run, RunPolicy, RunState, TaskOutcome, TaskStatus,
 };
 use overcoil_protocol::scheduling::SavedValue;
 use serde_json::Value as Json;
 
 use crate::document::{self, OutputItem};
 
-use super::action::Action;
+use super::action::{Action, WindowAction};
+use super::copied::{self, CopiedControl};
 use super::labels::{self, CommandState};
 use super::model::{Model, RunModel};
-use super::state::{Effect, LinkButtonView, OutcomePairView, OutputEntry, TaskCardView, Tone};
+use super::state::{LinkButtonView, OutcomePairView, OutputEntry, TaskCardView, Tone};
 use super::strings;
+
+/// Flows have a composed report in place of a result file (`spec/results/flows.md`).
+pub(crate) fn reported(read: &ResultGetResult) -> Option<&serde_json::Map<String, Json>> {
+    read.result
+        .as_ref()
+        .or_else(|| read.flow_result.as_ref().and_then(Option::as_ref))
+}
 
 /// The routine's summary as its result reports it; none when it reported none, or one that is
 /// empty or only white space, which a normalized result holds for a file that wrote no summary
@@ -212,12 +220,24 @@ pub(crate) fn task_tone(status: Option<TaskStatus>) -> Tone {
 /// What the record says of how the process ended: its exit code against the codes the command
 /// accepts, its signal, or why it didn't start.
 pub(crate) fn exit_line(run: &Run) -> Option<String> {
-    let outcome = run.process_outcome.as_ref()?;
+    process_line(
+        run.process_outcome.as_ref()?,
+        run.state,
+        run.accepted_exit_codes.as_deref(),
+    )
+}
+
+/// A retained step result can still hold the exit code after the run record became unavailable.
+pub(crate) fn process_line(
+    outcome: &ProcessOutcome,
+    state: RunState,
+    accepted: Option<&[u8]>,
+) -> Option<String> {
     match (outcome.exit_code, &outcome.signal, &outcome.spawn_error) {
         (Some(code), _, _) => Some(strings::exit_code_text(
             code,
-            run.state == RunState::Succeeded,
-            run.accepted_exit_codes.as_deref(),
+            state == RunState::Succeeded,
+            accepted,
         )),
         (None, Some(signal), _) => Some(strings::signal_text(signal)),
         (None, None, Some(error)) => Some(strings::spawn_text(error)),
@@ -229,7 +249,13 @@ pub(crate) fn exit_line(run: &Run) -> Option<String> {
 /// quotes as inert text beside the host read from the address. A link whose address doesn't
 /// have the form a link's URL must have is not shown: the runtime removed every one it refused,
 /// so only a result that didn't come from it could hold one.
-pub(crate) fn link_buttons(result: &serde_json::Map<String, Json>) -> Vec<LinkButtonView> {
+///
+/// Copy link on a button pressed a moment ago, on the result of `run_id`, says "Copied".
+pub(crate) fn link_buttons(
+    model: &Model,
+    run_id: &str,
+    result: &serde_json::Map<String, Json>,
+) -> Vec<LinkButtonView> {
     result
         .get("links")
         .and_then(Json::as_array)
@@ -239,6 +265,10 @@ pub(crate) fn link_buttons(result: &serde_json::Map<String, Json>) -> Vec<LinkBu
             let label = link.get("label").and_then(Json::as_str)?;
             let url = link.get("url").and_then(Json::as_str)?;
             let host = overcoil_format::link_host(url)?;
+            let control = CopiedControl::ResultLink {
+                run_id: run_id.to_owned(),
+                url: url.to_owned(),
+            };
             Some(LinkButtonView {
                 label: strings::quoted(label),
                 host: host.to_owned(),
@@ -247,10 +277,11 @@ pub(crate) fn link_buttons(result: &serde_json::Map<String, Json>) -> Vec<LinkBu
                 open: Action::OpenLink {
                     url: url.to_owned(),
                 },
-                copy_label: strings::COPY_LINK.to_owned(),
-                copy: Effect::CopyText {
-                    text: url.to_owned(),
-                },
+                copy_label: copied::label(model, &control, strings::COPY_LINK),
+                copy: Action::from(WindowAction::CopyResultLink {
+                    url: url.to_owned(),
+                }),
+                copied: copied::shows(model, &control),
             })
         })
         .collect()

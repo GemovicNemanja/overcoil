@@ -7,25 +7,41 @@
 //! The edits are made on the file's text, so its order, spacing and comments stay as they were,
 //! and each is checked before it is written: the edited text must read back as the original with
 //! exactly the new server added. A file the edit can't be made to safely is left alone and the
-//! outcome says why. The file is copied beside itself before it changes.
+//! outcome says why. The file is copied beside itself before it changes, and [`files`] replaces
+//! it without losing a version another program saved meanwhile.
+//!
+//! [`removal`] takes the server out again (`spec/storage/host-cleanup.md`).
 //!
 //! Detection reads whether each host is on this Mac, its configuration file or its executable in
 //! the places it is usually installed, through [`HostFiles`], without starting anything.
 
 use std::fs;
-use std::io::{self, Write};
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
 use crate::core::{AgentConfiguration, AgentHost};
 
+mod files;
+pub mod removal;
+
+pub use files::Exchange;
+#[cfg(target_os = "macos")]
+pub use files::MacExchange;
+use files::Unsaved;
+
 /// The server's name in every host's configuration.
 pub const SERVER_NAME: &str = "overcoil";
 
 /// The suffix of the copy a file is saved under before its first change.
 pub const BACKUP_SUFFIX: &str = ".before-overcoil";
+
+/// The suffix of the copy a file is saved under before each removal of the server.
+pub const REMOVAL_BACKUP_SUFFIX: &str = ".before-overcoil-removal";
+
+/// How often Connect starts again from a version another program just saved.
+const ATTEMPTS: usize = 5;
 
 /// The credential and principal name the host's server runs under.
 pub fn client_name(host: AgentHost) -> &'static str {
@@ -58,14 +74,19 @@ pub enum Edit {
     AlreadyPresent,
 }
 
-/// Adds the server to Claude Code's `~/.claude.json`, whose text is `text` or absent.
-pub fn edit_claude(text: Option<&str>, cli: &str) -> Result<Edit, String> {
-    let entry = json!({
+/// The server Connect writes in Claude Code's configuration.
+fn claude_entry(cli: &str) -> Value {
+    json!({
         "type": "stdio",
         "command": cli,
         "args": server_args(AgentHost::ClaudeCode),
         "env": {},
-    });
+    })
+}
+
+/// Adds the server to Claude Code's `~/.claude.json`, whose text is `text` or absent.
+pub fn edit_claude(text: Option<&str>, cli: &str) -> Result<Edit, String> {
+    let entry = claude_entry(cli);
     let entry_text =
         serde_json::to_string(&entry).map_err(|error| format!("the entry: {error}"))?;
     let Some(text) = text.filter(|text| !text.trim().is_empty()) else {
@@ -273,79 +294,100 @@ fn toml_string(text: &str) -> String {
 
 /// Adds the server for `host` to its configuration under `home`, running `cli`, and says what
 /// happened. The file is copied to its [`BACKUP_SUFFIX`] name before its first change, and the
-/// new text replaces it by rename, keeping its permissions.
-pub fn configure(home: &Path, host: AgentHost, cli: &Path) -> AgentConfiguration {
+/// new text replaces it whole, keeping its permissions. A configuration that is a link stays
+/// one, and the file it leads to gains the server; only where that file can't be replaced does a
+/// file with its content and the server take the link's place.
+pub fn configure(
+    platform: &dyn Exchange,
+    home: &Path,
+    host: AgentHost,
+    cli: &Path,
+) -> AgentConfiguration {
     let path = config_path(home, host);
     let file = path.to_string_lossy().into_owned();
-    match configure_at(&path, host, cli) {
+    match configure_at(platform, &path, host, cli) {
         Ok(true) => AgentConfiguration::Added { file },
         Ok(false) => AgentConfiguration::AlreadyPresent { file },
         Err(message) => AgentConfiguration::Failed { file, message },
     }
 }
 
-fn configure_at(path: &Path, host: AgentHost, cli: &Path) -> Result<bool, String> {
+fn configure_at(
+    platform: &dyn Exchange,
+    path: &Path,
+    host: AgentHost,
+    cli: &Path,
+) -> Result<bool, String> {
     let cli = cli
         .to_str()
         .ok_or_else(|| "the command-line tool\u{2019}s path is not UTF-8".to_owned())?;
     if !Path::new(cli).is_file() {
         return Err(format!("the command-line tool is not at {cli}"));
     }
-    let existing = match fs::read_to_string(path) {
-        Ok(text) => Some(text),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
-        Err(error) => return Err(format!("the file could not be read: {error}")),
-    };
-    let edit = match host {
-        AgentHost::ClaudeCode => edit_claude(existing.as_deref(), cli)?,
-        AgentHost::Codex => edit_codex(existing.as_deref(), cli)?,
-    };
-    let Edit::Added(text) = edit else {
-        return Ok(false);
-    };
-    let parent = path
-        .parent()
-        .ok_or_else(|| "the file has no folder".to_owned())?;
-    fs::create_dir_all(parent).map_err(|error| format!("its folder could not be made: {error}"))?;
-    let mode = match fs::metadata(path) {
-        Ok(metadata) => {
-            let backup = backup_path(path);
-            if !backup.exists() {
-                fs::copy(path, &backup)
-                    .map_err(|error| format!("the file could not be copied first: {error}"))?;
+    for _ in 0..ATTEMPTS {
+        let document =
+            files::read(path).map_err(|error| format!("the file could not be read: {error}"))?;
+        let existing = document
+            .as_ref()
+            .map(|document| std::str::from_utf8(&document.bytes))
+            .transpose()
+            .map_err(|_| "the file could not be read: it is not UTF-8".to_owned())?;
+        let edit = match host {
+            AgentHost::ClaudeCode => edit_claude(existing, cli)?,
+            AgentHost::Codex => edit_codex(existing, cli)?,
+        };
+        let Edit::Added(text) = edit else {
+            return Ok(false);
+        };
+        let written = match &document {
+            None => {
+                let parent = path
+                    .parent()
+                    .ok_or_else(|| "the file has no folder".to_owned())?;
+                fs::create_dir_all(parent)
+                    .map_err(|error| format!("its folder could not be made: {error}"))?;
+                files::create(path, text.as_bytes())
             }
-            metadata.permissions().mode() & 0o777
+            Some(document) => {
+                let backup = backup_path(path);
+                if !backup.exists() {
+                    fs::copy(path, &backup)
+                        .map_err(|error| format!("the file could not be copied first: {error}"))?;
+                }
+                match files::replace(platform, document, text.as_bytes()) {
+                    // What the platform can't exchange is renamed over instead: a volume without
+                    // the call, or a link whose own file is out of reach.
+                    Err(Unsaved::Failed(_)) => {
+                        files::overwrite(path, text.as_bytes(), document.mode)
+                    }
+                    written => written,
+                }
+            }
+        };
+        match written {
+            Ok(()) => return Ok(true),
+            Err(Unsaved::Overtaken) => {}
+            Err(Unsaved::Failed(error)) => {
+                return Err(format!("the file could not be written: {error}"));
+            }
         }
-        Err(_) => 0o600,
-    };
-    let name = path
-        .file_name()
-        .ok_or_else(|| "the file has no name".to_owned())?
-        .to_string_lossy();
-    let staging = parent.join(format!(".{name}.overcoil-write"));
-    let written = fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(mode)
-        .open(&staging)
-        .and_then(|mut file| {
-            file.write_all(text.as_bytes())?;
-            file.sync_all()
-        })
-        .and_then(|()| fs::set_permissions(&staging, fs::Permissions::from_mode(mode)))
-        .and_then(|()| fs::rename(&staging, path));
-    if let Err(error) = written {
-        let _ = fs::remove_file(&staging);
-        return Err(format!("the file could not be written: {error}"));
     }
-    Ok(true)
+    Err("another program kept saving the file".to_owned())
 }
 
 /// Where a file is copied before its first change.
 pub fn backup_path(path: &Path) -> PathBuf {
+    beside(path, BACKUP_SUFFIX)
+}
+
+/// Where a file is copied before the server is removed from it.
+pub fn removal_backup_path(path: &Path) -> PathBuf {
+    beside(path, REMOVAL_BACKUP_SUFFIX)
+}
+
+fn beside(path: &Path, suffix: &str) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
-    name.push(BACKUP_SUFFIX);
+    name.push(suffix);
     path.with_file_name(name)
 }
 

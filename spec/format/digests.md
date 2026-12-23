@@ -17,8 +17,8 @@ The SHA-256 of the file's bytes exactly as stored, with no decoding or normaliza
 The SHA-256 of the canonical form. Two valid files have the same executable digest exactly when their canonical forms are byte-for-byte equal.
 
 - **Covered:** the format and canonical form versions, `id`, the runner, the Run block source, every parameter declaration except its `description`, `cwd`, `env`, `profiles`, `timeout_seconds`, `success_exit_codes`, `risk`, the [run setting](#the-run-setting) and the [schedule](#the-schedule). In a version 2 file also `outputs`, `lifetime`, `ready`, `ready_timeout_seconds`, `stop_grace_seconds`, `exclusive`, `effects` and `max_parallel`, and for a flow the flow block's value in place of its source.
-- **Excluded:** `title`, `name`, `description`, `tags`, `enabled`, `buttons`, `metadata`, `aliases`, `cssclasses`, parameter descriptions, YAML comments, key order and style, and every byte of the body outside the Run block's content lines, including the Run heading and the fences. In a flow block also the `name` hint of each child, and the block's YAML comments, key order and style.
-- Excluded changes still change the full-file revision, so they stay visible as "changed since review". `enabled` is checked as a separate veto at dispatch, and `buttons` against the buttons the admission records ([approval.md](../policy/approval.md#buttons)), so adding a button needs an approval without making a new version.
+- **Excluded:** `title`, `name`, `description`, `tags`, `enabled`, `buttons`, `metadata`, `aliases`, `cssclasses`, every [property the format doesn't define](parsing.md#properties-the-format-doesnt-define), parameter descriptions, YAML comments, key order and style, and every byte of the body outside the Run block's content lines, including the Run heading and the fences. In a flow block also the `name` hint of each child, and the block's YAML comments, key order and style.
+- Excluded changes still change the full-file revision, so they stay visible as "changed since review". `enabled` is checked as a separate veto at dispatch, and `buttons` against the buttons the admission records ([approval.md](../policy/approval.md#buttons)), so adding a button can exceed coverage without changing this digest.
 
 ### Canonical form, version 1
 
@@ -78,9 +78,19 @@ The version 2 form is serialized by RFC 8785, the JSON Canonicalization Scheme: 
 - A change to what the canonical form includes, how a default is materialized, or how it's serialized is a new canonical form version. One kind of addition keeps the version: a member that is left out of the canonical form at its default, and that only a file with a member the format refused before can set, such as `stop_grace_seconds`. No file valid before it has a different canonical form, so no approval changes, and no two forms with different meanings compare equal.
 - A behavior field added in a future format version enters the canonical form before it can affect execution.
 
+### The risk
+
+The canonical form's `risk` keeps the words it had before `high` existed: `low`, `confirm` or `destructive`. A file that writes `high` has `"destructive"` there, and every other file has the word it writes. So:
+
+- every file that was valid keeps its canonical form, its digest and its approval, and no file is rewritten;
+- changing `destructive` to `high` changes no digest, so it asks for no new approval;
+- changing `confirm` to `low` with `run: touch_id`, which means the same, does change the digest, since both forms existed before. A `low` version needs no approval either way.
+
+The canonical form version stays. Only a file with a value the format refused before can write `high`, and what it hashes to is the form of a file that means the same.
+
 ### The run setting
 
-The file's `run` enters the canonical form of either version as the member `run_setting`, named apart from `run`, which holds the runner and the Run block. Its default depends on `risk` ([parsing.md](parsing.md#the-run-setting)), so `run_setting` is a member exactly when `run` is written and differs from that default: `"touch_id"` when `risk` is `low`, and `"automatic"` when `risk` is `confirm` or `destructive`. Every other valid file has no such member, one that writes its default included.
+The file's `run` enters the canonical form of either version as the member `run_setting`, named apart from `run`, which holds the runner and the Run block. Its default depends on `risk` ([parsing.md](parsing.md#the-run-setting)), so `run_setting` is a member exactly when `run` is written and differs from that default: `"touch_id"` when `risk` is `low`, and `"automatic"` when it is anything else. Every other valid file has no such member, one that writes its default included.
 
 So leaving `run` out and writing its default give the same digest, every canonical form a file had before the member existed keeps its bytes, and changing a command between `automatic` and `touch_id` changes its digest, whatever its `risk`. A file with `run: automatic` and a `risk` other than `low` was refused before [decision 0052](../decisions/0052-let-a-command-of-any-risk-run-automatically.md), so its member's value `"automatic"` changes no canonical form a valid file had. This is the addition [Versions](#versions) lets keep the canonical form version: a member left out at its default that only a file with a member the format refused before can set. `risk` is in both forms, so a change of `risk` that moves the default changes the digest through `risk`.
 
@@ -88,7 +98,8 @@ So leaving `run` out and writing its default give the same digest, every canonic
 
 The file's `schedule` ([parsing.md](parsing.md#the-schedule)) enters the canonical form of either version as the member `schedule`, an array of one object per entry in written order. Each object has `timing` as written, and `inputs`, `missed` and `overlap` with their defaults materialized from the frontmatter schema: `{}`, `{"policy": "skip"}` and `"block"`. Within `timing`, `times` and `days` keep their written order; within `inputs`, member order is the serialization's own. A file with no `schedule` has no such member.
 
-So a file without a schedule keeps the canonical form and digest it had before the member existed, writing a default in an entry and leaving it out give the same digest, and adding, removing, reordering or changing a schedule changes the digest, which makes it a new version that needs approval. This is the addition [Versions](#versions) lets keep the canonical form version: a member left out when absent that only a file with a member the format refused before can set.
+So a file without a schedule keeps the canonical form and digest it had before the member existed, writing a default in an entry and leaving it out give the same digest, and adding, removing, reordering or changing a schedule changes the digest, which makes it a new version subject to [eligibility](../policy/eligibility.md). This is the addition [Versions](#versions) lets keep the canonical form version: a member left out when absent that only a file with a member the format refused before can set.
+
 
 ## Parameter-schema digest
 

@@ -98,7 +98,7 @@ final class GlyphTests: ShellTestCase {
     func testEachPlaceDrawsItsGlyphAtTheCanvasSize() throws {
         // The sizes the canvas's "Sizes in place" table and its screens give each place.
         XCTAssertEqual(EngineIconButton.glyphSize, 16)
-        for icon in [WaitingIcon.secret, .changed, .new, .connect, .request] {
+        for icon in [WaitingIcon.secret, .changed, .new, .connect, .request, .offer] {
             let (glyph, _, _) = EngineWaitingTile(icon: icon, palette: .light).look
             XCTAssertEqual(EngineWaitingTile.glyphSize(glyph), 18, "\(icon)")
         }

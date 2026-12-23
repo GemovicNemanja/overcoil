@@ -233,6 +233,83 @@ async fn setup_registers_the_folder_and_connects_each_tool_under_one_assertion()
     world.running.stop().await;
 }
 
+/// The person turned off running low-risk commands without asking: the choice is recorded ahead of
+/// the folder, for everything, under the one assertion, and with nothing else to ask for it takes
+/// none of its own, since it only tightens. The settings file and the app's status then say it.
+#[tokio::test]
+async fn the_choice_to_be_asked_is_recorded_ahead_of_the_folder() {
+    let mut world = world().await;
+    let (records, consumed) = appended_and_consumed(&world.temp);
+    let folder = world.folder();
+    let root_id = world.root_id(&folder).await;
+    let plain = json!({"root_id": root_id, "register_root": folder, "enrollments": []});
+    let mut decision = plain.clone();
+    decision["ask_for_access"] = json!(true);
+
+    // An assertion for the folder alone covers no choice the person didn't see.
+    let without = ok(world.challenge(&plain).await);
+    let refused = world
+        .set_up(&decision, answering(&without["challenge"]))
+        .await;
+    assert_eq!(code(&refused).0, "presence_required");
+    decision["ask_for_access"] = json!(false);
+    assert_eq!(code(&world.challenge(&decision).await).0, "invalid_params");
+    decision["ask_for_access"] = json!(true);
+
+    let issued = ok(world.challenge(&decision).await);
+    assert_eq!(issued["payload"]["root_id"], root_id);
+    let decided = ok(world
+        .app
+        .call(
+            "decision.setup",
+            json!({"decision": decision, "example": true, "settings_file": true,
+                "presence": answering(&issued["challenge"])}),
+            None,
+        )
+        .await);
+    assert_eq!(
+        appended_and_consumed(&world.temp),
+        (records + 2, consumed + 1)
+    );
+    let appended: Vec<(u64, Value)> = {
+        let conn = world.temp.db();
+        let mut statement = conn
+            .prepare("SELECT seq, record_json FROM policy_records ORDER BY seq DESC LIMIT 2")
+            .unwrap();
+        statement
+            .query_map([], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+            })
+            .unwrap()
+            .map(|row| {
+                let (seq, json) = row.unwrap();
+                let record: Value = serde_json::from_str(&json).unwrap();
+                (u64::try_from(seq).unwrap(), record["payload"].clone())
+            })
+            .collect()
+    };
+    let (registered, choice) = (&appended[0], &appended[1]);
+    assert_eq!(registered.1["kind"], "root_registration");
+    assert_eq!(decided["seq"], registered.0);
+    assert_eq!(
+        choice.1,
+        json!({"kind": "setting_change", "key": "approval.needed_when.access",
+            "scope": {"kind": "global"}, "previous": false, "value": true, "read": 0,
+            "page_id": null})
+    );
+
+    let status = ok(world.app.call("runtime.status", json!({}), None).await);
+    assert_eq!(
+        status["settings"]["approval"],
+        json!({"always": false, "access": true, "secret": false, "other": false})
+    );
+    let written = std::fs::read_to_string(&world.temp.settings).unwrap();
+    assert!(written.contains("\n    access: true\n"), "{written}");
+    let pending = ok(world.app.call("settings.pending", json!({}), None).await);
+    assert_eq!(pending["pages"], json!([]), "nothing is left to ask");
+    world.running.stop().await;
+}
+
 #[tokio::test]
 async fn setup_needs_the_assertion_its_challenge_bound() {
     let mut world = world().await;

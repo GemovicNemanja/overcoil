@@ -996,7 +996,7 @@ fn operation_enums_match_the_schema() {
         ),
         (
             variant_strings(ops::RootState::ALL).unwrap(),
-            "/$defs/root_entry/properties/state/enum",
+            "/$defs/folder_state/enum",
         ),
         (
             variant_strings(ops::ExportState::ALL).unwrap(),
@@ -1375,7 +1375,23 @@ fn decision_shapes_have_exactly_the_schema_members() {
         .keys()
         .map(|key| Value::String(key.clone()))
         .collect();
-    let names: Vec<String> = APPROVAL_ONLY.iter().map(|op| (*op).to_owned()).collect();
+    // Remove with the approval endpoint operations. Keep every schema and surface check.
+    const ELIGIBILITY_DECISIONS: [&str; 2] = ["decision.eligibility", "eligibility.list"];
+    let mut names: Vec<String> = APPROVAL_ONLY.iter().map(|op| (*op).to_owned()).collect();
+    for op in ELIGIBILITY_DECISIONS {
+        assert!(!APPROVAL_ONLY.contains(&op), "{op} is implemented");
+        assert!(operations.iter().any(|value| value == op), "{op}");
+        names.push(op.to_owned());
+    }
+    // The app-only writers must remove these exceptions as soon as they exist.
+    const PENDING_OUTPUT_DECISIONS: [&str; 2] = [
+        "decision.register_output_folder",
+        "decision.remove_output_folder",
+    ];
+    for name in PENDING_OUTPUT_DECISIONS {
+        assert!(!APPROVAL_ONLY.contains(&name));
+        names.push(name.to_owned());
+    }
     enum_matches(&names, &Value::Array(operations)).unwrap();
 
     let required = |path: &str| {
@@ -2064,7 +2080,11 @@ fn decision_shapes_have_exactly_the_schema_members() {
     .unwrap()
     .clone();
     let surface = spec_json("mcp/surface.json").unwrap();
-    for op in APPROVAL_ONLY {
+    for op in APPROVAL_ONLY
+        .iter()
+        .chain(&ELIGIBILITY_DECISIONS)
+        .chain(&PENDING_OUTPUT_DECISIONS)
+    {
         assert!(protocol_ops.get(op).is_none(), "{op}");
         assert!(
             variant_strings(OperationName::ALL)
@@ -2164,7 +2184,9 @@ fn schedule_decision_shapes_have_exactly_the_schema_members() {
         ScheduleDecision::Pause {
             running_flows: None,
         },
-        ScheduleDecision::Resume { generation: 2 },
+        ScheduleDecision::Resume {
+            generation: Some(2),
+        },
     ];
     let branches = pointer(&schema, "/$defs/schedule_decision/oneOf")
         .unwrap()
@@ -2369,25 +2391,45 @@ fn the_readmission_shapes_have_exactly_the_schema_members() {
         &properties(&decisions, "/$defs/admission_payloads"),
     )
     .unwrap();
-    enum_matches(
-        &member_names(&DecisionChallengeResult {
-            challenge: overcoil_protocol::presence::PresenceChallenge {
-                presence_assertion: 1,
-                challenge: "c".to_owned(),
-                decision_fingerprint: "0".repeat(64),
-                issued_at: "2026-01-01T00:00:00Z".to_owned(),
-                expires_at: "2026-01-01T00:02:00Z".to_owned(),
-            },
-            payload: Some(payload()),
-            readmissions: Some(vec![readmission.clone()]),
-            child_admissions: Some(vec![readmission.clone()]),
-            reacknowledgments: Some(vec![readmission]),
-            setting_changes: Some(vec![payload()]),
-        })
-        .unwrap(),
-        &properties(&decisions, "/$defs/operations/decision.challenge/result"),
-    )
+    let mut challenge = member_names(&DecisionChallengeResult {
+        challenge: overcoil_protocol::presence::PresenceChallenge {
+            presence_assertion: 1,
+            challenge: "c".to_owned(),
+            decision_fingerprint: "0".repeat(64),
+            issued_at: "2026-01-01T00:00:00Z".to_owned(),
+            expires_at: "2026-01-01T00:02:00Z".to_owned(),
+        },
+        payload: Some(payload()),
+        readmissions: Some(vec![readmission.clone()]),
+        child_admissions: Some(vec![readmission.clone()]),
+        reacknowledgments: Some(vec![readmission]),
+        setting_changes: Some(vec![payload()]),
+    })
     .unwrap();
+    // A constructor with the output review must replace the pending member.
+    const PENDING_OUTPUT_REVIEW: [&str; 1] = ["output_folder"];
+    for name in PENDING_OUTPUT_REVIEW {
+        assert!(!challenge.iter().any(|member| member == name));
+        challenge.push(name.to_owned());
+    }
+    // Remove once the challenge carries the reviewer grants authorized during enrollment.
+    const REVIEWER_CHALLENGE_RESULT: [&str; 1] = ["reviewer_grants"];
+    let listed = properties(&decisions, "/$defs/operations/decision.challenge/result");
+    for member in REVIEWER_CHALLENGE_RESULT {
+        assert!(
+            !challenge.iter().any(|name| name == member),
+            "{member} is implemented"
+        );
+        assert!(
+            listed
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|value| value == member)
+        );
+        challenge.push(member.to_owned());
+    }
+    enum_matches(&challenge, &listed).unwrap();
     let readmitted = Readmitted {
         command_id: "00000000-0000-4000-8000-000000000002".to_owned(),
         seq: 9,
@@ -3285,10 +3327,24 @@ fn root_and_notification_decisions_have_exactly_the_schema_members() {
     // every member they may carry, its result, and its challenge naming it alone.
     use overcoil_protocol::decisions::{DecisionSetupParams, DecisionSetupResult, SetupDecision};
     let setup = SetupDecision {
+        ask_for_access: false,
         root_id: entry.root_id.clone(),
         register_root: root,
         enrollments: Vec::new(),
     };
+    // The choice to be asked is true or absent, as the schema's one value for it says.
+    let asked = SetupDecision {
+        ask_for_access: true,
+        ..setup.clone()
+    };
+    let mut json = serde_json::to_value(&asked).unwrap();
+    assert_eq!(json["ask_for_access"], true);
+    assert_eq!(
+        serde_json::from_value::<SetupDecision>(json.clone()).unwrap(),
+        asked
+    );
+    json["ask_for_access"] = false.into();
+    assert!(serde_json::from_value::<SetupDecision>(json).is_err());
     let checks = [
         (
             member_names(&setup).unwrap(),
@@ -3525,6 +3581,7 @@ fn the_person_step_decisions_and_offer_list_have_exactly_the_schema_members() {
         flow: summary(),
         step: "deploy".to_owned(),
         items: Vec::new(),
+        item_label: None,
         child: summary(),
         inputs: None,
         reason: None,
@@ -4771,6 +4828,7 @@ fn the_request_shapes_have_exactly_the_schema_members() {
 fn a_settings_line_names_the_schemas_members() {
     use overcoil_protocol::decisions::SettingChange;
     use overcoil_protocol::ops::{AgentName, AgentOpenIn, Appearance};
+    use serde_json::json;
     let schema = spec_json("policy/decisions.schema.json").unwrap();
     let pairs = pointer(&schema, "/$defs/setting_change/oneOf")
         .unwrap()
@@ -4795,6 +4853,7 @@ fn a_settings_line_names_the_schemas_members() {
         SettingChange::AgentOpenIn(AgentOpenIn::App),
         SettingChange::AskEachTime(true),
         SettingChange::AutoUpdate(false),
+        SettingChange::AskForAccess(true),
     ];
     let members: Vec<String> = one_of_each
         .iter()
@@ -4808,14 +4867,54 @@ fn a_settings_line_names_the_schemas_members() {
             change.member().to_owned()
         })
         .collect();
+    // The folder editor adds these variants with the scoped writer. A variant that
+    // starts accepting its valid request must join the round trip above immediately.
+    const PENDING_FOLDER_WRITES: [&str; 2] = ["git.morning_sync.enabled", "git.morning_sync.time"];
+    let settings = spec_json("storage/settings-file.schema.json").unwrap();
+    let operations = spec_json("protocol/operations.schema.json").unwrap();
+    let root = &operations["$defs"]["root_entry"];
+    let sync = &root["properties"]["morning_sync"];
+    assert_eq!(sync["required"], json!(["enabled", "time", "read"]));
+    let mut expected = members;
+    for member in PENDING_FOLDER_WRITES {
+        let pair = pairs
+            .iter()
+            .find(|pair| pair["properties"]["member"]["const"] == member)
+            .unwrap();
+        assert_eq!(
+            pair["required"],
+            json!(["member", "value", "root_id", "read"])
+        );
+        let key = member.strip_prefix("git.morning_sync.").unwrap();
+        assert_eq!(sync["properties"][key], pair["properties"]["value"]);
+        for (field, definition) in [("root_id", "root_id"), ("read", "settings_read")] {
+            let reference = format!("#/$defs/{definition}");
+            assert_eq!(
+                pair["properties"][field]["$ref"],
+                format!("{}{reference}", operations["$id"].as_str().unwrap())
+            );
+            let source = if field == "root_id" { root } else { sync };
+            assert_eq!(source["properties"][field]["$ref"], reference);
+        }
+        let request = json!({
+            "member": member,
+            "value": settings["$defs"][member]["default"],
+            "root_id": "root_01j8x3m0a2b4c6d8e0f2g4h6j8",
+            "read": {"number": 1, "at": "2026-01-02T03:04:05Z"}
+        });
+        assert!(
+            serde_json::from_value::<SettingChange>(request).is_err(),
+            "{member}"
+        );
+        expected.push(member.to_owned());
+    }
     assert_eq!(
         listed
             .iter()
             .map(|(member, _)| member.clone())
             .collect::<Vec<_>>(),
-        members
+        expected
     );
-    let settings = spec_json("storage/settings-file.schema.json").unwrap();
     for (member, value) in &listed {
         let in_file = member
             .split('.')
@@ -4969,6 +5068,13 @@ fn the_settings_page_shapes_have_exactly_the_schema_members() {
     .unwrap();
     // A scope's kinds are the record schema's, global with no name.
     let kinds = pointer(&record, "/$defs/setting_scope/oneOf/1/properties/kind/enum").unwrap();
+    // Output proposals use this scope when the settings writer supports them.
+    const PENDING_OUTPUT_SCOPES: [&str; 1] = ["output_folder"];
+    for kind in PENDING_OUTPUT_SCOPES {
+        assert!(kinds.as_array().unwrap().contains(&Value::from(kind)));
+        let value = serde_json::json!({"kind":kind,"name":"Reports"});
+        assert!(serde_json::from_value::<SettingScope>(value).is_err());
+    }
     for (scope, kind) in [
         (
             SettingScope::Command {
@@ -5335,4 +5441,116 @@ fn the_log_shapes_have_exactly_the_schema_members() {
     assert!(LogLevel::Error.at_least(LogLevel::Warning));
     assert!(LogLevel::Warning.at_least(LogLevel::Warning));
     assert!(!LogLevel::Info.at_least(LogLevel::Warning));
+}
+
+// These fragments cannot enter the live registries until the runtime serves them.
+// Replace this check with the ordinary typed examples on activation.
+#[test]
+fn output_folder_fragments_round_trip_the_shared_types() {
+    const PENDING_OUTPUT_CLIENTS: (&str, &str) = ("output_folder.list", "register_output_folder");
+    let (operation, kind) = PENDING_OUTPUT_CLIENTS;
+    let fragment = spec_json("protocol/output-folders.schema.json").unwrap();
+    let definitions = &fragment["$defs"];
+    let active = spec_json("protocol/operations.schema.json").unwrap();
+    let state = &active["$defs"]["root_entry"]["properties"]["state"]["$ref"];
+    assert_eq!(state, "#/$defs/folder_state");
+    assert_eq!(
+        definitions["output_folder_entry"]["properties"]["state"]["$ref"],
+        format!(
+            "{}{}",
+            active["$id"].as_str().unwrap(),
+            state.as_str().unwrap()
+        )
+    );
+    let registered = &definitions["operations"];
+    assert_eq!(registered.as_object().unwrap().len(), 1);
+    assert!(registered.get(operation).is_some());
+    assert!(operation_name(operation).is_err());
+    let pair = &definitions["client_request"];
+    assert_eq!(pair["properties"]["kind"]["const"], kind);
+    assert!(serde_json::from_value::<ops::ClientRequestKind>(Value::from(kind)).is_err());
+
+    let surface = spec_json("mcp/surface.json").unwrap();
+    let supplement = spec_json("mcp/output-folders.json").unwrap();
+    assert_eq!(surface["tool_surface"], supplement["tool_surface"]);
+    let tools = supplement["tools"].as_array().unwrap();
+    assert_eq!(tools.len(), 1);
+    let tool = &tools[0];
+    assert_eq!(tool["op"], operation);
+    assert_eq!(tool["tool"], operation.replace('.', "_"));
+    assert_eq!(tool["schema"], "protocol");
+    assert!(
+        surface["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|active| active["tool"] != tool["tool"] && active["op"] != tool["op"])
+    );
+    let tool_schema = spec_json("mcp/surface.schema.json").unwrap();
+    enum_matches(
+        &member_names(tool).unwrap(),
+        &tool_schema["$defs"]["tool"]["required"],
+    )
+    .unwrap();
+
+    let manifest = Manifest::load("protocol", "output-folders").unwrap();
+    let mut seen = Vec::new();
+    check_cases(&manifest, |case| {
+        let input = &case.input().ok_or("missing request")?["json"];
+        let request = round_trip::<Request>(input)?;
+        let response =
+            round_trip::<Response>(&case.expected().ok_or("missing answer")?["response"])?;
+        assert_eq!(request.protocol, PROTOCOL_VERSION);
+        assert_eq!(response.protocol, request.protocol);
+        assert_eq!(response.id.as_ref(), Some(&request.id));
+        assert_eq!(response.request_id, request.request_id);
+        assert!(response.ok);
+        let params = &input["params"];
+        let result = Value::Object(response.result.ok_or("missing result")?);
+        if request.op == operation {
+            round_trip::<ops::PageParams>(params)?;
+            enum_matches(
+                &member_names(&result)?,
+                &registered[operation]["result"]["required"],
+            )?;
+            let items = result["items"].as_array().ok_or("missing entries")?;
+            assert!(!items.is_empty());
+            for item in items {
+                enum_matches(
+                    &member_names(item)?,
+                    &definitions["output_folder_entry"]["required"],
+                )?;
+                round_trip::<ops::RootState>(&item["state"])?;
+            }
+        } else {
+            assert_eq!(request.op, "request.create");
+            enum_matches(&member_names(params)?, &pair["required"])?;
+            assert_eq!(params["kind"], kind);
+            round_trip::<overcoil_protocol::decisions::RootDecision>(&params["decision"])?;
+            let result = round_trip::<ops::RequestCreateResult>(&result)?;
+            assert_eq!(result.state, ops::ClientRequestState::Pending);
+        }
+        seen.push(request.op);
+        Ok(())
+    })
+    .unwrap();
+    enum_matches(&seen, &serde_json::json!([operation, "request.create"])).unwrap();
+}
+
+#[test]
+fn output_settings_reuse_only_the_two_existing_safety_keys() {
+    let fragment = spec_json("storage/output-folder-settings.schema.json").unwrap();
+    let active = spec_json("storage/settings-file.schema.json").unwrap();
+    assert!(active["properties"].get("output_folders").is_none());
+    let scope = &fragment["additionalProperties"];
+    assert_eq!(scope["additionalProperties"], false);
+    let keys = scope["properties"].as_object().unwrap();
+    assert_eq!(keys.len(), 2);
+    for key in ["path", "registered"] {
+        assert!(active["$defs"].get(key).is_some());
+        assert_eq!(
+            keys[key]["$ref"],
+            format!("{}#/$defs/{key}", active["$id"].as_str().unwrap())
+        );
+    }
 }

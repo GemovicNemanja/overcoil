@@ -246,6 +246,104 @@ async fn a_stricter_connections_line_applies_on_save() {
     running.stop().await;
 }
 
+/// Setup's box once a folder is registered: asked through `settings.set`, being asked before
+/// low-risk work uses a secret, a profile or a protected folder applies at once and the app's
+/// next status says so, and not being asked again waits for the person's Touch ID on its page.
+#[tokio::test]
+async fn the_one_choice_tightens_at_once_and_loosens_only_with_touch_id() {
+    let temp = Temp::new();
+    connected(&temp, false);
+    let running = start_runtime(&temp).await;
+    let mut app = connect_app(&running).await;
+    started(&temp, &mut app).await;
+    let set = |value: bool| json!({"member": "approval.needed_when.access", "value": value});
+    let approval =
+        |asks: bool| json!({"always": false, "access": asks, "secret": false, "other": false});
+    assert_eq!(
+        status(&mut app).await["settings"]["approval"],
+        approval(false)
+    );
+    let refused = app
+        .call(
+            "settings.set",
+            json!({"member": "approval.needed_when.access", "value": "no"}),
+            None,
+        )
+        .await;
+    assert_eq!(
+        refused.error.unwrap().field.as_deref(),
+        Some("/params/value")
+    );
+
+    let written = app.call("settings.set", set(true), None).await;
+    assert_eq!(
+        Value::Object(written.result.expect("the line as written")),
+        set(true)
+    );
+    assert_eq!(
+        status(&mut app).await["settings"]["approval"],
+        approval(true)
+    );
+    assert!(pages(&mut app).await.is_empty(), "stricter asks nothing");
+
+    assert!(app.call("settings.set", set(false), None).await.ok);
+    assert_eq!(
+        status(&mut app).await["settings"]["approval"],
+        approval(true),
+        "the file only asks"
+    );
+    let waiting = pages(&mut app).await;
+    assert_eq!(waiting.len(), 1);
+    let approved = approve(&mut app, &waiting[0]["page_id"]).await;
+    assert!(approved.ok, "{:?}", approved.error);
+    assert_eq!(
+        status(&mut app).await["settings"]["approval"],
+        approval(false)
+    );
+    running.stop().await;
+}
+
+/// `other` is true while some low-risk work the three values reported beside it don't cover needs
+/// approval: by one folder's or client's value, or by another approval setting, a retired one
+/// included; and not for a value the ones in force everywhere already cover.
+#[tokio::test]
+async fn a_value_beyond_the_three_reported_ones_is_reported_as_other() {
+    use crate::approval_settings::helpers::{
+        ACCESS, ALWAYS, BUTTON, RISK_CONFIRM, SECRET, client, folder, global, record,
+    };
+    for (values, other) in [
+        (vec![(ACCESS, client("codex"))], true),
+        (vec![(ALWAYS, folder("personal"))], true),
+        (vec![(BUTTON, global())], true),
+        (vec![(RISK_CONFIRM, folder("personal"))], true),
+        (vec![(SECRET, global())], false),
+        (
+            vec![(ACCESS, global()), (SECRET, folder("personal"))],
+            false,
+        ),
+        (vec![(ACCESS, global()), (ALWAYS, client("codex"))], true),
+        (vec![(ALWAYS, global()), (BUTTON, global())], false),
+    ] {
+        let temp = Temp::new();
+        connected(&temp, false);
+        {
+            let mut store = temp.open_store();
+            for (key, scope) in &values {
+                record(&mut store, key, scope.clone(), json!(true), None);
+            }
+        }
+        let running = start_runtime(&temp).await;
+        let mut app = connect_app(&running).await;
+        started(&temp, &mut app).await;
+        assert_eq!(
+            status(&mut app).await["settings"]["approval"]["other"],
+            other,
+            "{values:?}"
+        );
+        running.stop().await;
+    }
+}
+
 /// A looser connections line waits for Touch ID: until the person approves its page, an
 /// enrollment still waits ten minutes and the later folder stays closed to the host; once
 /// approved, both follow it, in the host's open session too, and the folders it connected
@@ -605,6 +703,11 @@ async fn a_chain_that_cant_be_verified_offers_no_install() {
     assert_eq!(
         status["settings"]["connections"]["install_missing_hosts"],
         false
+    );
+    assert_eq!(
+        status["settings"]["approval"],
+        json!({"always": true, "access": true, "secret": true, "other": true}),
+        "no word promises a run without asking"
     );
     let adding = format!(
         "folders:\n  Work:\n    path: \"{}\"\n",

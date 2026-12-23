@@ -450,7 +450,6 @@ fn set_up_sends_every_choice_with_one_touch_id() {
         tool: SetupTool::Raycast,
     })
     .unwrap();
-    app.dispatch(Action::SetAgentRuns { on: true }).unwrap();
     app.dispatch(Action::ChooseSetupAgent { target }).unwrap();
     assert!(
         world.borrow().settings_sets.is_empty(),
@@ -488,7 +487,8 @@ fn set_up_sends_every_choice_with_one_touch_id() {
             ("Command folder", "~/Overcoil", true),
             ("Example command", "Print a message", false),
             ("Connect", "Claude Code, Raycast", false),
-            ("Runs without approval", "On", false),
+            ("Low-risk commands", "Run without asking", false),
+            ("Agents can start them", "Yes", false),
             ("Your agent", "Claude Code in iTerm", false),
         ],
         "updates were turned off, so the review leaves them out"
@@ -1336,7 +1336,7 @@ fn the_permissions_follow_the_runtime() {
     assert_eq!(shown[0].title, "Full Disk Access");
     assert_eq!(
         shown[0].detail,
-        "Lets approved commands reach Documents, Desktop, Downloads and iCloud Drive. Commands that need no approval never get it."
+        "Lets commands reach Documents, Desktop, Downloads and iCloud Drive, including low-risk ones that run without asking you."
     );
     assert_eq!(shown[0].state, None);
     assert_eq!(
@@ -1549,6 +1549,22 @@ mod canvas {
         assert!(folder.change.is_some());
         assert!(folder.example.unwrap().checked);
         assert!(folder.auto_update.unwrap().checked);
+        let low_risk = folder.low_risk.unwrap();
+        assert!(low_risk.checked);
+        assert_eq!(low_risk.title, "Run low-risk commands without asking");
+        assert_eq!(
+            low_risk.line,
+            "The default for everyone, even when a command uses your saved secrets or protected \
+             folders. High-risk commands always ask. Whoever writes a command sets its risk, and \
+             Overcoil doesn\u{2019}t check it."
+        );
+        assert_eq!(
+            low_risk.note.as_deref(),
+            Some(
+                "Turn it off if other people can edit this folder. They could add a command that \
+                 uses your secrets, and Overcoil wouldn\u{2019}t ask you."
+            )
+        );
         let forward = shown.footer.unwrap().forward;
         assert_eq!(forward.label, "Continue");
         assert!(!forward.touch_id && forward.enabled);
@@ -1643,7 +1659,7 @@ mod canvas {
             "no card asks for Touch ID"
         );
         assert_eq!(connect.notes.len(), 1);
-        assert!(!connect.agent_runs.on);
+        assert!(connect.agent_runs.on);
         let agent = connect.agent.unwrap();
         assert_eq!(agent.value, "Claude Code in iTerm");
         assert_eq!(
@@ -1677,7 +1693,8 @@ mod canvas {
                 ("Example command", "Print a message"),
                 ("Updates", "Keep Overcoil up to date"),
                 ("Connect", "Claude Code"),
-                ("Runs without approval", "Off"),
+                ("Low-risk commands", "Run without asking"),
+                ("Agents can start them", "Yes"),
                 ("Your agent", "Claude Code in iTerm"),
             ]
         );
@@ -1687,6 +1704,18 @@ mod canvas {
         assert_eq!(footer.forward.label, "Set up");
         assert!(footer.forward.touch_id && footer.forward.enabled);
         support::record_screen("engine-setup-review", &app);
+
+        // The same steps with the choice to be asked.
+        app.dispatch(Action::SetupBack).unwrap();
+        app.dispatch(Action::SetupBack).unwrap();
+        app.dispatch(Action::SetupBack).unwrap();
+        app.dispatch(Action::ToggleSetupLowRisk).unwrap();
+        for screen in ["folder", "connect", "permissions", "review"] {
+            support::record_screen(&format!("engine-setup-{screen}-asking"), &app);
+            if screen != "review" {
+                app.dispatch(Action::SetupForward).unwrap();
+            }
+        }
     }
 
     /// Every tool connected, with Stream Deck's plugin not installed: each card says what its

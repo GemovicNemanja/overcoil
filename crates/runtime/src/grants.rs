@@ -151,6 +151,7 @@ pub fn check(
                 capability: Some(capability),
                 command_id: None,
                 generation: None,
+                output_folder_id: None,
                 principal_id: Some(principal_id.to_owned()),
                 root_id: None,
                 running_flows: None,

@@ -64,7 +64,7 @@
       "decision": "A person withdraws something already granted.",
       "presence": "not_required",
       "supersedes": null,
-      "revokes": ["admission", "client_enrollment", "capability_grant", "root_registration", "schedule_enablement"],
+      "revokes": ["admission", "client_enrollment", "capability_grant", "root_registration", "output_folder_registration", "schedule_enablement"],
       "only_at_seq_1": false
     },
     {
@@ -92,6 +92,14 @@
       "only_at_seq_1": false
     },
     {
+      "kind": "output_folder_registration",
+      "decision": "A person permits new results to link to files in one output folder. Its identity is checked again at use.",
+      "presence": "required",
+      "supersedes": null,
+      "revokes": [],
+      "only_at_seq_1": false
+    },
+    {
       "kind": "profile_definition",
       "decision": "A person creates or edits a profile, or an agent does for a profile no approval in force names.",
       "presence": "conditional",
@@ -111,7 +119,7 @@
     },
     {
       "kind": "schedule_enablement",
-      "decision": "A person pauses a schedule or resumes it, naming the admission generation in force. The approval of the version whose file holds the schedule is its enablement and appends no record of its own; a schedule enabled apart from its file before schedules moved into the files has the record that enabled it.",
+      "decision": "A person pauses a schedule or resumes it, naming the admission generation in force or null without one. The approval of the version whose file holds the schedule is its enablement and appends no record of its own; a schedule enabled apart from its file before schedules moved into the files has the record that enabled it.",
       "presence": "not_required",
       "supersedes": { "kinds": ["schedule_enablement"], "key": ["schedule_id"] },
       "revokes": [],
@@ -120,6 +128,46 @@
     {
       "kind": "file_move",
       "decision": "The runtime carries a command's approval in force over to the member its one-time move into the file wrote, so that approval covers the file as written.",
+      "presence": "not_required",
+      "supersedes": null,
+      "revokes": [],
+      "only_at_seq_1": false
+    },
+    {
+      "kind": "signer_trust",
+      "decision": "The person trusts a public signing key on this Mac or withdraws that grant.",
+      "presence": "conditional",
+      "condition": "granting_eligibility",
+      "supersedes": {
+        "kinds": ["signer_trust"],
+        "key": ["public_key"]
+      },
+      "revokes": [],
+      "only_at_seq_1": false
+    },
+    {
+      "kind": "folder_reviewer",
+      "decision": "The person authorizes one reviewer for a registered folder or withdraws that grant.",
+      "presence": "conditional",
+      "condition": "granting_eligibility",
+      "supersedes": {
+        "kinds": ["folder_reviewer"],
+        "key": ["registration"]
+      },
+      "revokes": [],
+      "only_at_seq_1": false
+    },
+    {
+      "kind": "script_review",
+      "decision": "The runtime records the designated reviewer\u2019s current classification of the exact script set.",
+      "presence": "not_required",
+      "supersedes": null,
+      "revokes": [],
+      "only_at_seq_1": false
+    },
+    {
+      "kind": "folder_history",
+      "decision": "The runtime records one local creation attempt, witnessed creation, pending commit, settlement or irreversible loss of ownership. No command grant changes.",
       "presence": "not_required",
       "supersedes": null,
       "revokes": [],

@@ -1,7 +1,7 @@
 //! Walking registered roots and classifying the command files they hold (`ARCHITECTURE.md` §8.1).
 //!
 //! A scan reads every `.md` file under each available root, bounded in depth and count, skipping
-//! symbolic links, dependency and build directories and saved-examples folders. Each file is
+//! symbolic links, trash folders, dependency and build directories and saved-examples folders. Each file is
 //! parsed by the `format` crate as format version 1 or 2 and classified by the `protocol` area's
 //! catalogue states; two files that claim one ID are both `identity_conflict`, whatever their
 //! versions. What the store knew about earlier scans
@@ -54,6 +54,16 @@ pub const DEFAULT_SKIPPED_DIRECTORIES: &[&str] = &[
     "vendor",
     "venv",
 ];
+
+/// Directory names the walk always skips, at any depth below a root and whatever
+/// [`ScanOptions::reading_skipped`] names: trash folders, `.trash` where Obsidian keeps deleted
+/// notes and `.Trash` where macOS does, compared as bytes. A file a person deleted is no command.
+pub const TRASH_DIRECTORIES: &[&str] = &[".trash", ".Trash"];
+
+/// Whether a directory name is a trash folder's ([`TRASH_DIRECTORIES`]).
+fn is_trash(name: &str) -> bool {
+    TRASH_DIRECTORIES.contains(&name)
+}
 
 /// How long after a file's last change, in milliseconds, a scan must read it for the file's
 /// times to vouch for its bytes on a later rescan. A file-system clock may count in ticks as
@@ -516,7 +526,8 @@ fn is_command_file_name(name: &str) -> bool {
 
 /// Whether a scan with these options reads the file at `relative` below `root`: its name is a
 /// command file's, it is no deeper than the walk goes, and no directory on the way is one the
-/// walk skips, whether a skipped name or a saved-examples folder beside a `.md` sibling. The
+/// walk skips, whether a trash folder, a skipped name or a saved-examples folder beside a `.md`
+/// sibling. The
 /// path's components are `/`-separated and assumed free of `.`, `..` and empty segments. A
 /// managed write refuses a path this is false for, so it never creates a file the catalogue
 /// cannot see.
@@ -551,6 +562,9 @@ fn walks_through(root: &Path, directories: &[&str], options: &ScanOptions) -> bo
     let skipping = options.skips_under(root);
     let mut dir = root.to_path_buf();
     for directory in directories {
+        if is_trash(directory) {
+            return false;
+        }
         if skipping
             && options
                 .skipped_directories
@@ -570,7 +584,7 @@ fn walks_through(root: &Path, directories: &[&str], options: &ScanOptions) -> bo
 }
 
 /// The command files directly in `dir` and the subdirectories the walk descends into, each in
-/// name order, leaving out the skipped directories when `skipping`. A symbolic link is neither. Each child's type is the directory's own record of it
+/// name order, leaving out trash folders, and the skipped directories when `skipping`. A symbolic link is neither. Each child's type is the directory's own record of it
 /// where the volume keeps one, so a level of many files costs one read of the directory and no
 /// call per file.
 fn read_level(
@@ -605,6 +619,7 @@ fn read_level(
         if file_type.is_dir() {
             if depth < options.max_depth
                 && !examples.contains(&name)
+                && !is_trash(&name)
                 && !(skipping && options.skipped_directories.contains(&name))
             {
                 subdirectories.push(path);

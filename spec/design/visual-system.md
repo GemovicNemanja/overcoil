@@ -351,7 +351,7 @@ Where the set has no icon, a stand-in is built from its shapes:
 | Place | Icon | Size |
 |---|---|---|
 | The menu's foot rows: Commands, Secrets, Connections, Schedules, Appearance, Settings, Quit | list, key, link, recent, contrast, settings, log-out | 18, the 20 point drawing |
-| A Needs you tile: a secret, a changed version, a new one, a client, a request | key, pencil, file, link, circled check | 18, the 20 point drawing where there is one; Touch ID's fingerprint stays 14 |
+| A Needs you tile: a secret, a changed version, a new one, a client, a request, an offer | key, pencil, file, link, circled check, play | 18, the 20 point drawing where there is one; Touch ID's fingerprint stays 14 |
 | A Needs you row's chevron; Running | chevron-right; loader | 16 |
 | A Recent row's mark | check, close | 14 |
 | A Commands folder's header; setup's folder tile | folder | 16; 20; both the 20 point drawing |
@@ -404,6 +404,16 @@ as the decision's own button names the decision ("Approve this version", "Approv
 "Approve and re-acknowledge 3 flows", "Allow and turn on"), and a word for something under way
 ends plainly ("Connecting", "Installing Codex", "Asking"). An ellipsis marks only content cut
 short.
+
+A copy control shows confirmation for 2 seconds after the system accepts the write, then reads
+as before. A later press ends the previous confirmation at once. A rejected write or an answer
+to an earlier press shows no confirmation. A pinned confirmation takes priority over hover help. A text button and a menu row (Copy details,
+Copy fix prompt, Copy link) read "Copied", with the check in place of the copy glyph where they
+draw one, the change crossfading in place. An icon button (Copy path) draws the check in place of
+its copy glyph and shows "Copied" as its tooltip at once, without waiting for the pointer, on
+`raised` in place of the tooltip card's `surface`. A link button, whose menu closes with the
+press, shows "Copied" as its tooltip the same way. The canvas draws them as **Result Copied Light**,
+**Result Copied Dark** and **Icon Button Copied Light**.
 
 ### Panels and notices
 

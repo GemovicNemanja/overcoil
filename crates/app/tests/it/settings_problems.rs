@@ -448,13 +448,26 @@ fn fix_with_hands_the_agent_the_lines_and_why() {
     .unwrap();
     assert_eq!(copied(&app), std::slice::from_ref(&prompt));
 
-    // "Copy fix prompt" copies it too.
+    // "Copy fix prompt" copies it too, and its row says "Copied" with a check, which a fallback's
+    // copy, made by no row, never does.
+    assert!(!page(&app).fix_with.copy_prompt_copied);
+    app.dispatch(Action::CopySettingsFixPrompt).unwrap();
+    assert!(!page(&app).fix_with.copy_prompt_copied);
+    let request = crate::copied::helpers::request(&app);
+    app.dispatch(Action::CopyFinished {
+        request,
+        written: false,
+    })
+    .unwrap();
+    assert!(page(&app).fix_with.done.is_none());
+    assert!(!page(&app).fix_with.copy_prompt_copied);
     app.dispatch(Action::CopySettingsFixPrompt).unwrap();
     assert_eq!(copied(&app), [prompt]);
-    assert_eq!(
-        page(&app).fix_with.done.as_deref(),
-        Some(strings::FIX_WITH_COPIED)
-    );
+    crate::copied::helpers::accepted(&mut app);
+    let fix = page(&app).fix_with;
+    assert_eq!(fix.done.as_deref(), Some(strings::FIX_WITH_COPIED));
+    assert_eq!(fix.copy_prompt, strings::COPIED);
+    assert!(fix.copy_prompt_copied);
 
     // A target picked from the menu is handed the lines and becomes the default.
     let codex = target(AgentHost::Codex, overcoil_app::core::OpenIn::App);

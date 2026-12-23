@@ -71,6 +71,22 @@ pub(crate) fn parse_nested(
     parser.parse_document()
 }
 
+/// Parses a frontmatter text as [`parse_nested`] does, except in the value of a top-level member
+/// `defined` doesn't list: there a plain scalar the subset would reject as ambiguous or as a
+/// number out of range is read as a string (`spec/format/parsing.md`, properties the format
+/// doesn't define), since nothing reads that value.
+pub(crate) fn parse_frontmatter(
+    file: &[u8],
+    start: usize,
+    end: usize,
+    max_depth: usize,
+    defined: &'static [&'static str],
+) -> Result<Node, Error> {
+    let mut parser = Parser::new(file, start, end, max_depth);
+    parser.defined = Some(defined);
+    parser.parse_document()
+}
+
 pub(crate) fn span(start: usize, end: usize) -> ByteSpan {
     ByteSpan {
         start: start as u64,
@@ -149,6 +165,11 @@ struct Parser<'a> {
     pos: usize,
     depth: usize,
     max_depth: usize,
+    /// The top-level members a frontmatter defines, when the text is one; see
+    /// [`parse_frontmatter`].
+    defined: Option<&'static [&'static str]>,
+    /// Whether the parser is inside the value of a top-level member `defined` doesn't list.
+    lenient: bool,
 }
 
 impl<'a> Parser<'a> {
@@ -181,6 +202,8 @@ impl<'a> Parser<'a> {
             pos: start,
             depth: 0,
             max_depth,
+            defined: None,
+            lenient: false,
         }
     }
 
@@ -347,6 +370,19 @@ impl<'a> Parser<'a> {
         self.depth = self.depth.saturating_sub(1);
     }
 
+    /// Before the value of the member `key` of the mapping at the current depth: reads it
+    /// leniently when it is a top-level member the frontmatter doesn't define. Returns whether
+    /// the parser read leniently before, which the caller restores after the value.
+    fn enter_member(&mut self, key: &str) -> bool {
+        let outer = self.lenient;
+        if self.depth == 1
+            && let Some(defined) = self.defined
+        {
+            self.lenient = !defined.contains(&key);
+        }
+        outer
+    }
+
     // ----- document -----------------------------------------------------------------------------
 
     fn parse_document(&mut self) -> Result<Node, Error> {
@@ -464,7 +500,10 @@ impl<'a> Parser<'a> {
             }
             // self.pos is at the colon.
             self.pos += 1;
-            let value = self.parse_mapping_value(indent)?;
+            let outer = self.enter_member(&key.text);
+            let value = self.parse_mapping_value(indent);
+            self.lenient = outer;
+            let value = value?;
             entries.push(Entry {
                 key: key.text,
                 key_span: key.span,
@@ -539,6 +578,10 @@ impl<'a> Parser<'a> {
         match resolve_plain(text) {
             Resolution::Value(Value::String(text)) => Ok(Key {
                 text,
+                span: span(start, end),
+            }),
+            Resolution::Ambiguous | Resolution::OutOfRange if self.lenient => Ok(Key {
+                text: text.to_owned(),
                 span: span(start, end),
             }),
             _ => Err(self.error(DiagnosticCode::YamlAmbiguousScalar, start, end)),
@@ -779,6 +822,10 @@ impl<'a> Parser<'a> {
         let node = match resolve_plain(&text) {
             Resolution::Value(value) => Node {
                 value,
+                span: span(start, last_end),
+            },
+            Resolution::Ambiguous | Resolution::OutOfRange if self.lenient => Node {
+                value: Value::String(text),
                 span: span(start, last_end),
             },
             Resolution::Ambiguous => {
@@ -1257,7 +1304,10 @@ impl<'a> Parser<'a> {
             let value = match self.flow_colon(self.pos, self.json_like(key_node.start())) {
                 Some(colon) => {
                     self.pos = colon + 1;
-                    self.parse_flow_pair_value(colon, min_indent)?
+                    let outer = self.enter_member(&key.text);
+                    let value = self.parse_flow_pair_value(colon, min_indent);
+                    self.lenient = outer;
+                    value?
                 }
                 None => Node {
                     value: Value::Null,
@@ -1478,6 +1528,51 @@ mod tests {
             .find(|entry| entry.key == key)
             .unwrap_or_else(|| panic!("no key {key}"))
             .value
+    }
+
+    fn parse_frontmatter_text(text: &str) -> Result<Node, Error> {
+        parse_frontmatter(text.as_bytes(), 0, text.len(), MAX_DEPTH, &["defined"])
+    }
+
+    #[test]
+    fn an_undefined_members_value_reads_ambiguous_scalars_and_large_numbers_as_strings() {
+        let node = parse_frontmatter_text(
+            "created: 2026-12-17T10:00\nseen:\n  - yes\n  - 99999999999999999999\nsource: {at: .inf, 2026-12: x}\nnested:\n  0755: on\ncount: 3\n",
+        )
+        .unwrap();
+        assert_eq!(string(get(&node, "created")), "2026-12-17T10:00");
+        let Value::Sequence(seen) = &get(&node, "seen").value else {
+            panic!("not a sequence");
+        };
+        assert_eq!(string(&seen[0]), "yes");
+        assert_eq!(string(&seen[1]), "99999999999999999999");
+        assert_eq!(string(get(get(&node, "source"), "at")), ".inf");
+        assert_eq!(string(get(get(&node, "source"), "2026-12")), "x");
+        assert_eq!(string(get(get(&node, "nested"), "0755")), "on");
+        // What resolves without ambiguity keeps its type.
+        assert_eq!(get(&node, "count").value, Value::Integer(3));
+    }
+
+    #[test]
+    fn a_defined_members_value_and_every_top_level_key_stay_strict() {
+        let text = "defined: 2026-12-17\n";
+        let error = parse_frontmatter_text(text).unwrap_err();
+        assert_eq!(error.code, DiagnosticCode::YamlAmbiguousScalar);
+        assert_eq!(error.span, span(9, 19));
+        let error = parse_frontmatter_text("2026: x\n").unwrap_err();
+        assert_eq!(error.code, DiagnosticCode::YamlAmbiguousScalar);
+        // Leniency ends with the undefined member's value.
+        let error = parse_frontmatter_text("created: {a: yes}\ndefined: no\n").unwrap_err();
+        assert_eq!(error.code, DiagnosticCode::YamlAmbiguousScalar);
+        assert_eq!(error.span, span(27, 29));
+        // A plain key that resolves to something other than a string is still refused.
+        let error = parse_frontmatter_text("created:\n  1: one\n").unwrap_err();
+        assert_eq!(error.code, DiagnosticCode::YamlAmbiguousScalar);
+        // The settings file and flow blocks read no member leniently.
+        assert_eq!(
+            parse_text("created: 2026-12-17\n").unwrap_err().code,
+            DiagnosticCode::YamlAmbiguousScalar
+        );
     }
 
     #[test]

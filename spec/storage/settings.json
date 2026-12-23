@@ -1,6 +1,6 @@
 {
   "settings_catalogue": 1,
-  "description": "Every default and decision of the settings file, ~/Overcoil/overcoil.yaml (settings-file.md). keys holds every configurable one: its class, how values from several scopes combine, for a safety key its strict direction and whether a stricter value waits for Touch ID too because it deletes kept data or revokes access (tighten_needs_presence), its type, default and scopes, whether it needs code before the runtime, which reads and checks every key, honours it as written here, with the default the runtime uses until then (default_today), the comment block the runtime writes above it, and where the decision comes from. fixed holds every value that can’t safely change, with the reason, which the generated reference lists and the file never holds.",
+  "description": "Every default and decision of the settings file, ~/Overcoil/overcoil.yaml (settings-file.md). keys holds every configurable one: its class, how values from several scopes combine, for a safety key its strict direction and whether a stricter value waits for Touch ID too because it deletes kept data or revokes access (tighten_needs_presence), its type, default and scopes, whether it needs code before the runtime, which reads and checks every key, honours it as written here, with the default the runtime uses until then (default_today), the comment block the runtime writes above it, and where the decision comes from. fixed holds every value that can’t safely change, with the reason. The file never holds these fixed values. A retire reason identifies an inactive preference for migration. limited_to records a narrower working use to preserve. unread marks a key nothing reads, which the runtime accepts and adds no line for.",
   "sections": [
     {
       "section": "notifications",
@@ -53,6 +53,10 @@
     {
       "section": "scheduling",
       "holds": "Schedules."
+    },
+    {
+      "section": "git",
+      "holds": "Morning sync of command folders."
     },
     {
       "section": "retention",
@@ -151,7 +155,7 @@
         "client",
         "schedule"
       ],
-      "needs_code": true,
+      "needs_code": false,
       "comment": {
         "what": "Which finished runs post a notification: all, failures (a run that didn’t end well) or none.",
         "example": "all, to hear about every run, the successful ones too.",
@@ -247,6 +251,7 @@
         "global"
       ],
       "needs_code": true,
+      "retire": "The background helper posts notices regardless of which app is in front.",
       "comment": {
         "what": "Whether a notification shows as a banner while an Overcoil window is in front.",
         "example": "false, so only the window you are looking at tells you.",
@@ -269,6 +274,7 @@
         "global"
       ],
       "needs_code": true,
+      "retire": "The helper sends or suppresses a notice when the event occurs. It has no delivery queue for later.",
       "comment": {
         "what": "Hours in which notifications wait and post when the hours end, written 22:00-07:00. Nothing that needs you is dropped.",
         "example": "22:00-07:00, so overnight schedules don’t wake you.",
@@ -292,7 +298,7 @@
         "global",
         "client"
       ],
-      "needs_code": true,
+      "needs_code": false,
       "comment": {
         "what": "How many runs run at once. Others wait in the queue. For a client, how many of the runs it asked for run at once.",
         "example": "2, on a laptop where two agent runs at once make it hot.",
@@ -316,7 +322,7 @@
         "command",
         "schedule"
       ],
-      "needs_code": true,
+      "needs_code": false,
       "comment": {
         "what": "Whether the Mac is kept out of idle sleep while a step runs. A flow that waits for you, a poll between attempts or an offer keeps nothing awake. A closed lid still sleeps.",
         "example": "true, for overnight routines on a Mac that stays plugged in.",
@@ -341,7 +347,7 @@
       "scopes": [
         "global"
       ],
-      "needs_code": true,
+      "needs_code": false,
       "comment": {
         "what": "How many runs may wait for a free slot. Past it a request is refused with queue_full and a scheduled run is blocked.",
         "example": "128, for flows that fan out wide.",
@@ -364,6 +370,7 @@
         "global"
       ],
       "needs_code": true,
+      "retire": "The dispatcher checks eligible runs in queue order. Confirmation and scheduling give no priority.",
       "comment": {
         "what": "Whether a scheduled run already due and a run you confirmed with Touch ID take the next free slot ahead of waiting requests.",
         "example": "false, to start every run in the order it was asked for.",
@@ -386,6 +393,7 @@
         "command"
       ],
       "needs_code": true,
+      "retire": "The signed command setting controls parallel runs. A file preference cannot replace that decision.",
       "comment": {
         "what": "Whether a command may run again while a run of it is active. Off, a second request is refused with already_running.",
         "example": "true, for a lookup command several agents call at once.",
@@ -410,7 +418,7 @@
         "global",
         "command"
       ],
-      "needs_code": true,
+      "needs_code": false,
       "comment": {
         "what": "Seconds a stopped or timed-out run has between the polite stop and the forced one.",
         "example": "10, for a command that flushes a database on SIGTERM.",
@@ -437,10 +445,11 @@
         "command"
       ],
       "needs_code": true,
+      "retire": "The command file sets the timeout that preparation, confirmation and dispatch share.",
       "comment": {
         "what": "The longest any process may run, below what its file allows: none, or seconds. Saved examples run under it too.",
         "example": "600, so no run on this Mac outlives ten minutes.",
-        "why": "none: each file’s timeout_seconds is what its approval covers."
+        "why": "none: each file says its own in timeout_seconds."
       },
       "source": [
         "ARCHITECTURE.md §3.3"
@@ -460,6 +469,7 @@
         "global"
       ],
       "needs_code": true,
+      "retire": "The engine bounds the argument and environment size before spawning. The platform can impose a smaller limit.",
       "comment": {
         "what": "The largest a run’s arguments and environment may be together, checked after secrets are filled in.",
         "example": "128 KiB, to leave more room for what your scripts start.",
@@ -530,7 +540,7 @@
       "scopes": [
         "global"
       ],
-      "needs_code": true,
+      "needs_code": false,
       "comment": {
         "what": "Whether disabling or archiving a command also stops its runs that are going on.",
         "example": "true, so Disable means stop now.",
@@ -558,6 +568,7 @@
         "schedule"
       ],
       "needs_code": true,
+      "retire": "The scheduler evaluates due times without consulting the power source.",
       "comment": {
         "what": "What a scheduled run does when the Mac runs on battery: run, or skip and record why.",
         "example": "skip, for a heavy nightly build on a laptop.",
@@ -581,6 +592,7 @@
         "schedule"
       ],
       "needs_code": true,
+      "retire": "The process launcher sets no per-run priority from settings.",
       "comment": {
         "what": "Whether a run starts at background priority, so it never competes with what you are doing.",
         "example": "true, for a backup that can take as long as it likes.",
@@ -647,6 +659,7 @@
         "global"
       ],
       "needs_code": true,
+      "retire": "The menu bar icon shows activity without a count.",
       "comment": {
         "what": "Whether the icon shows how many runs are running.",
         "example": "false, for a quieter menu bar.",
@@ -739,6 +752,7 @@
         "global"
       ],
       "needs_code": true,
+      "retire": "Opening a waiting run follows its confirmation policy. A preference cannot change that policy.",
       "comment": {
         "what": "Whether opening a waiting run’s page yourself raises Touch ID at once. A window that opened by itself never raises it, and approvals and settings changes always wait for their button.",
         "example": "false, to read the page before Touch ID asks.",
@@ -766,6 +780,7 @@
         "global"
       ],
       "needs_code": true,
+      "retire": "The app uses the system clock format. Schedule times use the notation in the command file.",
       "comment": {
         "what": "How times are written: as the Mac writes them, or always 24-hour or 12-hour.",
         "example": "24h.",
@@ -789,6 +804,7 @@
         "global"
       ],
       "needs_code": true,
+      "retire": "The menu takes up to five recent runs.",
       "comment": {
         "what": "How many ended runs the menu lists under Recent.",
         "example": "10.",
@@ -812,6 +828,7 @@
         "global"
       ],
       "needs_code": true,
+      "retire": "The menu takes up to five running runs.",
       "comment": {
         "what": "How many running runs the menu lists before it says how many more there are.",
         "example": "10.",
@@ -835,6 +852,7 @@
         "global"
       ],
       "needs_code": true,
+      "retire": "The result shows the last three lines of a long log and all of a short one.",
       "comment": {
         "what": "How many of a run’s last output lines its result shows above Show the whole log.",
         "example": "10.",
@@ -856,6 +874,7 @@
         "global"
       ],
       "needs_code": true,
+      "retire": "The result decides how much output to show from the outcome and log length.",
       "comment": {
         "what": "Whether a successful run’s output starts folded in its result.",
         "example": "false, to see every run’s output at once.",
@@ -877,6 +896,7 @@
         "global"
       ],
       "needs_code": true,
+      "retire": "The shell places a new window from the available space without saving its previous coordinates.",
       "comment": {
         "what": "Whether a window opens where you last left it, instead of centred.",
         "example": "true.",
@@ -898,6 +918,7 @@
         "global"
       ],
       "needs_code": true,
+      "retire": "Overcoil stays a menu bar app when a window opens.",
       "comment": {
         "what": "Whether Overcoil shows in the Dock and the app switcher while a window is open.",
         "example": "true, to switch to the decision window with Command-Tab.",
@@ -921,6 +942,7 @@
         "global"
       ],
       "needs_code": true,
+      "retire": "The shell sets its own refresh interval for waiting decisions.",
       "comment": {
         "what": "Seconds between the app’s reads of what waits and what runs, while the icon shows or a window is open.",
         "example": "5, to save a little power.",
@@ -948,6 +970,7 @@
         "folder"
       ],
       "needs_code": true,
+      "limited_to": "global",
       "comment": {
         "what": "The agent Fix with and every other hand-off of a run go to: claude-code or codex. Absent, a hand-off asks.",
         "example": "codex, for a folder of commands Codex wrote.",
@@ -976,6 +999,7 @@
         "folder"
       ],
       "needs_code": true,
+      "limited_to": "global",
       "comment": {
         "what": "Where the agent opens: its program in a terminal, or its desktop app.",
         "example": "app, to open the Claude or ChatGPT app instead.",
@@ -1030,6 +1054,7 @@
         "global"
       ],
       "needs_code": true,
+      "retire": "Fix with bounds login shell discovery and its version probe at five seconds.",
       "comment": {
         "what": "Seconds your login shell gets to print its PATH when Fix with looks for an agent.",
         "example": "15, for a shell that loads slowly.",
@@ -1074,6 +1099,7 @@
         "command"
       ],
       "needs_code": true,
+      "retire": "The repair package contract includes bounded, redacted output.",
       "comment": {
         "what": "Whether the repair package handed to the agent carries the run’s output, redacted.",
         "example": "false, for a command whose output you never show an agent.",
@@ -1096,6 +1122,7 @@
         "global"
       ],
       "needs_code": true,
+      "retire": "The result window offers Fix with for outcomes needing repair.",
       "comment": {
         "what": "Whether Fix with also shows on a run that succeeded, to improve a working command.",
         "example": "true.",
@@ -1120,8 +1147,9 @@
         "folder"
       ],
       "needs_code": true,
+      "retire": "The command file and its format default determine the timeout.",
       "comment": {
-        "what": "The timeout_seconds an agent writes into a new command. Agents write this into each new command file, where its approval covers it; it never changes a file already written.",
+        "what": "The timeout_seconds an agent writes into a new command. Agents write this into each new command file; it never changes a file already written.",
         "example": "600, for a folder of agent routines that think for minutes.",
         "why": "the format’s own default, written out so the file says it."
       },
@@ -1147,10 +1175,11 @@
         "folder"
       ],
       "needs_code": true,
+      "retire": "The schedule declaration and its format default determine missed runs.",
       "comment": {
-        "what": "What a new schedule does with a time it missed while the Mac slept or was off: run_latest runs the latest one late, skip records it. Agents write this into each new command file, where its approval covers it; it never changes a file already written.",
+        "what": "What a new schedule does with a time it missed while the Mac slept or was off: run_latest runs the latest one late, skip records it. Agents write this into each new command file; it never changes a file already written.",
         "example": "skip, for a schedule whose run is useless late.",
-        "why": "a laptop asleep at 09:00 still gets the 09:00 run when it wakes, as launchd does; approved commands keep theirs."
+        "why": "a laptop asleep at 09:00 still gets the 09:00 run when it wakes, as launchd does; commands already written keep theirs."
       },
       "source": [
         "spec/decisions/0032-let-the-settings-file-ask-and-the-signed-chain-decide.md",
@@ -1172,8 +1201,9 @@
         "folder"
       ],
       "needs_code": true,
+      "retire": "The schedule itself declares the permitted lateness.",
       "comment": {
-        "what": "How late a missed run may still start under run_latest. Agents write this into each new command file, where its approval covers it; it never changes a file already written.",
+        "what": "How late a missed run may still start under run_latest. Agents write this into each new command file; it never changes a file already written.",
         "example": "3600, so a missed run starts only within the hour.",
         "why": "12 hours: a daily routine missed in the morning still runs that day, never twice."
       },
@@ -1199,8 +1229,9 @@
         "folder"
       ],
       "needs_code": true,
+      "retire": "The schedule declaration and its format default determine overlap.",
       "comment": {
-        "what": "What a new schedule does when its previous run is still going: block records it and tells you, skip_quietly only records it. Agents write this into each new command file, where its approval covers it; it never changes a file already written.",
+        "what": "What a new schedule does when its previous run is still going: block records it and tells you, skip_quietly only records it. Agents write this into each new command file; it never changes a file already written.",
         "example": "skip_quietly, for a poll every few minutes that may run long.",
         "why": "an overlap usually means something is stuck, so you hear about it."
       },
@@ -1223,8 +1254,9 @@
         "folder"
       ],
       "needs_code": true,
+      "retire": "The schedule itself names the time zone.",
       "comment": {
-        "what": "The time_zone an agent writes into a new schedule: system, the Mac’s zone when the file is written, or a zone name. Agents write this into each new command file, where its approval covers it; it never changes a file already written.",
+        "what": "The time_zone an agent writes into a new schedule: system, the Mac’s zone when the file is written, or a zone name. Agents write this into each new command file; it never changes a file already written.",
         "example": "Europe/Belgrade, to keep schedules on home time while you travel.",
         "why": "every schedule names its zone, and yours is the one you live in."
       },
@@ -1248,8 +1280,9 @@
         "folder"
       ],
       "needs_code": true,
+      "retire": "The flow declaration and its format default determine offer lifetime.",
       "comment": {
-        "what": "How long an offer a new flow step makes stays open, written as offer_seconds. Agents write this into each new command file, where its approval covers it; it never changes a file already written.",
+        "what": "How long an offer a new flow step makes stays open, written as offer_seconds. Agents write this into each new command file; it never changes a file already written.",
         "example": "604800, for a weekly flow whose offers you answer on Mondays.",
         "why": "a day covers a daily flow, and the format’s limit is a week."
       },
@@ -1270,8 +1303,9 @@
         "folder"
       ],
       "needs_code": true,
+      "retire": "The author defines any dry run in the command file.",
       "comment": {
-        "what": "Whether an agent gives a new routine that changes files a dry_run parameter that is true unless a run says otherwise. Agents write this into each new command file, where its approval covers it; it never changes a file already written.",
+        "what": "Whether an agent gives a new routine that changes files a dry_run parameter that is true unless a run says otherwise. Agents write this into each new command file; it never changes a file already written.",
         "example": "false, for routines whose every run is meant to act.",
         "why": "a first run that only says what it would do is the cheapest check."
       },
@@ -1292,6 +1326,7 @@
         "folder"
       ],
       "needs_code": true,
+      "retire": "Example cases carry their own expectations. A file preference changes no verification.",
       "comment": {
         "what": "Whether an agent asks you before saving an example case for a command.",
         "example": "false, to let agents save the cases they test with.",
@@ -1815,6 +1850,7 @@
         "global"
       ],
       "needs_code": true,
+      "limited_to": "validation",
       "comment": {
         "what": "Seconds the Touch ID dialog stays open. It must close before the answer stops counting, so it is at most presence.challenge_seconds less 10.",
         "example": "60.",
@@ -1914,6 +1950,7 @@
         "global"
       ],
       "needs_code": true,
+      "retire": "The secret field on each page determines whether it offers a reveal control.",
       "comment": {
         "what": "Whether the field you type a secret into can show what you typed.",
         "example": "false.",
@@ -1965,6 +2002,7 @@
         "global"
       ],
       "needs_code": true,
+      "retire": "The scheduler fixes the maximum sleep between timer checks.",
       "comment": {
         "what": "The longest the scheduler sleeps between checks, besides the clock and time zone changes it hears about.",
         "example": "15.",
@@ -1988,6 +2026,7 @@
         "global"
       ],
       "needs_code": true,
+      "retire": "The scheduler uses a fixed tolerance when classifying a clock change.",
       "comment": {
         "what": "How far the clock must jump for a missed run to be labelled as missed because of a clock change or sleep.",
         "example": "10.",
@@ -1995,6 +2034,52 @@
       },
       "source": [
         "spec/scheduling/missed-runs.md"
+      ]
+    },
+    {
+      "key": "git.morning_sync.enabled",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "boolean"
+      },
+      "default": true,
+      "scopes": [
+        "global",
+        "folder"
+      ],
+      "needs_code": true,
+      "unread": true,
+      "comment": {
+        "what": "Whether a folder with a Git upstream syncs each morning. Overcoil has no such sync, so this changes nothing.",
+        "example": "false to sync by hand.",
+        "why": "either value does nothing."
+      },
+      "source": [
+        "spec/storage/settings-file.md"
+      ]
+    },
+    {
+      "key": "git.morning_sync.time",
+      "class": "preference",
+      "combine": "most_specific",
+      "type": {
+        "type": "clock_time"
+      },
+      "default": "08:00",
+      "scopes": [
+        "global",
+        "folder"
+      ],
+      "needs_code": true,
+      "unread": true,
+      "comment": {
+        "what": "When that morning sync runs, on a 24-hour clock. Overcoil has no such sync, so this changes nothing.",
+        "example": "\"09:30\".",
+        "why": "any time does nothing."
+      },
+      "source": [
+        "spec/storage/settings-file.md"
       ]
     },
     {
@@ -2172,6 +2257,7 @@
         "global"
       ],
       "needs_code": true,
+      "retire": "The retention job runs on startup, after runs and at its fixed interval.",
       "comment": {
         "what": "Hours between runs of the job that removes what retention no longer covers. It also runs at start and after each run.",
         "example": "6.",
@@ -2195,6 +2281,7 @@
         "global"
       ],
       "needs_code": true,
+      "retire": "The store keeps two backups when it migrates.",
       "comment": {
         "what": "How many store backups an update keeps from before it changed the store.",
         "example": "5.",
@@ -2219,6 +2306,7 @@
         "command"
       ],
       "needs_code": true,
+      "retire": "The state measurement stops at fixed byte and file counts.",
       "comment": {
         "what": "The size of a routine’s own state folder above which you are told. Nothing is deleted.",
         "example": "512 MiB, for a routine that keeps a cache.",
@@ -2269,8 +2357,8 @@
       ],
       "needs_code": false,
       "comment": {
-        "what": "More folders that runs reach only with Full Disk Access: a command naming one needs approval, and a run fails at once without the grant.",
-        "example": "[~/Work/clients], so nothing unreviewed reads client files.",
+        "what": "More folders that runs reach only with Full Disk Access: a run without approval reaches one only when its command’s file names it, and fails at once without the grant.",
+        "example": "[~/Work/clients], to refuse a run without approval whose inputs alone name that folder.",
         "why": "the built-in list is where macOS asks; the rest is yours to add."
       },
       "source": [
@@ -2295,6 +2383,7 @@
         "global"
       ],
       "needs_code": true,
+      "retire": "The disconnect question presents its own choice about running flows.",
       "comment": {
         "what": "The answer \"Stop the running flows too?\" has ready when you disconnect a client: stop or finish.",
         "example": "finish, to let a client’s flows end on their own.",
@@ -2321,6 +2410,7 @@
         "global"
       ],
       "needs_code": true,
+      "retire": "The pause question presents its own choice about running flows.",
       "comment": {
         "what": "The answer \"Stop the running flows too?\" has ready when you pause schedules: stop or finish.",
         "example": "stop, to have a pause in the Schedules window stop everything at once.",
@@ -2345,6 +2435,7 @@
         "global"
       ],
       "needs_code": true,
+      "retire": "The hand-off protocol fixes how long an idempotency key is kept.",
       "comment": {
         "what": "Days a flow’s detached hand-off remembers its key, so the same hand-off doesn’t start twice.",
         "example": "14, for a flow that runs every other week.",
@@ -2370,6 +2461,7 @@
         "folder"
       ],
       "needs_code": true,
+      "retire": "The scanner uses its exclusion rules and the active dependency folder setting.",
       "comment": {
         "what": "More folder names the catalogue doesn’t look in for commands, besides the built-in ones.",
         "example": "[archive], for a folder of old commands.",
@@ -2418,6 +2510,7 @@
         "folder"
       ],
       "needs_code": true,
+      "retire": "The scanner enforces its own depth limit.",
       "comment": {
         "what": "How many folder levels deep the catalogue looks for commands.",
         "example": "4, for a folder whose commands sit near the top.",
@@ -2442,6 +2535,7 @@
         "folder"
       ],
       "needs_code": true,
+      "retire": "The scanner enforces its own file count limit.",
       "comment": {
         "what": "How many command files a folder may hold before its scan stops and says so.",
         "example": "1000.",
@@ -2465,6 +2559,7 @@
         "global"
       ],
       "needs_code": true,
+      "retire": "The watcher combines a fixed quiet period with a bound on bursts of edits.",
       "comment": {
         "what": "Milliseconds of quiet after a file changes before the catalogue reads it.",
         "example": "1000, for an editor that saves in several steps.",
@@ -2489,6 +2584,7 @@
         "command"
       ],
       "needs_code": true,
+      "retire": "Verification runs an agent routine example three times.",
       "comment": {
         "what": "How many times a saved example of a routine that calls an agent runs before it counts as passing. Never fewer than 3.",
         "example": "5, for a routine whose agent answers differently day to day.",
@@ -2539,6 +2635,7 @@
         "client"
       ],
       "needs_code": true,
+      "retire": "The request protocol fixes when an unanswered request expires.",
       "comment": {
         "what": "Days an agent’s request for something only you decide waits before it expires. A request decides nothing.",
         "example": "2.",
@@ -2563,6 +2660,7 @@
         "client"
       ],
       "needs_code": true,
+      "retire": "The store enforces the protocol limit on pending requests per client.",
       "comment": {
         "what": "How many requests one client may have waiting at once.",
         "example": "3.",
@@ -2631,6 +2729,7 @@
         "global"
       ],
       "needs_code": true,
+      "retire": "The host editor backs up a configuration before changing it regardless of this line.",
       "comment": {
         "what": "Whether connecting an agent host keeps a copy of its configuration from before.",
         "example": "false.",
@@ -2658,6 +2757,7 @@
         "command"
       ],
       "needs_code": true,
+      "retire": "Generated Raycast scripts use compact mode.",
       "comment": {
         "what": "How Raycast shows a command it runs: compact shows its last line, silent nothing, fullOutput everything.",
         "example": "fullOutput, to read a command’s output in Raycast.",
@@ -2680,6 +2780,7 @@
         "command"
       ],
       "needs_code": true,
+      "retire": "Generated Raycast scripts ask the CLI to open a waiting decision.",
       "comment": {
         "what": "Whether a Raycast run that waits for Touch ID brings Overcoil to the front.",
         "example": "false.",
@@ -2703,6 +2804,7 @@
         "global"
       ],
       "needs_code": true,
+      "retire": "The plugin sets its own duration for showing a result on a key.",
       "comment": {
         "what": "Seconds a key shows how its run ended before it goes back to idle.",
         "example": "30.",
@@ -2728,6 +2830,7 @@
         "global"
       ],
       "needs_code": true,
+      "retire": "The attached command line requests cancellation on interrupt.",
       "comment": {
         "what": "What the first Ctrl-C does to a run the command line waits for: cancel it, or stop waiting and leave it running.",
         "example": "detach.",
@@ -2751,6 +2854,7 @@
         "global"
       ],
       "needs_code": true,
+      "retire": "List operations follow the supplied limit or the protocol default.",
       "comment": {
         "what": "How many rows a list shows when you don’t say.",
         "example": "20.",
@@ -2774,6 +2878,7 @@
         "global"
       ],
       "needs_code": true,
+      "retire": "The watcher and settings reader check again on their own interval.",
       "comment": {
         "what": "Seconds between the runtime’s checks for a wake, a folder coming back, a command file that changed with no event saying so, and a settings file it missed.",
         "example": "60.",
@@ -2798,6 +2903,7 @@
         "global"
       ],
       "needs_code": true,
+      "retire": "The engine limits each doctor probe to ten seconds.",
       "comment": {
         "what": "Seconds a doctor probe of an agent program gets.",
         "example": "30.",
@@ -3312,7 +3418,7 @@
     {
       "name": "flows.offer_lifetime_default",
       "value": "24 hours",
-      "why": "Moved: `authoring.offer_seconds` writes it into each new file (decision 0022)."
+      "why": "The flow file determines the offer lifetime (decision 0022)."
     },
     {
       "name": "flows.offers_survive",
@@ -3746,7 +3852,7 @@
     },
     {
       "name": "runs.logout_bound",
-      "value": "\"Bounded shutdown\" at logout; the bound is the session close wait (3 s) plus the stop grace",
+      "value": "\"Bounded shutdown\" at logout; the bound is the session close wait (3 s) plus the fixed 2 s shutdown grace",
       "why": "Internal pacing."
     },
     {
@@ -3817,7 +3923,7 @@
     {
       "name": "scheduling.backlog",
       "value": "Missed occurrences coalesce; at most one run per schedule per evaluation",
-      "why": "The scheduler’s contract (spec/scheduling/missed-runs.md, decision 0001); `authoring.missed` chooses what a new schedule does."
+      "why": "The scheduler’s contract follows the schedule declaration (spec/scheduling/missed-runs.md, decision 0001)."
     },
     {
       "name": "scheduling.default_missed_policy",

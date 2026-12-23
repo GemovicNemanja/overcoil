@@ -23,11 +23,14 @@ pub(crate) const DEFAULT_MIN_LENGTH: u32 = 0;
 pub(crate) const DEFAULT_MAX_LENGTH: u32 = 4096;
 
 string_enum! {
-    /// The `risk` member: the author's statement of how much a run can change. It sets the run
-    /// setting's default and never grants permission.
+    /// The `risk` member: the author's statement of whether a person should decide on the command
+    /// (`spec/format/parsing.md`, the risk). It sets the run setting's default. The variants are
+    /// the canonical form's words, which every digest was computed with, so `high` reads as
+    /// [`Risk::Destructive`] and gives the same digest.
     pub enum Risk {
         Low = "low",
         Confirm = "confirm",
+        #[serde(alias = "high")]
         Destructive = "destructive",
     }
 }

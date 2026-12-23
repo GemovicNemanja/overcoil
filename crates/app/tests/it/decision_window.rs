@@ -1486,7 +1486,7 @@ fn an_import_is_a_page_saved_with_touch_id() {
     };
     assert_eq!(
         secrets.line,
-        "Overcoil copies each value into your Keychain. Claude Code never sees them, and a command still needs your approval to use one."
+        "Overcoil copies each value into your Keychain and doesn\u{2019}t show them to Claude Code. Low-risk commands can use them without asking you."
     );
     assert_eq!(
         (
@@ -1596,7 +1596,7 @@ fn an_import_of_one_secret_says_it_once() {
     };
     assert_eq!(
         secrets.line,
-        "Overcoil copies the value into your Keychain. Claude Code never sees it, and a command still needs your approval to use it."
+        "Overcoil copies the value into your Keychain and doesn\u{2019}t show it to Claude Code. Low-risk commands can use it without asking you."
     );
     assert_eq!(page.footer, strings::SECRET_SAVE_FOOTER);
     assert_eq!(page.decide.unwrap().label, "Save secret");
@@ -1701,7 +1701,7 @@ fn a_typed_value_is_a_page_saved_with_touch_id() {
     };
     assert_eq!(
         secrets.line,
-        "Overcoil saves the value into your Keychain. Nothing else keeps it, and a command still needs your approval to use it."
+        "Overcoil saves the value into your Keychain. Nothing else keeps it. Low-risk commands can use it without asking you."
     );
     assert_eq!(
         (secrets.from.as_str(), secrets.from_code),

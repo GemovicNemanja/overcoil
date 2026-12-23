@@ -32,9 +32,9 @@
     {
       "reason": "needs_review",
       "outcomes": ["blocked"],
-      "causes": ["admission_superseded", "file_changed", "child_changed"],
+      "causes": ["admission_superseded", "file_changed", "child_changed", "eligibility_changed", "script_review"],
       "run_state": "cancelled",
-      "meaning": "The run was cancelled at its boundary because the schedule needs review while the approval in force still admits the command: file_changed when the command's present file isn't the version that approval admits, so nothing runs from it until the person approves the new version; admission_superseded when the enablement of a schedule kept from before schedules moved into the file names a superseded generation; child_changed when the command is a flow whose approval records a pin that no longer holds, so nothing of the flow runs and no run of it is refused until the person approves it again or re-acknowledges it. A revoked generation or a replaced chain fails the admission gate first, so those occurrences carry not_approved instead."
+      "meaning": "The schedule no longer authorizes this dispatch. A changed file, superseded legacy generation, broken child pin, changed eligibility or pending script classification stops the captured work. Revocation and replaced chain refusals still carry the admission gate error. An occurrence already due when a version that runs without approval changed is blocked at the claim, with no run."
     },
     {
       "reason": "revised",

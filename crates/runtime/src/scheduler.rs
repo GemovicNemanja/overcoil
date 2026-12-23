@@ -2,6 +2,10 @@
 //! exactly once, waits for the next due instant without polling, and applies a person's
 //! schedule decisions (`spec/scheduling/occurrences.md`, `missed-runs.md`, decision 0001).
 //!
+//! An evaluation first compares the schedules with the present files of the commands that run
+//! without approval (`crate::unapproved_schedules`), settles what is due under what each
+//! schedule rested on until now, and then turns on, revises, removes or holds what the files say.
+//!
 //! An evaluation reads the clocks once and, for each schedule the registry marks evaluated,
 //! settles the due instants of its current revision after its cursor: all but the latest are
 //! skipped as one group, and the latest is claimed when it is on time or the missed-run policy
@@ -16,14 +20,18 @@ use std::sync::{Arc, PoisonError};
 use serde_json::{Map, Value, json};
 use tokio::sync::watch;
 
+use overcoil_format::RunSetting;
 use overcoil_protocol::decisions::{
     DecisionScheduleParams, DecisionScheduleResult, ScheduleChoice, ScheduleDecision,
 };
 use overcoil_protocol::envelope::ProtocolError;
 use overcoil_protocol::scheduling::{Missed, Overlap, Schedule};
 use overcoil_store::chain::{ChainRecord, StoreError};
+use overcoil_store::invocation::EligibilityBasis;
+use overcoil_store::open::Store;
 use overcoil_store::policy::{Payload, RunningFlowsFinish, ScheduleEnablement};
 use overcoil_store::profiles::ProfileRow;
+use overcoil_store::runs::DispatchFacts;
 use overcoil_store::schedules::{
     self as stored, Claim, ClaimOutcome, Group, OccurrenceFacts, ScheduleChange, ScheduleRow,
     ScheduleWrite, ScheduledRun, row_state,
@@ -40,6 +48,8 @@ use crate::presence;
 use crate::runtime_log::HeldFor;
 use crate::schedules::{self, Decided, Decision, Record};
 use crate::server::Shared;
+use crate::unapproved::WithoutApproval;
+use crate::unapproved_schedules::{self, Resting, Settlement};
 
 /// How soon the scheduler looks again when it evaluated in a dark wake, or while the system read
 /// as asleep: within the grace period, so a full wake the power state notification doesn't
@@ -250,9 +260,16 @@ pub(crate) async fn evaluate_held(shared: &Arc<Shared>) -> Result<i64, String> {
             .await?
             .map_err(|e| e.to_string())?;
     } else {
+        let settlement = compare_files(shared, rows.clone(), now).await?;
         for row in rows.iter().filter(|row| row.state == row_state::ENABLED) {
-            settle(shared, row, &readings, previous.as_ref()).await?;
+            let resting = settlement
+                .resting
+                .get(&row.schedule_id)
+                .copied()
+                .unwrap_or(Resting::Approval);
+            settle(shared, row, &readings, previous.as_ref(), resting).await?;
         }
+        apply(shared, settlement.writes).await?;
     }
     *shared
         .scheduler_readings
@@ -261,6 +278,39 @@ pub(crate) async fn evaluate_held(shared: &Arc<Shared>) -> Result<i64, String> {
     let next = next_wake(shared, now).await;
     shared.schedules_changed();
     next
+}
+
+/// What the present files of the commands that run without approval do to `rows`, read in one
+/// hold on the store.
+async fn compare_files(
+    shared: &Arc<Shared>,
+    rows: Vec<ScheduleRow>,
+    now: i64,
+) -> Result<Settlement, String> {
+    let held = Arc::clone(shared);
+    shared
+        .with_store(move |store| {
+            let facts = unapproved_schedules::Facts::of(&held, store).map_err(|e| e.to_string())?;
+            unapproved_schedules::settle(&held, facts.as_ref(), &rows, now)
+        })
+        .await?
+}
+
+/// Makes the changes the files ask for, each its own transaction. One whose schedule changed
+/// since it was read, as when the runtime paused it, is left for the next evaluation, which this
+/// asks for.
+async fn apply(shared: &Arc<Shared>, writes: Vec<ScheduleWrite>) -> Result<(), String> {
+    for write in writes {
+        let written = shared
+            .with_store(move |store| store.change_schedule(&write))
+            .await?;
+        match written {
+            Ok(()) => {}
+            Err(StoreError::ScheduleChanged { .. }) => shared.waiter.nudge(),
+            Err(error) => return Err(error.to_string()),
+        }
+    }
+    Ok(())
 }
 
 /// How many schedules the scheduler evaluates have an occurrence due by `now` after their cursor:
@@ -312,12 +362,15 @@ fn missed_policy(row: &ScheduleRow) -> Missed {
     row.definition.missed.clone().unwrap_or(Missed::Skip)
 }
 
-/// Settles the due instants of one schedule in `(cursor, now]`.
+/// Settles the due instants of one schedule in `(cursor, now]`, which rests on `resting`: the
+/// latest of what came due while it rested on nothing is blocked for review, never claimed as a
+/// run.
 async fn settle(
     shared: &Arc<Shared>,
     row: &ScheduleRow,
     readings: &Readings,
     previous: Option<&Readings>,
+    resting: Resting,
 ) -> Result<(), String> {
     let now = readings.wall_ms;
     let recurrence = match Recurrence::new(&row.definition.timing) {
@@ -357,7 +410,7 @@ async fn settle(
         };
         skip(shared, row, group, cause(previous, readings, before)).await?;
     }
-    claim(shared, row, due.last, now).await
+    claim(shared, row, due.last, now, resting).await
 }
 
 async fn skip(
@@ -399,20 +452,63 @@ async fn skip(
 /// is checked first, then the service, then the inputs (`spec/scheduling/occurrences.md`). A
 /// flow's schedule claims the flow's own run, whose inputs are held for its life as a flow's
 /// request holds them.
-async fn claim(shared: &Arc<Shared>, row: &ScheduleRow, due: i64, now: i64) -> Result<(), String> {
+async fn claim(
+    shared: &Arc<Shared>,
+    row: &ScheduleRow,
+    due: i64,
+    now: i64,
+    resting: Resting,
+) -> Result<(), String> {
+    // A file that changed since this evaluation compared it is no longer the version the schedule
+    // ran on when the occurrence came due.
+    let catalogue = shared.catalogue();
+    let changed = resting == Resting::WithoutApproval
+        && schedules::present_digest(&catalogue, &row.command_id) != row.eligible_digest.as_deref();
+    if resting == Resting::Nothing || changed {
+        let (id, revision) = (row.schedule_id.clone(), row.revision);
+        let blocked = Claim::Blocked {
+            reason: "needs_review".to_owned(),
+            cause: Some("eligibility_changed".to_owned()),
+        };
+        return shared
+            .with_store(move |store| {
+                store.claim_occurrence(&id, revision, due, &blocked, now, &mut stored::never)
+            })
+            .await?
+            .map(drop)
+            .map_err(|e| e.to_string());
+    }
+    if resting == Resting::WithoutApproval {
+        // The runtime stores each shipped preset the run needs before preparing it, as a
+        // request without approval has it (`spec/environment/profiles.md`, presets).
+        let held = Arc::clone(shared);
+        let id = row.command_id.clone();
+        let catalogue = Arc::clone(&catalogue);
+        shared
+            .with_store(
+                move |store| match schedules::present_entry(&catalogue, &id) {
+                    Some(entry) => {
+                        crate::unapproved::store_presets(&held, store, &catalogue, entry, now)
+                    }
+                    None => Ok(()),
+                },
+            )
+            .await?
+            .map_err(|e| e.to_string())?;
+    }
     let records = shared
         .with_store(|store| store.records())
         .await?
         .map_err(|e| e.to_string())?;
     let protection = shared.protection(&records);
     let bind = |entry| schedules::bind_saved(shared, entry, &row.definition.inputs, &protection);
-    let catalogue = shared.catalogue();
     let entry = schedules::present_entry(&catalogue, &row.command_id);
     let run_id = ops::new_id(shared, "run_").map_err(|e| e.message)?;
     let blocked = |reason: &str| {
         (
             Claim::Blocked {
                 reason: reason.to_owned(),
+                cause: None,
             },
             None,
         )
@@ -423,15 +519,6 @@ async fn claim(shared: &Arc<Shared>, row: &ScheduleRow, due: i64, now: i64) -> R
         Some(entry) => match bind(entry) {
             Err(refusal) => blocked(&refusal.code),
             Ok(saved) => {
-                let mut queue_full = error::error(
-                    "queue_full",
-                    "The run queue is full.",
-                    None,
-                    json!({"limit": shared.limits.queued}),
-                );
-                queue_full
-                    .details
-                    .insert("run_id".to_owned(), Value::String(run_id.clone()));
                 (
                     Claim::Run {
                         run: Box::new(ScheduledRun {
@@ -454,9 +541,9 @@ async fn claim(shared: &Arc<Shared>, row: &ScheduleRow, due: i64, now: i64) -> R
                             .unwrap_or_default(),
                             flow: matches!(saved, schedules::Saved::Flow(_)),
                         }),
-                        max_queued: shared.limits.queued,
-                        queue_full_json: serde_json::to_string(&queue_full).unwrap_or_default(),
                         // Decided with the store held, below.
+                        max_queued: 0,
+                        queue_full_json: String::new(),
                         skip_when_ahead: false,
                     },
                     Some(saved),
@@ -468,21 +555,31 @@ async fn claim(shared: &Arc<Shared>, row: &ScheduleRow, due: i64, now: i64) -> R
     // right after the commit finds it.
     if let Some(saved) = saved {
         schedules::hold(shared, &run_id, saved);
+        // What the occurrence rests on is settled here, and its boundary never switches it.
+        crate::executor::hold_basis(shared, &run_id, resting == Resting::WithoutApproval);
     }
     let (id, revision) = (row.schedule_id.clone(), row.revision);
     let quietly = row.definition.overlap_in_force() == Overlap::SkipQuietly;
     let command_id = row.command_id.clone();
     let mut claim = claim;
+    let held = Arc::clone(shared);
     let outcome = shared
         .with_store(move |store| {
-            // Whether the command allows parallel runs is read with the store held, so the
-            // claim's overlap check and the chain it reads are one moment's.
-            if quietly
-                && let Claim::Run {
-                    skip_when_ahead, ..
-                } = &mut claim
+            // The queue's limit and whether the command allows parallel runs are read with the
+            // store held, so the claim meets the settings and the chain of one moment.
+            if let Claim::Run {
+                run,
+                max_queued,
+                queue_full_json,
+                skip_when_ahead,
+            } = &mut claim
             {
-                *skip_when_ahead = !ChainView::new(&store.records()?).parallel_runs(&command_id);
+                *max_queued = held.limits.queued();
+                *queue_full_json = queue_full(*max_queued, &run.run_id);
+                if quietly {
+                    *skip_when_ahead =
+                        !ChainView::new(&store.records()?).parallel_runs(&command_id);
+                }
             }
             store.claim_occurrence(&id, revision, due, &claim, now, &mut stored::never)
         })
@@ -494,22 +591,37 @@ async fn claim(shared: &Arc<Shared>, row: &ScheduleRow, due: i64, now: i64) -> R
     outcome.map(drop)
 }
 
+/// The refusal recorded on an occurrence's run when the queue has no room under `limit`.
+fn queue_full(limit: u64, run_id: &str) -> String {
+    let mut refusal = error::error(
+        "queue_full",
+        "The run queue is full.",
+        None,
+        json!({"limit": limit}),
+    );
+    refusal
+        .details
+        .insert("run_id".to_owned(), Value::String(run_id.to_owned()));
+    serde_json::to_string(&refusal).unwrap_or_default()
+}
+
 /// The scheduler's own facts at a scheduled run's dispatch boundary, checked before every gate
 /// (`spec/scheduling/occurrences.md`): the schedule still exists, the run's revision is current,
 /// the schedule is not paused, it doesn't need review (`superseded`, `file_changed`, and for a
-/// flow `child_changed`), the run is not later than its missed-run policy allows, and, for a
+/// flow `child_changed`; `eligibility_changed` for a version that ran without approval and no
+/// longer does), the run is not later than its missed-run policy allows, and, for a
 /// schedule that skips overlaps quietly, no run of the command is ahead of it. `overlapping`
 /// says whether one is ahead while the command doesn't allow parallel runs, as the conflict
-/// check reads it; `profiles` are the stored profiles a flow's pins are judged with. A failure
-/// is the reason, and the cause, its occurrence is blocked with.
+/// check reads it; `facts` are the boundary's own, read in its transaction. A failure is the
+/// reason, and the cause, its occurrence is blocked with.
 pub(crate) fn boundary_block(
     shared: &Shared,
     occurrence: &OccurrenceFacts,
-    records: &[ChainRecord],
-    profiles: &[ProfileRow],
+    facts: &DispatchFacts,
     overlapping: bool,
     now: i64,
 ) -> Option<(String, Option<String>)> {
+    let (records, profiles) = (&facts.records, &facts.profiles);
     let schedule = &occurrence.schedule;
     if schedule.state == row_state::REMOVED {
         return Some(("removed".to_owned(), None));
@@ -520,19 +632,17 @@ pub(crate) fn boundary_block(
     if schedule.state == row_state::PAUSED {
         return Some(("paused".to_owned(), schedule.pause_reason.clone()));
     }
-    if superseded(shared, schedule, records) {
-        return Some((
-            "needs_review".to_owned(),
-            Some("admission_superseded".to_owned()),
-        ));
-    }
-    if file_changed(shared, schedule, records) {
-        return Some(("needs_review".to_owned(), Some("file_changed".to_owned())));
-    }
-    // A flow whose pin no longer holds is back to review: its run is cancelled here rather than
-    // refused by its admission gate, so a schedule under review never leaves a refused run.
-    if crate::ops::pin_changed(shared, records, profiles, &schedule.command_id) {
-        return Some(("needs_review".to_owned(), Some("child_changed".to_owned())));
+    if crate::executor::held_basis(shared, &facts.run.run_id) == Some(EligibilityBasis::Ordinary) {
+        // The run rests on its version running without approval, so nothing an approval of the
+        // command says bears on it.
+        if !still_without_approval(shared, facts) {
+            return Some((
+                "needs_review".to_owned(),
+                Some("eligibility_changed".to_owned()),
+            ));
+        }
+    } else if let Some(cause) = review_cause(shared, schedule, records, profiles) {
+        return Some(("needs_review".to_owned(), Some(cause.to_owned())));
     }
     if now - occurrence.due_at > occurrences::allowed_lateness(&missed_policy(schedule)) {
         let previous = shared
@@ -553,6 +663,91 @@ pub(crate) fn boundary_block(
     None
 }
 
+/// The block of a scheduled run held on no approval, whose gates refused it because its file
+/// changed: they read the file from disk, which can hold an edit the catalogue [`boundary_block`]
+/// reads doesn't yet. The basis it was claimed on no longer holds, so its occurrence needs review
+/// and the run is cancelled, as when the catalogue serves the edit first
+/// (`spec/scheduling/occurrences.md`, from occurrence to run). None for any other refusal, and for
+/// a run that rests on an approval, whose admission gate's refusal stands.
+pub(crate) fn changed_file_block(
+    shared: &Shared,
+    run_id: &str,
+    refusal: &ProtocolError,
+) -> Option<(String, Option<String>)> {
+    let without_approval =
+        crate::executor::held_basis(shared, run_id) == Some(EligibilityBasis::Ordinary);
+    (without_approval && refused_for_a_changed_file(refusal)).then(|| {
+        (
+            "needs_review".to_owned(),
+            Some("eligibility_changed".to_owned()),
+        )
+    })
+}
+
+/// Whether a gate refused because the version it read isn't the one the run was requested for.
+fn refused_for_a_changed_file(refusal: &ProtocolError) -> bool {
+    refusal.code == "not_approved"
+        && refusal
+            .details
+            .get("reason")
+            .and_then(|reason| reason.as_str())
+            == Some("changed_since_approval")
+}
+
+/// Why a schedule that rests on its command's approval needs review now, if it does. Any other
+/// failure of the approval is the admission gate's to refuse.
+fn review_cause(
+    shared: &Shared,
+    schedule: &ScheduleRow,
+    records: &[ChainRecord],
+    profiles: &[ProfileRow],
+) -> Option<&'static str> {
+    if superseded(shared, schedule, records) {
+        return Some("admission_superseded");
+    }
+    if file_changed(shared, schedule, records) {
+        return Some("file_changed");
+    }
+    // A flow whose pin no longer holds is back to review: its run is cancelled here rather than
+    // refused by its admission gate, so a schedule under review never leaves a refused run.
+    if crate::ops::pin_changed(shared, records, profiles, &schedule.command_id) {
+        return Some("child_changed");
+    }
+    // Nothing ever approved the command, so the schedule ran without approval until its version
+    // stopped qualifying. No approval was there to change.
+    let approved = records.iter().any(|record| {
+        matches!(&record.payload, Payload::Admission(admission)
+            if admission.command_id == schedule.command_id)
+    });
+    (schedule.position.is_some() && !approved && shared.unapproved.is_some())
+        .then_some("eligibility_changed")
+}
+
+/// Whether the version a scheduled run was claimed for is still the present one and still runs
+/// without approval with nobody there, as the boundary's transaction reads it. Its inputs, its
+/// prepared invocation and a flow's children are the gates' to judge.
+fn still_without_approval(shared: &Shared, facts: &DispatchFacts) -> bool {
+    let Some(unapproved) =
+        crate::executor::unapproved(shared, &facts.exported, &facts.keyed, &facts.declined)
+    else {
+        return false;
+    };
+    let protection = crate::access::protection(&facts.records, facts.integrity, &shared.user.home);
+    let catalogue = shared.catalogue();
+    schedules::present_entry(&catalogue, &facts.run.command_id).is_some_and(|entry| {
+        entry.executable_digest.as_deref() == Some(facts.run.executable_digest.as_str())
+            && unapproved_schedules::run_setting(entry) == Some(RunSetting::Automatic)
+            && crate::unapproved::runs_without_approval(
+                entry,
+                &ChainView::new(&facts.records),
+                &WithoutApproval {
+                    unapproved,
+                    protection: &protection,
+                },
+            )
+    })
+}
+
 /// Whether a schedule enabled apart from its command's file names a superseded generation while
 /// the current one still admits the command's present file, so its occurrence needs review
 /// (`spec/scheduling/reasons.json`, `needs_review`). A schedule of the file never is: the
@@ -570,7 +765,7 @@ fn superseded(shared: &Shared, schedule: &ScheduleRow, records: &[ChainRecord]) 
         return false;
     };
     let catalogue = shared.catalogue();
-    enablement.payload.generation != current.payload.generation
+    enablement.payload.generation != Some(current.payload.generation)
         && !chain.admission_revoked(&schedule.command_id, current.payload.generation)
         && schedules::present_digest(&catalogue, &schedule.command_id)
             == Some(current.payload.executable_digest.as_str())
@@ -648,7 +843,8 @@ async fn prepare(
     }
     evaluate_held(shared).await.map_err(internal)?;
     let id = schedule_id.to_owned();
-    let (row, records, last_generation, profiles, admitted) = shared
+    let held = Arc::clone(shared);
+    let (row, records, last_generation, profiles, admitted, conditions, without_approval) = shared
         .with_store(move |store| {
             let row = store.schedule(&id)?;
             let records = store.records()?;
@@ -662,7 +858,17 @@ async fn prepare(
                 Some(row) => schedules::last_generation(store, row)?,
                 None => None,
             };
-            Ok::<_, StoreError>((row, records, last_generation, store.profiles()?, admitted))
+            let conditions = unapproved_schedules::Facts::of(&held, store)?;
+            let without_approval = runs_without_approval(&held, store, row.as_ref())?;
+            Ok::<_, StoreError>((
+                row,
+                records,
+                last_generation,
+                store.profiles()?,
+                admitted,
+                conditions,
+                without_approval,
+            ))
         })
         .await
         .map_err(internal)?
@@ -676,6 +882,7 @@ async fn prepare(
         last_generation,
         schedules::present_digest(&catalogue, &row.command_id),
         &schedules::pins_changed_of(shared, &records, &profiles, &row.command_id),
+        without_approval,
     )
     .ok_or_else(schedule_not_found)?;
     let entry = schedules::present_entry(&catalogue, &row.command_id);
@@ -686,14 +893,18 @@ async fn prepare(
         &profiles,
         &row.command_id,
         admitted.as_deref(),
+        conditions.as_ref(),
     );
+    let covering = conditions.as_ref().filter(|_| facts.without_approval);
     let decided = schedules::decide(
         &standing,
         row.revision,
         &row.definition.inputs,
         &facts,
         decision,
-        &|inputs| schedules::scope_covers(shared, &chain, entry, &row.command_id, inputs),
+        &|inputs| {
+            schedules::inputs_covered(shared, &chain, entry, &row.command_id, inputs, covering)
+        },
     )
     .map_err(|refusal| {
         refusal.error_of(
@@ -740,6 +951,18 @@ async fn prepare(
         payload,
         write,
     })
+}
+
+/// Whether the schedule runs without approval now (`unapproved_schedules::enabled`).
+fn runs_without_approval(
+    shared: &Shared,
+    store: &Store,
+    row: Option<&ScheduleRow>,
+) -> Result<bool, StoreError> {
+    Ok(
+        !unapproved_schedules::enabled(shared, store, row.map_or(&[], std::slice::from_ref))?
+            .is_empty(),
+    )
 }
 
 /// A decision that appends no record carries no presence: no challenge could be consumed by it.
@@ -874,14 +1097,22 @@ pub(crate) async fn schedule_now(
     schedule_id: &str,
 ) -> Result<Option<Schedule>, Box<ProtocolError>> {
     let id = schedule_id.to_owned();
-    let (row, records, last_generation, profiles) = shared
+    let held = Arc::clone(shared);
+    let (row, records, last_generation, profiles, without_approval) = shared
         .with_store(move |store| {
             let row = store.schedule(&id)?;
             let last_generation = match &row {
                 Some(row) => schedules::last_generation(store, row)?,
                 None => None,
             };
-            Ok::<_, StoreError>((row, store.records()?, last_generation, store.profiles()?))
+            let without_approval = runs_without_approval(&held, store, row.as_ref())?;
+            Ok::<_, StoreError>((
+                row,
+                store.records()?,
+                last_generation,
+                store.profiles()?,
+                without_approval,
+            ))
         })
         .await
         .map_err(internal)?
@@ -895,6 +1126,7 @@ pub(crate) async fn schedule_now(
             last_generation,
             schedules::present_digest(&catalogue, &row.command_id),
             &schedules::pins_changed_of(shared, &records, &profiles, &row.command_id),
+            without_approval,
         )
         .map(|standing| schedules::schedule_object(&row, &standing))
     }))
@@ -911,6 +1143,30 @@ mod tests {
             uptime_ms,
             boot: "boot".to_owned(),
         }
+    }
+
+    /// Only a changed file sends a refused scheduled run to review; every other refusal keeps its
+    /// code.
+    #[test]
+    fn only_a_changed_file_is_a_refusal_for_a_changed_file() {
+        let refused = |code: &str, reason: &str| {
+            super::refused_for_a_changed_file(&crate::error::error(
+                code,
+                "Refused.",
+                None,
+                serde_json::json!({"reason": reason}),
+            ))
+        };
+        assert!(refused("not_approved", "changed_since_approval"));
+        for reason in [
+            "child_changed",
+            "revoked",
+            "never_approved",
+            "secret_not_granted",
+        ] {
+            assert!(!refused("not_approved", reason), "{reason}");
+        }
+        assert!(!refused("command_unavailable", "changed_since_approval"));
     }
 
     /// An asleep reading holds for at most the bound of awake time in a row, measured on the clock

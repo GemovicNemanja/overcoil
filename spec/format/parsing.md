@@ -78,7 +78,33 @@ Rule 8 means a value that starts like a number but isn't one must be quoted: `07
 - **Flow collection:** its opening bracket or brace through its closing one.
 - **Block collection:** the first byte of its first entry through the last byte of its last entry's value. A sequence entry starts at its `-`, and a mapping entry at its key.
 
-The resolved frontmatter is then validated against [frontmatter.schema.json](frontmatter.schema.json) in a version 1 file and [frontmatter-2.schema.json](frontmatter-2.schema.json) in a version 2 file ([schema failures](diagnostics.md#schema-failures)). In a version 2 file, [runners.md](runners.md) then decides which members the command's runner and lifetime accept.
+The resolved frontmatter is then validated against [frontmatter.schema.json](frontmatter.schema.json) in a version 1 file and [frontmatter-2.schema.json](frontmatter-2.schema.json) in a version 2 file ([schema failures](diagnostics.md#schema-failures)), once the [properties the format doesn't define](#properties-the-format-doesnt-define) are set aside. In a version 2 file, [runners.md](runners.md) then decides which members the command's runner and lifetime accept.
+
+## Properties the format doesn't define
+
+A note editor writes properties of its own into a note's frontmatter, such as the `created` and `updated` its timestamp plugins set on every save ([decision 0055](../decisions/0055-ignore-frontmatter-properties-the-format-doesnt-define.md)). A top-level frontmatter member whose key no format version defines is a **property the format doesn't define**, unless it is a [near miss](#near-misses) of a member.
+
+- **It is ignored.** It is set aside before the schema applies and takes part in no other rule. It is outside every canonical form ([digests.md](digests.md)), so adding, changing or removing it changes only the full-file revision and never what an approval covers.
+- **It is noted.** It gets the note `field_ignored`, spanning its key, with `field` its pointer. A note asks for no change, and the file stays valid.
+- **Its value is read leniently.** In the value of a top-level member no version defines, a near miss's included, a plain scalar that [the table](#plain-scalars) resolves as ambiguous (rules 6 to 9), or as a number outside the ranges of rules 4 and 5, is a string, the folded text as written, since nothing reads it. So `created: 2026-12-17` and `seen: [yes, 2026-12-17T10:00]` need no quotes. Every other rule of the [YAML subset](#yaml-subset) holds in the value, a plain key that resolves to a non-string scalar such as `1` included, and every top-level key is judged as any key is.
+
+`metadata` stays the place for properties a person writes on purpose: it is defined, inert and outside the digest, and its value is read strictly.
+
+### Near misses
+
+A top-level key the file's version doesn't define is a **near miss** of a member when its distance from the member's name is at most 2 for a key of 5 or more Unicode scalar values, or at most 1 for a shorter key.
+
+- **Distance** is the optimal string alignment distance, the restricted Damerau-Levenshtein distance, over Unicode scalar values: the fewest insertions, deletions and substitutions of one scalar value, and swaps of two adjacent ones, that turn the key into the name, where no scalar value is edited again after a swap moved it.
+- **Case.** ASCII letters in the key are compared as lowercase. Every member's name is lowercase ASCII.
+- **Members.** The key is measured against the members of the file's version first, then against the members of every version, so `effects` in a version 1 file is a near miss of version 2's member.
+
+A near miss is reported with `field_unknown`, spanning its key, and its message names the member: the nearest one, and the earlier in [frontmatter-2.schema.json](frontmatter-2.schema.json)'s order among members equally near. So `shedule`, `rnu`, `parms` and `Title` are near misses of `schedule`, `run`, `params` and `title`, while `tilt`, a 4-character key 2 from `title`, and `timeout`, 8 from `timeout_seconds`, are properties the format ignores.
+
+No member is a near miss of another, and none of the properties note editors most often write is a near miss of a member: `created`, `updated`, `modified`, `date`, `publish`, `permalink`, `author`, `source`, `status`, `type` and `category`. `tags`, `aliases`, `cssclasses` and `title`, which editors write too, are members.
+
+### Inside a member's value
+
+Only the frontmatter's top level has properties the format ignores. An unknown key in any mapping inside a member's value, such as a parameter declaration, a schedule entry, a timing, a secret reference or a `cwd` mapping, and in a [flow block](#flow-blocks), is `field_unknown` whatever its name: a key there is almost always a mistyped member, which would otherwise fall back to its default unnoticed. Its message suggests the nearest member where one is close.
 
 ## Markdown body
 
@@ -139,18 +165,28 @@ Version 2 only. A flow block holds no code: its content is one YAML document in 
 - **Shape.** The resolved value is validated against [flow.schema.json](flow.schema.json) ([schema failures](diagnostics.md#schema-failures)), then by the rules in [flows.md](flows.md). A diagnostic about the block has a `field` that starts with `/run` ([diagnostics.md](diagnostics.md#spans)).
 - **No expressions.** Every string in the block is data. Nothing is interpolated, evaluated or looked up beyond the references [flows.md](flows.md#references) defines.
 
+## The risk
+
+`risk` is the author's statement of whether a person should decide on the command. Write `low` or `high`.
+
+- **`high`** is for anything destructive, and anything else a person should decide on because it can't be taken back, such as a production deploy or a message to a customer. Every version of it needs the person's approval.
+- **`low`** is everything else. It never asks ([eligibility.md](../policy/eligibility.md#the-rule)).
+- **The earlier words still read,** in both format versions, with no diagnostic and no rewrite ([decision 0062](../decisions/0062-check-eligibility-at-dispatch.md)). `destructive` means `high`. `confirm` means `low` whose `run` defaults to `touch_id`, so it asks for Touch ID on each run unless its `run` says otherwise. A message about a value outside the set names only `low` and `high`.
+- **It is behavior,** inside the executable digest under the words the canonical form has always used ([digests.md](digests.md#the-risk)). `high` and `destructive` give the same digest.
+- **Composition reads the word as written.** Where a rule there names `confirm`, it holds for a file that writes it.
+
 ## The run setting
 
 `run` says how an approved run of the command proceeds: `automatic`, with no prompt, or `touch_id`, with the person's Touch ID on every run ([approval.md](../policy/approval.md#the-run-setting)). The schemas declare its values. Both format versions take it, every kind of version 2 command included.
 
-- **Every `risk` takes either value.** `risk` is the author's statement of what a run can change, and `run` says whether the person is asked before each run; a `destructive` command may say `run: automatic` and keep its honest `risk` ([decision 0052](../decisions/0052-let-a-command-of-any-risk-run-automatically.md)).
-- **A missing `run` means `automatic` when `risk` is `low`, and `touch_id` when it is `confirm` or `destructive`.** Writing that default and leaving `run` out mean the same and give the same digest ([digests.md](digests.md#the-run-setting)).
-- **It is behavior.** It is inside the executable digest, so changing it is a new version that needs approval, and nothing outside the file sets it.
+- **Every `risk` takes either value.** `risk` is the author's statement of what a run can change, and `run` says whether the person is asked before each run; a `high` command may say `run: automatic` and keep its honest `risk` ([decision 0052](../decisions/0052-let-a-command-of-any-risk-run-automatically.md)).
+- **A missing `run` means `automatic` when `risk` is `low`, and `touch_id` when it is `high`,** or either earlier word. Writing that default and leaving `run` out mean the same and give the same digest ([digests.md](digests.md#the-run-setting)).
+- **It is behavior.** It is inside the executable digest, so changing it is a new version checked for [eligibility](../policy/eligibility.md), and nothing outside the file sets it.
 - **It grew both versions in place** ([README.md](README.md#versions)): a file that leaves it out reads as it did before the member existed, and an implementation that predates it refuses a file that writes it with `field_unknown`.
 
 ## The schedule
 
-`schedule` says when the command runs on its own: a list of one to 16 entries, each one schedule ([schedules.md](../scheduling/schedules.md#schedules-in-the-command-file)). An entry has the members of a schedule proposal but `overcoil_schedule`, which the file's own `overcoil` member stands in for: `timing`, `inputs`, `missed` and `overlap`, each with the value grammar of [schedule.schema.json](../scheduling/schedule.schema.json). `timing` is required; `inputs` is `{}`, `missed` skips and `overlap` blocks when left out, as a proposal's do. The frontmatter schemas declare the shape; these rules relate it to other members. Both format versions take it, every kind of version 2 command but a service included.
+`schedule` says when the command runs on its own: a list of one to 16 entries, each one schedule ([schedules.md](../scheduling/schedules.md#schedules-in-the-command-file)). An entry has the members of a schedule proposal but `overcoil_schedule`, which the file's own `overcoil` member stands in for: `timing`, `inputs`, `missed` and `overlap`, with the value grammar of [schedule.schema.json](../scheduling/schedule.schema.json) except for the file-only alternative in [file_timing](frontmatter.schema.json#/$defs/file_timing). `timing` is required; `inputs` is `{}`, `missed` skips and `overlap` blocks when left out, as a proposal's do. The frontmatter schemas declare the shape; these rules relate it to other members. Both format versions take it, every kind of version 2 command but a service included.
 
 ```yaml
 schedule:
@@ -168,8 +204,13 @@ schedule:
 
 - **Quote times and instants.** A plain scalar that starts with a digit is ambiguous in the [YAML subset](#yaml-subset), so `times`, `local` and `anchor` values are written quoted, as above.
 - **What the format can't check.** Whether a time zone is in the runtime's tz database, whether a `once` timing falls in a gap of its zone, and whether the command's run setting and `risk` let it run with nobody there are the runtime's to judge when the version is approved ([schedules.md](../scheduling/schedules.md#schedules-in-the-command-file)). They don't make the file invalid.
-- **It is behavior.** It is inside the executable digest ([digests.md](digests.md#the-schedule)), so adding, changing or removing a schedule is a new version that needs approval, and nothing outside the file adds a schedule to a command.
+- **It is behavior.** It is inside the executable digest ([digests.md](digests.md#the-schedule)), so adding, changing or removing a schedule is a new version checked for [eligibility](../policy/eligibility.md), and nothing outside the file adds a schedule to a command.
 - **It grew both versions in place** ([README.md](README.md#versions)), as `run` did.
+
+### Daily timing from settings
+
+A daily timing that writes `from_settings`, a form [file_timing](frontmatter.schema.json#/$defs/file_timing) holds, is refused: no release reads a timing from the settings file.
+
 
 ## The buttons
 
@@ -183,7 +224,8 @@ buttons: [raycast, stream_deck]
 |---|---|---|
 | The command declares `lifetime: service`, which no button runs ([runners.md](runners.md#what-the-members-mean)) | `value_not_allowed` | The value of `buttons` |
 
-- **It is not behavior.** It is outside the executable digest ([digests.md](digests.md#executable-digest)), as `enabled` is, and changes only the full-file revision. What it changes is what an approval must cover: the admission records the file's buttons, and adding one needs the version's approval while taking one away doesn't ([approval.md](../policy/approval.md#buttons)).
+- **It is not behavior.** It is outside the executable digest ([digests.md](digests.md#executable-digest)), as `enabled` is, and affects the full-file revision.
+  Adding a button can exceed [admission coverage](../policy/approval.md#buttons). A run without approval must qualify independently.
 - **It names kinds of button, never a key.** It holds no Stream Deck key, Raycast argument or hotkey; which keys have named the command are the runtime's records ([stream-deck.md](../export/stream-deck.md#key-records)).
 - **It grew both versions in place** ([README.md](README.md#versions)), as `run` did: a file that leaves it out reads as before, and an implementation that predates it refuses a file that writes it with `field_unknown`.
 

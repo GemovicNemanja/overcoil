@@ -5,8 +5,12 @@
 // with the velocity it had, so nothing waits for a motion to end before the person can act. What
 // is never animated (keyboard focus between the menu's rows, hover, the elapsed time, streamed
 // output lines, the palette when the appearance flips, windows and the menu panel opening) takes
-// `engineStill()` where a change around it animates. Nothing here is a word a person reads or a
-// decision.
+// `engineStill()` where a change around it animates. A surface that isn't on the screen, as the
+// menu is while its panel is closed, takes every change at once (`engineShowing`): SwiftUI runs
+// no frame of a motion there, and a second change that met the first one unstarted left the rows
+// where the first found them, under the ones that came in. The menu is built anew as its panel
+// closes, which drops a motion the closing froze (`EngineMenuScreen`). Nothing here is a word a
+// person reads or a decision.
 
 import AppKit
 import QuartzCore
@@ -182,6 +186,19 @@ struct EngineArrival: ViewModifier {
 
 // MARK: Reading the look
 
+/// Whether the surface is on the screen, where its motion runs: true for every window, and for
+/// the menu only while its panel shows (`EngineMenuOpenings`).
+private struct ShowingKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+extension EnvironmentValues {
+    var engineShowing: Bool {
+        get { self[ShowingKey.self] }
+        set { self[ShowingKey.self] = newValue }
+    }
+}
+
 /// Reads the motion's environment into a look.
 struct EngineMotionLookReader<Content: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -201,9 +218,10 @@ private struct EngineAnimates<Value: Equatable>: ViewModifier {
     let token: EngineMotionToken
     let value: Value
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.engineShowing) private var showing
 
     func body(content: Content) -> some View {
-        content.animation(EngineMotion.animation(token, EngineMotionLook(reduceMotion: reduceMotion)), value: value)
+        content.animation(showing ? EngineMotion.animation(token, EngineMotionLook(reduceMotion: reduceMotion)) : nil, value: value)
     }
 }
 
@@ -212,9 +230,10 @@ private struct EngineTransition: ViewModifier {
     let token: EngineMotionToken
     let edge: VerticalEdge
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.engineShowing) private var showing
 
     func body(content: Content) -> some View {
-        content.transition(EngineMotion.transition(token, EngineMotionLook(reduceMotion: reduceMotion), from: edge))
+        content.transition(showing ? EngineMotion.transition(token, EngineMotionLook(reduceMotion: reduceMotion), from: edge) : .identity)
     }
 }
 
@@ -224,9 +243,10 @@ private struct EngineShown: ViewModifier {
     let shown: Bool
     let token: EngineMotionToken
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.engineShowing) private var showing
 
     func body(content: Content) -> some View {
-        content.animation(EngineMotion.animation(token, EngineMotionLook(reduceMotion: reduceMotion))) {
+        content.animation(showing ? EngineMotion.animation(token, EngineMotionLook(reduceMotion: reduceMotion)) : nil) {
             $0.opacity(shown ? 1 : 0)
         }
     }
@@ -236,6 +256,7 @@ private struct EngineShown: ViewModifier {
 private struct EngineCrossfade<Value: Hashable>: ViewModifier {
     let value: Value
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.engineShowing) private var showing
 
     func body(content: Content) -> some View {
         ZStack {
@@ -243,7 +264,7 @@ private struct EngineCrossfade<Value: Hashable>: ViewModifier {
                 .id(value)
                 .transition(.opacity)
         }
-        .animation(EngineMotion.animation(.state, EngineMotionLook(reduceMotion: reduceMotion)), value: value)
+        .animation(showing ? EngineMotion.animation(.state, EngineMotionLook(reduceMotion: reduceMotion)) : nil, value: value)
     }
 }
 
@@ -251,12 +272,13 @@ private struct EngineCrossfade<Value: Hashable>: ViewModifier {
 private struct EnginePage<Key: Hashable>: ViewModifier {
     let key: Key
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.engineShowing) private var showing
 
     func body(content: Content) -> some View {
         content
             .id(key)
             .transition(EngineMotion.pageTransition)
-            .animation(EngineMotion.animation(.reveal, EngineMotionLook(reduceMotion: reduceMotion)), value: key)
+            .animation(showing ? EngineMotion.animation(.reveal, EngineMotionLook(reduceMotion: reduceMotion)) : nil, value: key)
     }
 }
 
@@ -265,12 +287,13 @@ private struct EnginePage<Key: Hashable>: ViewModifier {
 private struct EngineNumber<Value: Equatable>: ViewModifier {
     let value: Value
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.engineShowing) private var showing
 
     func body(content: Content) -> some View {
         let look = EngineMotionLook(reduceMotion: reduceMotion)
         content
             .contentTransition(look.reduceMotion ? .opacity : .numericText())
-            .animation(EngineMotion.animation(.state, look), value: value)
+            .animation(showing ? EngineMotion.animation(.state, look) : nil, value: value)
     }
 }
 
@@ -303,13 +326,15 @@ extension EngineMotion {
 
 extension View {
     /// Animates every change under this view that comes with a change of `value` on `token`'s
-    /// spring, or its Reduce Motion fallback. A leaf, or a list whose rows come and go.
+    /// spring, or its Reduce Motion fallback, while the surface is on the screen
+    /// (`engineShowing`), and makes it at once otherwise. A leaf, or a list whose rows come and go.
     func engineAnimates<Value: Equatable>(_ token: EngineMotionToken, value: Value) -> some View {
         modifier(EngineAnimates(token: token, value: value))
     }
 
-    /// Brings this view in and out as `token` does, coming from `edge`; whatever inserts or
-    /// removes it animates with `engineAnimates`.
+    /// Brings this view in and out as `token` does, coming from `edge`, while the surface is on
+    /// the screen, and at once otherwise; whatever inserts or removes it animates with
+    /// `engineAnimates`.
     func engineTransition(_ token: EngineMotionToken, from edge: VerticalEdge = .top) -> some View {
         modifier(EngineTransition(token: token, edge: edge))
     }

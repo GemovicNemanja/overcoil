@@ -2,9 +2,9 @@
 
 This server passes your tool calls to the Overcoil runtime and returns its answers. It executes, decides and stores nothing of its own.
 
-- **It approves nothing.** No tool approves a command, grants a profile or a secret, sets a run policy or scope, or confirms a run. The person does, in the app.
+- **It approves nothing.** A `low` command needs no approval. No tool approves a `high` one, grants a profile or a secret, sets a run policy or scope, or confirms a run. The person does, in the app.
 - **It enrolls nothing.** The person enrolls this client and chooses what it may do and where it may write; `client_enroll_status` reports where that stands.
-- **It enables no schedule.** A schedule written in a file stays off until the person approves that version.
+- **It enables no schedule.** A `low` command's turns on by itself; a `high` one's when the person approves that version. Only the person pauses or resumes one.
 - **It holds no secret value.** Tools name keychain slots, never values, and no result carries a secret, a confirmation token or a key. Never open a file of the person's secrets: ask for its import with `secret_import`.
 - **It runs no model.** Overcoil adds no inference; a command that calls an agent CLI runs it like any other program.
 - **It registers no root and recovers nothing,** and changes only a profile no approved command uses. Those are the person's decisions too.

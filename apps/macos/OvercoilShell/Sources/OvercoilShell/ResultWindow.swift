@@ -111,6 +111,12 @@ public struct ResultWindowScreen: View {
                     .engineType(13, leading: EngineLeading.relaxed, color: palette.body)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            // A flow's first failed step and why, in its child's words, below the summary.
+            if let failed = result.failedStep {
+                Text(failed)
+                    .engineType(13, leading: EngineLeading.relaxed, color: palette.body)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             // A run that never started says why in the runtime's words, in the summary's place.
             if let why = result.didntStart {
                 Text(why)
@@ -160,7 +166,8 @@ public struct ResultWindowScreen: View {
 
     var footer: some View {
         HStack(spacing: 16) {
-            EngineFooterLink(label: result.copyDetails.label, glyph: .copy, palette: palette) {
+            EngineFooterLink(label: result.copyDetails.label, glyph: result.copyDetailsCopied ? .check : .copy,
+                             palette: palette) {
                 send(result.copyDetails.action)
             }
             .disabled(result.copyDetails.off)
@@ -361,7 +368,9 @@ struct ResultFileCard: View {
 
 /// A link the routine reports, as visual-system.md draws a link button: in the paper tint, the
 /// external-link mark in the accent, the routine's label and the host Overcoil read. It opens only on a press,
-/// through the core's action, and Copy link in its menu performs the core's effect.
+/// through the core's action, and Copy link in its menu sends the core's. The menu closes with the
+/// press, so while the core says the link was copied its tooltip shows the row's "Copied" at once,
+/// as an icon button's does.
 struct ResultLinkButton: View {
     let link: LinkButtonView
     let palette: EnginePalette
@@ -383,10 +392,10 @@ struct ResultLinkButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.wholeLabel)
-        .engineTooltip(link.url)
+        .engineTooltip(link.copied ? link.copyLabel : link.url, pinned: link.copied)
         .accessibilityLabel(link.accessibilityLabel)
         .contextMenu {
-            Button(link.copyLabel) { store.perform(effect: link.copy) }
+            Button(link.copyLabel) { store.send(link.copy) }
         }
     }
 }

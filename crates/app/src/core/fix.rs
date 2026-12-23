@@ -18,6 +18,7 @@ use overcoil_protocol::time::parse_time;
 use crate::client::{ClientError, ProtocolClient, ops};
 
 use super::channel::{ApprovalChannel, ChannelError};
+use super::copied::CopiedControl;
 use super::error::ActionError;
 use super::model::{FixHanding, Model, ResultWindowModel, WindowKind};
 use super::state::{
@@ -95,8 +96,10 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
             &written.file,
             written.problem.as_deref(),
         );
-        self.model.effects.push(Effect::CopyText { text });
-        self.result_open()?.fix_done = Some(strings::FIX_WITH_COPIED.to_owned());
+        let open = self.result_open()?;
+        open.fix_done = None;
+        let run_id = open.run.run.run_id.clone();
+        self.copy_from(CopiedControl::FixPrompt { run_id }, text);
         Ok(())
     }
 
@@ -117,7 +120,10 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
             open.fix_done = Some(done);
         }
         if let Some(text) = copy {
-            self.model.effects.push(Effect::CopyText { text });
+            self.model.effects.push(Effect::CopyText {
+                text,
+                request: None,
+            });
         }
         Ok(())
     }
@@ -342,6 +348,12 @@ pub(super) fn view(model: &Model, open: &ResultWindowModel) -> FixWithView {
     } else {
         strings::FIX_WITH_BOX_APPROVAL
     };
+    let copied = super::copied::shows(
+        model,
+        &CopiedControl::FixPrompt {
+            run_id: open.run.run.run_id.clone(),
+        },
+    );
     view_on(
         model,
         FixSurface::Result,
@@ -349,12 +361,14 @@ pub(super) fn view(model: &Model, open: &ResultWindowModel) -> FixWithView {
         &open.note,
         open.fix_done.clone(),
         open.fix_handing.is_some(),
+        copied,
     )
 }
 
 /// Fix with's split button and its menu on `surface`, from the settings file's `agent` and
 /// `fix_failed_runs` and the targets the platform found. Until it answers, the default the file
-/// names counts as found and the menu lists no target.
+/// names counts as found and the menu lists no target. `copied` says the menu's "Copy fix
+/// prompt" was pressed a moment ago, so it reads "Copied".
 pub(super) fn view_on(
     model: &Model,
     surface: FixSurface,
@@ -362,6 +376,7 @@ pub(super) fn view_on(
     note: &str,
     done: Option<String>,
     handing: bool,
+    copied: bool,
 ) -> FixWithView {
     let settings = model
         .runtime
@@ -409,7 +424,13 @@ pub(super) fn view_on(
         terminals: listed(OpenIn::Terminal),
         apps_label: strings::FIX_WITH_APPS.to_owned(),
         apps: listed(OpenIn::App),
-        copy_prompt: strings::FIX_WITH_COPY_PROMPT.to_owned(),
+        copy_prompt: if copied {
+            strings::COPIED
+        } else {
+            strings::FIX_WITH_COPY_PROMPT
+        }
+        .to_owned(),
+        copy_prompt_copied: copied,
         copy_prompt_action: surface.copy(),
         ask_each_time_label: strings::FIX_WITH_ASK_EACH_TIME.to_owned(),
         ask_each_time: settings.fix_failed_runs.ask_each_time,

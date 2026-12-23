@@ -433,7 +433,7 @@ pub fn access_probe() -> Arc<dyn crate::access::AccessProbe> {
 
 /// The platform's part of a run without approval on macOS: the disclaimed spawn, the code
 /// directory hash of a program on disk and the team of a bundle's signature (decision 0025), and
-/// a command bundle's clone, privacy records and preflight (decision 0028).
+/// a command bundle's signature (decision 0065), privacy records and preflight (decision 0028).
 #[cfg(target_os = "macos")]
 struct DisclaimedRuns {
     /// The team this process's signature names, none for an ad-hoc build, which then can't tell
@@ -493,8 +493,17 @@ impl crate::unapproved::Platform for DisclaimedRuns {
         }
     }
 
-    fn clone_file(&self, from: &Path, to: &Path) -> io::Result<()> {
-        overcoil_platform_macos::privacy::clone_file(from, to)
+    fn verified_signature(&self, path: &Path) -> Option<crate::unapproved::Signature> {
+        let code = overcoil_platform_macos::peer::verified_code(path).ok()?;
+        Some(crate::unapproved::Signature {
+            identifier: code.signing.identifier,
+            team: code.signing.team,
+            code_directory_hash: code.code_directory_hash?,
+        })
+    }
+
+    fn sign_bundle(&self, bundle: &Path, identifier: &str) -> Result<(), String> {
+        overcoil_platform_macos::privacy::sign_bundle(bundle, identifier)
     }
 
     fn forget(&self, bundle: &Path, identifier: &str) -> Result<(), String> {

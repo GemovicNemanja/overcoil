@@ -2294,6 +2294,7 @@
                 },
                 "step": "approve_release",
                 "items": [],
+                "item_label": null,
                 "child": {
                   "id": "9e8d7c6b-5a49-4382-8170-6f5e4d3c2b1a",
                   "root": "work",
@@ -2317,6 +2318,7 @@
                 "items": [
                   2
                 ],
+                "item_label": "Crash",
                 "child": {
                   "id": "9e8d7c6b-5a49-4382-8170-6f5e4d3c2b1a",
                   "root": "work",
@@ -2343,6 +2345,7 @@
                 },
                 "step": "remove",
                 "items": [],
+                "item_label": null,
                 "child": {
                   "id": "c2d3e4f5-a6b7-4c8d-9e0f-1a2b3c4d5e6f",
                   "root": "personal",

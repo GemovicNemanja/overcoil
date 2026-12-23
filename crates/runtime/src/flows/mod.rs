@@ -84,7 +84,6 @@ mod sub_flows;
 
 use std::cell::Cell;
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::sync::{Arc, PoisonError};
 
 use serde_json::{Value, json};
@@ -218,13 +217,14 @@ pub(crate) fn raise(
     }
 }
 
-/// The boundary checks a flow's own run passes after its gates: no other run of the flow is
-/// ahead of it, unless the person allows parallel runs, and the queue has room.
+/// The checks a flow's own run passes after its gates: no other run of the flow is ahead of it,
+/// unless the person allows parallel runs, and, when it is requested, the queue holding `queued`
+/// other runs has room. Its boundary passes none, since the queue already accepted the run.
 pub(super) fn flow_checks(
     shared: &Shared,
     records: &[ChainRecord],
     active_runs: &[String],
-    queued: u64,
+    queued: Option<u64>,
     flow_id: &str,
 ) -> Result<(), Box<ProtocolError>> {
     if let Some(active) = active_runs
@@ -238,15 +238,9 @@ pub(super) fn flow_checks(
             json!({"active_run_id": active}),
         ));
     }
-    if queued >= shared.limits.queued {
-        return Err(error::error(
-            "queue_full",
-            "The run queue is full.",
-            None,
-            json!({"limit": shared.limits.queued}),
-        ));
-    }
-    Ok(())
+    queued.map_or(Ok(()), |queued| {
+        gates::queue_room(queued, shared.limits.queued())
+    })
 }
 
 /// Whether a queued run is a flow's run this runtime requested: its inputs are held.
@@ -378,8 +372,7 @@ fn decide_flow(
         && let Some((reason, cause)) = crate::scheduler::boundary_block(
             shared,
             occurrence,
-            &facts.boundary.records,
-            &facts.boundary.profiles,
+            &facts.boundary,
             !facts.boundary.active_runs.is_empty()
                 && !ChainView::new(&facts.boundary.records).parallel_runs(&run.command_id),
             now,
@@ -404,6 +397,7 @@ fn decide_flow(
         captured_digest: Some(&run.executable_digest),
         step: None,
         unattended: run.schedule_id.is_some(),
+        basis: executor::held_basis(shared, &run.run_id),
         unapproved: executor::unapproved(
             shared,
             &facts.boundary.exported,
@@ -427,7 +421,15 @@ fn decide_flow(
         Err(error) if gates::cancels_at_boundary(&error, &facts.boundary.records, principal_id) => {
             return FlowDispatchDecision::Cancel { stopped_by: None };
         }
-        Err(error) => return refuse(error, ConfirmationState::Invalidated),
+        Err(error) => {
+            if facts.boundary.occurrence.is_some()
+                && let Some((reason, cause)) =
+                    crate::scheduler::changed_file_block(shared, &run.run_id, &error)
+            {
+                return FlowDispatchDecision::Block { reason, cause };
+            }
+            return refuse(error, ConfirmationState::Invalidated);
+        }
     };
     let confirmation_id = if prepared.covered {
         None
@@ -446,7 +448,7 @@ fn decide_flow(
         shared,
         &facts.boundary.records,
         &facts.boundary.active_runs,
-        facts.boundary.queued,
+        None,
         &run.command_id,
     ) {
         return refuse(error, ConfirmationState::Invalidated);
@@ -518,8 +520,6 @@ struct View {
     integrity: Integrity,
     /// The step runs' rows, by run ID.
     runs: HashMap<String, RunRow>,
-    /// The registered output folders, where a deliverable's absolute path may lead.
-    output_folders: Vec<PathBuf>,
     /// The step runs of polls whose next attempt record is `queued` for its boundary.
     queued_attempts: Vec<String>,
     /// The leases the flow's scopes hold.
@@ -935,11 +935,6 @@ fn view_of(
         captured,
         records,
         runs,
-        output_folders: reads
-            .of(Store::output_folders)?
-            .into_iter()
-            .map(PathBuf::from)
-            .collect(),
         queued_attempts: reads.of(Store::queued_poll_attempts)?,
         leases: reads.of(|store| store.flow_leases(flow_run_id))?,
         play: None,
@@ -955,8 +950,9 @@ pub(crate) async fn evaluate(shared: &Arc<Shared>, places: &mut Places) {
     // Offers past their lifetime, or whose child changed, close first: they outlive their flows,
     // so they are judged whether any flow runs or not.
     let clock = shared.clock.flow_clock();
+    let held = Arc::clone(shared);
     if let Ok(Err(error)) = shared
-        .with_store(move |store| person::close_offers(store, &clock))
+        .with_store(move |store| person::close_offers(&held, store, &clock))
         .await
     {
         eprintln!("overcoil-runtime: closing the offers that ended failed: {error}");
@@ -1649,8 +1645,8 @@ fn person_begin(
 }
 
 /// The offer a step makes of its child with the inputs it bound, each sensitive one as a
-/// commitment under the child's ID, the generation the flow pinned, and the step's lifetime for
-/// it (`spec/policy/flows.md`, offers).
+/// commitment under the child's ID, the generation the flow pinned, none for a flow without
+/// approval, whose captured child it rests on, and the step's lifetime for it (`spec/policy/flows.md`, offers).
 fn new_offer(
     shared: &Shared,
     view: &View,
@@ -1662,7 +1658,7 @@ fn new_offer(
         .pins
         .iter()
         .find(|pin| pin.command_id == step.child)
-        .map_or(0, |pin| pin.generation);
+        .map(|pin| pin.generation);
     Ok(NewOffer {
         offer_id: crate::ops::new_id(shared, "ofr_").map_err(|e| e.message.clone())?,
         command_id: step.child.clone(),
@@ -1921,7 +1917,8 @@ fn products(shared: &Shared, view: &View, plan: &Plan, within: Within<'_>) -> Pr
                 let path = match deliverable::resolve(
                     &deliverable.path,
                     &artifact_dir,
-                    &view.output_folders,
+                    // As the run's own reading, which checked no registered folder.
+                    &[],
                     &reach,
                 ) {
                     Resolution::Resolved(path) => Some(path.to_string_lossy().into_owned()),
@@ -2033,6 +2030,10 @@ struct StepContext {
     exclusive: std::collections::BTreeSet<String>,
     /// The step hands its child off.
     detached: bool,
+    /// The principal that requested the flow, above any flow this one is a step of, whose
+    /// stricter settings reach the step; empty for a schedule's, and none when it can't be read,
+    /// which lets nothing run without approval.
+    requester: Option<String>,
 }
 
 impl StepContext {
@@ -2082,12 +2083,19 @@ fn step_context(
         pin,
         run_dir: shared.paths.run_dir_of(run_id),
         detached: step.detach.is_some(),
+        requester: match view.basis.requester.origin() {
+            Requester::Schedule(_) => Some(String::new()),
+            Requester::Principal(id) => Some(id.clone()).filter(|id| !id.is_empty()),
+            Requester::Parent(_) => None,
+        },
     })
 }
 
 /// A step's gates from the facts a transaction read: every gate of a run of its child, with
 /// what the flow adds, the invocation gate's policy read from its grant or the child's policy in
-/// force, and the boundary checks that refuse it. Whether a scope covers it, or a confirmation
+/// force, and the boundary checks that refuse it. `queued` is how many other runs wait when the
+/// step's run is claimed, which needs room in the queue; none once the queue accepted the run,
+/// which no later limit refuses. Whether a scope covers it, or a confirmation
 /// must, is the caller's to finish, as for any run.
 #[expect(
     clippy::too_many_arguments,
@@ -2102,7 +2110,7 @@ fn step_gates(
     profiles: &[overcoil_store::profiles::ProfileRow],
     bound: &Bound,
     active_runs: &[String],
-    queued: u64,
+    queued: Option<u64>,
     stopped: Option<StoppedBy>,
     unapproved: Option<crate::unapproved::Unapproved<'_>>,
 ) -> Result<Prepared, Box<ProtocolError>> {
@@ -2112,11 +2120,11 @@ fn step_gates(
         conflict: &conflict,
         records,
         integrity,
-        principal_id: "",
+        principal_id: context.requester.as_deref().unwrap_or_default(),
         schedule_id: None,
         bound,
         active_runs,
-        queued,
+        queued: queued.unwrap_or_default(),
         commitment_key: &shared.commitment_key(),
         user: &shared.user,
         bash_dir: shared.bash_dir.as_deref(),
@@ -2124,7 +2132,8 @@ fn step_gates(
         session: &shared.session,
         captured_digest: None,
         full_disk_access: shared.access.check(),
-        queue_limit: shared.limits.queued,
+        queue_limit: shared.limits.queued(),
+        basis: None,
         proposal: false,
         step: Some(StepFacts {
             source: &context.source,
@@ -2133,16 +2142,11 @@ fn step_gates(
             detached: context.detached,
         }),
         run_dir: Some(&context.run_dir),
-        unapproved,
+        unapproved: unapproved.filter(|_| context.requester.is_some()),
     };
     let prepared = gates::evaluate(&gate_facts)?;
-    if queued >= shared.limits.queued {
-        return Err(error::error(
-            "queue_full",
-            "The run queue is full.",
-            None,
-            json!({"limit": shared.limits.queued}),
-        ));
+    if let Some(queued) = queued {
+        gates::queue_room(queued, shared.limits.queued())?;
     }
     gates::full_disk_access(&prepared)?;
     gates::volume(&prepared)?;
@@ -2514,7 +2518,7 @@ async fn claim(
                         &facts.profiles,
                         &bound,
                         &[],
-                        facts.queued,
+                        Some(facts.queued),
                         stopped,
                         executor::unapproved(
                             &decide_with,
@@ -2739,10 +2743,18 @@ async fn dispatch_step(
                     // waits for one.
                     if matches!(decision, StepDispatchDecision::Dispatch(_))
                         && decided.as_ref().is_some_and(takes_place)
-                        && (yields || facts.boundary.running >= decide_with.run_places())
                     {
-                        for_place = true;
-                        return StepDispatchDecision::Wait;
+                        if yields || facts.boundary.running >= decide_with.run_places() {
+                            for_place = true;
+                            return StepDispatchDecision::Wait;
+                        }
+                        // A client that used all its places leaves other principals
+                        // and schedules free to take the next global place.
+                        if executor::client_places(&decide_with, &facts.boundary)
+                            .is_some_and(|(used, cap)| used >= cap)
+                        {
+                            return StepDispatchDecision::Wait;
+                        }
                     }
                     prepared = decided.map(|p| (p, bound.clone()));
                     decision
@@ -2762,6 +2774,8 @@ async fn dispatch_step(
                     .unwrap_or_else(PoisonError::into_inner)
                     .insert(id.clone(), watch::channel(false).0);
             }
+            let prepared =
+                prepared.map(|(p, bound)| (executor::stop_grace(&decide_with, &p), p, bound));
             outcome
                 .map(|outcome| (outcome, prepared, for_place))
                 .map_err(|e| e.to_string())
@@ -2771,12 +2785,13 @@ async fn dispatch_step(
         places.waits(run_id);
     }
     match (outcome, prepared) {
-        (DispatchOutcome::Dispatched, Some((prepared, bound))) => {
+        (DispatchOutcome::Dispatched, Some((stop_grace, prepared, bound))) => {
             tokio::spawn(executor::execute(
                 Arc::clone(shared),
                 run_id.to_owned(),
                 prepared,
                 bound,
+                stop_grace,
             ));
             Ok(true)
         }
@@ -2886,7 +2901,7 @@ fn decide_step(
         &facts.boundary.profiles,
         bound,
         &facts.boundary.active_runs,
-        facts.boundary.queued,
+        None,
         stopped,
         executor::unapproved(
             shared,
@@ -3119,7 +3134,7 @@ pub(crate) fn prepare_step(
         profiles,
         &bound,
         &[],
-        0,
+        None,
         stopped,
         unapproved,
     ) {
@@ -3196,6 +3211,7 @@ pub(crate) fn prepare_flow(
         captured_digest: Some(&run.executable_digest),
         step: None,
         unattended: run.schedule_id.is_some(),
+        basis: executor::held_basis(shared, &run.run_id),
         unapproved,
     };
     match boundary::evaluate(&facts) {

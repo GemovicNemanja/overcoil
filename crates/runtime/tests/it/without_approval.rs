@@ -1,5 +1,5 @@
 //! Runs without approval (`spec/policy/approval.md`, commands that need no approval; decisions
-//! 0025 and 0028) and the `ARCHITECTURE.md` §10.2 engine invariants for them:
+//! 0025, 0028 and 0065) and the `ARCHITECTURE.md` §10.2 engine invariants for them:
 //!
 //! - a command that uses nothing Overcoil adds passes the admission gate with no admission,
 //!   under its file's run setting, and its run is started through the disclaimed spawn and
@@ -65,6 +65,28 @@ pub(crate) mod helpers {
         pub keyed: BTreeSet<String>,
         pub declined: BTreeSet<(String, String)>,
         pub grant: FullDiskAccess,
+        /// What the run was requested on, for a run waiting for its boundary.
+        pub basis: Option<overcoil_store::invocation::EligibilityBasis>,
+    }
+
+    /// Records that the person wants approval back for access to secrets, profiles and protected
+    /// locations, for buttons and for schedules, as the settings file's stricter lines record it.
+    pub fn ask_for_access(store: &mut Store) {
+        use crate::approval_settings::helpers::{BUTTON, global, record};
+        for key in [
+            overcoil_runtime::unapproved::NEEDED_WHEN_ACCESS,
+            BUTTON,
+            overcoil_runtime::unapproved::NEEDED_WHEN_SCHEDULE,
+        ] {
+            record(store, key, global(), json!(true), None);
+        }
+    }
+
+    /// A world whose person asked for approval back, as [`ask_for_access`] records it.
+    pub fn asking() -> World {
+        let mut world = world();
+        ask_for_access(&mut world.store);
+        world
     }
 
     pub fn executable(path: &Path, text: &str) {
@@ -94,6 +116,7 @@ pub(crate) mod helpers {
             keyed: BTreeSet::new(),
             declined: BTreeSet::new(),
             grant: FullDiskAccess::Missing,
+            basis: None,
         }
     }
 
@@ -177,6 +200,7 @@ pub(crate) mod helpers {
                 captured_digest: None,
                 full_disk_access: self.grant,
                 queue_limit: gates::QUEUE_LIMIT,
+                basis: self.basis,
                 proposal: false,
                 step: None,
                 run_dir: None,
@@ -185,6 +209,7 @@ pub(crate) mod helpers {
                     exported: &self.exported,
                     keyed: &self.keyed,
                     declined: &self.declined,
+                    settled: true,
                 }),
             })
         }
@@ -219,6 +244,7 @@ pub(crate) mod helpers {
                 captured_digest: None,
                 full_disk_access: self.grant,
                 queue_limit: gates::QUEUE_LIMIT,
+                basis: None,
                 proposal: false,
                 step: Some(gates::StepFacts {
                     source: text.as_bytes(),
@@ -232,6 +258,7 @@ pub(crate) mod helpers {
                     exported: &self.exported,
                     keyed: &self.keyed,
                     declined: &self.declined,
+                    settled: true,
                 }),
             })
         }
@@ -242,14 +269,16 @@ pub(crate) mod helpers {
             overcoil_runtime::unapproved::needs_approval(
                 &self.entry(text),
                 &overcoil_runtime::chain::ChainView::new(&records),
-                Some(&Unapproved {
-                    starter: &self.starter,
-                    exported: &self.exported,
-                    keyed: &self.keyed,
-                    declined: &self.declined,
-                }),
-                None,
-                &self.protection(&records),
+                Some((
+                    &Unapproved {
+                        starter: &self.starter,
+                        exported: &self.exported,
+                        keyed: &self.keyed,
+                        declined: &self.declined,
+                        settled: true,
+                    },
+                    &self.protection(&records),
+                )),
             )
         }
 
@@ -362,11 +391,12 @@ fn a_touch_id_command_without_approval_still_waits_for_the_person() {
     assert_eq!(prepared.run_setting().as_str(), "touch_id");
 }
 
-/// `ARCHITECTURE.md` §10.2: a command that references a secret, names a profile, has a `schedule` in its
-/// file or is on a button never runs without an approval in force.
+/// `ARCHITECTURE.md` §10.2: once the person asks for approval back, a command that references a secret,
+/// names a profile, has a `schedule` in its file or is on a button never runs without an approval
+/// in force.
 #[test]
 fn a_command_that_uses_anything_overcoil_adds_needs_approval() {
-    let world = world();
+    let world = asking();
     let edits: [(&str, String); 3] = [
         (
             "a secret",
@@ -411,16 +441,16 @@ fn a_command_that_uses_anything_overcoil_adds_needs_approval() {
 #[test]
 fn a_command_on_a_button_needs_approval_from_every_surface() {
     let id = command_id(&base());
-    let mut exported = world();
+    let mut exported = asking();
     exported.exported.insert(id.clone());
     assert_eq!(exported.refusal(&base()), never_approved(), "exported");
 
-    let mut keyed = world();
+    let mut keyed = asking();
     keyed.keyed.insert(id);
     assert_eq!(keyed.refusal(&base()), never_approved(), "on a key");
 
     for kind in [ClientKind::Raycast, ClientKind::StreamDeck] {
-        let mut button = world();
+        let mut button = asking();
         enroll(&mut button.store, kind);
         assert_eq!(
             button.refusal(&base()),
@@ -478,6 +508,7 @@ fn an_agent_host_runs_without_approval_only_while_the_person_allows_it() {
                 capability: Some(Capability::RunsWithoutApproval),
                 command_id: None,
                 generation: None,
+                output_folder_id: None,
                 principal_id: Some(PRINCIPAL.to_owned()),
                 root_id: None,
                 running_flows: None,
@@ -495,7 +526,7 @@ fn an_agent_host_runs_without_approval_only_while_the_person_allows_it() {
 /// admissions, and the grant never lets a command that needs approval run without one.
 #[test]
 fn an_agent_hosts_grant_changes_only_what_needs_no_approval() {
-    let mut world = world();
+    let mut world = asking();
     enroll(&mut world.store, ClientKind::Mcp);
     let secret = base().replace(
         "timeout_seconds: 10\n",
@@ -551,7 +582,7 @@ fn an_agent_hosts_grant_changes_only_what_needs_no_approval() {
 /// version of the file can run without approval again.
 #[test]
 fn a_declined_version_never_runs_without_approval_and_a_new_one_can() {
-    let mut world = world();
+    let mut world = asking();
     let text = base();
     world.declined.insert((
         command_id(&text),
@@ -576,17 +607,24 @@ fn a_declined_version_never_runs_without_approval_and_a_new_one_can() {
 }
 
 /// `command.list`'s `needs_approval` and the admission gate agree on conditions 1 to 4 over the
-/// same files and records: the field is false exactly when a run requested by a client that is
+/// same files and records, by default and once the person asks for approval back: the field is false exactly when a run requested by a client that is
 /// no button's passes the gate without an admission.
 #[test]
 fn needs_approval_agrees_with_the_gate_on_what_a_file_and_the_records_add() {
+    for asked in [false, true] {
+        agrees_with_the_gate(if asked { asking } else { world });
+    }
+}
+
+#[cfg(test)]
+fn agrees_with_the_gate(world: fn() -> World) {
     let secret = base().replace(
         "timeout_seconds: 10\n",
         "timeout_seconds: 10\nenv:\n  TOKEN: {secret: token}\n",
     );
     let profile = base().replace(
         "timeout_seconds: 10\n",
-        "timeout_seconds: 10\nprofiles:\n  - local-bin\n",
+        "timeout_seconds: 10\nprofiles:\n  - claude-code\n",
     );
     let schedule = base().replace(
         "risk: low\n",
@@ -634,8 +672,6 @@ fn needs_approval_agrees_with_the_gate_on_what_a_file_and_the_records_add() {
             &world.entry(&base()),
             &overcoil_runtime::chain::ChainView::new(&[]),
             None,
-            None,
-            &overcoil_engine::locations::Protection::builtin(&world.home)
         ),
         Some(true)
     );
@@ -646,8 +682,9 @@ fn needs_approval_agrees_with_the_gate_on_what_a_file_and_the_records_add() {
 
 /// A step run of a flow that runs without approval is a run without approval of the source its
 /// flow captured (`spec/policy/flows.md`, a flow without approval): it reads no admission of its
-/// child, conditions 1 and 2 of the captured source, never its schedule or buttons, a version the
-/// person declined, and condition 6 of its own prepared invocation, with the grant or without.
+/// child while it qualifies, the conditions of the captured source, a version the person declined,
+/// and condition 6 of its own prepared invocation, with the grant or without. One that doesn't
+/// qualify runs under its own approval, or is refused with the reason that approval's state gives.
 #[test]
 fn a_step_of_a_flow_without_approval_is_a_run_without_approval_of_its_child() {
     for grant in [FullDiskAccess::Missing, FullDiskAccess::Granted] {
@@ -689,14 +726,19 @@ fn a_step_of_a_flow_without_approval_is_a_run_without_approval_of_its_child() {
             "timeout_seconds: 10\n",
             "timeout_seconds: 10\nenv:\n  TOKEN: {secret: token}\n",
         );
-        assert_eq!(step_refusal(&world, &secret), never_approved(), "{grant:?}");
+        assert!(world.evaluate_step(&secret).unwrap().without_approval);
+        ask_for_access(&mut world.store);
+        let changed = ("not_approved".to_owned(), json!("changed_since_approval"));
+        assert_eq!(step_refusal(&world, &secret), changed, "{grant:?}");
         let reports = world.home.join("Documents/reports");
         let in_documents = base().replace("cwd: /tmp\n", &format!("cwd: {}\n", reports.display()));
-        assert_eq!(
-            step_refusal(&world, &in_documents),
-            never_approved(),
-            "{grant:?}"
-        );
+        assert_eq!(step_refusal(&world, &in_documents), changed, "{grant:?}");
+        // Approved, the child runs under its own approval in a flow that has none.
+        world.admit(&in_documents);
+        let prepared = world.evaluate_step(&in_documents).unwrap();
+        assert!(!prepared.without_approval);
+        assert!(prepared.invocation.basis.admission.is_some());
+        assert_eq!(prepared.invocation.basis.flow, None);
         let entry = world.entry(&base());
         world.declined.insert((
             command_id(&base()),
@@ -709,24 +751,50 @@ fn a_step_of_a_flow_without_approval_is_a_run_without_approval_of_its_child() {
     }
 }
 
+/// A schedule's run meets the conditions any other does, and its caller gate still stops one the
+/// person paused.
 #[test]
-fn a_scheduled_request_never_runs_without_approval() {
-    let world = world();
-    assert!(
-        world
-            .evaluate_with(
-                &base(),
-                &word(),
-                true,
-                Some("sch_01j8x3n1b3c5d7e9f1g3h5j7k9")
-            )
-            .is_err()
+fn a_scheduled_request_runs_without_approval_by_the_same_conditions() {
+    const SCHEDULE: &str = "sch_01j8x3n1b3c5d7e9f1g3h5j7k9";
+    let mut world = world();
+    let text = base().replace(
+        "risk: low\n",
+        "risk: low\nschedule:\n  - timing: {kind: daily, times: [\"09:00\"], time_zone: UTC}\n",
+    );
+    let scheduled =
+        |world: &World, text: &str| world.evaluate_with(text, &word(), true, Some(SCHEDULE));
+    let prepared = scheduled(&world, &text).unwrap();
+    assert!(prepared.without_approval && prepared.covered);
+    assert_eq!(prepared.invocation.basis.admission, None);
+    let high = text.replace("risk: low\n", "risk: high\nrun: automatic\n");
+    assert_eq!(scheduled(&world, &high).unwrap_err().code, "not_approved");
+    assert_eq!(
+        scheduled(&asking(), &text).unwrap_err().code,
+        "not_approved"
+    );
+
+    world
+        .store
+        .append(
+            Payload::ScheduleEnablement(overcoil_store::policy::ScheduleEnablement {
+                command_id: command_id(&text),
+                enabled: false,
+                generation: None,
+                running_flows: None,
+                schedule_id: SCHEDULE.to_owned(),
+            }),
+            NOW_MS,
+        )
+        .unwrap();
+    assert_eq!(
+        scheduled(&world, &text).unwrap_err().code,
+        "capability_denied"
     );
 }
 
 #[test]
 fn an_approved_command_runs_under_its_admission_and_a_changed_one_by_its_file() {
-    let mut world = world();
+    let mut world = asking();
     world.admit(&base());
     let approved = world.evaluate(&base()).unwrap();
     assert!(!approved.without_approval);
@@ -751,7 +819,7 @@ fn an_approved_command_runs_under_its_admission_and_a_changed_one_by_its_file() 
 #[test]
 fn an_invocation_that_names_a_protected_location_needs_approval_whatever_the_grant() {
     for grant in [FullDiskAccess::Missing, FullDiskAccess::Granted] {
-        let mut world = world();
+        let mut world = asking();
         world.grant = grant;
         let reports = world.home.join("Documents/reports");
         let in_documents = base().replace("cwd: /tmp\n", &format!("cwd: {}\n", reports.display()));
@@ -814,7 +882,7 @@ fn an_invocation_that_names_a_protected_location_needs_approval_whatever_the_gra
 #[test]
 fn a_program_inside_an_overcoil_bundle_needs_approval_and_the_bundled_bash_runs_from_the_commands_bundle()
  {
-    let world = world();
+    let world = asking();
     let base_dir = world.temp.root.parent().unwrap().to_path_buf();
     let helper = base_dir.join("Overcoil.app/Contents/Helpers/overcoil");
     executable(&helper, "#!/bin/sh\n");
@@ -869,7 +937,7 @@ fn a_program_inside_an_overcoil_bundle_needs_approval_and_the_bundled_bash_runs_
     assert_eq!(
         fs::read(world.temp.support.join("bash/bash")).unwrap(),
         fs::read(&bundled).unwrap(),
-        "the copy it clones"
+        "the copy it is made from"
     );
 
     // A program in a command's bundle is no program of Overcoil's: macOS names it by the
@@ -884,7 +952,7 @@ fn a_program_inside_an_overcoil_bundle_needs_approval_and_the_bundled_bash_runs_
 /// command; a file that names such a program by its full path needs approval from its file.
 #[test]
 fn a_program_in_another_commands_bundle_needs_approval() {
-    let world = world();
+    let world = asking();
     let bash = |id: &str, name: &str| {
         base()
             .replace("4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d", id)
@@ -951,6 +1019,136 @@ fn a_bash_block_needs_approval_while_the_copy_cant_hold_the_bundled_bash() {
     assert_eq!(world.refusal(&bash), never_approved());
     fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
     assert!(world.evaluate(&bash).unwrap().without_approval);
+}
+
+/// Decision 0065: while a command's bundle can't be signed, so Gatekeeper could refuse it, every run of the bundled Bash needs approval. `needs_approval`
+/// says so, the gate refuses with the admission state's reason and says why, no bundle is written,
+/// another program still runs without approval, and the approved command runs the bundled Bash.
+#[test]
+fn every_run_of_the_bundled_bash_needs_approval_while_no_bundle_can_be_signed() {
+    let mut world = world();
+    let fake = FakeUnapproved::new();
+    fake.signing_fails
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    world.starter = Starter::new(fake, &world.temp.support, Some(&world.bash_dir));
+    let bash = base().replace(
+        "```argv\n[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n```",
+        "```bash\nprintf '%s' \"$OC_PARAM_WORD\"\n```",
+    );
+    let bundled = world.bash_dir.join("bash");
+    for (text, how) in [
+        (bash.clone(), "a bash block"),
+        (running(&bundled), "argv"),
+        (running(Path::new("bash")), "argv by name"),
+    ] {
+        assert_eq!(world.needs(&text), Some(true), "{how}");
+        let refused = world.evaluate(&text).unwrap_err();
+        assert_eq!(
+            (refused.code.clone(), refused.details["reason"].clone()),
+            never_approved(),
+            "{how}"
+        );
+        assert!(
+            refused.message.contains("own copy of Bash"),
+            "{how}: {}",
+            refused.message
+        );
+    }
+    assert!(
+        !world
+            .temp
+            .support
+            .join(format!("bash/commands/{}.app", command_id(&base())))
+            .exists()
+    );
+    assert!(world.evaluate(&base()).unwrap().without_approval);
+    assert_eq!(world.needs(&base()), Some(false));
+
+    let system = running(Path::new("/bin/bash"));
+    assert_eq!(world.needs(&system), Some(false));
+    assert!(world.evaluate(&system).unwrap().without_approval);
+
+    world.admit(&bash);
+    let approved = world.evaluate(&bash).unwrap();
+    assert!(!approved.without_approval);
+    assert_eq!(approved.executable, bundled);
+
+    // Without the first PATH candidate, the same name can find the system Bash.
+    fs::remove_file(&bundled).unwrap();
+    let by_name = running(Path::new("bash"));
+    assert_eq!(world.needs(&by_name), Some(false));
+    assert!(world.evaluate(&by_name).unwrap().without_approval);
+}
+
+/// Decision 0065: a run without approval never starts a bundle an earlier release left around the
+/// bundled Bash's own signature, or any while none can be signed.
+/// An `argv` run whose program, or the interpreter its `#!` line names, lies inside the
+/// command's own bundle or another's is refused with the admission state's reason and says why,
+/// and a file that names such a program by its full path needs approval.
+#[test]
+fn a_program_in_a_bundle_no_signature_seals_needs_approval() {
+    let mut world = world();
+    let bash = |id: &str| {
+        base()
+            .replace("4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d", id)
+            .replace(
+                "```argv\n[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n```",
+                "```bash\nprintf '%s' \"$OC_PARAM_WORD\"\n```",
+            )
+    };
+    let own = world.evaluate(&bash(&command_id(&base()))).unwrap();
+    let other = world
+        .evaluate(&bash("4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b9999"))
+        .unwrap();
+    assert!(own.without_approval && other.without_approval);
+    assert_eq!(world.needs(&running(&own.executable)), Some(false));
+
+    let script = world.temp.root.parent().unwrap().join("bin/by-own-bundle");
+    executable(&script, &format!("#!{}\necho\n", own.executable.display()));
+    let seals = [&own, &other].map(|run| {
+        run.executable
+            .ancestors()
+            .nth(2)
+            .unwrap()
+            .join("_CodeSignature")
+    });
+    for unsigned in [true, false] {
+        for seal in &seals {
+            let aside = seal.with_extension("aside");
+            if unsigned {
+                fs::rename(seal, aside).unwrap();
+            } else {
+                fs::rename(aside, seal).unwrap();
+            }
+        }
+        if !unsigned {
+            let fake = FakeUnapproved::new();
+            fake.signing_fails
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+            world.starter = Starter::new(fake, &world.temp.support, Some(&world.bash_dir));
+        }
+        for (text, how) in [
+            (running(&own.executable), "its own bundle"),
+            (running(&other.executable), "another command's bundle"),
+            (running(&script), "an interpreter in its own bundle"),
+        ] {
+            let refused = world.evaluate(&text).unwrap_err();
+            assert_eq!(
+                (refused.code.clone(), refused.details["reason"].clone()),
+                never_approved(),
+                "{how}"
+            );
+            assert!(
+                refused.message.contains("own copy of Bash"),
+                "{how}: {}",
+                refused.message
+            );
+        }
+    }
+    assert_eq!(world.needs(&running(&own.executable)), Some(true));
+    assert_eq!(world.needs(&running(&other.executable)), Some(true));
+    // The bundles stay as they were left.
+    assert!(own.executable.is_file() && other.executable.is_file());
 }
 
 /// The owner\u{2019}s decision: a command whose file says `risk: destructive` always needs the
@@ -1042,7 +1240,7 @@ fn refusal_details(world: &World, text: &str, bound: &Bound) -> (String, Value) 
 /// none.
 #[test]
 fn a_file_that_puts_its_runs_in_a_protected_location_needs_approval() {
-    let world = world();
+    let world = asking();
     let documents = world.home.join("Documents/reports");
     let program = world.home.join("Desktop/tool");
     executable(&program, "#!/bin/sh\n");
@@ -1190,7 +1388,7 @@ fn word_default(text: &str) -> Bound {
 /// fixed by the file too, while the bundled Bash, run from its copy, isn\u{2019}t.
 #[test]
 fn a_file_that_names_a_program_inside_an_overcoil_bundle_needs_approval() {
-    let world = world();
+    let world = asking();
     let base_dir = world.temp.root.parent().unwrap().to_path_buf();
     let helper = base_dir.join("Overcoil.app/Contents/Helpers/overcoil");
     executable(&helper, "#!/bin/sh\n");
@@ -1447,6 +1645,7 @@ async fn a_command_working_in_a_protected_folder_is_approved_with_presence_and_t
     {
         let mut store = temp.open_store();
         temp.register_root(&mut store);
+        ask_for_access(&mut store);
     }
     let fake = FakeUnapproved::new();
     let mut config = temp.config();
@@ -1583,6 +1782,7 @@ async fn a_command_with_a_secret_reference_is_refused_and_starts_nothing() {
     {
         let mut store = temp.open_store();
         temp.register_root(&mut store);
+        ask_for_access(&mut store);
     }
     let (running, fake) = serving(&temp).await;
     let mut client = Client::connect(&running.protocol_socket()).await;
@@ -1592,6 +1792,77 @@ async fn a_command_with_a_secret_reference_is_refused_and_starts_nothing() {
     assert_eq!(error.code, "not_approved");
     assert_eq!(error.details["reason"], "never_approved");
     assert!(fake.started().is_empty());
+    running.stop().await;
+}
+
+/// Decision 0065: while a command's bundle can't be signed, `command.list` says a `bash` command
+/// needs approval and its run is refused with `not_approved`, saying why, and starts nothing. Once
+/// one can be, the next run needs none.
+#[tokio::test]
+async fn a_bash_run_whose_bundle_cant_be_signed_is_refused_until_one_can() {
+    let temp = Temp::new();
+    let text = base().replace(
+        "```argv\n[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n```",
+        "```bash\nprintf '%s' \"$OC_PARAM_WORD\"\n```",
+    );
+    temp.write_command("base", text.as_bytes());
+    {
+        let mut store = temp.open_store();
+        temp.register_root(&mut store);
+    }
+    let bash_dir = temp.root.parent().unwrap().join("refused-bundle-bash");
+    executable(&bash_dir.join("bash"), "#!/bin/sh\nprintf done\n");
+    let fake = FakeUnapproved::new();
+    fake.signing_fails
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let mut config = temp.config();
+    config.bash_dir = Some(bash_dir);
+    config.unapproved = Some(Arc::clone(&fake) as Arc<dyn overcoil_runtime::unapproved::Platform>);
+    let running = start(config).await.unwrap();
+    let mut client = Client::connect(&running.protocol_socket()).await;
+    client.authenticate(&temp.credential()).await;
+    let listing = client
+        .call("command.list", json!({}), None)
+        .await
+        .result
+        .unwrap();
+    assert_eq!(listing["items"][0]["needs_approval"], json!(true));
+    let refused = request(&mut client, "base-command", "w-refused-bundle").await;
+    let error = refused.error.unwrap();
+    assert_eq!(error.code, "not_approved");
+    assert_eq!(error.details["reason"], "never_approved");
+    assert!(
+        error.message.contains("own copy of Bash"),
+        "{}",
+        error.message
+    );
+    assert!(fake.started().is_empty());
+    assert!(
+        !temp.support.join("bash/commands").exists() || {
+            fs::read_dir(temp.support.join("bash/commands"))
+                .unwrap()
+                .flatten()
+                .all(|entry| entry.file_name() == ".removing")
+        }
+    );
+    fake.signing_fails
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    let requested = request(&mut client, "base-command", "w-signed-bundle").await;
+    let result = requested
+        .result
+        .unwrap_or_else(|| panic!("{:?}", requested.error));
+    let run = client
+        .wait_for_run(result["run_id"].as_str().unwrap())
+        .await;
+    assert_eq!(run["state"], "succeeded", "{run:?}");
+    assert_eq!(run["admission"], Value::Null);
+    assert_eq!(fake.started().len(), 1);
+    let listing = client
+        .call("command.list", json!({}), None)
+        .await
+        .result
+        .unwrap();
+    assert_eq!(listing["items"][0]["needs_approval"], json!(false));
     running.stop().await;
 }
 
@@ -2070,36 +2341,68 @@ mod macos {
             "```bash\nprintf '%s' \"$OC_PARAM_WORD\"\n```",
         );
         assert_eq!(world.evaluate(&bash).unwrap().executable, clone);
-        // The bundle is an Info.plist around an APFS clone of the copy, whose signature is the
-        // bundled Bash's, unchanged.
-        let code = |path: &Path| overcoil_platform_macos::peer::file_code(path).unwrap();
-        let bundled_hash = code(&bash_dir.join("bash")).code_directory_hash;
-        assert!(bundled_hash.is_some());
-        assert_eq!(code(&clone).code_directory_hash, bundled_hash);
-        assert_eq!(code(&copy).code_directory_hash, bundled_hash);
-        assert_eq!(fs::read(&clone).unwrap(), fs::read("/bin/bash").unwrap());
+        // The copy keeps the bundled Bash's signature; the bundle is signed ad hoc as a whole, and
+        // never started here.
+        let code = |path: &Path| overcoil_platform_macos::peer::verified_code(path).unwrap();
+        let bundled = code(&bash_dir.join("bash"));
+        assert!(bundled.code_directory_hash.is_some());
+        assert_eq!(code(&copy), bundled);
+        let signed = code(&bundle);
+        assert_eq!(
+            signed.signing.identifier,
+            Some(format!("dev.overcoil.run.{id}"))
+        );
+        assert_eq!(signed.signing.team, None);
+        assert_ne!(signed.code_directory_hash, bundled.code_directory_hash);
         assert_eq!(
             fs::read_to_string(bundle.join("Contents/Info.plist")).unwrap(),
             overcoil_runtime::unapproved::info_plist(&id, "base-command")
         );
-        // A copy whose bytes changed has another code directory hash, and is written again, and
-        // so is a clone.
+        // A new runtime signs the same bundle to the same hash, so it keeps the one there.
+        let inode = |path: &Path| std::os::unix::fs::MetadataExt::ino(&fs::metadata(path).unwrap());
+        let kept = inode(&clone);
+        world.starter = Starter::new(
+            overcoil_runtime::platform::unapproved().unwrap(),
+            &world.temp.support,
+            Some(&bash_dir),
+        );
+        assert_eq!(world.evaluate(&bash).unwrap().executable, clone);
+        assert_eq!(inode(&clone), kept);
+        // A copy or a bundle whose bytes changed is made again, and so is a bundle around the
+        // bundled Bash's own signature, as earlier releases made them.
         fs::write(&copy, b"#!/bin/sh\n").unwrap();
         fs::write(&clone, b"#!/bin/sh\n").unwrap();
         assert_eq!(world.evaluate(&bash).unwrap().executable, clone);
-        assert_eq!(fs::read(&copy).unwrap(), fs::read("/bin/bash").unwrap());
-        assert_eq!(fs::read(&clone).unwrap(), fs::read("/bin/bash").unwrap());
+        assert_eq!(code(&copy), bundled);
+        assert_eq!(code(&bundle), signed);
+        fs::remove_dir_all(bundle.join("Contents/_CodeSignature")).unwrap();
+        fs::write(&clone, fs::read("/bin/bash").unwrap()).unwrap();
+        assert!(overcoil_platform_macos::peer::verified_code(&bundle).is_err());
+        assert_eq!(world.evaluate(&bash).unwrap().executable, clone);
+        assert_eq!(code(&bundle), signed);
 
+        // A low-risk file that fixes a protected folder needs no approval, and its run needs the
+        // grant. Once the person asks for approval of such access, no grant stands in for it.
+        let reports = world.home.join("Documents/reports");
+        let in_documents = base().replace("cwd: /tmp\n", &format!("cwd: {}\n", reports.display()));
         for grant in [FullDiskAccess::Missing, FullDiskAccess::Granted] {
             world.grant = grant;
-            let reports = world.home.join("Documents/reports");
-            let in_documents =
-                base().replace("cwd: /tmp\n", &format!("cwd: {}\n", reports.display()));
+            let prepared = world.evaluate(&in_documents).unwrap();
+            let refused = gates::full_disk_access(&prepared).map_err(|error| error.code.clone());
+            let expected = match grant {
+                FullDiskAccess::Granted => Ok(()),
+                _ => Err("full_disk_access_missing".to_owned()),
+            };
+            assert_eq!(refused, expected, "{grant:?}");
+        }
+        ask_for_access(&mut world.store);
+        for grant in [FullDiskAccess::Missing, FullDiskAccess::Granted] {
+            world.grant = grant;
             assert_eq!(world.refusal(&in_documents), never_approved(), "{grant:?}");
         }
     }
 
-    /// The privacy probe's preflight from a disclaimed APFS clone of the Bash `make bash` built,
+    /// The privacy probe's preflight from a disclaimed copy of the Bash `make bash` built,
     /// outside every bundle, as the shared copy is: it replaces itself with the runtime's own
     /// executable as the probe program, which asks `TCCAccessPreflight` about every service and
     /// answers for each. Without that build, as on CI, it asks from the system's `/bin/bash`
@@ -2108,16 +2411,16 @@ mod macos {
     /// the call fails here. What it answers for a grant, and for a command's bundle, is the
     /// owner's walk.
     #[test]
-    #[ignore = "macOS integration test: asks the privacy daemon without a dialog from a disclaimed clone; run with make test-macos"]
-    fn the_privacy_probe_asks_from_a_disclaimed_clone_and_hears_every_service() {
+    #[ignore = "macOS integration test: asks the privacy daemon without a dialog from a disclaimed copy; run with make test-macos"]
+    fn the_privacy_probe_asks_from_a_disclaimed_copy_and_hears_every_service() {
         let temp = Temp::new();
         let dir = temp.root.parent().unwrap().join("preflight");
         fs::create_dir_all(&dir).unwrap();
         let built = overcoil_fixtures::bash::built_bash();
         let program = if built.is_file() {
-            let clone = dir.join("bash");
-            overcoil_platform_macos::privacy::clone_file(&built, &clone).unwrap();
-            clone
+            let copy = dir.join("bash");
+            fs::copy(&built, &copy).unwrap();
+            copy
         } else {
             eprintln!(
                 "{} is not built, so the probe asks from /bin/bash itself",
@@ -2147,4 +2450,194 @@ mod macos {
                 .is_err()
         );
     }
+}
+
+/// `spec/policy/eligibility.md`, what a run without approval gets: a low-risk command whose file
+/// names a saved secret, a shipped profile nobody stored and a protected folder runs without
+/// approval with all three, under Overcoil's responsibility, and its record says so. The preset
+/// is stored once by its own record, before the run and never by a preview, and the value shows
+/// in nothing the runtime reports. Without Full Disk Access the run is refused, saying so.
+#[tokio::test]
+async fn a_low_risk_run_gets_what_its_file_names() {
+    const VALUE: &str = "fake-token-value";
+    let temp = Temp::new();
+    let person = temp.person();
+    let text = working_in("{workspace: home, path: Documents/reports}")
+        .replace(
+            "timeout_seconds: 10\n",
+            "timeout_seconds: 10\nprofiles:\n  - claude-code\nenv:\n  TOKEN: {secret: token}\n",
+        )
+        .replace(
+            "[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]",
+            "[\"/bin/sh\", \"-c\", \"test \\\"$TOKEN\\\" = fake-token-value && test \\\"$DISABLE_AUTOUPDATER\\\" = 1 && pwd\"]",
+        );
+    temp.write_command("base", text.as_bytes());
+    temp.register_root(&mut temp.open_store());
+    let presets = || -> i64 {
+        crate::flows::helpers::db(&temp)
+            .query_row(
+                "SELECT COUNT(*) FROM policy_records WHERE kind = 'profile_definition'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap()
+    };
+    for grant in [FullDiskAccess::Missing, FullDiskAccess::Granted] {
+        let fake = FakeUnapproved::new();
+        let mut config = temp.config();
+        config.unapproved =
+            Some(Arc::clone(&fake) as Arc<dyn overcoil_runtime::unapproved::Platform>);
+        config.access = support::FakeAccess::answering(grant);
+        config.login_user = Some(person.clone());
+        let running = start(config).await.unwrap();
+        let mut client = Client::connect(&running.protocol_socket()).await;
+        client.authenticate(&temp.credential()).await;
+        if grant == FullDiskAccess::Missing {
+            let listing = client.call("command.list", json!({}), None).await;
+            let listed = listing.result.unwrap()["items"][0].clone();
+            assert_eq!(listed["needs_approval"], json!(false));
+            let access = json!({"full_disk_access": true, "secrets": ["token"], "profiles": ["claude-code"]});
+            assert_eq!(
+                listed["eligibility"],
+                json!({"access": access, "basis": "ordinary", "script_review": "off", "signer": null})
+            );
+            let preview = client
+                .call(
+                    "run.preview",
+                    json!({"command": "base-command", "inputs": {}}),
+                    None,
+                )
+                .await;
+            assert!(preview.ok, "{:?}", preview.error);
+            assert_eq!(presets(), 0, "a preview stores nothing");
+            let refused = request(&mut client, "base-command", "l-1").await;
+            assert_eq!(refused.error.unwrap().code, "full_disk_access_missing");
+            running.stop().await;
+            continue;
+        }
+        let mut app = Client::connect(&running.approval_socket()).await;
+        assert!(app.hello().await.ok);
+        let issued = app
+            .call(
+                "decision.challenge",
+                json!({"secret_set": {"slot": "token"}}),
+                None,
+            )
+            .await
+            .result
+            .unwrap();
+        let presence = answering(&issued["challenge"]);
+        let set = app
+            .call(
+                "decision.secret_set",
+                json!({"slot": "token", "value": VALUE, "presence": presence}),
+                None,
+            )
+            .await;
+        assert!(set.ok, "{:?}", set.error);
+        for id in ["l-2", "l-3"] {
+            let requested = request(&mut client, "base-command", id).await;
+            let run_id = requested
+                .result
+                .unwrap_or_else(|| panic!("{:?}", requested.error))["run_id"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            let run = client.wait_for_run(&run_id).await;
+            assert_eq!(run["state"], "succeeded", "{run:?}");
+            assert_eq!(run["admission"], Value::Null);
+            assert_eq!(
+                run["access"],
+                json!({"full_disk_access": true, "secrets": ["token"], "profiles": ["claude-code"]})
+            );
+            assert!(!Value::Object(run).to_string().contains(VALUE));
+        }
+        assert_eq!(presets(), 1, "stored once");
+        assert!(
+            fake.started().is_empty(),
+            "a run given Full Disk Access is never disclaimed"
+        );
+        running.stop().await;
+    }
+}
+
+/// An approval the person withdrew stops that very version, which would otherwise qualify; a
+/// changed version is judged on its own.
+#[test]
+fn a_withdrawn_version_never_runs_without_approval_and_a_changed_one_can() {
+    let mut world = world();
+    world.admit(&base());
+    let id = command_id(&base());
+    let generation = crate::approval_settings::helpers::generation(&world, &base());
+    world
+        .store
+        .append(
+            Payload::Revocation(overcoil_store::policy::Revocation {
+                capability: None,
+                command_id: Some(id),
+                generation: Some(generation),
+                output_folder_id: None,
+                principal_id: None,
+                root_id: None,
+                running_flows: None,
+                schedule_id: None,
+                subject: overcoil_store::policy::RevocationSubject::Admission,
+            }),
+            NOW_MS,
+        )
+        .unwrap();
+    let refused = world.evaluate(&base()).unwrap_err();
+    assert_eq!(refused.code, "not_approved");
+    let changed = base().replace("\"%s\"", "\"%s\\n\"");
+    assert!(world.evaluate(&changed).unwrap().without_approval);
+}
+
+/// While a settings file waits to be judged, the rules an earlier release held hold too.
+#[test]
+fn nothing_loosens_before_the_settings_file_is_judged() {
+    let world = world();
+    let records = world.store.records().unwrap();
+    let chain = overcoil_runtime::chain::ChainView::new(&records);
+    let needs =
+        |settled| overcoil_runtime::unapproved::Needs::in_force(&chain, "id", None, None, settled);
+    assert!(needs(false).access && needs(false).secret && needs(false).button);
+    assert!(!needs(true).access && !needs(true).secret && !needs(true).button);
+}
+
+/// `spec/policy/eligibility.md`: a queued request never switches its basis. One made under an
+/// approval that no longer covers the file is refused at its boundary, though a fresh request
+/// would run without approval; one made without approval stays so when the person approves the
+/// version meanwhile, and is refused once the settings ask for that approval.
+#[test]
+fn a_queued_request_never_switches_what_it_rests_on() {
+    use overcoil_store::invocation::EligibilityBasis;
+    let mut world = world();
+    world.admit(&base());
+    let on_button = base().replace("risk: low\n", "risk: low\nbuttons: [raycast]\n");
+    assert!(world.evaluate(&on_button).unwrap().without_approval);
+    world.basis = Some(EligibilityBasis::Admitted);
+    assert_eq!(
+        world.refusal(&on_button),
+        ("not_approved".to_owned(), json!("button_not_approved"))
+    );
+    assert!(!world.evaluate(&base()).unwrap().without_approval);
+
+    world.basis = Some(EligibilityBasis::Ordinary);
+    assert!(world.evaluate(&base()).unwrap().without_approval);
+    crate::approval_settings::helpers::record(
+        &mut world.store,
+        crate::approval_settings::helpers::ALWAYS,
+        crate::approval_settings::helpers::global(),
+        json!(true),
+        None,
+    );
+    let refused = world.evaluate(&base()).unwrap_err();
+    assert_eq!(refused.code, "not_approved");
+    assert!(
+        refused.message.contains("Request it again"),
+        "{}",
+        refused.message
+    );
+    world.basis = None;
+    assert!(!world.evaluate(&base()).unwrap().without_approval);
 }

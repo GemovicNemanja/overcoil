@@ -1636,6 +1636,7 @@ fn every_flow_schedule_case_gets_the_manifest_outcome() {
         let appended = 1;
         let command = CommandFacts {
             current_generation: Some(appended),
+            without_approval: false,
             allow_scoped: run_setting == RunSetting::Automatic,
             service: false,
             flow: Some(FlowFacts::of(&unattended)),
@@ -1673,6 +1674,7 @@ fn every_service_decision_case_gets_the_manifest_outcome() {
         let fact = |name: &str| input[name].as_bool().ok_or(format!("no {name}"));
         let command = CommandFacts {
             current_generation: Some(2),
+            without_approval: false,
             allow_scoped: input["policy"] == "allow_scoped",
             service: fact("service")?,
             flow: None,
@@ -1696,7 +1698,9 @@ fn every_service_decision_case_gets_the_manifest_outcome() {
             1,
             &SavedInputs::new(),
             &command,
-            &Decision::Resume { generation: named },
+            &Decision::Resume {
+                generation: Some(named),
+            },
             &|_| covers,
         );
         let reason = decided
@@ -3047,6 +3051,7 @@ async fn a_new_approval_of_the_triage_reaches_no_fix_it_handed_off() {
                 capability: None,
                 command_id: Some(TRIAGE.to_owned()),
                 generation: Some(generation),
+                output_folder_id: None,
                 principal_id: None,
                 root_id: None,
                 running_flows: None,
@@ -3096,6 +3101,7 @@ async fn a_change_to_the_fixs_own_approval_stops_a_scheduled_fix() {
                             capability: None,
                             command_id: Some(FIX.to_owned()),
                             generation: Some(generation),
+                            output_folder_id: None,
                             principal_id: None,
                             root_id: None,
                             running_flows: None,

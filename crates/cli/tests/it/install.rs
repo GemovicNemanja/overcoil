@@ -38,6 +38,11 @@ mod world {
         overcoil_fixtures::executable::write(path, text, 0o755).unwrap();
     }
 
+    /// An in-process copy can leave another test's fork holding a writable descriptor.
+    pub fn copy_executable(source: &Path, destination: &Path) {
+        executable(destination, &fs::read_to_string(source).unwrap());
+    }
+
     /// The fakes. Each appends its name and arguments to `$FAKE_LOG`, and behaves as the
     /// variables the test sets say.
     const FAKES: &[(&str, &str)] = &[
@@ -777,16 +782,18 @@ exit "${FAKE_STEP_EXIT:-0}"
         ]
     }
 
-    /// A support directory with a store in it, a registered folder with a command file, and an agent
-    /// configuration file the app edited beside the copy it kept.
+    /// A support directory with a store in it, a registered folder with a command file, the
+    /// settings file, and an agent configuration file the app edited beside the copy it kept.
     pub fn data(world: &World) -> (PathBuf, Vec<(PathBuf, &'static str)>) {
         let support = world.home.join("Library/Application Support/Overcoil");
         fs::create_dir_all(support.join("store")).unwrap();
         fs::write(support.join("store/overcoil.db"), "store").unwrap();
         let folder = world.home.join("Commands");
         fs::create_dir_all(&folder).unwrap();
+        fs::create_dir_all(world.home.join("Overcoil")).unwrap();
         let kept = vec![
             (folder.join("report.md"), "command"),
+            (world.home.join("Overcoil/overcoil.yaml"), "settings"),
             (
                 world.home.join(".claude.json"),
                 r#"{"mcpServers": {"overcoil": {}}}"#,
@@ -1262,6 +1269,9 @@ fn the_uninstall_runs_the_apps_step_then_removes_the_app_and_its_link_and_keeps_
     let folder = world.home.join("Commands");
     fs::create_dir_all(&folder).unwrap();
     fs::write(folder.join("report.md"), "command").unwrap();
+    let settings = world.home.join("Overcoil/overcoil.yaml");
+    fs::create_dir_all(settings.parent().unwrap()).unwrap();
+    fs::write(&settings, "settings").unwrap();
     let logs = world.home.join("Library/Logs/Overcoil");
     fs::create_dir_all(&logs).unwrap();
     fs::write(logs.join("runtime.log"), "log").unwrap();
@@ -1295,6 +1305,8 @@ fn the_uninstall_runs_the_apps_step_then_removes_the_app_and_its_link_and_keeps_
         fs::read_to_string(folder.join("report.md")).unwrap(),
         "command"
     );
+    // The settings file is the person's, as their command files are (`spec/storage/layout.md`).
+    assert_eq!(fs::read_to_string(&settings).unwrap(), "settings");
     assert!(stdout(&output).contains("kept "), "{}", stdout(&output));
     // The runtime log is kept without --remove-data, and the script says so.
     assert_eq!(fs::read_to_string(logs.join("runtime.log")).unwrap(), "log");
@@ -1673,14 +1685,9 @@ fn remove_data_leaves_a_support_or_log_path_that_is_a_symbolic_link() {
 
 /// Copies the uninstall into `app` as a bundle carries it, `Contents/Resources/uninstall.sh`,
 /// and answers its path there.
-#[expect(
-    clippy::unwrap_used,
-    reason = "a test helper outside a test module; a failed copy fails the test"
-)]
 fn carried_uninstall(world: &World, app: &Path) -> PathBuf {
     let script = app.join("Contents/Resources/uninstall.sh");
-    fs::create_dir_all(script.parent().unwrap()).unwrap();
-    fs::copy(world.release.join("uninstall.sh"), &script).unwrap();
+    copy_executable(&world.release.join("uninstall.sh"), &script);
     script
 }
 
@@ -1726,12 +1733,10 @@ fn the_uninstall_a_copy_elsewhere_carries_removes_the_installed_copy_and_leaves_
     // A copy outside the installed locations, such as one left in Downloads, is not the one its
     // uninstall removes: that is the installed copy, as from a release folder.
     let downloads = world.dir.join("Downloads/Overcoil.app");
-    fs::create_dir_all(downloads.join("Contents/MacOS")).unwrap();
-    fs::copy(
-        world.release.join("Overcoil.app/Contents/MacOS/Overcoil"),
-        downloads.join("Contents/MacOS/Overcoil"),
-    )
-    .unwrap();
+    copy_executable(
+        &world.release.join("Overcoil.app/Contents/MacOS/Overcoil"),
+        &downloads.join("Contents/MacOS/Overcoil"),
+    );
     let script = carried_uninstall(&world, &downloads);
 
     let output = world.run(&script, &["--wait", "5"]);

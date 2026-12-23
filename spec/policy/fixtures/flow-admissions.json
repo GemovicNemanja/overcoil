@@ -1002,8 +1002,8 @@
       }
     },
     {
-      "name": "a-listed-sub-flow-is-refused",
-      "covers": "a sub-flow is approved on its own page first, never with its parent",
+      "name": "a-listed-sub-flow-that-needs-its-own-approval-is-refused",
+      "covers": "a sub-flow that needs approval of its own is approved on its own page first, never with its parent",
       "input": {
         "json": {
           "world": {
@@ -1015,7 +1015,7 @@
               },
               {
                 "set": "/children/notify/needs_approval",
-                "value": false
+                "value": true
               },
               {
                 "set": "/children/notify/kind",

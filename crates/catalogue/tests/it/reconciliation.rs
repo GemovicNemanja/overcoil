@@ -793,3 +793,36 @@ fn a_root_reading_skipped_folders_walks_them_and_no_other_root_does() {
     assert!(directories(&reading.path, &options).contains(&reading.path.join("node_modules/pkg")));
     assert!(!directories(&skipping.path, &options).contains(&skipping.path.join("node_modules")));
 }
+
+/// A trash folder, `.trash` or `.Trash` at any depth, is never walked, even in a root that reads
+/// its skipped directories, while a folder named `trash` without the dot is.
+#[test]
+fn trash_folders_are_never_walked_and_a_folder_named_trash_is() {
+    let temp = Temp::new();
+    let root = temp.root("r");
+    temp.write(&root.path.join("one.md"), &variant("0060", "one"));
+    temp.write(&root.path.join(".trash/x.md"), &variant("0061", "x"));
+    temp.write(&root.path.join("sub/.Trash/y.md"), &variant("0062", "y"));
+    temp.write(&root.path.join("sub/trash/z.md"), &variant("0063", "z"));
+    let mut reading = options();
+    reading.reading_skipped.insert(root.path.clone());
+    for options in [options(), reading] {
+        let found = scan(std::slice::from_ref(&root), &options);
+        let paths: Vec<&str> = found
+            .entries
+            .iter()
+            .map(|entry| entry.path.as_str())
+            .collect();
+        assert_eq!(paths, ["one.md", "sub/trash/z.md"]);
+        assert!(!is_scanned(&root.path, ".trash/x.md", &options));
+        assert!(!is_scanned(&root.path, "sub/.Trash/y.md", &options));
+        assert!(is_scanned(&root.path, "sub/trash/z.md", &options));
+        assert!(!is_walked(&root.path, ".trash", &options));
+        assert!(!is_walked(&root.path, "sub/.Trash/nested", &options));
+        assert!(is_walked(&root.path, "sub/trash", &options));
+        let walked = directories(&root.path, &options);
+        assert!(!walked.contains(&root.path.join(".trash")));
+        assert!(!walked.contains(&root.path.join("sub/.Trash")));
+        assert!(walked.contains(&root.path.join("sub/trash")));
+    }
+}

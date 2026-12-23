@@ -10,7 +10,7 @@
 //! store's `setting_lines` rows remember each line's last value, so a line proposes only when it
 //! changes and a restart asks nothing the person already answered.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -37,6 +37,7 @@ use super::resolve::{
     Changeable, Context, Known, Read, Recorded, Target, decided_by_records, expand_home, looser,
     safety_in_force,
 };
+use super::upgrade;
 use crate::chain::ChainView;
 use crate::decisions::{checked_presence, internal, invalidate_after, store_error, to_map};
 use crate::error;
@@ -301,6 +302,64 @@ pub fn in_force_bool(records: &[ChainRecord], key: &str, context: &Context<'_>) 
     in_force(records, key, context).and_then(|value| value.as_bool())
 }
 
+/// Whether the retired boolean key `key` is true in force for `context`: the latest value signed
+/// for it at the top level or at a scope that applies, the strictest of them. Nothing new is
+/// signed for a retired key, and a value signed before keeps its effect (`settings-file.md`,
+/// eligibility upgrade).
+pub fn retired_in_force(records: &[ChainRecord], key: &str, context: &Context<'_>) -> bool {
+    let applies = |target: &Target| match target {
+        Target::Global => true,
+        Target::Folder(name) => context.folder == Some(name),
+        Target::Client(name) => context.client == Some(name),
+        Target::Command(name) => context.command == Some(name),
+        Target::Schedule(name) => context.schedule == Some(name),
+    };
+    retired_values(records, key)
+        .iter()
+        .any(|(target, value)| *value && applies(target))
+}
+
+/// The latest value signed for the retired boolean key `key` at each scope it takes.
+fn retired_values(records: &[ChainRecord], key: &str) -> BTreeMap<Target, bool> {
+    let mut latest: BTreeMap<Target, bool> = BTreeMap::new();
+    let Some(retired) = catalogue().retired(key) else {
+        return latest;
+    };
+    for record in records {
+        if let Payload::SettingChange(change) = &record.payload
+            && change.key == key
+            && retired.takes(target_of(&change.scope).scope())
+        {
+            latest.insert(
+                target_of(&change.scope),
+                change.value.as_bool().unwrap_or(true),
+            );
+        }
+    }
+    latest
+}
+
+/// Every scope at which the boolean key `key`, one the catalogue offers or has retired, is true
+/// on the chain `records`: the top level by its value in force, and each folder, client, command
+/// or schedule by the value recorded for it.
+pub fn asked_at(records: &[ChainRecord], key: &str) -> BTreeSet<Target> {
+    if catalogue().retired(key).is_some() {
+        return retired_values(records, key)
+            .into_iter()
+            .filter_map(|(target, value)| value.then_some(target))
+            .collect();
+    }
+    let mut asked: BTreeSet<Target> = recorded_in(records, Some(key))
+        .into_iter()
+        .filter(|(_, value)| value.as_bool() == Some(true))
+        .map(|((_, target), _)| target)
+        .collect();
+    if in_force_bool(records, key, &Context::default()) == Some(true) {
+        asked.insert(Target::Global);
+    }
+    asked
+}
+
 /// [`recorded_checked`] for reading the file's lines, where a chain the store can't read
 /// records nothing.
 pub fn recorded(store: &Store) -> Recorded {
@@ -379,9 +438,14 @@ fn by_records(
 
 /// Judges a read's safety lines against the values in force (`spec/storage/transactions.md`,
 /// setting lines). `existing` is every row the store holds; `page` draws this read's page ID the
-/// first time a change waits. A line whose value equals its row's causes nothing.
+/// first time a change waits. A line whose value equals its row's causes nothing, except one of a
+/// key whose default this version changed ([`upgrade::judged_again`]): a stricter value an earlier
+/// release saw nothing to record in is recorded, so is the stricter value the person kept by
+/// declining a looser one, and a change that waited and is now the value in force ends. A line of
+/// `generated` is an earlier release's own default and causes nothing either.
 pub fn judge(
     lines: &Read,
+    generated: &BTreeSet<String>,
     read_number: u64,
     read_at: i64,
     existing: &[SettingLine],
@@ -390,6 +454,9 @@ pub fn judge(
 ) -> Judgement {
     let mut found: BTreeMap<(String, Target), &SettingValue> = BTreeMap::new();
     for (name, target, line) in lines.lines() {
+        if *target == Target::Global && generated.contains(name) {
+            continue;
+        }
         if catalogue().key(name).is_some_and(judged) {
             found.insert((name.to_owned(), target.clone()), &line.value);
         }
@@ -402,7 +469,7 @@ pub fn judge(
     let mut judgement = Judgement::default();
     let mut seen = std::collections::BTreeSet::new();
     for slot in slots {
-        if !seen.insert(slot.clone()) {
+        if !seen.insert(slot.clone()) || (slot.1 == Target::Global && generated.contains(&slot.0)) {
             continue;
         }
         let (name, target) = &slot;
@@ -416,7 +483,54 @@ pub fn judge(
             line: None,
             proposal: None,
         });
-        if row.line == asked {
+        let in_force = safety_in_force(key, target, recorded);
+        // What an earlier release weighed against another default, weighed again: a stricter line
+        // it saw nothing to record in, a looser value the person declined, and a change that
+        // waited and now asks for nothing.
+        let again = upgrade::judged_again(name);
+        let refused_looser = again
+            && row.line == asked
+            && row.proposal.as_ref().is_some_and(|proposal| {
+                proposal.state == ProposalState::Declined
+                    && in_force.as_ref().map(SettingValue::to_json) == Some(proposal.asked.clone())
+                    && key
+                        .kind
+                        .parse(&proposal.in_force)
+                        .zip(in_force.as_ref())
+                        .is_some_and(|(kept, now)| looser(key, now, &kept))
+            });
+        if refused_looser
+            && let Some(kept) = row.proposal.as_ref().map(|p| p.in_force.clone())
+            && let Some(now) = in_force.as_ref()
+        {
+            judgement
+                .records
+                .push(Payload::SettingChange(SettingChange {
+                    generation: None,
+                    key: name.clone(),
+                    page_id: None,
+                    previous: now.to_json(),
+                    read: read_number,
+                    scope: scope_of(target),
+                    value: kept,
+                }));
+            judgement.rows.push(row);
+            continue;
+        }
+        let stands_apart = again
+            && found
+                .get(&slot)
+                .zip(in_force.as_ref())
+                .is_some_and(|(value, now)| {
+                    if *value == now {
+                        row.proposal
+                            .as_ref()
+                            .is_some_and(|p| p.state == ProposalState::Pending)
+                    } else {
+                        !looser(key, value, now)
+                    }
+                });
+        if row.line == asked && !stands_apart {
             continue;
         }
         row.line = asked;
@@ -431,7 +545,6 @@ pub fn judge(
             judgement.rows.push(row);
             continue;
         };
-        let in_force = safety_in_force(key, target, recorded);
         let verdict = if decided_by_records(key) {
             by_records(target, name, value, in_force.as_ref(), &found)
         } else {
@@ -476,45 +589,61 @@ pub fn judge(
 /// lockdown, for a read whose whole file is broken, or before any read. A stricter value recorded
 /// ends the pending confirmations whose basis it changes. A failure is reported and writes
 /// nothing; the next read judges again.
+///
+/// Once the read's stricter values are on the chain the file is settled ([`upgrade`]). A broken
+/// file, one that is gone though an earlier release read lines in it, and one that still holds an
+/// earlier release's defaults settle nothing by themselves; a store whose file this version
+/// judged before is settled whatever the file is now.
 pub fn judge_held(shared: &Shared, store: &mut Store) {
     if store.integrity().lockdown().is_some() {
         return;
     }
     let settings = shared.settings.current();
-    let (Some(read), None) = (settings.read.as_ref(), settings.broken.as_ref()) else {
-        return;
+    let not_judged = |failure: &str| {
+        eprintln!(
+            "overcoil-runtime: the settings file\u{2019}s safety lines were not judged: {failure}"
+        );
     };
+    let (before, known) = match upgrade::judged_before(store)
+        .and_then(|before| Ok((before, upgrade::lines_known(store)?)))
+    {
+        Ok(read) => read,
+        Err(failure) => return not_judged(&failure.to_string()),
+    };
+    let read = match (settings.read.as_ref(), settings.broken.as_ref()) {
+        (Some(read), None) if before || !settings.absent || !known => read,
+        _ => {
+            if before {
+                shared.settings.settle(true);
+            }
+            return;
+        }
+    };
+    match judge_read(shared, store, &settings, read) {
+        Ok(()) if before || settings.generated.is_empty() => shared.settings.settle(true),
+        Ok(()) => {}
+        Err(failure) => not_judged(&failure),
+    }
+}
+
+/// Judges the good read `read` of `settings` and writes what it causes.
+fn judge_read(
+    shared: &Shared,
+    store: &mut Store,
+    settings: &super::Settings,
+    read: &overcoil_protocol::ops::SettingsRead,
+) -> Result<(), String> {
     let now = shared.now_ms();
     let read_at = parse_time(&read.at).unwrap_or(now);
-    let judged = (|| {
-        let existing = store.setting_lines()?;
-        let recorded = recorded_checked(store)?;
-        Ok::<_, StoreError>((existing, recorded))
-    })();
-    let (existing, recorded) = match judged {
-        Ok(read) => read,
-        Err(failure) => {
-            eprintln!(
-                "overcoil-runtime: the settings file\u{2019}s safety lines were not judged: {failure}"
-            );
-            return;
-        }
-    };
+    let existing = store.setting_lines().map_err(|e| e.to_string())?;
+    let recorded = recorded_checked(store).map_err(|e| e.to_string())?;
     // Drawn before the judgement, so a page is never left without an ID of its own; a read
     // that makes no page leaves it unused.
-    let page_id = match crate::ops::new_id(shared, PAGE_PREFIX) {
-        Ok(page_id) => page_id,
-        Err(failure) => {
-            eprintln!(
-                "overcoil-runtime: the settings file\u{2019}s safety lines were not judged: {}",
-                failure.message
-            );
-            return;
-        }
-    };
+    let page_id = crate::ops::new_id(shared, PAGE_PREFIX).map_err(|e| e.message)?;
     let mut page = || page_id.clone();
     let judgement = judge(
         &settings.lines,
+        &settings.generated,
         read.number,
         read_at,
         &existing,
@@ -522,16 +651,13 @@ pub fn judge_held(shared: &Shared, store: &mut Store) {
         &mut page,
     );
     if judgement.rows.is_empty() {
-        return;
+        return Ok(());
     }
     let recorded_any = !judgement.records.is_empty();
     let rescan = rescans(&judgement.records);
-    if let Err(failure) = store.judge_setting_lines(&judgement.rows, judgement.records, now) {
-        eprintln!(
-            "overcoil-runtime: the settings file\u{2019}s safety lines were not judged: {failure}"
-        );
-        return;
-    }
+    store
+        .judge_setting_lines(&judgement.rows, judgement.records, now)
+        .map_err(|e| e.to_string())?;
     if recorded_any {
         invalidate_after(shared, store, now);
     }
@@ -539,6 +665,7 @@ pub fn judge_held(shared: &Shared, store: &mut Store) {
         shared.watching.mark(false);
     }
     shared.needs_you_changed();
+    Ok(())
 }
 
 /// Whether recording `records` changes what the catalogue's walk reads, so every root is
@@ -666,6 +793,7 @@ fn records_change(
             capability: None,
             command_id: None,
             generation: None,
+            output_folder_id: None,
             principal_id,
             root_id,
             running_flows: None,
@@ -1081,9 +1209,15 @@ mod tests {
         let known = known();
         let read = resolve(text.as_bytes(), &known, None).unwrap();
         assert_eq!(read.problems, Vec::new(), "{text}");
-        let judgement = judge(&read, 1, 0, &[], &known.safety, &mut || {
-            "set_01j8x3n1b3c5d7e9f1g3h5j7k9".to_owned()
-        });
+        let judgement = judge(
+            &read,
+            &BTreeSet::new(),
+            1,
+            0,
+            &[],
+            &known.safety,
+            &mut || "set_01j8x3n1b3c5d7e9f1g3h5j7k9".to_owned(),
+        );
         let proposals = judgement
             .rows
             .iter()

@@ -198,7 +198,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::process::testing::{ShellGroups, held_until, kill, written_pid};
+    use crate::process::testing::{HANGING_PROBE, ShellGroups, held_until, kill, written_pid};
     use crate::recipes;
 
     fn recipe(name: &str) -> &'static Recipe {
@@ -375,11 +375,7 @@ mod tests {
     async fn a_probe_that_outlasts_its_bound_is_stopped_with_its_group() {
         let dir = scratch("timeout");
         let pid = dir.join("child.pid");
-        // The child keeps standard output open, so reading alone would wait for it.
-        let program = script(
-            &dir,
-            &format!("sleep 30 &\necho $! > '{}'\nwait\n", pid.display()),
-        );
+        let program = script(&dir, HANGING_PROBE);
         let invocation = invocation(program, BTreeMap::new());
         let probe = run_within(&invocation, groups(), Duration::from_millis(300));
         let probed = held_until(probe, || written_pid(&pid).is_some()).await;

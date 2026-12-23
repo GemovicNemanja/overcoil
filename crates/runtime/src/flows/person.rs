@@ -9,12 +9,21 @@
 //! reaches them.
 //!
 //! **Offers end on their own.** The `offer.close` transaction closes each open offer whose
-//! lifetime, the one its step declares, has passed on the flow's clock, `expired`, and each whose child's current generation is
-//! no longer the one it holds, or is revoked, `child_changed`. It runs before `offer.list`,
+//! lifetime, the one its step declares, has passed on the flow's clock, `expired`, and each whose
+//! child changed, `child_changed`: its current generation is no longer the one the offer holds or
+//! is revoked, or, for an offer of a flow without approval, its file is there with another content
+//! revision than the flow's boundary captured; or it was archived since the offer was made. A file
+//! that is missing or unavailable is no changed file, so it ends no offer. It runs before
+//! `offer.list`,
 //! `run.steps`, a take and a dismissal answer, and after each evaluation of the flows, so an
 //! offer refused as closed is closed for good.
+//!
+//! **An offer waits only while its files are there.** While the file of its child, or of the flow
+//! that made it, is missing or unavailable, an open offer stays open and doesn't wait for the
+//! person ([`Files::hold`]): `offer.list` and the flow's attention item leave it out, and taking
+//! it is `command_unavailable`. A file is only ever a reason not to ask, never one to run.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
@@ -47,24 +56,155 @@ use crate::ops::{Answer, Caller, Paging, answer, parse_params, run_state};
 use crate::server::Shared;
 
 /// The `offer.close` transaction, in the caller's hold on the store: each open offer past its
-/// lifetime on the flow's clock closes `expired`, and each whose child's current generation
-/// isn't the one it holds, or is revoked, `child_changed`. Answers each offer it closed.
+/// lifetime on the flow's clock closes `expired`, and each whose child changed, `child_changed`:
+/// for a pinned child by its current generation, and for any other by the content revision of its
+/// file against the one the flow's boundary captured, which a missing file doesn't change. An
+/// archive since the offer was made ends it too: a child never approved has no generation to
+/// revoke, so it is read from the command's tombstone. Answers each offer it closed.
 pub(crate) fn close_offers(
+    shared: &Shared,
     store: &mut Store,
     clock: &FlowClock,
 ) -> Result<Vec<(String, OfferState)>, StoreError> {
     let records = store.records()?;
     let chain = ChainView::new(&records);
+    let archived = store.archive_times()?;
+    let catalogue = shared.catalogue();
+    let mut unchanged: BTreeSet<String> = BTreeSet::new();
+    for offer in store.open_offers()? {
+        if offer.generation.is_some() {
+            continue;
+        }
+        let revision = store
+            .flow_captures(&offer.instance.flow_run_id)?
+            .into_iter()
+            .find(|capture| capture.command_id == offer.command_id)
+            .map(|capture| capture.full_file_revision);
+        let captured = match revision {
+            Some(revision) => store
+                .revision_source(&offer.command_id, &revision)?
+                .flatten()
+                .map(|bytes| overcoil_format::content_revision(&bytes)),
+            None => None,
+        };
+        let holds = captured.is_some_and(|captured| {
+            let mut present = catalogue
+                .by_id(&offer.command_id)
+                .into_iter()
+                .filter(|entry| entry.is_present())
+                .peekable();
+            present.peek().is_none()
+                || present.any(|entry| overcoil_format::content_revision(&entry.bytes) == captured)
+        });
+        if holds {
+            unchanged.insert(offer.offer_id);
+        }
+    }
     store.close_offers(
         clock,
         |offer| {
-            chain
-                .admission(&offer.command_id)
-                .is_none_or(|current| current.payload.generation != offer.generation)
-                || chain.admission_revoked(&offer.command_id, offer.generation)
+            let archived = archived
+                .get(&offer.command_id)
+                .is_some_and(|at| *at >= offer.made_at);
+            archived
+                || match offer.generation {
+                    Some(generation) => {
+                        chain
+                            .admission(&offer.command_id)
+                            .is_none_or(|current| current.payload.generation != generation)
+                            || chain.admission_revoked(&offer.command_id, generation)
+                    }
+                    None => !unchanged.contains(&offer.offer_id),
+                }
         },
         &mut never,
     )
+}
+
+/// Which commands' files are there now, for whether an open offer waits for the person
+/// (`spec/policy/flows.md`, offers).
+pub(super) struct Files<'a> {
+    catalogue: &'a Catalogue,
+    /// Each flow run's command ID, once read; none for a run the store doesn't hold.
+    flows: HashMap<String, Option<String>>,
+}
+
+impl<'a> Files<'a> {
+    pub(super) fn new(catalogue: &'a Catalogue) -> Self {
+        Self {
+            catalogue,
+            flows: HashMap::new(),
+        }
+    }
+
+    /// Whether some file the last scan saw claims the command's ID.
+    fn is_there(&self, command_id: &str) -> bool {
+        self.catalogue
+            .by_id(command_id)
+            .iter()
+            .any(|entry| entry.is_present())
+    }
+
+    /// The first command `offer` rests on whose file is missing or unavailable: its child, then
+    /// the flow that made it, by its ID when the store still names it. `Ok(Ok(()))` when both
+    /// files are there.
+    fn gone(
+        &mut self,
+        store: &Store,
+        offer: &OfferRow,
+    ) -> Result<Result<(), Option<String>>, StoreError> {
+        if !self.is_there(&offer.command_id) {
+            return Ok(Err(Some(offer.command_id.clone())));
+        }
+        let run_id = &offer.instance.flow_run_id;
+        let flow = match self.flows.get(run_id) {
+            Some(known) => known.clone(),
+            None => {
+                let read = store.run(run_id)?.map(|run| run.command_id);
+                self.flows.insert(run_id.clone(), read.clone());
+                read
+            }
+        };
+        Ok(match flow {
+            Some(flow) if self.is_there(&flow) => Ok(()),
+            gone => Err(gone),
+        })
+    }
+
+    /// Whether `offer`'s files are both there, so that it waits for the person while it is open.
+    pub(super) fn hold(&mut self, store: &Store, offer: &OfferRow) -> Result<bool, StoreError> {
+        Ok(self.gone(store, offer)?.is_ok())
+    }
+}
+
+/// `command_unavailable` for an offer one of whose files is missing or unavailable, with the
+/// reason its entry gives, `missing` for one the catalogue no longer lists. The offer stays open.
+async fn files_there(shared: &Arc<Shared>, offer: &OfferRow) -> Result<(), Box<ProtocolError>> {
+    let catalogue = shared.catalogue();
+    let (read, held) = (Arc::clone(&catalogue), offer.clone());
+    let gone = shared
+        .with_store(move |store| Files::new(&read).gone(store, &held))
+        .await
+        .map_err(internal)?
+        .map_err(|e| internal(e.to_string()))?;
+    let Err(gone) = gone else {
+        return Ok(());
+    };
+    let message = "The offer can\u{2019}t be taken while its command\u{2019}s file, or its \
+                   flow\u{2019}s, can\u{2019}t be read.";
+    Err(gone
+        .and_then(|command_id| super::child_entry(&catalogue, &command_id))
+        .map_or_else(
+            || {
+                error::error(
+                    "command_unavailable",
+                    message,
+                    None,
+                    json!({"reason": "missing"}),
+                )
+            },
+            |entry| crate::ops::unavailable(&catalogue, &entry, message),
+        ))
 }
 
 /// `offer_closed` with how the offer closed.
@@ -103,9 +243,10 @@ async fn current_offer(
 ) -> Result<Option<OfferRow>, Box<ProtocolError>> {
     let clock = shared.clock.flow_clock();
     let id = offer_id.to_owned();
+    let held = Arc::clone(shared);
     shared
         .with_store(move |store| {
-            close_offers(store, &clock)?;
+            close_offers(&held, store, &clock)?;
             store.offer(&id)
         })
         .await
@@ -395,13 +536,15 @@ async fn open_offer(shared: &Arc<Shared>, offer_id: &str) -> Result<OfferRow, Bo
 /// `decision.take_offer`: the person takes an open offer, which is an ordinary run request of
 /// its child for the app principal, with the offer's inputs and each sensitive one entered
 /// again, the offer marked taken in the commit that records the run. While the runtime drains it
-/// is `shutting_down`, and the offer stays open.
+/// is `shutting_down`, and while its child's file or its flow's is gone `command_unavailable`,
+/// before any presence is consumed; either way the offer stays open.
 pub(crate) async fn take_offer(
     shared: &Arc<Shared>,
     params: &Map<String, Value>,
 ) -> Result<Map<String, Value>, Box<ProtocolError>> {
     let params: DecisionTakeOfferParams = parse_params(params)?;
     let offer = open_offer(shared, &params.offer_id).await?;
+    files_there(shared, &offer).await?;
     let types = declared_types(&shared.catalogue(), &offer.command_id);
     let inputs = request_inputs(
         &offer,
@@ -481,6 +624,54 @@ pub(crate) async fn dismiss_offer(
     })
 }
 
+/// The label of the fan-out item an offer was made for, by the rule of the step rows
+/// (`steps::label_of`), read from what the offer's own inputs hold of that item: the input that
+/// binds the whole item, or otherwise the ones that bind a labelling member of it. The lists a
+/// flow's items came from are gone once it ends, which an offer outlives, so the inputs are read
+/// throughout and the label never changes. A sensitive input, held as a commitment, gives none.
+/// None for a step outside a fan-out and for a flow whose source can't be read back.
+fn offered_label(
+    plan: &super::plan::Plan,
+    offer: &OfferRow,
+    types: &BTreeMap<String, ParameterType>,
+) -> Option<String> {
+    use super::plan::Binding;
+    let step = plan.step(&offer.instance.step)?;
+    let item = match &step.for_each {
+        Some(fan_out) => &fan_out.item,
+        None => &plan.scope_of(step)?.for_each.as_ref()?.item,
+    };
+    let held: BoundInputs = serde_json::from_str(&offer.inputs_json).ok()?;
+    let value_of = |name: &str| match held.get(name)? {
+        BoundValue::Text(text) if types.get(name) == Some(&ParameterType::Json) => {
+            Some(serde_json::from_str(text).unwrap_or_else(|_| Value::from(text.clone())))
+        }
+        BoundValue::Text(text) => Some(Value::from(text.clone())),
+        BoundValue::Integer(number) => Some(Value::from(*number)),
+        BoundValue::Boolean(flag) => Some(Value::from(*flag)),
+        BoundValue::Commitment(_) => None,
+    };
+    let mut members = Map::new();
+    for (name, binding) in &step.bindings {
+        let Binding::Each { item: of, pointer } = binding else {
+            continue;
+        };
+        if of != item {
+            continue;
+        }
+        let Some(value) = value_of(name) else {
+            continue;
+        };
+        if pointer.is_empty() {
+            return super::steps::label_of(&value);
+        }
+        if let Some(member) = pointer.strip_prefix('/') {
+            members.insert(member.to_owned(), value);
+        }
+    }
+    super::steps::label_of(&Value::Object(members))
+}
+
 /// An offer's inputs as `offer.list` shows them: each as it bound, a sensitive one masked, and a
 /// `json` one, which the offer holds by its string form, as its JSON value for a child that
 /// declares it `json`.
@@ -552,8 +743,8 @@ fn offer_reason(reason: overcoil_store::flows::OfferReason) -> OfferReason {
 }
 
 /// What `offer.list` lists, read in one hold on the store after the offers due were closed: the
-/// open offers and the waiting steps parked on the person of every flow run the caller observes,
-/// by its origin, or of one flow's run, newest first, then by flow run ID, then in the order each
+/// open offers whose files are there and the waiting steps parked on the person of every flow run
+/// the caller observes, by its origin, or of one flow's run, newest first, then by flow run ID, then in the order each
 /// flow recorded them. Answers none for a `run_id` that names no run the caller reads, and
 /// `Some(None)` for one that is no flow's.
 fn listed(
@@ -563,7 +754,7 @@ fn listed(
     run_id: Option<&str>,
     clock: &FlowClock,
 ) -> Result<Option<Option<Vec<PendingPerson>>>, StoreError> {
-    close_offers(store, clock)?;
+    close_offers(shared, store, clock)?;
     if let Some(run_id) = run_id {
         let Some(run) = store.run(run_id)? else {
             return Ok(None);
@@ -650,7 +841,11 @@ fn listed(
             .unwrap_or(usize::MAX)
     };
     let mut items: Vec<(i64, usize, PendingPerson)> = Vec::new();
+    let mut files = Files::new(&catalogue);
     for offer in store.open_offers()? {
+        if !files.hold(store, &offer)? {
+            continue;
+        }
         let Some(flow) = flow_of(store, &offer.instance.flow_run_id)? else {
             continue;
         };
@@ -666,6 +861,9 @@ fn listed(
                 flow,
                 step: offer.instance.step.clone(),
                 items: offer.instance.items.clone(),
+                item_label: plan
+                    .as_ref()
+                    .and_then(|plan| offered_label(plan, &offer, &types)),
                 child: child_summary(&offer.command_id),
                 inputs: Some(shown_inputs(&offer, &types)),
                 reason: Some(offer_reason(offer.reason)),
@@ -696,6 +894,7 @@ fn listed(
                 flow,
                 step: row.instance.step.clone(),
                 items: row.instance.items.clone(),
+                item_label: None,
                 child: child_summary(&child),
                 inputs: None,
                 reason: None,
@@ -785,7 +984,7 @@ mod tests {
             instance: Instance::new("run_f", "delete", &[]),
             reason: StoredReason::PersonOffer,
             command_id: CHILD.to_owned(),
-            generation: 1,
+            generation: Some(1),
             inputs_json: serde_json::to_string(inputs).unwrap(),
             dedupe_key: None,
             state: OfferState::Open,
@@ -859,6 +1058,94 @@ mod tests {
             assert_eq!(refused.field.as_deref(), Some("/params/sensitive_inputs"));
             assert!(!serde_json::to_string(&refused).unwrap().contains("guess"));
         }
+    }
+
+    /// The label of an offer made by the step `delete`, whose bindings are the YAML `inputs`, in
+    /// a fan-out as `issue`, its own or its scope's.
+    fn label(inputs: &str, scoped: bool, held: &BoundInputs) -> Option<String> {
+        let fan = "for_each: {over: {literal: [a]}, as: issue, max_items: 1}";
+        let call = format!("command: {{id: \"{CHILD}\"}}");
+        let block = if scoped {
+            format!(
+                "steps:\n  - id: each\n    {fan}\n    steps:\n      - id: delete\n        \
+                 {call}\n        person: offer\n        inputs: {inputs}\n"
+            )
+        } else {
+            format!(
+                "steps:\n  - id: delete\n    {fan}\n    {call}\n    person: offer\n    \
+                 inputs: {inputs}\n"
+            )
+        };
+        let source = format!(
+            "---\novercoil: 2\nid: \"5b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\"\nname: triage\n\
+             title: Triage\nrisk: low\ntimeout_seconds: 60\n---\n\n# Triage\n\nOffers each \
+             issue.\n\n## Run\n\n```flow\n{block}```\n"
+        );
+        let (plan, _) = crate::flows::parse_plan(source.as_bytes()).unwrap();
+        offered_label(&plan, &offer(held), &types())
+    }
+
+    #[test]
+    fn an_offer_is_labelled_by_what_its_inputs_hold_of_its_item() {
+        let text = |text: &str| BoundValue::Text(text.to_owned());
+        let inputs = |held: Vec<(&str, BoundValue)>| -> BoundInputs {
+            held.into_iter()
+                .map(|(name, value)| (name.to_owned(), value))
+                .collect()
+        };
+        for scoped in [false, true] {
+            // The whole item, by the step rows' rule.
+            let whole = "{shape: {each: issue, path: \"\"}, path: {each: issue, path: /id}}";
+            assert_eq!(
+                label(
+                    whole,
+                    scoped,
+                    &inputs(vec![
+                        ("shape", text(r#"{"id":412,"title":" Search\n times out"}"#)),
+                        ("path", text("412")),
+                    ])
+                )
+                .as_deref(),
+                Some("Search times out")
+            );
+            // Its members: the title before the ID, whatever their order.
+            let members = "{count: {each: issue, path: /id}, path: {each: issue, path: /title}}";
+            assert_eq!(
+                label(
+                    members,
+                    scoped,
+                    &inputs(vec![
+                        ("count", BoundValue::Integer(412)),
+                        ("path", text("Search"))
+                    ])
+                )
+                .as_deref(),
+                Some("Search")
+            );
+            // A member that labels nothing, and an input bound to something else.
+            let neither = "{path: {each: issue, path: /url}, count: 3}";
+            assert_eq!(
+                label(
+                    neither,
+                    scoped,
+                    &inputs(vec![
+                        ("count", BoundValue::Integer(3)),
+                        ("path", text("/tmp"))
+                    ])
+                ),
+                None
+            );
+        }
+    }
+
+    /// The format refuses to bind an item to a sensitive parameter; a commitment is passed over
+    /// all the same, so no value of one could be shown.
+    #[test]
+    fn a_sensitive_input_never_labels_an_offer() {
+        assert_eq!(
+            label("{token: {each: issue, path: \"\"}}", false, &held()),
+            None
+        );
     }
 
     #[test]

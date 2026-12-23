@@ -1,0 +1,185 @@
+{
+  "settings_catalogue": 2,
+  "keys": [
+    {
+      "key": "approval.needed_when.access",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "true",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "boolean"
+      },
+      "default": false,
+      "scopes": [
+        "global",
+        "folder",
+        "client"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether a low-risk command that uses a saved secret, a profile or a protected folder needs your approval of its version. High-risk commands always do.",
+        "example": "true, if someone you share a repository with, or another program, can write to this folder.",
+        "why": "low-risk work never asks. Low is its author’s word, so a command wrongly marked low could use your saved secrets with nobody asked."
+      },
+      "source": [
+        "spec/policy/eligibility.md"
+      ]
+    },
+    {
+      "key": "approval.needed_when.secret",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "true",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "boolean"
+      },
+      "default": false,
+      "scopes": [
+        "global",
+        "folder",
+        "client"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether a low-risk command that uses a saved secret needs your approval of its version, whatever approval.needed_when.access says.",
+        "example": "true, so no command receives a secret until you have read it.",
+        "why": "approval.needed_when.access covers secrets with the rest."
+      },
+      "source": [
+        "spec/policy/eligibility.md"
+      ]
+    },
+    {
+      "key": "approval.needed_when.schedule",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "true",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "boolean"
+      },
+      "default": false,
+      "scopes": [
+        "global"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Require local approval of every version with a schedule.",
+        "example": "true, to review each version before it can run on a schedule.",
+        "why": "low-risk files, including future arrivals, can run unattended by default."
+      },
+      "source": [
+        "spec/policy/eligibility.md"
+      ]
+    },
+    {
+      "key": "approval.needed_when.button",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "true",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "boolean"
+      },
+      "default": false,
+      "scopes": [
+        "global",
+        "folder",
+        "client"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Require local approval of every version on a Raycast or Stream Deck button.",
+        "example": "true, to review every version available from a button.",
+        "why": "a low-risk command can run from a button without approval by default."
+      },
+      "source": [
+        "spec/policy/eligibility.md"
+      ]
+    },
+    {
+      "key": "approval.needed_when.always",
+      "class": "safety",
+      "combine": "strictest",
+      "strict": "true",
+      "tighten_needs_presence": false,
+      "type": {
+        "type": "boolean"
+      },
+      "default": false,
+      "scopes": [
+        "global",
+        "folder",
+        "client"
+      ],
+      "needs_code": false,
+      "comment": {
+        "what": "Whether every command needs your approval, low-risk ones included.",
+        "example": "true for a synced or shared folder, so nothing in it runs unreviewed.",
+        "why": "low-risk work never asks. It can still use any saved secret, profile or protected folder its file names."
+      },
+      "source": [
+        "spec/policy/eligibility.md"
+      ]
+    }
+  ],
+  "retired": [
+    {
+      "key": "approval.needed_when.risk_confirm",
+      "why": "The risk word confirm is no longer offered. A value of true in force keeps asking for approval of a file that still writes it."
+    }
+  ],
+  "fixed_removed": [
+    "approval.changed_version_runs_nothing",
+    "approval.identity_conflicts",
+    "approval.needed_when.destructive_risk",
+    "approval.needed_when.flow_offers",
+    "approval.needed_when.overcoil_bundle_executable",
+    "approval.needed_when.profile",
+    "approval.needed_when.protected_location",
+    "approval.needed_when.protected_location_in_file",
+    "approval.needed_when.schedule",
+    "approval.restore_old_revision",
+    "approval.run_without_approval_disclaimed",
+    "flows.unattended_rules"
+  ],
+  "fixed": [
+    {
+      "name": "approval.changed_version_runs_nothing",
+      "value": "A changed command that needs approval is refused `not_approved` until the new version is approved; the earlier approved version never runs in its place. A changed low-risk command runs its new version",
+      "why": "Running a cached definition is the fallback `ENGINEERING.md` §4 principle 7 forbids."
+    },
+    {
+      "name": "approval.identity_conflicts",
+      "value": "Two files with one ID: neither runs. A duplicate gets a new ID, which no approval covers; a reused name inherits nothing",
+      "why": "An approval binds a command ID; an ambiguous ID can’t name what was approved."
+    },
+    {
+      "name": "approval.needed_when.high_risk",
+      "value": "A command whose file says `risk: high`, or the earlier word `destructive`, always needs the person’s approval of its version, and so does a flow that says it",
+      "why": "Its author said a person should decide on this work."
+    },
+    {
+      "name": "approval.protected_location_input",
+      "value": "A protected location only a run’s input names is refused with reason `protected_location`, and nothing offers an approval",
+      "why": "The file alone decides whether a run starts with Overcoil’s Full Disk Access, so the person can read it there."
+    },
+    {
+      "name": "approval.restore_old_revision",
+      "value": "Restoring an older revision restores no approval. One that needs approval waits for it",
+      "why": "An approval is never restored with a file (ARCHITECTURE.md §4.2)."
+    },
+    {
+      "name": "approval.run_without_approval_start",
+      "value": "A run without approval starts disclaimed unless its file names a protected location, or its program lies in one of Overcoil’s bundles; then it starts under Overcoil’s responsibility, with its Full Disk Access",
+      "why": "MacOS would otherwise raise a consent dialog nobody answers, and a run that touches no protected location needs no such access."
+    },
+    {
+      "name": "flows.unattended_rules",
+      "value": "An unattended flow never dispatches a child that asks for Touch ID, has no waiting step, runs no child with a sensitive parameter or whose approval changed",
+      "why": "Each names something only a person present can do (ARCHITECTURE.md §4.9)."
+    }
+  ]
+}

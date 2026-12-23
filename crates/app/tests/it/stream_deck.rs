@@ -233,9 +233,9 @@ fn connecting_approves_the_enrollment_it_began_and_opens_the_installer() {
     assert_eq!(connect.can.len(), 3);
     assert_eq!(connect.cannot.len(), 2);
     assert!(
-        connect.can.contains(
-            &"Record which commands its keys name, so each needs your approval".to_owned()
-        )
+        connect
+            .can
+            .contains(&"Record which commands its keys name".to_owned())
     );
 
     app.dispatch(Action::Decide).unwrap();

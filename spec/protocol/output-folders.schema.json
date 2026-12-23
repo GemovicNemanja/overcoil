@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:overcoil:spec:protocol:output-folders:1",
+  "title": "Output folder additions to local protocol version 1",
+  "$defs": {
+    "output_folder_id": {"type": "string", "pattern": "^out_[0-9a-hjkmnp-tv-z]{26}$"},
+    "output_folder_entry": {
+      "type": "object",
+      "required": ["output_folder_id", "name", "path", "state", "registered_at"],
+      "properties": {
+        "output_folder_id": {"$ref": "#/$defs/output_folder_id"},
+        "name": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/root_name"},
+        "path": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/absolute_path"},
+        "state": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/folder_state"},
+        "registered_at": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time"}
+      },
+      "additionalProperties": false
+    },
+    "operations": {
+      "output_folder.list": {
+        "params": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/page_params"},
+        "result": {
+          "type": "object",
+          "required": ["items", "next_cursor"],
+          "properties": {
+            "items": {"type": "array", "items": {"$ref": "#/$defs/output_folder_entry"}},
+            "next_cursor": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/next_cursor"}
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "client_request": {
+      "description": "The additional kind and decision pair in request.create and request.status. The envelope and remaining members are unchanged.",
+      "type": "object",
+      "required": ["kind", "decision"],
+      "properties": {
+        "kind": {"const": "register_output_folder"},
+        "decision": {"$ref": "urn:overcoil:spec:policy:decisions:1#/$defs/root_decision"}
+      }
+    }
+  }
+}

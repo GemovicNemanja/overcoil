@@ -1,0 +1,125 @@
+{
+  "cases": [
+    {
+      "name": "a-command-overrides-its-schedule-and-folder",
+      "covers": "A manual request and a scheduled occurrence use their own contexts. A command can suppress finish notices but still post findings. The client's cap applies only to that client.",
+      "input": {
+        "text": "notifications:\n  when_a_run_finishes: none\nruns:\n  at_the_same_time: 4\n  capture_per_stream: \"4 MiB\"\ncommands:\n  \"8730cfc7-f70a-4e48-b37f-bff7d321c5e0\":\n    notifications:\n      when_a_run_finishes: none\n      when_a_run_reports_findings: true\n      sound: default\n    runs:\n      keep_mac_awake: false\n      capture_per_stream: \"256 KiB\"\n      stop_grace_seconds: 10\nfolders:\n  Reports:\n    notifications:\n      when_a_run_finishes: all\nclients:\n  editor:\n    notifications:\n      when_a_run_finishes: failures\n    runs:\n      at_the_same_time: 1\nschedules:\n  morning:\n    notifications:\n      when_a_run_finishes: failures\n      when_a_run_reports_findings: false\n    runs:\n      keep_mac_awake: true\n"
+      },
+      "expected": {
+        "problems": [],
+        "reads": [
+          {
+            "scope": {"command": "8730cfc7-f70a-4e48-b37f-bff7d321c5e0", "folder": "Reports", "schedule": "morning"},
+            "values": {
+              "notifications.when_a_run_finishes": "none",
+              "notifications.when_a_run_reports_findings": true,
+              "notifications.sound": "default",
+              "runs.keep_mac_awake": false,
+              "runs.stop_grace_seconds": 10,
+              "runs.capture_per_stream": "256 KiB"
+            }
+          },
+          {
+            "scope": {"schedule": "morning"},
+            "values": {
+              "notifications.when_a_run_finishes": "failures",
+              "notifications.when_a_run_reports_findings": false,
+              "runs.keep_mac_awake": true,
+              "runs.at_the_same_time": 4
+            }
+          },
+          {
+            "scope": {"folder": "Reports", "client": "editor"},
+            "values": {"notifications.when_a_run_finishes": "all", "runs.at_the_same_time": 1}
+          },
+          {
+            "scope": {"client": "editor"},
+            "values": {"notifications.when_a_run_finishes": "failures"}
+          },
+          {
+            "scope": {},
+            "values": {"notifications.when_a_run_finishes": "none", "runs.capture_per_stream": "4 MiB"}
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-client-cannot-raise-the-cap-or-control-global-stops",
+      "covers": "Global queue, deduplication and cancellation settings survive ineffective and out-of-scope client overrides.",
+      "input": {
+        "text": "runs:\n  at_the_same_time: 2\n  queue_limit: 256\n  request_dedup_hours: 168\n  disable_cancels_running: true\nclients:\n  editor:\n    runs:\n      disable_cancels_running: false\n      at_the_same_time: 3\n"
+      },
+      "expected": {
+        "problems": [
+          ["clients.editor.runs.disable_cancels_running", 9, "out_of_scope"],
+          ["clients.editor.runs.at_the_same_time", 10, "no_effect"]
+        ],
+        "reads": [
+          {
+            "scope": {"client": "editor"},
+            "values": {
+              "runs.at_the_same_time": 2,
+              "runs.queue_limit": 256,
+              "runs.request_dedup_hours": 168,
+              "runs.disable_cancels_running": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-bad-limit-leaves-other-preferences-in-force",
+      "covers": "A queue larger than the allowed maximum and a deduplication period below the protocol minimum fall back individually.",
+      "input": {
+        "text": "runs:\n  queue_limit: 257\n  request_dedup_hours: 23\n  stop_grace_seconds: 20\n"
+      },
+      "expected": {
+        "problems": [["runs.queue_limit", 2, "invalid_value"], ["runs.request_dedup_hours", 3, "invalid_value"]],
+        "reads": [
+          {
+            "scope": {},
+            "values": {"runs.queue_limit": 64, "runs.request_dedup_hours": 24, "runs.stop_grace_seconds": 20}
+          }
+        ]
+      }
+    },
+    {
+      "name": "morning-sync-inherits-each-preference-independently",
+      "covers": "A folder can change its time without enabling sync, or enable sync without replacing the inherited time.",
+      "input": {
+        "text": "git:\n  morning_sync:\n    enabled: false\n    time: \"09:30\"\nfolders:\n  Work:\n    git:\n      morning_sync:\n        enabled: true\n  Reports:\n    git:\n      morning_sync:\n        time: \"07:15\"\n"
+      },
+      "expected": {
+        "problems": [],
+        "reads": [
+          {
+            "scope": {},
+            "values": {
+              "git.morning_sync.enabled": false,
+              "git.morning_sync.time": "09:30"
+            }
+          },
+          {
+            "scope": {
+              "folder": "Work"
+            },
+            "values": {
+              "git.morning_sync.enabled": true,
+              "git.morning_sync.time": "09:30"
+            }
+          },
+          {
+            "scope": {
+              "folder": "Reports"
+            },
+            "values": {
+              "git.morning_sync.enabled": false,
+              "git.morning_sync.time": "07:15"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

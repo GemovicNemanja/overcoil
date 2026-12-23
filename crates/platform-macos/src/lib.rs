@@ -29,8 +29,9 @@
 //!   responsible process, as
 //!   `spec/decisions/0025-start-runs-without-approval-disclaimed-from-outside-the-bundle.md`
 //!   records them.
-//! - `privacy`: a command's own privacy identity for its runs without approval: the APFS clone
-//!   its bundle holds, the LaunchServices and `tccutil` steps that remove the privacy records
+//! - `privacy`: a command's own privacy identity for its runs without approval: the ad-hoc
+//!   signature of its bundle, as `spec/decisions/0065-sign-each-commands-bundle-ad-hoc.md`
+//!   records it, the LaunchServices and `tccutil` steps that remove the privacy records
 //!   macOS keeps for the bundle, and `TCCAccessPreflight`, which asks without a dialog what the
 //!   daemon would answer, as
 //!   `spec/decisions/0028-give-each-command-its-own-privacy-identity.md` records them.
@@ -39,6 +40,8 @@
 //!   dark wake, which the scheduler counts as sleep, with the notification powerd posts when that
 //!   changes, as `spec/decisions/0041-count-a-dark-wake-as-sleep.md` records them, with the
 //!   `power` feature, which only the runtime enables.
+//! - `exchange`: two files exchanged in one step, and one given the access of another, for
+//!   replacing an agent host's configuration (`spec/storage/host-cleanup.md`).
 //! - `release`: the check of a release bundle before it replaces the installed one, which runs
 //!   `scripts/bundle-checks.sh`'s `verify_release_bundle` from the installed bundle's sealed copy,
 //!   as `spec/decisions/0047-sign-releases-with-developer-id-and-trust-the-team.md` records it.
@@ -63,6 +66,8 @@ use std::fmt;
 pub mod access;
 #[cfg(all(target_os = "macos", feature = "background"))]
 pub mod background;
+#[cfg(target_os = "macos")]
+pub mod exchange;
 #[cfg(all(target_os = "macos", feature = "fsevents"))]
 pub mod fsevents;
 #[cfg(all(target_os = "macos", feature = "handlers"))]

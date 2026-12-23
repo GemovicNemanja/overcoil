@@ -6,7 +6,7 @@
 //! A `retrust` keeps the key when the keychain holds one that reads, and signs every record of
 //! the replaced chain that passes the schema into the new chain after record 1, except the
 //! approvals (admissions, run policies and schedule enablements), so every command is reviewed
-//! again. A `reset` draws a new key and carries nothing: after record 1 comes a
+//! again, and the output folder registrations with their revocations. A `reset` draws a new key and carries nothing: after record 1 comes a
 //! `profile_deletion` for every profile the store holds, so no revision of a name is reused.
 //! Either way the key, when new, and then the head are written before the commit, and the
 //! lockdown ends only when the commit returns. The `recovery` points of
@@ -28,7 +28,7 @@ use crate::open::Store;
 use crate::platform;
 use crate::policy::{
     IntegrityRecovery, POLICY_RECORD_VERSION, Payload, PolicyRecord, ProfileDeletion,
-    RecoveryResolution,
+    RecoveryResolution, RevocationSubject,
 };
 
 /// The crash points of the recovery transaction, in `spec/storage/crash-points.json`'s words and
@@ -58,9 +58,13 @@ impl RecoveryPoint {
 }
 
 /// Whether a record of the replaced chain is one no recovery carries: an approval, so every
-/// command is reviewed again, or a capability granted apart, so the person grants it again
+/// command is reviewed again, a capability granted apart, so the person grants it again, or an
+/// output folder's registration or its revocation, so the person registers the folder again
 /// (`spec/policy/chain.md`, recovery).
-const fn is_left_out(payload: &Payload) -> bool {
+fn is_left_out(payload: &Payload) -> bool {
+    if let Payload::Revocation(revocation) = payload {
+        return revocation.subject == RevocationSubject::OutputFolderRegistration;
+    }
     matches!(
         payload,
         Payload::Admission(_)
@@ -68,6 +72,7 @@ const fn is_left_out(payload: &Payload) -> bool {
             | Payload::ScheduleEnablement(_)
             | Payload::FileMove(_)
             | Payload::CapabilityGrant(_)
+            | Payload::OutputFolderRegistration(_)
     )
 }
 

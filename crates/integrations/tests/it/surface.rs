@@ -771,7 +771,21 @@ fn a_closed_session_keeps_its_tools_and_answers_with_the_runtimes_error() {
 fn no_tool_name_or_argument_reaches_a_human_decision() {
     // No tool is an approval-endpoint operation, even when a session were to list them all.
     let mut every: Vec<&str> = every_operation();
-    every.extend(APPROVAL_ONLY.iter().copied());
+    // Exercise these schema decisions too until the protocol names them.
+    const ELIGIBILITY_DECISIONS: [&str; 2] = ["decision.eligibility", "eligibility.list"];
+    let mut approval_only = APPROVAL_ONLY.to_vec();
+    approval_only.extend(ELIGIBILITY_DECISIONS);
+    // Offer the pending output names from the fake as well. Remove this list when the
+    // protocol reader classifies them as approval-only.
+    const PENDING_OUTPUT_DECISIONS: [&str; 2] = [
+        "decision.register_output_folder",
+        "decision.remove_output_folder",
+    ];
+    for name in PENDING_OUTPUT_DECISIONS {
+        assert!(!APPROVAL_ONLY.contains(&name));
+        approval_only.push(name);
+    }
+    every.extend(approval_only.iter().copied());
     let mut server = initialized(Fake::with_operations(&every));
     let (offered, _) = tool_names(&mut server);
     let decisions = spec_json("policy/decisions.schema.json").unwrap();
@@ -782,9 +796,17 @@ fn no_tool_name_or_argument_reaches_a_human_decision() {
         .cloned()
         .collect();
     assert!(!decision_ops.is_empty());
+    for op in ELIGIBILITY_DECISIONS {
+        assert!(!APPROVAL_ONLY.contains(&op), "{op} is implemented");
+        assert!(decision_ops.iter().any(|value| value == op), "{op}");
+    }
+    assert_eq!(approval_only.len(), decision_ops.len());
+    for name in &approval_only {
+        assert!(decision_ops.iter().any(|op| op == name));
+    }
     for op in &decision_ops {
         assert!(
-            APPROVAL_ONLY.contains(&op.as_str()),
+            approval_only.contains(&op.as_str()),
             "{op} is approval-only"
         );
         let name = tool_name(op);
@@ -802,6 +824,8 @@ fn no_tool_name_or_argument_reaches_a_human_decision() {
         "client_enroll_begin",
         "client_enroll_approve",
         "root_register",
+        "output_folder_register",
+        "output_folder_remove",
         "profile_approve",
         "request_approve",
         "request_decline",

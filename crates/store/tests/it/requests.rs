@@ -235,6 +235,7 @@ fn revoking_a_principal_declines_its_pending_requests() {
                 capability: None,
                 command_id: None,
                 generation: None,
+                output_folder_id: None,
                 principal_id: Some(PRINCIPAL.to_owned()),
                 root_id: None,
                 running_flows: None,

@@ -175,7 +175,7 @@ fn parse_version(bytes: &[u8]) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::process::testing::{ShellGroups, held_until, kill, written_pid};
+    use crate::process::testing::{HANGING_PROBE, ShellGroups, held_until, kill, written_pid};
     use overcoil_fixtures::executable;
 
     fn scratch(name: &str) -> PathBuf {
@@ -291,15 +291,7 @@ mod tests {
         let dir = scratch("hang");
         let fake = dir.join("bash");
         let pid = dir.join("child.pid");
-        executable::write(
-            &fake,
-            &format!(
-                "#!/bin/sh\nsleep 30 &\necho $! > '{}'\nwait\n",
-                pid.display()
-            ),
-            0o700,
-        )
-        .unwrap();
+        executable::write(&fake, &format!("#!/bin/sh\n{HANGING_PROBE}"), 0o700).unwrap();
         let probe = version_within(&fake, Arc::new(ShellGroups), Duration::from_millis(300));
         assert_eq!(
             held_until(probe, || written_pid(&pid).is_some()).await,

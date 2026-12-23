@@ -236,7 +236,12 @@ struct DecisionPageScreen: View {
             if let code = connect.code {
                 DecisionPairingCode(code: code, palette: palette)
             }
-            EngineCanBox(can: connect.can, cannot: connect.cannot, palette: palette)
+            EngineCanBox(
+                can: connect.can,
+                cannot: connect.cannot,
+                gap: EngineCanBox.gap(besideSwitch: connect.agentRuns != nil),
+                palette: palette
+            )
             if let runs = connect.agentRuns {
                 AgentRunsRow(view: runs, palette: palette, send: send)
             }
@@ -1214,6 +1219,9 @@ struct DecisionFlowLines: View {
                         }
                         .frame(minHeight: 20)
                         .accessibilityElement(children: .combine)
+                        if !step.inner.isEmpty {
+                            DecisionInnerCommands(commands: step.inner, palette: palette)
+                        }
                     }
                 }
                 .padding(.horizontal, EngineMetrics.factAcross)
@@ -1221,6 +1229,40 @@ struct DecisionFlowLines: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+    }
+}
+
+/// The commands inside a sub-flow that the same Touch ID approves, under its step: behind a 1
+/// point line in the edge ink, 10 from the row's left, their names 21 past it, in line with the
+/// steps' own, at 12 in the body ink and rows 8 apart, each with what it uses at its end at 12 in
+/// the muted ink.
+struct DecisionInnerCommands: View {
+    let commands: [FlowInnerCommandView]
+    let palette: EnginePalette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(commands.enumerated()), id: \.offset) { _, command in
+                HStack(spacing: 12) {
+                    Text(command.title)
+                        .engineType(12, color: palette.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if let uses = command.uses {
+                        Text(uses)
+                            .engineType(12, color: palette.muted)
+                            .multilineTextAlignment(.trailing)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .padding(.leading, 22)
+        .overlay(alignment: .leading) {
+            Rectangle().fill(palette.edge).frame(width: 1)
+        }
+        .padding(.leading, 10)
     }
 }
 

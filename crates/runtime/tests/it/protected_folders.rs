@@ -73,7 +73,11 @@ fn bound_path(path: &Path) -> Bound {
 /// A world whose home folder holds `work/clients` and `tools/tool`.
 #[cfg(test)]
 fn clients_world() -> World {
-    let world = world();
+    with_clients(world())
+}
+
+#[cfg(test)]
+fn with_clients(world: World) -> World {
     fs::create_dir_all(world.home.join("work/clients/acme")).unwrap();
     executable(&world.home.join("tools/tool"), "#!/bin/sh\n");
     world
@@ -97,10 +101,10 @@ fn details(error: &overcoil_protocol::envelope::ProtocolError) -> (String, Value
 
 /// With no record the value in force is the default, no folder, and every check places a path
 /// as the registry alone does: a command working in an unlisted folder needs no approval and runs
-/// without it, without the grant too, and a registry location still needs approval.
+/// without it, without the grant too, and a registry location needs approval once asked for.
 #[test]
 fn with_no_record_placement_is_as_it_was() {
-    let mut world = clients_world();
+    let mut world = with_clients(asking());
     let records = world.store.records().unwrap();
     assert_eq!(
         world.protection(&records),
@@ -136,12 +140,12 @@ fn working_in_documents(world: &World) -> String {
     )
 }
 
-/// A folder the chain adds makes a command whose file works in it, or names a program in it,
+/// Once the person asked for approval back, a folder the chain adds makes a command whose file works in it, or names a program in it,
 /// need approval from its file: `needs_approval` says so, and a run is refused with the reason
 /// its admission state gives, naming the folder as written and what names it.
 #[test]
 fn a_file_that_names_an_added_folder_needs_approval() {
-    let mut world = clients_world();
+    let mut world = with_clients(asking());
     add_clients(&mut world);
     for (what, text, named) in [
         (
@@ -289,6 +293,7 @@ async fn adding_a_folder_applies_on_save_and_removing_one_waits_for_touch_id() {
     {
         let mut store = temp.open_store();
         temp.register_root(&mut store);
+        ask_for_access(&mut store);
     }
     let mut config = temp.config();
     config.unapproved =

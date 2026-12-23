@@ -124,10 +124,16 @@ pub struct ScheduleRow {
     pub cursor_due_at: i64,
     pub created_at: i64,
     pub updated_at: i64,
+    /// The executable digest of the file version the schedule last qualified to run without
+    /// approval; none for one that rests on an approval or is on hold. It grants nothing: it is
+    /// what lets an unchanged schedule that kept qualifying keep its cursor
+    /// (`spec/scheduling/schedules.md`, turning on and resuming).
+    pub eligible_digest: Option<String>,
 }
 
 const SCHEDULE_COLUMNS: &str = "schedule_id, command_id, revision, definition_json, state,
-    pause_reason, proposed_by, active_from_at, cursor_due_at, created_at, updated_at, position";
+    pause_reason, proposed_by, active_from_at, cursor_due_at, created_at, updated_at, position,
+    eligible_digest";
 
 /// A `schedules` row as SQLite hands it back, before its definition is read.
 struct RawSchedule {
@@ -143,6 +149,7 @@ struct RawSchedule {
     created_at: i64,
     updated_at: i64,
     position: Option<i64>,
+    eligible_digest: Option<String>,
 }
 
 fn read_schedule(row: &rusqlite::Row<'_>) -> rusqlite::Result<RawSchedule> {
@@ -159,6 +166,7 @@ fn read_schedule(row: &rusqlite::Row<'_>) -> rusqlite::Result<RawSchedule> {
         created_at: row.get(9)?,
         updated_at: row.get(10)?,
         position: row.get(11)?,
+        eligible_digest: row.get(12)?,
     })
 }
 
@@ -190,6 +198,7 @@ fn finish_schedule(raw: RawSchedule) -> Result<ScheduleRow, StoreError> {
         cursor_due_at: raw.cursor_due_at,
         created_at: raw.created_at,
         updated_at: raw.updated_at,
+        eligible_digest: raw.eligible_digest,
     })
 }
 
@@ -271,9 +280,12 @@ pub enum Claim {
         queue_full_json: String,
         skip_when_ahead: bool,
     },
-    /// The saved inputs did not bind: the occurrence is blocked with the input code, and no run
-    /// is created.
-    Blocked { reason: String },
+    /// The occurrence is blocked and no run is created: the saved inputs did not bind, with the
+    /// input code as the reason, or nothing it could run on held when it came due.
+    Blocked {
+        reason: String,
+        cause: Option<String>,
+    },
 }
 
 /// What the claim transaction did.
@@ -303,14 +315,16 @@ pub struct Group {
 /// How a schedule changes, with the group of due instants a pause leaves to record.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ScheduleChange {
-    /// A schedule an approval creates for the entry at `position` of its command file, enabled
-    /// from `at` at revision 1 (`spec/scheduling/schedules.md`, schedules in the command file).
+    /// A schedule for the entry at `position` of its command file, enabled from `at` at revision 1
+    /// (`spec/scheduling/schedules.md`, schedules in the command file), by the version's approval,
+    /// or with `eligible_digest` for a version that runs without one.
     /// The write's `expect_state` and `expect_revision` aren't read: the change needs only that
     /// no schedule of the command that isn't removed holds the position.
     Create {
         command_id: String,
         position: u64,
         definition: Proposal,
+        eligible_digest: Option<String>,
     },
     /// Enabled against the current generation, by enabling, reconnecting or resuming a
     /// schedule a person paused; the enablement is the chain's record. `group` is what came due
@@ -320,11 +334,21 @@ pub enum ScheduleChange {
     Pause { cause: String },
     /// A schedule the runtime paused resumes; its enablement still holds.
     Resume { group: Option<Group> },
-    /// A new revision whose occurrences start after `at`.
+    /// A new revision whose occurrences start after `at`, by the version's approval, or with
+    /// `eligible_digest` for a version that runs without one.
     Edit {
         definition: Proposal,
         group: Option<Group>,
+        eligible_digest: Option<String>,
     },
+    /// The same entry in a version that runs without approval, which the schedule didn't run on
+    /// until now: its occurrences start after `at`, and a run queued before it is cancelled with
+    /// reason `revised`. A paused schedule keeps its pause and what came due during it.
+    Restart { eligible_digest: String },
+    /// The version the schedule ran on without approval no longer lets it: a run still queued is
+    /// cancelled, its occurrence blocked for review. The schedule keeps its state, its cursor and
+    /// its pause.
+    Hold,
     /// Removed; the row stays as history.
     Remove { group: Option<Group> },
     /// Carried to a new admission generation by the enablement appended with it: the row keeps
@@ -547,6 +571,7 @@ pub(crate) fn apply_change(
         command_id,
         position,
         definition,
+        eligible_digest,
     } = &write.change
     {
         let position = i64::try_from(*position).map_err(|_| StoreError::Invalid {
@@ -568,14 +593,15 @@ pub(crate) fn apply_change(
         tx.execute(
             "INSERT INTO schedules (schedule_id, command_id, revision, definition_json, state,
                 pause_reason, proposed_by, active_from_at, cursor_due_at, created_at, updated_at,
-                position)
-             VALUES (?1, ?2, 1, ?3, 'enabled', NULL, NULL, ?4, ?4, ?4, ?4, ?5)",
+                position, eligible_digest)
+             VALUES (?1, ?2, 1, ?3, 'enabled', NULL, NULL, ?4, ?4, ?4, ?4, ?5, ?6)",
             params![
                 write.schedule_id,
                 command_id,
                 serde_json::to_string(definition)?,
                 write.at,
-                position
+                position,
+                eligible_digest
             ],
         )?;
         return Ok(Vec::new());
@@ -611,16 +637,52 @@ pub(crate) fn apply_change(
                 params![id, cause, at],
             )?;
         }
-        ScheduleChange::Edit { definition, group } => {
+        ScheduleChange::Edit {
+            definition,
+            group,
+            eligible_digest,
+        } => {
             settle_paused(tx, &schedule, group.as_ref(), at)?;
             changes = cancel_queued(tx, id, "revised", None, at)?;
             // A paused schedule's pause starts again from the edit, so the next resumption
             // records only what came due after it.
             tx.execute(
                 "UPDATE schedules SET revision = revision + 1, definition_json = ?2,
-                    active_from_at = ?3, cursor_due_at = ?4, updated_at = ?3
+                    active_from_at = ?3, cursor_due_at = ?4, updated_at = ?3,
+                    eligible_digest = ?5
                  WHERE schedule_id = ?1",
-                params![id, serde_json::to_string(definition)?, at, cursor],
+                params![
+                    id,
+                    serde_json::to_string(definition)?,
+                    at,
+                    cursor,
+                    eligible_digest
+                ],
+            )?;
+        }
+        ScheduleChange::Restart { eligible_digest } => {
+            if schedule.state == row_state::PAUSED {
+                tx.execute(
+                    "UPDATE schedules SET eligible_digest = ?2, updated_at = ?3
+                     WHERE schedule_id = ?1",
+                    params![id, eligible_digest, at],
+                )?;
+            } else {
+                changes = cancel_queued(tx, id, "revised", None, at)?;
+                tx.execute(
+                    "UPDATE schedules SET eligible_digest = ?2, active_from_at = ?3,
+                        cursor_due_at = ?4, updated_at = ?3
+                     WHERE schedule_id = ?1",
+                    params![id, eligible_digest, at, cursor],
+                )?;
+            }
+        }
+        ScheduleChange::Hold => {
+            changes = cancel_queued(tx, id, "needs_review", Some("eligibility_changed"), at)?;
+            tx.execute(
+                "UPDATE schedules SET eligible_digest = NULL, updated_at = ?2
+                 WHERE schedule_id = ?1",
+                params![id, at],
             )?;
         }
         ScheduleChange::Remove { group } => {
@@ -761,12 +823,12 @@ impl Store {
         let revision = revision_param(revision)?;
         let mut changes = Vec::new();
         let outcome = match claim {
-            Claim::Blocked { reason } => {
+            Claim::Blocked { reason, cause } => {
                 tx.execute(
                     "INSERT INTO occurrences (schedule_id, revision, due_at, outcome, reason,
-                        run_id, claimed_at)
-                     VALUES (?1, ?2, ?3, 'blocked', ?4, NULL, ?5)",
-                    params![schedule_id, revision, due_at, reason, at],
+                        cause, run_id, claimed_at)
+                     VALUES (?1, ?2, ?3, 'blocked', ?4, ?5, NULL, ?6)",
+                    params![schedule_id, revision, due_at, reason, cause, at],
                 )?;
                 crate::problems::occurrence_settled(&tx, schedule_id, revision, due_at, at)?;
                 stop_at(crash, SchedulePoint::ClaimAfterInsertBlocked)?;
@@ -939,7 +1001,8 @@ impl Store {
     }
 
     /// The schedule change transaction for a change that appends no record: a runtime pause, a
-    /// resumption of one, and an edit. Written only when the row still has the state and
+    /// resumption of one, and what a version that runs without approval does to its schedules.
+    /// Written only when the row still has the state and
     /// revision the decision read ([`StoreError::ScheduleChanged`] otherwise).
     pub fn change_schedule(&mut self, write: &ScheduleWrite) -> Result<(), StoreError> {
         let tx = self

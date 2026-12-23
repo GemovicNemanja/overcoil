@@ -81,8 +81,100 @@
       },
       "additionalProperties": false
     },
+    "signing_key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+    },
+    "reviewer_binding": {
+      "type": "object",
+      "required": ["root_id", "command_id", "content_revision", "provider", "executable_revision", "send_source"],
+      "properties": {
+        "root_id": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/root_id"},
+        "command_id": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id"},
+        "content_revision": {"$ref": "#/$defs/hash"},
+        "provider": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/display_name"},
+        "executable_revision": {"$ref": "#/$defs/hash"},
+        "send_source": {"const": true}
+      },
+      "additionalProperties": false
+    },
+    "dependencies": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "required": ["path", "identity", "revision"],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "identity": {"$ref": "#/$defs/hash"},
+          "revision": {"$ref": "#/$defs/hash"}
+        },
+        "additionalProperties": false
+      }
+    },
+    "risk_label": {
+      "description": "The two risk labels (format/parsing.md, the risk).",
+      "enum": ["low", "high"]
+    },
+    "review_answer": {
+      "type": "object",
+      "required": ["request", "risk"],
+      "properties": {
+        "request": {"$ref": "#/$defs/hash"},
+        "risk": {"$ref": "#/$defs/risk_label"}
+      },
+      "additionalProperties": false
+    },
+    "signer_trust": {
+      "type": "object",
+      "required": ["kind", "public_key", "fingerprint", "name", "scope", "active", "previous"],
+      "properties": {
+        "kind": {"const": "signer_trust"},
+        "public_key": {"$ref": "#/$defs/signing_key"},
+        "fingerprint": {"$ref": "#/$defs/hash"},
+        "name": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/display_name"},
+        "scope": {"const": "all_registered_folders"},
+        "active": {"type": "boolean"},
+        "previous": {"oneOf": [{"$ref": "#/$defs/seq"}, {"type": "null"}]}
+      },
+      "additionalProperties": false
+    },
+    "folder_reviewer": {
+      "type": "object",
+      "required": ["kind", "reviewer", "principal_id", "registration", "active", "previous"],
+      "properties": {
+        "kind": {"const": "folder_reviewer"},
+        "reviewer": {"$ref": "#/$defs/reviewer_binding"},
+        "principal_id": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/principal_id"},
+        "registration": {"$ref": "#/$defs/seq"},
+        "active": {"type": "boolean"},
+        "previous": {"oneOf": [{"$ref": "#/$defs/seq"}, {"type": "null"}]}
+      },
+      "additionalProperties": false
+    },
+    "script_review": {
+      "type": "object",
+      "required": ["kind", "command_id", "registration", "content_revision", "dependency_revision", "grant", "request", "risk"],
+      "properties": {
+        "kind": {"const": "script_review"},
+        "command_id": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id"},
+        "registration": {"$ref": "#/$defs/seq"},
+        "content_revision": {"$ref": "#/$defs/hash"},
+        "dependency_revision": {"$ref": "#/$defs/hash"},
+        "grant": {"$ref": "#/$defs/seq"},
+        "request": {"$ref": "#/$defs/hash"},
+        "risk": {"$ref": "#/$defs/risk_label"}
+      },
+      "additionalProperties": false
+    },
+    "eligibility_decision": {"oneOf": [{"$ref": "#/$defs/signer_trust"}, {"$ref": "#/$defs/folder_reviewer"}]},
     "admission": {
       "type": "object",
+      "dependentRequired": {"script_review": ["reviewed_risk"], "reviewed_risk": ["script_review"]},
       "required": [
         "kind",
         "command_id",
@@ -104,6 +196,18 @@
         "generation": { "$ref": "#/$defs/generation" },
         "source": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/source" },
         "full_file_revision": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/revision" },
+        "script_review": {"$ref": "#/$defs/seq"},
+        "reviewed_risk": { "$ref": "#/$defs/risk_label" },
+        "signing": {
+          "description": "Only for an explicit version approval producing or retaining a personal proof. Both revisions and signer are defined in signing.md.",
+          "type": "object",
+          "required": ["signer", "content_revision"],
+          "properties": {
+            "signer": { "$ref": "#/$defs/hash" },
+            "content_revision": { "$ref": "#/$defs/hash" }
+          },
+          "additionalProperties": false
+        },
         "executable_digest": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/revision" },
         "schema_digest": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/revision" },
         "policy": { "$ref": "#/$defs/policy" },
@@ -323,7 +427,7 @@
       "maxLength": 128
     },
     "setting_scope": {
-      "description": "Where a safety value is in force: everywhere, or for one command by its ID, one folder or client by the name the app shows, or one schedule by its ID (storage/settings-file.md, scopes).",
+      "description": "Where a safety value is in force: everywhere, or for one command by its ID, one command folder, output folder or client by the name the app shows, or one schedule by its ID (storage/settings-file.md, scopes).",
       "oneOf": [
         {
           "type": "object",
@@ -335,7 +439,7 @@
           "type": "object",
           "required": ["kind", "name"],
           "properties": {
-            "kind": { "enum": ["command", "folder", "client", "schedule"] },
+            "kind": { "enum": ["command", "folder", "client", "schedule", "output_folder"] },
             "name": { "type": "string", "minLength": 1, "maxLength": 256 }
           },
           "additionalProperties": false
@@ -366,7 +470,7 @@
         "key": { "$ref": "#/$defs/setting_key" },
         "page_id": { "oneOf": [{ "$ref": "#/$defs/settings_page_id" }, { "type": "null" }] },
         "previous": { "$ref": "#/$defs/setting_value" },
-        "read": { "type": "integer", "minimum": 1 },
+        "read": { "description": "0 for the choice first-run setup records, which no read of the file found.", "type": "integer", "minimum": 0 },
         "scope": { "$ref": "#/$defs/setting_scope" },
         "value": { "$ref": "#/$defs/setting_value" }
       },
@@ -378,20 +482,21 @@
       "properties": {
         "kind": { "const": "revocation" },
         "subject": {
-          "enum": ["admission", "client_enrollment", "capability_grant", "root_registration", "schedule_enablement"]
+          "enum": ["admission", "client_enrollment", "capability_grant", "root_registration", "output_folder_registration", "schedule_enablement"]
         },
         "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
         "generation": { "$ref": "#/$defs/generation" },
         "principal_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/principal_id" },
         "capability": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/capability" },
         "root_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/root_id" },
+        "output_folder_id": { "$ref": "urn:overcoil:spec:protocol:output-folders:1#/$defs/output_folder_id" },
         "schedule_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/schedule_id" },
         "running_flows": { "$ref": "#/$defs/running_flows_finish" }
       },
       "additionalProperties": false,
       "allOf": [
         {
-          "if": { "properties": { "subject": { "enum": ["admission", "capability_grant", "root_registration"] } } },
+          "if": { "properties": { "subject": { "enum": ["admission", "capability_grant", "root_registration", "output_folder_registration"] } } },
           "then": { "not": { "required": ["running_flows"] } }
         },
         {
@@ -409,6 +514,11 @@
         {
           "if": { "properties": { "subject": { "const": "root_registration" } } },
           "then": { "required": ["root_id"] }
+        },
+        {
+          "if": { "properties": { "subject": { "const": "output_folder_registration" } } },
+          "then": { "required": ["output_folder_id"], "maxProperties": 3 },
+          "else": { "not": { "required": ["output_folder_id"] } }
         },
         {
           "if": { "properties": { "subject": { "const": "schedule_enablement" } } },
@@ -463,6 +573,31 @@
       },
       "additionalProperties": false
     },
+    "output_folder_review": {
+      "description": "The folder reviewed before creation. The nearest existing directory is the folder itself when missing is zero. Two missing directories are allowed only for joint setup.",
+      "type": "object",
+      "required": ["output_folder_id", "decision", "anchor", "missing"],
+      "properties": {
+        "output_folder_id": { "$ref": "urn:overcoil:spec:protocol:output-folders:1#/$defs/output_folder_id" },
+        "decision": { "$ref": "urn:overcoil:spec:policy:decisions:1#/$defs/root_decision" },
+        "anchor": { "$ref": "#/$defs/hash" },
+        "missing": { "type": "integer", "minimum": 0, "maximum": 2 },
+        "request_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/client_request_id" }
+      },
+      "if": { "properties": { "missing": { "minimum": 1 } } },
+      "then": { "properties": { "decision": { "properties": { "create": { "const": true } } } } },
+      "additionalProperties": false
+    },
+    "output_folder_registration": {
+      "type": "object",
+      "required": ["kind", "review", "identity"],
+      "properties": {
+        "kind": { "const": "output_folder_registration" },
+        "review": { "$ref": "#/$defs/output_folder_review" },
+        "identity": { "$ref": "#/$defs/hash" }
+      },
+      "additionalProperties": false
+    },
     "profile_definition": {
       "type": "object",
       "required": ["kind", "name", "revision", "definition_digest"],
@@ -491,7 +626,7 @@
         "kind": { "const": "schedule_enablement" },
         "schedule_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/schedule_id" },
         "command_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id" },
-        "generation": { "$ref": "#/$defs/generation" },
+        "generation": { "oneOf": [{ "$ref": "#/$defs/generation" }, { "type": "null" }] },
         "enabled": { "type": "boolean" },
         "running_flows": { "$ref": "#/$defs/running_flows_finish" }
       },
@@ -523,6 +658,51 @@
       "then": {"required": ["schedule_ids", "written_executable_digest"]},
       "else": {"not": {"anyOf": [{"required": ["schedule_ids"]}, {"required": ["written_executable_digest"]}]}}
     },
+    "folder_history": {
+      "description": "One runtime observation of a local folder history transition, ordered and checked as chain.md specifies. No client supplies it.",
+      "type": "object",
+      "required": ["kind", "root_id", "registration_seq", "root_identity", "transition"],
+      "properties": {
+        "kind": { "const": "folder_history" },
+        "root_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/root_id" },
+        "registration_seq": { "$ref": "#/$defs/seq" },
+        "root_identity": { "$ref": "#/$defs/hash" },
+        "transition": {
+          "oneOf": [
+            { "enum": ["attempt", "relinquish"] },
+            {
+              "type": "object",
+              "required": ["created", "baseline", "initial_selection"],
+              "properties": {
+                "created": { "$ref": "#/$defs/hash" },
+                "baseline": { "$ref": "#/$defs/hash" },
+                "initial_selection": { "oneOf": [{"$ref": "#/$defs/hash"}, {"type": "null"}] }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["prepared", "admission_seq"],
+              "properties": {
+                "prepared": { "$ref": "#/$defs/hash" },
+                "admission_seq": { "oneOf": [{"$ref": "#/$defs/seq"}, {"type": "null"}] }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["settled", "published"],
+              "properties": {
+                "settled": { "$ref": "#/$defs/seq" },
+                "published": { "type": "boolean" }
+              },
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
     "integrity_recovery": {
       "type": "object",
       "required": ["kind", "replaced_head", "replaced_seq", "cause", "resolution"],
@@ -548,10 +728,15 @@
         { "$ref": "#/$defs/client_enrollment" },
         { "$ref": "#/$defs/capability_grant" },
         { "$ref": "#/$defs/root_registration" },
+        { "$ref": "#/$defs/output_folder_registration" },
         { "$ref": "#/$defs/profile_definition" },
         { "$ref": "#/$defs/profile_deletion" },
         { "$ref": "#/$defs/schedule_enablement" },
         { "$ref": "#/$defs/file_move" },
+        { "$ref": "#/$defs/signer_trust" },
+        { "$ref": "#/$defs/folder_reviewer" },
+        { "$ref": "#/$defs/script_review" },
+        { "$ref": "#/$defs/folder_history" },
         { "$ref": "#/$defs/integrity_recovery" }
       ]
     },
@@ -587,7 +772,8 @@
       "properties": {
         "policy_record": { "const": 1 },
         "seq": { "$ref": "#/$defs/seq" },
-        "hash": { "$ref": "#/$defs/hash" }
+        "hash": { "$ref": "#/$defs/hash" },
+        "personal_signer": { "$ref": "#/$defs/hash" }
       },
       "additionalProperties": false
     }

@@ -324,6 +324,7 @@ async fn graph(
         records: &read.records,
         profiles: &read.profiles,
         key: &key,
+        without_approval: None,
     };
     let pins_changed = world.flows_back_to_review();
     let chain = ChainView::new(&read.records);
@@ -356,7 +357,7 @@ async fn graph(
                         resolved: true,
                         name: Some(member.name().to_owned()),
                         title: present.and_then(|entry| entry.title.clone()),
-                        risk: Some(member.risk()),
+                        risk: Some(member.risk().into()),
                         review_state: present.and_then(|entry| {
                             ops::review(&chain, &read.notes, &read.archived, &pins_changed, entry).0
                         }),
@@ -453,6 +454,7 @@ async fn dependents(
         records: &read.records,
         profiles: &read.profiles,
         key: &key,
+        without_approval: None,
     };
     let pins_changed = world.flows_back_to_review();
     let chain = ChainView::new(&read.records);

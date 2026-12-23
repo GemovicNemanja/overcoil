@@ -19,6 +19,7 @@ mod key_records;
 mod limits;
 mod migrations;
 mod opening;
+mod output_folders;
 mod problems;
 mod profiles;
 mod recovery;

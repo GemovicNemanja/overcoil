@@ -27,7 +27,8 @@ use crate::capture::{Capture, FLUSH_DELAY, Piece, Stream, Summary};
 use crate::environment;
 use crate::redact::Redaction;
 
-/// How long a group that was asked to end has before it is forced to (`ARCHITECTURE.md` §5.6).
+/// How long a group that was asked to end has before it is forced to, unless the run's own stop
+/// grace says otherwise (`ARCHITECTURE.md` §5.6).
 pub const STOP_GRACE: Duration = Duration::from_secs(2);
 
 /// How often the runner looks whether a stopping group still holds a process.
@@ -152,8 +153,9 @@ pub trait DisclaimedSpawn: Send + Sync {
 pub struct Supervision {
     pub groups: Arc<dyn Groups>,
     pub timeout: Duration,
-    /// Between the request to end and the forced end: a service's `stop_grace_seconds`, and
-    /// [`STOP_GRACE`] for every other run (`spec/environment/baseline.md`, Stopping a run).
+    /// Between the request to end and the forced end: a service's `stop_grace_seconds`, and the
+    /// settings file's `runs.stop_grace_seconds` for every other run
+    /// (`spec/environment/baseline.md`, Stopping a run).
     pub kill_after: Duration,
     /// How long the runner waits for the group to empty after the forced end, and then reads a
     /// stream a process that left the group still holds open.
@@ -335,7 +337,7 @@ pub async fn run(
     let (status, stopped) = supervise(&mut child, &mut stop, &mut supervision).await;
     let _ = exits.send(Event::Exited).await;
     drop(exits);
-    stop.empty_group().await;
+    stop.empty_group(&mut supervision.shutdown).await;
     // Every process of the group has ended, so its pipes close unless a process that left the
     // group holds one. Such a stream is read for one more grace period, then closed.
     finish_drains(drains, supervision.grace, &close_tx).await;
@@ -543,8 +545,10 @@ impl Stop {
     }
 
     /// After the process exited: stops what is left of its group and waits until the group holds
-    /// no process, for at most one grace period after the forced end.
-    async fn empty_group(&mut self) {
+    /// no process, for at most one grace period after the forced end. The runtime's stop forces it
+    /// sooner, as it does while the process runs.
+    async fn empty_group(&mut self, shutdown: &mut watch::Receiver<bool>) {
+        let mut shutting_down = false;
         loop {
             if !self.groups.occupied(self.group) {
                 return;
@@ -560,7 +564,13 @@ impl Stop {
             {
                 return;
             }
-            tokio::time::sleep(GROUP_POLL).await;
+            tokio::select! {
+                () = requested(shutdown), if !shutting_down => {
+                    shutting_down = true;
+                    self.hurry();
+                }
+                () = tokio::time::sleep(GROUP_POLL) => {}
+            }
         }
     }
 }
@@ -646,7 +656,7 @@ pub async fn run_bounded(
 /// group was empty at the end.
 pub async fn stop_group(groups: Arc<dyn Groups>, group: u32, grace: Duration) -> bool {
     let mut stop = Stop::new(Arc::clone(&groups), group, grace, grace);
-    stop.empty_group().await;
+    stop.empty_group(&mut watch::channel(false).1).await;
     !groups.occupied(group)
 }
 
@@ -811,6 +821,15 @@ pub(crate) mod testing {
             kill("0", &format!("-{group}"))
         }
     }
+
+    /// Keep the pipe open until the group is signalled. If the shell exits first, the
+    /// orphaned child can still answer kill -0 until the system reaps it. A second wait
+    /// after the interrupted wait reaps the child without signalling it from the script.
+    pub const HANGING_PROBE: &str = r#"trap 'wait' TERM
+sleep 30 &
+echo $! > "${0%/*}/child.pid"
+wait
+"#;
 
     /// The process ID a test's process wrote to `file` with `echo`, once the whole line is there.
     pub fn written_pid(file: &Path) -> Option<String> {
@@ -1343,6 +1362,55 @@ mod tests {
         assert_eq!(outcome.signal.as_deref(), Some("SIGKILL"));
         assert!(!survives(&leader[0]), "the leader survived");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A group whose leader is gone and whose other process ignores the request to end: it empties
+    /// only when forced, and records when that was.
+    #[derive(Default)]
+    struct Leftover {
+        forced: std::sync::Mutex<Option<Instant>>,
+    }
+
+    impl Groups for Leftover {
+        fn spawn(&self, _: &Invocation, _: Errors) -> io::Result<Spawned> {
+            Err(io::Error::other("nothing starts here"))
+        }
+
+        fn signal(&self, _: u32, signal: GroupSignal) -> io::Result<()> {
+            if signal == GroupSignal::Kill {
+                *self.forced.lock().unwrap() = Some(Instant::now());
+            }
+            Ok(())
+        }
+
+        fn occupied(&self, _: u32) -> bool {
+            self.forced.lock().unwrap().is_none()
+        }
+    }
+
+    /// What an ended process left has the run's own grace, and the runtime's stop cuts it short:
+    /// it is forced one grace period after the stop, or at its own time when that comes first.
+    #[tokio::test(start_paused = true)]
+    async fn what_a_process_left_is_forced_soon_once_the_runtime_stops() {
+        let seconds = Duration::from_secs;
+        for (stops_at, forced_at) in [(None, 20), (Some(5), 7), (Some(19), 20)] {
+            let groups = Arc::new(Leftover::default());
+            let began = Instant::now();
+            let (stopping, mut shutdown) = watch::channel(false);
+            let mut stop = Stop::new(groups.clone(), 1, seconds(20), seconds(2));
+            let asks = async {
+                if let Some(at) = stops_at {
+                    tokio::time::sleep(seconds(at)).await;
+                    stopping.send_replace(true);
+                }
+            };
+            tokio::join!(stop.empty_group(&mut shutdown), asks);
+            let took = groups.forced.lock().unwrap().unwrap() - began;
+            assert!(
+                took >= seconds(forced_at) && took < seconds(forced_at) + 2 * GROUP_POLL,
+                "{stops_at:?}: forced after {took:?}"
+            );
+        }
     }
 
     /// A runtime already stopping starts no process.

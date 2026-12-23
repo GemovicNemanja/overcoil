@@ -177,7 +177,7 @@
           "pattern": "^[a-z][a-z0-9_]*$"
         },
         "generation": {
-          "description": "The admission generation the current enablement names; null until first enabled.",
+          "description": "The admission generation of the current enablement, null before enablement or for a version that runs without approval.",
           "oneOf": [
             { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/generation" },
             { "type": "null" }

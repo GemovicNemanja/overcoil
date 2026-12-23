@@ -208,6 +208,7 @@ pub(crate) fn at_request(
         captured_digest: None,
         step: None,
         unattended: false,
+        basis: None,
         unapproved: crate::executor::unapproved(
             shared,
             &facts.exported,
@@ -220,7 +221,7 @@ pub(crate) fn at_request(
         shared,
         &facts.records,
         &facts.active_runs,
-        facts.queued,
+        Some(facts.queued),
         flow_id,
     )?;
     Ok(prepared)
@@ -339,6 +340,13 @@ pub(crate) async fn request(
             if let Err(error) = confirmations::settle(&decide_with, store, now) {
                 return (Err(error), None);
             }
+            let catalogue = decide_with.catalogue();
+            if let Some(entry) = super::flow_entry(&catalogue, &checked_id)
+                && let Err(error) =
+                    crate::unapproved::store_presets(&decide_with, store, &catalogue, entry, now)
+            {
+                return (Err(error), None);
+            }
             let mut refusal: Option<Box<ProtocolError>> = None;
             let decide = |facts: &runs::RequestFacts| {
                 let catalogue = decide_with.catalogue();
@@ -360,6 +368,13 @@ pub(crate) async fn request(
                         &checked_id,
                     ),
                 };
+                if let Ok(prepared) = &decided {
+                    crate::executor::hold_basis(
+                        &decide_with,
+                        &new_run.run_id,
+                        prepared.without_approval,
+                    );
+                }
                 match decided {
                     Err(mut error) => {
                         error

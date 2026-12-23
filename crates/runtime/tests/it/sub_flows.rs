@@ -1772,13 +1772,12 @@ async fn a_sub_flow_whose_own_pin_changed_while_it_waited_is_refused_at_its_boun
     running.stop().await;
 }
 
-/// A sub-flow's run confirmed into a queue that filled while it waited for the person is
-/// refused at its boundary with `queue_full`, and its step fails. The queue's one place is taken
-/// by another flow's sub-flow run waiting behind a run of its sub-flow outside it, which waits
-/// before it meets the queue check, so only the confirmed run can be the one refused, whenever
-/// the confirmation lands among the coordinators' moves.
+/// A sub-flow's run confirmed into a queue that filled while it waited for the person passes its
+/// boundary, since the queue already accepted it (`spec/policy/decisions.md`, the running cap),
+/// and its own step, which is new work, finds the queue full. The queue's one place is taken by
+/// another flow's sub-flow run waiting behind a run of its sub-flow outside it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_sub_flow_confirmed_into_a_full_queue_is_refused_at_its_boundary() {
+async fn a_sub_flow_confirmed_into_a_full_queue_passes_its_boundary() {
     let temp = Temp::new();
     let mut store = temp.open_store();
     temp.register_root(&mut store);
@@ -1839,9 +1838,8 @@ async fn a_sub_flow_confirmed_into_a_full_queue_is_refused_at_its_boundary() {
 
     confirm(&mut app(&running).await, &sub).await;
     assert_eq!(client.wait_for_run(&top).await["state"], "failed");
-    assert_eq!(run_state(&temp, &sub), "rejected");
-    assert_eq!(rejection(&temp, &sub)["code"], "queue_full");
-    assert!(!past_boundary(&temp, &sub));
+    assert_eq!(run_state(&temp, &sub), "failed");
+    assert!(past_boundary(&temp, &sub));
     assert_eq!(run_state(&temp, &waiting), "queued");
     release(&temp, "go");
     assert_eq!(client.wait_for_run(&outside).await["state"], "succeeded");
@@ -2182,6 +2180,7 @@ async fn a_clean_up_sub_flow_runs_after_its_parents_requester_was_withdrawn() {
                     capability: None,
                     command_id: None,
                     generation: None,
+                    output_folder_id: None,
                     principal_id: Some(temp.credential().principal_id),
                     root_id: None,
                     running_flows: None,
@@ -3915,6 +3914,7 @@ async fn a_detached_flow_stops_when_its_parents_requester_is_withdrawn() {
                     capability: None,
                     command_id: None,
                     generation: None,
+                    output_folder_id: None,
                     principal_id: Some(temp.credential().principal_id),
                     root_id: None,
                     running_flows: None,
@@ -4078,6 +4078,7 @@ async fn a_detached_flow_reports_its_parents_requester_withdrawn_while_it_waited
                 capability: None,
                 command_id: None,
                 generation: None,
+                output_folder_id: None,
                 principal_id: Some(temp.credential().principal_id),
                 root_id: None,
                 running_flows: None,

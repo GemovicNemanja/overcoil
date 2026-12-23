@@ -378,13 +378,13 @@ fn every_row_keeps_a_key_of_its_own_across_reads() {
 
 /// An agent host's Connect is setup's one press: the shell configures the host, the app begins
 /// exactly its enrollment and approves it with Touch ID, granting the whole `mcp` set and every
-/// registered folder. The window has no switch, so even with setup's on the press grants no
-/// runs without approval; Allow on the connected row grants it afterwards.
+/// registered folder. The row's own switch starts on whatever setup's says, so the same Touch
+/// ID lets the host run low-risk commands, and the connected row offers Withdraw.
 #[test]
-fn an_agent_hosts_connect_is_setups_press_and_grants_no_runs_without_approval() {
+fn an_agent_hosts_connect_is_setups_press_and_grants_what_its_own_switch_says() {
     let support = Support::new();
     let (world, mut app) = opened(&support);
-    app.dispatch(Action::SetAgentRuns { on: true }).unwrap();
+    app.dispatch(Action::SetAgentRuns { on: false }).unwrap();
     let root_ids: Vec<String> = world
         .borrow()
         .roots
@@ -429,9 +429,10 @@ fn an_agent_hosts_connect_is_setups_press_and_grants_no_runs_without_approval() 
         capabilities::proposed(ClientKind::Mcp).unwrap()
     );
     assert_eq!(decision.writable_roots, root_ids);
-    assert!(
-        decision.grants.is_empty(),
-        "the window's Connect grants no runs without approval"
+    assert_eq!(
+        decision.grants,
+        [Capability::RunsWithoutApproval],
+        "the row's own switch, on, whatever setup's was"
     );
     assert_eq!(row(&app, "Claude Code").pill, strings::PRESENCE_WAITING);
     assert!(sent(&world).is_empty(), "nothing goes before presence");
@@ -446,9 +447,13 @@ fn an_agent_hosts_connect_is_setups_press_and_grants_no_runs_without_approval() 
     assert!(connected.principal_id.is_some());
     assert_eq!(connected.button, None);
     assert_eq!(connected.disconnect.unwrap().label, "Disconnect");
-    let allow = connected.grants[0].clone();
-    assert_eq!(allow.label, strings::CONNECTIONS_WINDOW_RUNS_ONLY_APPROVED);
-    assert!(allow.button.touch_id);
+    assert_eq!(connected.agent_runs, None, "the grant's line says it now");
+    let grant = connected.grants[0].clone();
+    assert_eq!(
+        grant.label,
+        strings::CONNECTIONS_WINDOW_RUNS_WITHOUT_APPROVAL
+    );
+    assert_eq!(grant.button.label, "Withdraw");
     assert_eq!(
         names(&app),
         ["Claude Code", "Codex", "Raycast"],
@@ -566,10 +571,19 @@ fn raycasts_connect_opens_its_connect_page_as_setups_does() {
         .to_string_lossy()
         .into_owned();
     assert_eq!(folder.path, path);
-    assert_eq!(folder.copy_text, path);
     assert_eq!(folder.step, strings::RAYCAST_FOLDER_STEP);
     assert_eq!(folder.hint, strings::RAYCAST_FOLDER_HINT);
     assert_eq!(folder.copy_label, "Copy path");
+    assert!(!folder.copied);
+    app.dispatch(folder.copy).unwrap();
+    assert!(
+        app.state()
+            .effects
+            .contains(&overcoil_app::core::Effect::CopyText {
+                text: path,
+                request: Some(crate::copied::helpers::request(&app))
+            })
+    );
 }
 
 /// Stream Deck's Connect is setup's: it begins the plugin's enrollment and opens its Connect

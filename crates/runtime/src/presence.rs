@@ -68,17 +68,22 @@ pub fn decisions_fingerprint(payloads: &[Payload]) -> String {
     match payloads {
         [one] => decision_fingerprint(one),
         several => {
-            let value = serde_json::to_value(several).unwrap_or(Value::Null);
+            let value = Value::Array(several.iter().map(presence_value).collect());
             digests::sha256_hex(value.to_string().as_bytes())
         }
     }
 }
 
-/// The decision fingerprint: the SHA-256 of the payload's canonical bytes, as 64 lowercase
-/// hexadecimal digits. Members sorted by name, no whitespace, integers, and strings escaped as
+/// What of a payload a fingerprint covers ([`Payload::presence_value`]).
+fn presence_value(payload: &Payload) -> Value {
+    payload.presence_value().unwrap_or(Value::Null)
+}
+
+/// The decision fingerprint: the SHA-256 of the canonical bytes of the payload, or of the
+/// `review` of an output folder's registration, as 64 lowercase hexadecimal digits. Members sorted by name, no whitespace, integers, and strings escaped as
 /// `spec/format/digests.md` states, which for these documents is what `serde_json` writes.
 pub fn decision_fingerprint(payload: &Payload) -> String {
-    let value = serde_json::to_value(payload).unwrap_or(Value::Null);
+    let value = presence_value(payload);
     digests::sha256_hex(value.to_string().as_bytes())
 }
 

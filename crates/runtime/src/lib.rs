@@ -94,6 +94,7 @@ mod setup;
 mod subscriptions;
 mod typed;
 pub mod unapproved;
+mod unapproved_schedules;
 pub mod unattended;
 pub mod updater;
 pub mod writes;

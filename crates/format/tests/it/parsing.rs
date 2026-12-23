@@ -65,14 +65,31 @@ fn compare_diagnostics(actual: &[Value], expected: &[Value]) -> Result<(), Strin
     ))
 }
 
+/// The severity a diagnostic schema's chain of `if`, `then` and `else` gives `code`: the `then`
+/// of the first `if` whose code, a `const` or an `enum`, names it, or the last `else`.
+pub(crate) fn severity_for<'s>(schema: &'s Value, code: &str) -> Option<&'s Value> {
+    let condition = schema.get("if")?.pointer("/properties/code")?;
+    let named = condition.get("const").and_then(Value::as_str) == Some(code)
+        || condition
+            .get("enum")
+            .and_then(Value::as_array)
+            .is_some_and(|codes| codes.iter().any(|item| item.as_str() == Some(code)));
+    let next = if named {
+        schema.get("then")?
+    } else {
+        schema.get("else")?
+    };
+    match next.get("if") {
+        Some(_) => severity_for(next, code),
+        None => next.pointer("/properties/severity/const"),
+    }
+}
+
 /// Checks every diagnostic against `diagnostic.schema.json` without `message`: the code and
 /// severity lists, the span shape, the field type, and the severity each code carries.
 fn diagnostics_match_schema(parsed: &Parsed, schema: &Value, len: usize) -> Result<(), String> {
     let codes = pointer(schema, "/properties/code/enum").map_err(|e| e.to_string())?;
     let severities = pointer(schema, "/properties/severity/enum").map_err(|e| e.to_string())?;
-    let warning_code = pointer(schema, "/if/properties/code/const").map_err(|e| e.to_string())?;
-    let warning = pointer(schema, "/then/properties/severity/const").map_err(|e| e.to_string())?;
-    let error = pointer(schema, "/else/properties/severity/const").map_err(|e| e.to_string())?;
     let listed = |list: &Value, text: &str| {
         list.as_array()
             .is_some_and(|items| items.iter().any(|item| item.as_str() == Some(text)))
@@ -84,12 +101,7 @@ fn diagnostics_match_schema(parsed: &Parsed, schema: &Value, len: usize) -> Resu
         if !listed(codes, code) || !listed(severities, severity) {
             return Err(format!("{code} or {severity} isn't in the schema"));
         }
-        let expected_severity = if warning_code.as_str() == Some(code) {
-            warning
-        } else {
-            error
-        };
-        if expected_severity.as_str() != Some(severity) {
+        if severity_for(schema, code).and_then(Value::as_str) != Some(severity) {
             return Err(format!("{code} carries severity {severity}"));
         }
         let (start, end) = (diagnostic.span.start, diagnostic.span.end);

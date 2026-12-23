@@ -116,6 +116,7 @@ pub(crate) async fn describe(
         captured_digest: None,
         step: None,
         unattended: false,
+        basis: None,
         unapproved: crate::executor::unapproved(shared, &exported, &keyed, &declined),
     })?;
     let flow = &forecast.flow;
@@ -136,7 +137,7 @@ pub(crate) async fn describe(
         },
         authored: PreviewAuthored {
             title: frontmatter.title.clone(),
-            risk: frontmatter.risk,
+            risk: frontmatter.risk.into(),
             effects: None,
             outputs: None,
         },

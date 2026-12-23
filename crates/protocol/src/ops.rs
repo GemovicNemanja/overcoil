@@ -451,6 +451,78 @@ pub struct LastRun {
     pub rejection_code: Option<String>,
 }
 
+string_enum! {
+    /// A command's risk as it is reported: `low` or `high`, as the format reads the file
+    /// (`spec/format/parsing.md`, the risk). `confirm` and `destructive` are the earlier words,
+    /// which a runtime of an earlier release reports.
+    pub enum ReportedRisk {
+        Low = "low",
+        High = "high",
+        Confirm = "confirm",
+        Destructive = "destructive",
+    }
+}
+
+impl From<Risk> for ReportedRisk {
+    fn from(risk: Risk) -> Self {
+        match risk {
+            Risk::Low | Risk::Confirm => Self::Low,
+            Risk::Destructive => Self::High,
+        }
+    }
+}
+
+string_enum! {
+    /// What a run of a command requested now would rest on (`spec/protocol/operations.md`,
+    /// approval and provenance): `ordinary` runs without approval, `admitted` under the approval
+    /// in force, `review` needs approval, `held` waits for a script review and `blocked` is
+    /// refused for a reason of its own.
+    pub enum CommandBasis {
+        Ordinary = "ordinary",
+        Admitted = "admitted",
+        Review = "review",
+        Held = "held",
+        Blocked = "blocked",
+    }
+}
+
+string_enum! {
+    /// Where the review of the scripts a command calls stands (`spec/policy/eligibility.md`,
+    /// script review).
+    pub enum ScriptReview {
+        NotNeeded = "not_needed",
+        Off = "off",
+        Pending = "pending",
+        Unavailable = "unavailable",
+        Withdrawn = "withdrawn",
+        Unresolved = "unresolved",
+        Current = "current",
+    }
+}
+
+/// What a run is given beyond the person's own session (`spec/policy/eligibility.md`, what a run
+/// without approval gets). Never a secret's value.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RunAccess {
+    /// Whether it starts under Overcoil's responsibility, and so with its Full Disk Access.
+    pub full_disk_access: bool,
+    /// The saved secrets injected, by slot name.
+    pub secrets: Vec<String>,
+    /// The profiles, by name in the file's order.
+    pub profiles: Vec<String>,
+}
+
+/// The current basis of a command and what a run of it would get. It is advisory, and no client
+/// can send it back as evidence.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Eligibility {
+    pub access: RunAccess,
+    pub basis: CommandBasis,
+    pub script_review: ScriptReview,
+    /// The fingerprint of a trusted signer of the version, none without one.
+    pub signer: Option<Revision>,
+}
+
 /// What every catalogue entry carries, whether or not its file parses.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommandCore {
@@ -495,10 +567,14 @@ pub struct CommandCore {
     /// nothing.
     pub key_refusal: Option<KeyRefusal>,
     /// Whether the command needs approval: false exactly when its current file meets conditions
-    /// 1 to 4 of the no-approval rule as the runtime's records read them, for a requester that
-    /// is no button's; none for a file that isn't present and valid. The gate still decides each
-    /// run.
+    /// 1 to 5 and 7 of the no-approval rule as the runtime's records read them, for a requester
+    /// that is no button's, and condition 6 as far as the file fixes it; none for a file that
+    /// isn't present and valid. The gate still decides each run.
     pub needs_approval: Option<bool>,
+    /// What a run of the current version would rest on and get; absent for an invalid file and
+    /// from a runtime that predates it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eligibility: Option<Eligibility>,
     /// The command's own retention values, as `retention.show` reports them for it; none when
     /// the store holds none for it.
     pub retention: Option<crate::decisions::RetentionChoice>,
@@ -671,7 +747,7 @@ pub struct CurrentRevision {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuthoredSummary {
     pub title: String,
-    pub risk: Risk,
+    pub risk: ReportedRisk,
 }
 
 /// One item of `command.list`.
@@ -738,7 +814,7 @@ pub struct AuthoredCommand {
     pub title: String,
     pub description: Option<String>,
     pub tags: Vec<String>,
-    pub risk: Risk,
+    pub risk: ReportedRisk,
     pub runner: CommandRunner,
     pub cwd: Option<Cwd>,
     pub params: Vec<v2::Parameter>,
@@ -1006,6 +1082,14 @@ pub struct Run {
     /// The admission the dispatch rested on; none before the boundary and for a case run of a
     /// proposal verification.
     pub admission: Option<RunAdmission>,
+    /// What the run was given beyond the person's own session; null for a flow's own run and
+    /// before the dispatch boundary, and absent for a run recorded before it was kept.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "optional_nullable"
+    )]
+    pub access: Option<Option<RunAccess>>,
     /// The kind of scope that let the run through; none when a confirmation did, and before the
     /// boundary.
     pub scope_kind: Option<ScopeKind>,
@@ -1504,6 +1588,37 @@ pub struct ConnectionSettings {
     pub install_missing_hosts: bool,
 }
 
+/// The approval settings in force everywhere, which decide what the app says of low-risk
+/// commands (`spec/policy/approval.md`, the approval settings): each true while low-risk work of
+/// its kind needs the person's approval. The default is the catalogue's, which asks for none.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovalSettings {
+    /// `approval.needed_when.always`: every version.
+    pub always: bool,
+    /// `approval.needed_when.access`: one that uses a saved secret, a profile or a protected
+    /// location, the person's one choice about the rule.
+    pub access: bool,
+    /// `approval.needed_when.secret`: one that uses a saved secret.
+    pub secret: bool,
+    /// Some other low-risk work the three above don't cover: a stricter value for one folder or
+    /// client, or another of the approval settings in force everywhere.
+    pub other: bool,
+}
+
+impl ApprovalSettings {
+    /// What a runtime that reports none enforces: an earlier release's rules, under which a
+    /// command that uses a saved secret, a profile or a protected location needs approval.
+    pub fn earlier() -> Self {
+        Self {
+            always: false,
+            access: true,
+            secret: true,
+            other: true,
+        }
+    }
+}
+
 /// The settings file's `fix_failed_runs` in force.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1568,6 +1683,10 @@ pub struct SettingsStatus {
     /// out, and the default is what it asked.
     #[serde(default)]
     pub presence: crate::presence::PresenceSettings,
+    /// What the safety values in force ask approval of. An earlier release's runtime leaves it
+    /// out, and its rules are what applies.
+    #[serde(default = "ApprovalSettings::earlier")]
+    pub approval: ApprovalSettings,
 }
 
 /// `runtime.status` result.
@@ -1883,7 +2002,7 @@ pub struct GraphChild {
     pub resolved: bool,
     pub name: Option<String>,
     pub title: Option<String>,
-    pub risk: Option<Risk>,
+    pub risk: Option<ReportedRisk>,
     pub review_state: Option<ReviewState>,
     /// Whether it is an agent routine as `check` detects one, which is textual and best effort.
     pub agent_routine: Option<bool>,
@@ -2335,7 +2454,7 @@ pub struct GateResult {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PreviewAuthored {
     pub title: String,
-    pub risk: Risk,
+    pub risk: ReportedRisk,
     /// A work command's `effects`, `local` when it declares none; absent for any other command.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effects: Option<v2::Effects>,
@@ -2733,7 +2852,8 @@ string_enum! {
 
 /// An open offer, or a waiting step parked on the person, as `offer.list` lists it. A waiting
 /// step has no `offer_id`, `inputs` or `reason`: its run's inputs are bound only when the person
-/// opens it. `made_at` is when the offer was made or the step parked, and `expires_at` the
+/// opens it. `item_label` labels the fan-out item an offer was made for, from what its inputs hold
+/// of that item, and is none for a waiting step. `made_at` is when the offer was made or the step parked, and `expires_at` the
 /// wall-clock instant recorded then for the end of its lifetime or its `wait_seconds`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PendingPerson {
@@ -2743,6 +2863,7 @@ pub struct PendingPerson {
     pub flow: CommandSummary,
     pub step: String,
     pub items: Vec<u16>,
+    pub item_label: Option<String>,
     pub child: CommandSummary,
     pub inputs: Option<BoundInputs>,
     pub reason: Option<OfferReason>,

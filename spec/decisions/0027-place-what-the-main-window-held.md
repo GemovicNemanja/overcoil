@@ -3,7 +3,7 @@
 **Status:** Proposed
 **Date:** 2026-11-24
 **Supersedes:** 0012 in part: that exporting doesn't limit which commands Raycast may ask to run; 0016 in part: that a grant of `runs.observe_scheduled` begins with the person alone, with no request from the client; 0026 in part: that a key's settings offer every command its principal may list
-**Superseded by:** —
+**Superseded by:** 0062 in part: that a file with `buttons` always needs approval
 
 ## Context
 

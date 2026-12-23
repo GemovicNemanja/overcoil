@@ -16,21 +16,22 @@ example has run once.
    choose another, leave the example in, Continue.
 3. [Connect your tools](core-screens.md#step-2-of-4-connect-your-tools): Connect, or Install, on
    each card wanted, which chooses it; pick what a failed run is fixed with. Each card can be
-   skipped.
+   skipped. The switch that lets agents run low-risk commands is on;
+   with it off, they run only what the person approved.
 4. [Permissions](core-screens.md#step-3-of-4-permissions): grant Full Disk Access with the drag-in
    panel, and allow notifications. Both optional.
 5. [Ready to set up](core-screens.md#step-4-of-4-ready-to-set-up): read what was chosen, Set up,
    one Touch ID for all of it.
 6. [You're set](core-screens.md#step-4-of-4-youre-set): Try it runs the example without approval,
-   since it uses nothing Overcoil adds, and its result opens. Finish.
+   since it is low risk, and its result opens. Finish.
 
 ## 2. Capture a command with your agent
 
 Starts when the person asks their agent to save what it just did; ends when the command runs.
 
 1. The agent writes the command file, choosing `run` with the guidance's advice: `touch_id` for
-   anything destructive.
-2. A command that uses no secret, profile, schedule or button needs no approval: the agent runs it
+   a `high` command.
+2. A `low` command needs no approval, whatever its file uses: the agent the person allowed runs it
    at once, and the person sees it in the menu's Recent.
 3. Otherwise "Needs you" posts, the icon shows its badge, and the decision window opens at
    [Review](core-screens.md#review). The person reads the file and its facts, then Approve and Touch
@@ -63,8 +64,8 @@ Starts when a command names a secret nothing is saved under; ends when it is sav
 
 1. The decision window opens at [Save a secret](core-screens.md#save-a-secret), before the
    command's review.
-2. Paste the value, Save, Touch ID. Every later command that names it reuses it, each approved with
-   its own tap.
+2. Paste the value, Save, Touch ID. Every later command that names it reuses it: a `low` one
+   without asking, and one that needs approval once its version is approved.
 3. To replace or delete it later: the menu's Secrets, [the Secrets window](core-screens.md#the-secrets-window),
    Replace or Delete, Touch ID.
 
@@ -72,8 +73,8 @@ Starts when a command names a secret nothing is saved under; ends when it is sav
 
 Starts when the person asks their agent for a schedule; ends when it is on.
 
-1. The agent adds the schedule to the command's file, which makes a new version. "Needs you"
-   posts, and the decision window opens at [Approve changed](core-screens.md#approve-changed), with
+1. The agent adds the schedule to the command's file, which makes a new version. A version that
+   needs no approval is on at once. Otherwise "Needs you" posts, and the decision window opens at [Approve changed](core-screens.md#approve-changed), with
    "A schedule added" among what changed and the schedule on its row.
 2. Approve and Touch ID turn the version on, schedule included. A command that asks for Touch ID
    on every run can't be scheduled: the page says why in place of Approve, and the agent changes
@@ -100,6 +101,10 @@ Starts when a run fails; ends when the agent has the run to fix.
 
 Starts when the person adds the Stream Deck plugin or wants Raycast after setup; ends when its
 commands appear there.
+
+An agent connected later follows its own path: the switch that lets it run low-risk commands
+is beside its Connect too, on until the person turns it off
+([decision 0067](../decisions/0067-start-the-switch-for-agents-low-risk-runs-on.md)).
 
 1. The plugin asks to connect, or the person presses Connect in setup's step or the
    [Connections window](core-screens.md#the-connections-window), and the decision window opens at
@@ -141,7 +146,7 @@ file and the approval say so.
 1. The menu's Commands, the [Commands window](core-screens.md#the-commands-window).
 2. Turning Raycast or Deck on for an approved command asks for Touch ID, and that one Touch ID
    approves the file with its new `buttons` line. For a command waiting for approval, or one that
-   needs none, the switch writes the line, and the version waits at
+   needs none, the switch writes the line, and a version that needs approval waits at
    [Approve changed](core-screens.md#approve-changed) or [Review](core-screens.md#review) for its
    one tap. The agent can add the button to the file instead, and the version waits the same way.
 3. Turning a switch off, Disable and Archive take effect at once with no Touch ID. Enable and

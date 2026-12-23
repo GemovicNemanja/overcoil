@@ -31,7 +31,7 @@ pub(crate) mod cases {
     use overcoil_protocol::scheduling::ScheduleState;
     use serde_json::{Map, Value, json};
 
-    const FLOW: &str = "6a1f0c2e-3b4d-4e5f-8a9b-0c1d2e3f4a01";
+    pub(crate) const FLOW: &str = "6a1f0c2e-3b4d-4e5f-8a9b-0c1d2e3f4a01";
 
     /// The morning clean-up's children: each step's name, its child's ID and title, and whether the
     /// child is approved; `needs_approval` says whether an unapproved one needs approval of its own.
@@ -79,7 +79,7 @@ pub(crate) mod cases {
         },
     ];
 
-    fn digest(id: &str) -> String {
+    pub(crate) fn digest(id: &str) -> String {
         id.chars().last().unwrap().to_string().repeat(64)
     }
 

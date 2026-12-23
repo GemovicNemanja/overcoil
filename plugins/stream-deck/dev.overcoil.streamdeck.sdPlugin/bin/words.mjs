@@ -27,7 +27,7 @@ export const SETTINGS = {
   gone: "This command is no longer on Stream Deck.",
   showRun: "Show the run on the key",
   showRunLine: "Running, done or failed, then back after 10s",
-  note: "A key runs a command once you approve its current version on this Mac.",
+  note: "Commands run right away unless they need your approval or Touch ID in Overcoil.",
 };
 
 // Why a listed command can't be given to a key, by its key_refusal reason; null for none.

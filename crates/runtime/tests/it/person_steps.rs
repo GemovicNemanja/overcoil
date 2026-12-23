@@ -22,13 +22,15 @@ use serde_json::{Map, Value, json};
 use overcoil_format::{Document, Risk, parse_document};
 use overcoil_runtime::notifications::NotificationState;
 use overcoil_runtime::serve::{Running, start};
+use overcoil_runtime::watching::Change;
 use overcoil_store::invocation::{BoundInputs, MixedKind, MixedScope, Scope};
 use overcoil_store::open::Store;
 use overcoil_store::policy::{
     Admission, ChildPin, FlowAdmission, Payload, Policy, StepGrant, UnattendedVerdict,
 };
 use support::{
-    BOUND, Client, FakeClock, FakeNotifier, FakeVerifier, NOW_MS, Temp, outlasting, variant,
+    BOUND, Client, FakeClock, FakeNotifier, FakeVerifier, FakeWatcher, NOW_MS, Temp, outlasting,
+    variant,
 };
 
 const FLOW: &str = "ac6d5b7f-2a8e-4d4f-b1b2-6e7f8091a2e1";
@@ -344,6 +346,61 @@ mod helpers {
         start(config).await.unwrap()
     }
 
+    /// [`start_with`], its roots followed through `watcher`.
+    pub async fn start_watched(
+        temp: &Temp,
+        clock: &Arc<FakeClock>,
+        notifier: &Arc<FakeNotifier>,
+        watcher: &Arc<FakeWatcher>,
+    ) -> Running {
+        let mut config = temp.config_with(FakeVerifier::accepting(), clock.clone());
+        config.notifier = notifier.clone();
+        config.watcher = Arc::clone(watcher) as _;
+        start(config).await.unwrap()
+    }
+
+    /// Writes the command file `name` with `bytes`, or removes it when there are none, reports
+    /// the change as the platform would, and waits until `command.list` says the command `id` is
+    /// there or missing.
+    pub async fn put_file(
+        temp: &Temp,
+        client: &mut Client,
+        watcher: &FakeWatcher,
+        (name, id): (&str, &str),
+        bytes: Option<&[u8]>,
+    ) {
+        match bytes {
+            Some(bytes) => drop(temp.write_command(name, bytes)),
+            None => std::fs::remove_file(temp.root.join(format!("{name}.md"))).unwrap(),
+        }
+        watcher.report(vec![Change::At(temp.root.clone())]);
+        let expected = if bytes.is_some() { "valid" } else { "missing" };
+        tokio::time::timeout(BOUND, async {
+            loop {
+                let listed = client.call("command.list", json!({}), None).await;
+                let listed = listed.result.unwrap();
+                if listed["items"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|entry| entry["id"] == id && entry["catalogue_state"] == expected)
+                {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+        })
+        .await
+        .unwrap_or_else(|_| panic!("{name} never read {expected}"));
+    }
+
+    /// The items `offer.list` lists.
+    pub async fn listed(client: &mut Client) -> Vec<Value> {
+        let listed = client.call("offer.list", json!({}), None).await;
+        assert!(listed.ok, "{:?}", listed.error);
+        listed.result.unwrap()["items"].as_array().unwrap().clone()
+    }
+
     /// Requests the probe flow and waits for it to end. Every running flow is evaluated in the
     /// order its run was requested, so once the probe, requested later, has ended, the runtime
     /// has evaluated every earlier flow at least once at the clock's reading now.
@@ -374,6 +431,11 @@ const UNATTENDED_OFFERS_DRIVEN_BY_HAND: &[&str] = &[
     "an-offer-one-second-past-its-own-lifetime",
     "an-offer-at-the-last-second-of-the-longest-lifetime",
     "an-offers-child-changed",
+    "an-offer-while-its-childs-file-is-gone",
+    "an-offer-while-its-flows-file-is-gone",
+    "an-offer-whose-childs-file-is-back",
+    "an-offer-that-expires-while-its-childs-file-is-gone",
+    "an-offers-child-archived",
     "an-offer-dismissed",
 ];
 
@@ -468,9 +530,12 @@ mod cases {
 
         let clock = Arc::new(FakeClock(AtomicI64::new(NOW_MS)));
         let notifier = FakeNotifier::with(NotificationState::Authorized);
-        let mut running = start_with(&temp, &clock, &notifier).await;
+        let watcher = FakeWatcher::new();
+        let mut running = start_watched(&temp, &clock, &notifier, &watcher).await;
         let mut client = local(&temp, &running).await;
         let mut app_client = app(&running).await;
+        let child_file = ("deploy-child", child_id("0301"));
+        let child_file = (child_file.0, child_file.1.as_str());
         let flow_run = request(&temp, &running, FLOW, "f-1").await;
         let began = until(&format!("{name}: the step began"), || {
             row(&temp, &flow_run, "deploy", "[]").map(|row| row.4)
@@ -517,7 +582,7 @@ mod cases {
                     drop(client);
                     drop(app_client);
                     running.stop().await;
-                    running = start_with(&temp, &clock, &notifier).await;
+                    running = start_watched(&temp, &clock, &notifier, &watcher).await;
                     client = local(&temp, &running).await;
                     app_client = app(&running).await;
                 }
@@ -546,6 +611,26 @@ mod cases {
                         &child_bytes,
                         None,
                     );
+                }
+                "child_file_gone" => {
+                    put_file(&temp, &mut client, &watcher, child_file, None).await;
+                }
+                "child_file_back" => {
+                    put_file(&temp, &mut client, &watcher, child_file, Some(&child_bytes)).await;
+                }
+                "flow_file_gone" => {
+                    put_file(&temp, &mut client, &watcher, ("flow", FLOW), None).await;
+                }
+                "child_archived" => {
+                    let archived = app_client
+                        .call(
+                            "decision.archive_command",
+                            json!({"command_id": child_file.1,
+                                   "full_file_revision": overcoil_format::full_file_revision(&child_bytes)}),
+                            None,
+                        )
+                        .await;
+                    assert!(archived.ok, "{name}: {:?}", archived.error);
                 }
                 other => panic!("{name}: no event {other}"),
             }
@@ -806,6 +891,147 @@ async fn what_a_flow_leaves_for_the_person_is_listed_under_one_item() {
     );
     std::fs::write(file(&temp, "go"), b"").unwrap();
     client.wait_for_run(&taken_run).await;
+    running.stop().await;
+}
+
+/// `spec/policy/flows.md`, while a file is gone: while the child's file, or the file of the flow
+/// that made it, is missing, an open offer is left out of `offer.list`, its notice is withdrawn and
+/// its item counts for nothing, and taking it is `command_unavailable`, across a restart too. Back,
+/// the same offer waits again, notifies, and is taken.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_offer_waits_only_while_its_files_are_there() {
+    let child_bytes = shell("0315", "remove", "exit 0");
+    let flow_bytes = flow(
+        FLOW,
+        "release",
+        86_400,
+        &format!("steps:\n{}", step("remove", "0315", "    person: offer\n")),
+    );
+    let child = child_id("0315");
+    for (what, bytes) in [
+        (("remove", child.as_str()), &child_bytes),
+        (("flow", FLOW), &flow_bytes),
+    ] {
+        let name = what.0;
+        let temp = Temp::new();
+        let mut store = temp.open_store();
+        temp.register_root(&mut store);
+        let offered = approve(&temp, &mut store, "remove", &child_bytes, None);
+        approve(
+            &temp,
+            &mut store,
+            "flow",
+            &flow_bytes,
+            Some((vec![offered], Vec::new())),
+        );
+        drop(store);
+
+        let clock = Arc::new(FakeClock(AtomicI64::new(NOW_MS)));
+        let notifier = FakeNotifier::with(NotificationState::Authorized);
+        let watcher = FakeWatcher::new();
+        let running = start_watched(&temp, &clock, &notifier, &watcher).await;
+        let mut client = local(&temp, &running).await;
+        let flow_run = request(&temp, &running, FLOW, "f-1").await;
+        assert_eq!(client.wait_for_run(&flow_run).await["state"], "succeeded");
+        let before = listed(&mut client).await;
+        assert_eq!(before.len(), 1, "{name}: {before:?}");
+        attention_reaches(&mut client, 1).await;
+        let item = format!("flow.{flow_run}");
+
+        put_file(&temp, &mut client, &watcher, what, None).await;
+        assert_eq!(listed(&mut client).await, Vec::<Value>::new(), "{name}");
+        let of_run = client
+            .call("offer.list", json!({"run_id": flow_run}), None)
+            .await;
+        assert_eq!(of_run.result.unwrap()["items"], json!([]), "{name}");
+        until("the flow's notice was withdrawn", || {
+            notifier.withdrawn().contains(&item).then_some(())
+        })
+        .await;
+        drop(client);
+        running.stop().await;
+
+        let notifier = FakeNotifier::with(NotificationState::Authorized);
+        let running = start_watched(&temp, &clock, &notifier, &watcher).await;
+        let mut client = local(&temp, &running).await;
+        let mut app_client = app(&running).await;
+        assert_eq!(listed(&mut client).await, Vec::<Value>::new(), "{name}");
+        let take = json!({"offer_id": before[0]["offer_id"], "sensitive_inputs": {}});
+        let refused = app_client
+            .call("decision.take_offer", take.clone(), None)
+            .await
+            .error
+            .unwrap_or_else(|| panic!("{name}: the take is refused"));
+        assert_eq!(refused.code, "command_unavailable", "{name}");
+        assert_eq!(refused.details["reason"], "missing", "{name}");
+        assert_eq!(
+            offer_of(&temp, &flow_run, "remove").unwrap().1,
+            "open",
+            "{name}"
+        );
+        assert!(!notifier.items().contains(&item), "{name}");
+
+        put_file(&temp, &mut client, &watcher, what, Some(bytes)).await;
+        assert_eq!(listed(&mut client).await, before, "{name}");
+        until("the flow's notice posted again", || {
+            notifier.items().contains(&item).then_some(())
+        })
+        .await;
+        let taken = app_client.call("decision.take_offer", take, None).await;
+        assert!(taken.ok, "{name}: {:?}", taken.error);
+        let run_id = taken.result.unwrap()["run_id"].as_str().unwrap().to_owned();
+        client.wait_for_run(&run_id).await;
+        running.stop().await;
+    }
+}
+
+/// `spec/storage/transactions.md`, `offer.close`: a tombstone alone ends an offer of the archived
+/// command, as for a child with no approval to revoke, but not one from before the offer was made.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_archive_since_the_offer_ends_it_with_no_approval_revoked() {
+    let temp = Temp::new();
+    let mut store = temp.open_store();
+    temp.register_root(&mut store);
+    let child_bytes = shell("0316", "remove", "exit 0");
+    let offered = approve(&temp, &mut store, "remove", &child_bytes, None);
+    approve(
+        &temp,
+        &mut store,
+        "flow",
+        &flow(
+            FLOW,
+            "release",
+            86_400,
+            &format!("steps:\n{}", step("remove", "0316", "    person: offer\n")),
+        ),
+        Some((vec![offered], Vec::new())),
+    );
+    drop(store);
+    let clock = Arc::new(FakeClock(AtomicI64::new(NOW_MS)));
+    let notifier = FakeNotifier::with(NotificationState::Authorized);
+    let running = start_with(&temp, &clock, &notifier).await;
+    let mut client = local(&temp, &running).await;
+    let flow_run = request(&temp, &running, FLOW, "f-1").await;
+    client.wait_for_run(&flow_run).await;
+    for (archived_at, left) in [(NOW_MS - 1, 1), (NOW_MS, 0)] {
+        db(&temp)
+            .execute(
+                "INSERT INTO tombstones (command_id, archived_at, root_id, path,
+                    full_file_revision) VALUES (?1, ?2, ?3, 'remove.md', ?4)",
+                rusqlite::params![
+                    child_id("0316"),
+                    archived_at,
+                    temp.root_id,
+                    overcoil_format::full_file_revision(&child_bytes)
+                ],
+            )
+            .unwrap();
+        assert_eq!(listed(&mut client).await.len(), left, "{archived_at}");
+    }
+    assert_eq!(
+        offer_of(&temp, &flow_run, "remove").unwrap().1,
+        "child_changed"
+    );
     running.stop().await;
 }
 
@@ -1775,6 +2001,20 @@ async fn each_item_of_a_fan_out_waits_or_offers_on_its_own() {
         Some("settled".to_owned())
     );
 
+    // Each offer is named by its item, and a waiting step by none.
+    let labels = |listed: Vec<Value>| -> Vec<(Value, Value)> {
+        listed
+            .iter()
+            .map(|listed| (listed["step"].clone(), listed["item_label"].clone()))
+            .collect()
+    };
+    let named = [(json!("remove"), json!("a")), (json!("remove"), json!("b"))];
+    let unnamed = (json!("deploy"), Value::Null);
+    assert_eq!(
+        labels(listed(&mut client).await),
+        [&named[..], &[unnamed.clone(), unnamed]].concat()
+    );
+
     // An index the fan-out doesn't have is no item of it, whatever the answer.
     for (item, answer) in [(2, "open"), (5, "skip"), (1000, "skip")] {
         let refused = app_client
@@ -1823,6 +2063,8 @@ async fn each_item_of_a_fan_out_waits_or_offers_on_its_own() {
     assert!(skipped.ok, "{:?}", skipped.error);
     assert_eq!(client.wait_for_run(&flow_run).await["state"], "succeeded");
     assert_eq!(run_state(&temp, &step_run), "succeeded");
+    // The offers outlive the flow, and so do their names.
+    assert_eq!(labels(listed(&mut client).await), named);
     running.stop().await;
 }
 

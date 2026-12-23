@@ -3,7 +3,7 @@
 //! before the person decides. It decides, grants, records and challenges nothing.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
@@ -224,12 +224,18 @@ pub(crate) async fn serve(
         .map(|member| member.id().to_owned())
         .collect();
     named.push(params.command_id.clone());
-    // And of each child a flow's tap could approve with it, whose status the forecast reports.
-    if let Some(flow) = composition
-        .resolve(&params.command_id)
-        .and_then(|member| member.flow())
-    {
-        named.extend(rules::children_of(&rules::grant_steps(flow)));
+    // And of each command below a flow its tap could approve with it, at any depth, whose status
+    // the forecast reports.
+    let mut waiting = vec![params.command_id.clone()];
+    let mut seen = BTreeSet::new();
+    while let Some(id) = waiting.pop() {
+        if let Some(flow) = composition.resolve(&id).and_then(|member| member.flow())
+            && seen.insert(id)
+        {
+            let below = rules::children_of(&rules::grant_steps(flow));
+            named.extend(below.iter().cloned());
+            waiting.extend(below);
+        }
     }
     let examples = ExamplesSeen::revisions(shared, named.iter().map(String::as_str)).await;
     let now = shared.now_ms();
@@ -294,6 +300,7 @@ fn forecast(
         records: ctx.records,
         profiles: ctx.rows,
         key: &ctx.key,
+        without_approval: None,
     };
     let chain = world.chain();
     // The admission a decision would append that opens the list: the command's own, after the

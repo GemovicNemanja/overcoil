@@ -223,6 +223,14 @@ pub enum Effect {
     /// state carries holds.
     CopyText {
         text: String,
+        /// Echo this number with the pasteboard result for a control that requested feedback.
+        #[serde(default)]
+        request: Option<u64>,
+    },
+    /// Dispatch `CopiedEnded` once `ms` milliseconds have passed: the copy control just pressed
+    /// says "Copied" until then, and reads as before once the action has been sent.
+    EndCopiedAfter {
+        ms: u64,
     },
     OpenSystemSettings {
         pane: SettingsPane,
@@ -894,9 +902,15 @@ pub struct LinkButtonView {
     pub accessibility_label: String,
     /// Opens the link; the core checks its form again first.
     pub open: Action,
+    /// "Copy link", the menu row's label, or "Copied" for a moment after the write succeeds.
     pub copy_label: String,
     /// Puts the whole address on the pasteboard.
-    pub copy: Effect,
+    pub copy: Action,
+    /// Whether Copy link succeeded a moment ago: its row says "Copied", and the button shows
+    /// "Copied" as its tooltip, since the menu closes with the press.
+    #[uniffi(default = false)]
+    #[serde(default)]
+    pub copied: bool,
 }
 
 /// One entry of captured output.
@@ -925,7 +939,9 @@ pub struct PresenceResult {
 }
 
 /// A coding agent's host that onboarding connects (`spec/mcp/clients.md`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, uniffi::Enum)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, uniffi::Enum,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum AgentHost {
     ClaudeCode,
@@ -1275,6 +1291,18 @@ pub struct FlowDecisionStepLineView {
     pub number: String,
     pub child: String,
     pub runs: String,
+    /// For a sub-flow approved with the flow, the commands inside it that the same tap approves.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub inner: Vec<FlowInnerCommandView>,
+}
+
+/// A command inside a sub-flow that the flow's tap approves with it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct FlowInnerCommandView {
+    pub title: String,
+    /// "uses slack_token", for one that names a saved secret or a profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uses: Option<String>,
 }
 
 /// One dynamic edge of a flow under review (`spec/design/core-screens.md`, Review): the input a
@@ -1583,8 +1611,10 @@ pub enum WaitingIcon {
     Changed,
     /// A secret to save.
     Secret,
-    /// A run, a waiting step or an offer to answer.
+    /// A run or a waiting step to answer.
     Run,
+    /// A flow's offer, or the rest of its offers, to run or dismiss.
+    Offer,
     /// A client asking to connect.
     Connect,
     /// A client's request, the recovery or the re-approval.
@@ -1856,6 +1886,10 @@ pub struct SetupFolderView {
     /// none while the runtime doesn't report it (`spec/design/core-screens.md`, step 1).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_update: Option<SetupCheckView>,
+    /// "Run low-risk commands without asking", the person's one choice about them; none while
+    /// the runtime doesn't report it, or while every command needs approval.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub low_risk: Option<SetupCheckView>,
     /// Where the Touch ID dialog stands while the registration asks for it.
     pub stage: FolderStage,
     /// Why the registration failed, in the runtime's or the core's words.
@@ -1879,6 +1913,10 @@ pub struct UpdateFailureView {
 pub struct SetupCheckView {
     pub title: String,
     pub line: String,
+    /// A second paragraph under the line.
+    #[uniffi(default = None)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
     pub checked: bool,
     pub toggle: Action,
 }
@@ -1890,7 +1928,7 @@ pub struct SetupConnectView {
     pub cards: Vec<SetupToolCardView>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<String>,
-    /// "Run commands that need no approval", which an agent host's Connect reads.
+    /// "Let agents run low-risk commands", which an agent host's Connect reads.
     pub agent_runs: AgentRunsSwitchView,
     /// "Your agent" and its menu, once a target is found.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1902,14 +1940,17 @@ pub struct SetupConnectView {
     pub raycast_folder: Option<RaycastFolderView>,
 }
 
-/// The switch that lets an agent host run commands that need no approval, on setup's connect
-/// step and on an agent's own Connect page: off until the person turns it on, and decided with
-/// the connection's one Touch ID (`spec/policy/approval.md`, agents the person allows).
+/// The switch that lets an agent host run low-risk commands without approval, on setup's connect
+/// step, on an agent's own Connect page and under an agent host not connected in the Connections
+/// window: on until the person turns it off, and decided with the connection's one Touch ID
+/// (`spec/policy/approval.md`, agents the person allows).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
 pub struct AgentRunsSwitchView {
     pub title: String,
     pub detail: String,
     pub on: bool,
+    /// Whether it can be turned; not while the press that read it is under way.
+    pub enabled: bool,
     /// What turning it the other way sends.
     pub toggle: Action,
 }
@@ -1948,12 +1989,16 @@ pub struct RaycastFolderView {
     pub hint: String,
     /// The folder, with `~` for the login home.
     pub path: String,
-    /// "Copy path", the copy control's name and tooltip.
+    /// "Copy path", the copy control's name and tooltip, or "Copied" for a moment after its
+    /// press.
     pub copy_label: String,
-    /// What the copy control puts on the pasteboard, through `Effect::CopyText`: the folder's
-    /// whole path. A string rather than the effect, which would make setup's connect step the
-    /// one page of setup far larger than the others.
-    pub copy_text: String,
+    /// Puts the folder's whole path on the pasteboard.
+    pub copy: Action,
+    /// Whether Copy path succeeded a moment ago: it draws a check in place of its copy glyph
+    /// and shows its tooltip, "Copied", without waiting for the pointer.
+    #[uniffi(default = false)]
+    #[serde(default)]
+    pub copied: bool,
 }
 
 /// "Your agent": the default target in words, what choosing it does, and the menu of the
@@ -2064,7 +2109,8 @@ pub struct MenuView {
     /// "Needs you · 2", while anything waits in the decision window.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub needs_you_label: Option<String>,
-    /// One row per page waiting, in the decision window's order.
+    /// One row per page waiting, in the decision window's order, a flow's offers past its first
+    /// three as one row.
     pub needs_you: Vec<WaitingPageView>,
     /// "Running", while a run is past its boundary.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2706,6 +2752,11 @@ pub struct ConnectionRowView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
     pub grants: Vec<GrantLineView>,
+    /// The switch an agent host's Connect or Install reads, inside its row while it isn't
+    /// connected.
+    #[uniffi(default = None)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_runs: Option<AgentRunsSwitchView>,
     /// A tool's Connect, Install, Try again or Reject request; none while its press is under way
     /// and on a connected row, which has Disconnect.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2745,9 +2796,15 @@ pub struct ResultWindowView {
     /// after 31s", or while it runs how long it has run so far: "9:00 · 1m 12s".
     pub line: Vec<StatusPart>,
     pub title: String,
-    /// The routine's summary, in the paper treatment.
+    /// The routine's summary, in the paper treatment; for a flow's run, the summary the engine
+    /// composed from its steps' reports.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary: Option<String>,
+    /// For a flow's run with a step that failed, below the summary: the first that failed and
+    /// why, in its child's words ("Step \u{201c}notify\u{201d} failed: \u{2026}").
+    #[uniffi(default = None)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed_step: Option<String>,
     /// What Overcoil saw and what the routine reports, when the report says something the run's
     /// state doesn't (`spec/design/core-screens.md`, run result).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2759,8 +2816,8 @@ pub struct ResultWindowView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checks_caption: Option<String>,
     pub checks: Vec<ResultCheckView>,
-    /// The output; none for a run that never started, which wrote nothing, and for a run under
-    /// way until it writes something.
+    /// The output; none for a run that never started, which wrote nothing, for a flow's run,
+    /// which runs no process of its own, and for a run under way until it writes something.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output: Option<ResultOutputView>,
     /// Why a run that never started didn't: the runtime's refusal, under the title where the
@@ -2777,7 +2834,12 @@ pub struct ResultWindowView {
     /// that version's page in Needs you.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review: Option<WindowButtonView>,
+    /// Copy details, its label "Copied" for a moment after the write succeeds.
     pub copy_details: WindowButtonView,
+    /// Whether Copy details says "Copied", which draws a check in place of its copy glyph.
+    #[uniffi(default = false)]
+    #[serde(default)]
+    pub copy_details_copied: bool,
     pub done: WindowButtonView,
     /// Stop, before Done, for a run under way that isn't stopping; none while its question
     /// asks, which then shows above the footer.
@@ -2856,7 +2918,12 @@ pub struct FixWithView {
     pub terminals: Vec<FixWithTargetView>,
     pub apps_label: String,
     pub apps: Vec<FixWithTargetView>,
+    /// "Copy fix prompt", or "Copied" for a moment after the write succeeds.
     pub copy_prompt: String,
+    /// Whether the row says "Copied", which draws a check in place of its copy glyph.
+    #[uniffi(default = false)]
+    #[serde(default)]
+    pub copy_prompt_copied: bool,
     pub copy_prompt_action: Action,
     pub ask_each_time_label: String,
     pub ask_each_time: bool,

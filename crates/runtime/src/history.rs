@@ -83,8 +83,17 @@ fn rejection_code(json: Option<&str>) -> String {
         .map_or_else(|| "unknown".to_owned(), |error| error.code)
 }
 
-/// A run's summary: its command, its state and, for a run that ended any way but `succeeded`,
-/// why. Runs of one command that ended the same way read the same. A process that exited as its
+/// Only a failed flow with a composed result establishes that a step stopped the flow
+/// (`spec/results/flows.md`). A run record alone cannot identify which step failed.
+fn failed_flow(name: &str, result_file: Option<&str>) -> String {
+    if result_file == Some("composed") {
+        format!("Run of {name} failed because a step failed.")
+    } else {
+        format!("Run of {name} failed.")
+    }
+}
+
+/// Runs of one command that ended the same way read the same. A process that exited as its
 /// file accepts "finished", never "succeeded": the task's outcome is the routine's to report.
 pub(crate) fn run_summary(row: &RunRow) -> String {
     let name = &row.name;
@@ -95,6 +104,7 @@ pub(crate) fn run_summary(row: &RunRow) -> String {
         "starting" => format!("Run of {name} is starting."),
         "running" => format!("Run of {name} is running."),
         "succeeded" => format!("Run of {name} finished."),
+        "failed" if row.flow => failed_flow(name, row.result_file.as_deref()),
         "failed" => match (&row.exit_code, &row.signal) {
             (Some(code), _) => format!("Run of {name} failed with exit code {code}."),
             (None, Some(signal)) => format!("Run of {name} failed on signal {signal}."),
@@ -516,4 +526,12 @@ async fn list(
         next.as_ref().map(place),
     );
     to_map(&page)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn failure_without_a_composed_result_does_not_blame_a_step_or_process() {
+        assert_eq!(super::failed_flow("build", None), "Run of build failed.");
+    }
 }

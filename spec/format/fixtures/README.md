@@ -4,7 +4,7 @@ Conformance cases for the command file format, versions 1 and 2. The manifests a
 
 ## Manifests
 
-**`valid.json`:** files with no errors. A test parses the input and expects no error. It compares the warnings, serializes the canonical form and compares it byte for byte with `canonical`, and compares the three hashes.
+**`valid.json`:** files with no errors. A test parses the input and expects no error. It compares the warnings and notes, serializes the canonical form and compares it byte for byte with `canonical`, and compares the three hashes.
 
 | Member | Expected |
 |---|---|
@@ -12,7 +12,7 @@ Conformance cases for the command file format, versions 1 and 2. The manifests a
 | `canonical` | The canonical form, as a JSON string holding its exact text |
 | `executable_digest` | The SHA-256 of `canonical`'s UTF-8 bytes |
 | `schema_digest` | The SHA-256 of the schema form drawn from `canonical` ([digests.md](../digests.md#parameter-schema-digest)) |
-| `diagnostics` | The file's warnings, in order |
+| `diagnostics` | The file's warnings and notes, in order |
 
 **`invalid.json`:** files with at least one error. `revision` is the input's full-file revision, and `diagnostics` lists every diagnostic in order, shaped by [diagnostic.schema.json](../diagnostic.schema.json) without `message`. A test compares them member by member.
 
@@ -30,6 +30,7 @@ Conformance cases for the command file format, versions 1 and 2. The manifests a
 - **`composition-2.json`:** flows checked against the commands they name ([composition.md](../composition.md)). A case has `files`, a list of inputs in place of `input`, every one a valid file: the first is the flow under check and the rest are the commands the catalogue holds, of either version. `diagnostics` lists every composition diagnostic of the first file, in order, with spans into it. A test runs the first six stages over every file, expects no error, and compares the composition diagnostics only.
 
 **`adoption.json`:** commands that wrap an existing script, each `input` creation content that adoption gives an `id`, and `inputs` the parameter values a run binds. A case with `command_line` calls the script where it stands: its `argv` block, bound with `inputs`, expands to exactly that command line. A case with `original` embeds that script: the Run block ends with it after its `#!` line, byte for byte, and run as a `bash` block runs, with no positional arguments and `inputs` only as `OC_` variables, it prints `stdout`, as the original does run with `arguments` after its path and `environment` set.
+
 
 ## Stored files
 

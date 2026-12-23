@@ -584,6 +584,15 @@
       "diagnostics": [
         {"code": "value_not_allowed", "severity": "error", "field": "/buttons", "span": {"start": 280, "end": 289}}
       ]
+    },
+    {
+      "name": "field-unknown-near-miss-of-a-version-2-member",
+      "covers": "field_unknown: a near miss of a member version 2 adds",
+      "input": {"base": "files/base-2.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\noutptus: {type: object}\n"}]},
+      "revision": "84d46c5e27a3793e1c0bbb93b756efdce272f0a8f8ef9001ddfe1f8535443c1f",
+      "diagnostics": [
+        {"code": "field_unknown", "severity": "error", "field": "/outptus", "span": {"start": 142, "end": 149}}
+      ]
     }
   ]
 }

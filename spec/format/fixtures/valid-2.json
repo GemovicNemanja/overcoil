@@ -129,6 +129,19 @@
       "executable_digest": "2d38b82a4ea4042397dadb16042347328081c1164fa87b7c535654c7dbca226a",
       "schema_digest": "2a960846f9d6371a19bdc3c512c0b306cccfff286de7faf851f353d1de02288e",
       "diagnostics": []
+    },
+    {
+      "name": "field-ignored-note-editor-properties-2",
+      "covers": "field_ignored: version 2 ignores the properties note editors write, and the digest is unchanged",
+      "input": {"base": "files/base-2.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\ncreated: 2026-12-17T10:00\nstatus: draft\n"}]},
+      "revision": "3ffb7b65ce87eee52122820429e6ffe7f3c5f317ab41a491ac3d09f1e4de4f4e",
+      "canonical": "{\"canonicalization\":2,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"effects\":\"local\",\"env\":{},\"exclusive\":[],\"format\":2,\"id\":\"9b5c4a6e-1f7d-4c3e-a0a1-5d6e7f809102\",\"lifetime\":\"run\",\"max_parallel\":null,\"outputs\":{\"properties\":{\"word\":{\"maxLength\":64,\"type\":\"string\"}},\"required\":[\"word\"],\"type\":\"object\"},\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"ready\":null,\"ready_timeout_seconds\":null,\"risk\":\"low\",\"run\":{\"runner\":\"bash\",\"source\":\"set -euo pipefail\\njq -n --arg w \\\"$OC_WORD\\\" '{overcoil_result: 3, status: \\\"complete\\\", outputs: {word: $w}}' > \\\"$OC_RESULT\\\"\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "9af4767d0d07b8a58b2b1a0688d2f042ef093ac50326a71884bdbc7b29d76679",
+      "schema_digest": "2a960846f9d6371a19bdc3c512c0b306cccfff286de7faf851f353d1de02288e",
+      "diagnostics": [
+        {"code": "field_ignored", "severity": "note", "field": "/created", "span": {"start": 142, "end": 149}},
+        {"code": "field_ignored", "severity": "note", "field": "/status", "span": {"start": 168, "end": 174}}
+      ]
     }
   ]
 }

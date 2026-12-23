@@ -17,6 +17,7 @@ use overcoil_store::policy::{UnattendedReasonKind, UnattendedVerdict};
 use overcoil_store::profiles::ProfileRow;
 
 use crate::composite::facts::World;
+use crate::unapproved::WithoutApproval;
 
 /// A flow's effective risk and unattended verdict now, with its call steps and services in
 /// written order, each with its `person`.
@@ -77,13 +78,15 @@ pub fn forecasts(
 /// The flow `flow` judged against `records` over one catalogue snapshot: its effective risk and
 /// its verdict with the step grants and pins of its current admission, each grant against its
 /// child's policy in force and each pin as it holds now, as an unattended run's boundary computes
-/// them. A flow with no approval has no grant, and nothing it pins yet, so each step that runs
+/// them. A flow that runs without approval is judged by each step's child instead. Any other flow
+/// with no approval has no grant, and nothing it pins yet, so each step that runs
 /// without a person is blocked by its grant alone.
 pub(crate) fn of(
     catalogue: &Catalogue,
     records: &[ChainRecord],
     profiles: &[ProfileRow],
     key: &[u8],
+    without_approval: Option<WithoutApproval<'_>>,
     flow: &overcoil_format::v2::Command,
 ) -> Unattended {
     let composition = Composition::from_catalogue(catalogue);
@@ -93,6 +96,7 @@ pub(crate) fn of(
         records,
         profiles,
         key,
+        without_approval,
     };
     judged(&world, flow)
 }
@@ -101,7 +105,17 @@ pub(crate) fn of(
 pub(crate) fn judged(world: &World<'_>, flow: &overcoil_format::v2::Command) -> Unattended {
     let facts = world.flow_facts(flow);
     let children = world.children_facts(&facts, 1);
+    let entry = crate::flows::flow_entry(world.catalogue, &facts.command_id);
+    let admitted =
+        entry.is_some_and(|entry| world.flow_admits(flow, entry, &children, &[]).is_ok());
+    let without_approval = !admitted
+        && world.without_approval.as_ref().is_some_and(|facts| {
+            entry.is_some_and(|entry| {
+                crate::unapproved::runs_without_approval(entry, &world.chain(), facts)
+            })
+        });
     let (effective_risk, verdict) = match world.chain().admission(&facts.command_id) {
+        _ if without_approval => world.verdict_without_approval(&facts, &children),
         Some(admission) => world.verdict_now(&facts, &children, &admission.payload),
         None => world.verdict(&facts, &children, &[], |_| true),
     };

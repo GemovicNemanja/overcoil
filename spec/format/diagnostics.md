@@ -2,7 +2,7 @@
 
 A diagnostic has the shape in [diagnostic.schema.json](diagnostic.schema.json), and a diagnostic about a version 2 file the shape in [diagnostic-2.schema.json](diagnostic-2.schema.json), which adds version 2's codes. This document states what the schemas can't: spans, validation stages, how schema failures map to codes, order and messages. Each code's meaning is stated beside its rule in [parsing.md](parsing.md), [parameters.md](parameters.md), [runners.md](runners.md), [value-schemas.md](value-schemas.md), [flows.md](flows.md) and [composition.md](composition.md).
 
-Codes are part of the format. Renaming or removing one, or changing what it covers, is an incompatible change ([spec/README.md](../README.md#versioning)). An error makes the file invalid, so it can't be approved or run; a warning never does.
+Codes are part of the format. Renaming or removing one, or changing what it covers, is an incompatible change ([spec/README.md](../README.md#versioning)). An error makes the file invalid, so it can't be approved or run; a warning never does; and a note, such as `field_ignored` for a [property the format doesn't define](parsing.md#properties-the-format-doesnt-define), neither does nor asks for any change.
 
 ## Spans
 
@@ -22,7 +22,7 @@ Codes are part of the format. Renaming or removing one, or changing what it cove
 | 3. Structure | [Frontmatter delimiters](parsing.md#file-structure) | Stop |
 | 4. Version | [Version detection](parsing.md#version-detection) | Stop |
 | 5. YAML | [The YAML subset](parsing.md#yaml-subset), over the frontmatter text | Stop, reporting the first problem in document order |
-| 6. Document | The frontmatter schema, [parameter rules](parameters.md), [the Markdown body and Run section](parsing.md#markdown-body), the Run block; in a version 2 file also [runners and lifetimes](runners.md), [value schemas](value-schemas.md) and a [flow block](parsing.md#flow-blocks) with [its rules](flows.md) | Report every problem |
+| 6. Document | [Properties the format doesn't define](parsing.md#properties-the-format-doesnt-define) and near misses, the frontmatter schema, [parameter rules](parameters.md), [the Markdown body and Run section](parsing.md#markdown-body), the Run block; in a version 2 file also [runners and lifetimes](runners.md), [value schemas](value-schemas.md) and a [flow block](parsing.md#flow-blocks) with [its rules](flows.md) | Report every problem |
 | 7. Composition | Version 2 flows with no error from the stages before: [composition](composition.md), against the commands the catalogue holds | Report every problem |
 
 Stages 1 to 6 read the file alone, so they decide whether it is valid, and only they decide. Stage 7 reads other files too: its errors block a flow without making its file invalid ([composition.md](composition.md)). A reader without the catalogue, such as an offline check of one file, stops after stage 6.
@@ -43,6 +43,7 @@ Stage 6 avoids cascades:
 - **Flow names.** For [references](flows.md#references), a step, service, item or lease is declared when its name is a string, whatever else is wrong with it or its name, so one bad step doesn't make every reference to it unknown. When a `steps` or `services` list fails `type`, `minItems` or `maxItems`, or a `leases` mapping fails `type`, `minProperties` or `maxProperties`, the names it holds are unknown, so no reference rule of the block is checked.
 - **Flow order.** When a step's `needs` fails `type` or `maxItems`, holds an item that isn't a string, or names something that isn't a step written earlier in its list, what the step follows is unknown. Then no `from` or `step` reference is reported as `flow_reference_unordered` in that step, in a step that follows it directly or through other steps, or, when it is a scope, in its services and inner steps.
 - **Unknown members.** A member is unknown only when no subschema that applies to its mapping declares it. A declared member whose value fails is reported for that failure alone, never also as unknown, and a member reported as unknown takes part in no other rule.
+- **Top-level members.** At the frontmatter's top level only a [near miss](parsing.md#near-misses) is unknown, and no required member is reported missing beside one, since the near miss is where the fix is. A property the format ignores takes part in no rule, hides no missing member and is noted alone. Inside a member's value, a mapping with an unknown member doesn't also report a missing one.
 - **Composition.** A step whose child is unresolved, of the wrong kind, part of a cycle or too deep gets no further composition check ([composition.md](composition.md)).
 
 ## Schema failures
@@ -52,7 +53,7 @@ After the YAML subset resolves the frontmatter, it's validated against [frontmat
 | Keyword | Code | Notes |
 |---|---|---|
 | `required` | `field_missing` | `field` names the missing member |
-| `additionalProperties`, `unevaluatedProperties` | `field_unknown` | Spans the unknown member's key |
+| `additionalProperties`, `unevaluatedProperties` | `field_unknown` | Spans the unknown member's key. At the frontmatter's top level, a near miss alone: every other member no version defines is set aside before the schema applies ([parsing.md](parsing.md#properties-the-format-doesnt-define)) |
 | `type` | `field_type` | `field` is `""` when the whole frontmatter isn't a mapping |
 | `minimum`, `maximum` | `value_range` | |
 | `minLength`, `maxLength` | `value_length` | |
@@ -76,7 +77,7 @@ Diagnostics are reported sorted by `span.start`, then `span.end`, then `code` co
 ## Messages
 
 - Say what's wrong and how to fix it, with the actual value or length and the bound.
-- Suggest the likely fix where the format knows one: the closest member name, `metadata` for custom properties, or quotes for an ambiguous scalar.
+- Suggest the likely fix where the format knows one: the member a near miss stands for, the closest member name inside a value, or quotes for an ambiguous scalar.
 - Never quote an `env` literal or a parameter default, because either can hold a credential. The span locates them.
 - Never describe a file as safe, correct or verified. A file with no errors is valid, nothing more.
 - Set an apostrophe as the typographic `’` (U+2019), as the runtime's messages do ([errors.md](../protocol/errors.md#rejections-messages-and-secrets)), so the review never shows the two side by side.

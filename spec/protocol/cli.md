@@ -120,6 +120,8 @@ A command's inputs come from `--param <name>=<value>`, repeatable and split at t
 
 ## No prompts
 
+[Command eligibility](operations.md#approval-and-provenance) is visible in command reads and previews. The CLI can save an ordinary schedule or button edit. It never asks for approval of an independently eligible change, issues trust, accepts reviewer answers or retries a request held for `script_review`. Show the runtime’s reason. Keep the existing denial exit.
+
 - **The CLI never prompts**, in any mode, and reads stdin only when an option or argument names `-`.
 - **Decisions happen in the app.** A run that needs confirmation returns state `awaiting_confirmation` with exit 7, and a human decision gets `approval_channel_required`. `--open` asks the app to show the pending confirmation (`ARCHITECTURE.md` §9.2, §9.4).
 - **Missing inputs** return `missing_input`.

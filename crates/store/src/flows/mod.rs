@@ -376,7 +376,10 @@ pub struct OfferRow {
     pub instance: Instance,
     pub reason: OfferReason,
     pub command_id: String,
-    pub generation: u64,
+    /// The generation the flow pinned; none for an offer of a flow without approval, which pins
+    /// none and rests on the revision its boundary captured of the child
+    /// (`spec/policy/flows.md`, a flow without approval).
+    pub generation: Option<u64>,
     /// The bound inputs, each sensitive one as a commitment.
     pub inputs_json: String,
     pub dedupe_key: Option<String>,
@@ -842,7 +845,10 @@ pub(crate) fn attempt_in_flight(
 }
 
 pub(crate) const OFFER_COLUMNS: &str = "o.offer_id, o.flow_run_id, o.step, o.items_json, \
-     s.reason, o.command_id, o.generation, o.inputs_json, o.dedupe_key, o.state, o.made_at, \
+     s.reason, o.command_id, \
+     CASE WHEN EXISTS (SELECT 1 FROM dispatch_records d WHERE d.run_id = o.flow_run_id \
+       AND json_extract(d.invocation_json, '$.generation') IS NULL) \
+     THEN NULL ELSE o.generation END, o.inputs_json, o.dedupe_key, o.state, o.made_at, \
      o.expires_boot, o.expires_continuous_ms, o.expires_at, o.closed_at, o.taken_run_id";
 
 /// The offers table joined to the instance that records each offer's reason.
@@ -866,7 +872,10 @@ pub(crate) fn read_offer(row: &rusqlite::Row<'_>) -> rusqlite::Result<OfferRow> 
             reason.as_deref().unwrap_or_default(),
         ))?,
         command_id: row.get(5)?,
-        generation: convert(natural(row.get(6)?, "generation"))?,
+        generation: row
+            .get::<_, Option<i64>>(6)?
+            .map(|generation| convert(natural(generation, "generation")))
+            .transpose()?,
         inputs_json: row.get(7)?,
         dedupe_key: row.get(8)?,
         state: convert(known(OfferState::ALL, OfferState::as_str, &state))?,

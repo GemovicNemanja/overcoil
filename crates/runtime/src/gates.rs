@@ -61,8 +61,9 @@ use overcoil_store::chain::{ChainRecord, Integrity, Lockdown};
 use overcoil_store::flows::StoppedBy;
 use overcoil_store::invocation::MixedScope;
 use overcoil_store::invocation::{
-    Basis, BoundInputs, BoundValue, Commitment, ConfirmationState, EnvEntry, EnvSource,
-    INVOCATION_CANONICALIZATION_VERSION, PreparedCommand, PreparedInvocation, Scope,
+    Basis, BoundInputs, BoundValue, Commitment, ConfirmationState, Eligibility, EligibilityBasis,
+    EnvEntry, EnvSource, INVOCATION_CANONICALIZATION_VERSION, PreparedCommand, PreparedInvocation,
+    Responsibility, Scope,
 };
 use overcoil_store::policy::{
     Admission, Policy, ProfileUse, RootRegistration, RunPolicyRecord, StepGrant, Target,
@@ -77,6 +78,7 @@ use crate::error;
 use crate::profiles;
 use crate::session::APP_PRINCIPAL_ID;
 use crate::spans;
+use crate::unapproved::Program;
 use overcoil_catalogue::Entry;
 
 /// The gate registry, read for the names and order a forecast reports and for the gate a refusal
@@ -86,15 +88,15 @@ const GATES_JSON: &str = include_str!("../../../spec/policy/gates.json");
 /// The run-policy registry, read for the strictness order.
 const POLICIES_JSON: &str = include_str!("../../../spec/policy/policies.json");
 
-/// The global limits of `ARCHITECTURE.md` §5.6: the running cap while the person has set none, and the
+/// The global limits of `ARCHITECTURE.md` §5.6 while the person has set none: the running cap and the
 /// queue's bound.
 pub const RUNNING_LIMIT: u64 = overcoil_protocol::ops::RUNNING_LIMIT_DEFAULT;
 pub const QUEUE_LIMIT: u64 = 64;
 
 /// The global limits on runs (`ARCHITECTURE.md` section 5.6): how many run at once and how many wait.
 /// The runtime takes [`Limits::default`], [`RUNNING_LIMIT`] and [`QUEUE_LIMIT`]; a test may
-/// choose others for a world it builds. `running` is the cap a runtime starts with while its
-/// store holds none the person set.
+/// choose others for a world it builds. Each is the limit in force while the settings file gives
+/// none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
     pub running: u64,
@@ -110,21 +112,21 @@ impl Default for Limits {
     }
 }
 
-/// The limits a serving runtime holds: the queue's bound, fixed for the runtime's life, and the
-/// running cap, which the person sets in the settings file (`spec/storage/settings-file.md`).
-/// The dispatch boundary reads the cap with the store held, and a changed file sets it with the
-/// store held, so no dispatch decides between the two.
+/// The limits a serving runtime holds, the running cap and the queue's bound, which the person
+/// sets in the settings file (`spec/storage/settings-file.md`). The dispatch boundary reads the
+/// cap and an admission the bound with the store held, and a changed file sets both with the
+/// store held, so neither decides between two reads of the file.
 #[derive(Debug)]
 pub struct HeldLimits {
     running: AtomicU64,
-    pub queued: u64,
+    queued: AtomicU64,
 }
 
 impl HeldLimits {
     pub fn new(limits: Limits) -> Self {
         Self {
             running: AtomicU64::new(limits.running),
-            queued: limits.queued,
+            queued: AtomicU64::new(limits.queued),
         }
     }
 
@@ -133,9 +135,15 @@ impl HeldLimits {
         self.running.load(Ordering::SeqCst)
     }
 
-    /// Holds the cap the settings file now gives.
-    pub fn set_running(&self, running: u64) {
-        self.running.store(running, Ordering::SeqCst);
+    /// How many runs may wait in the queue now.
+    pub fn queued(&self) -> u64 {
+        self.queued.load(Ordering::SeqCst)
+    }
+
+    /// Holds the limits the settings file now gives.
+    pub fn set(&self, limits: Limits) {
+        self.running.store(limits.running, Ordering::SeqCst);
+        self.queued.store(limits.queued, Ordering::SeqCst);
     }
 }
 
@@ -147,6 +155,8 @@ pub struct Facts<'a> {
     pub records: &'a [ChainRecord],
     /// What verifying the chain observed when `records` were read.
     pub integrity: Integrity,
+    /// The principal that requested the run, or for a flow's step the one that requested the
+    /// flow, whose stricter settings reach every step; empty for a schedule's.
     pub principal_id: &'a str,
     /// The schedule that requested the run, whose enablement the caller gate reads instead of a
     /// principal's enrollment; none for a run a principal requested.
@@ -165,8 +175,13 @@ pub struct Facts<'a> {
     pub captured_digest: Option<&'a str>,
     /// What the Full Disk Access check made for this evaluation found.
     pub full_disk_access: FullDiskAccess,
-    /// How many runs may wait, which the queue check compares the others waiting with.
+    /// How many runs may wait, which a request's queue check ([`at_request`]) compares the others
+    /// waiting with.
     pub queue_limit: u64,
+    /// What a run waiting for its boundary was requested on, which its dispatch never switches;
+    /// none where the evaluation decides it: a request, a preview, a step's own boundary, whose
+    /// flow captured its child, and a schedule's run, which only an approval lets run.
+    pub basis: Option<EligibilityBasis>,
     /// Whether the run is a case run of a proposal verification the person requested in the
     /// app, which the admission gate judges under the proposal basis instead of an admission
     /// (`spec/policy/decisions.md`, `decision.verify_proposal`). Only that decision's runs set it.
@@ -181,8 +196,7 @@ pub struct Facts<'a> {
     pub run_dir: Option<&'a Path>,
     /// What a run without approval reads, where this evaluation may admit one
     /// (`spec/policy/approval.md`, commands that need no approval). None admits none: a runtime
-    /// that can't start a run disclaimed, and every evaluation that isn't of a run a principal
-    /// requested.
+    /// that can't start a run disclaimed.
     pub unapproved: Option<crate::unapproved::Unapproved<'a>>,
 }
 
@@ -193,7 +207,8 @@ pub struct StepFacts<'a> {
     /// its file holds now.
     pub source: &'a [u8],
     /// What the flow's approval holds for the step; none for a step of a flow that runs without
-    /// approval, whose step run is a run without approval of its child
+    /// approval, which is decided for its child alone: a run without approval when the child
+    /// qualifies, and otherwise a run under the child's own approval
     /// (`spec/policy/flows.md`, a flow without approval).
     pub pin: Option<StepPin<'a>>,
     /// What stopped the flow, when something did: the flow-run caller gate holds only while
@@ -250,9 +265,13 @@ pub struct Prepared {
     pub volume: Option<(Volume, NamedBy)>,
     /// What a version 2 work command adds, for a run of one; none for a version 1 command.
     pub version_2: Option<Version2>,
-    /// A run without approval, which rests on no admission and is started with its
-    /// responsibility disclaimed (`spec/policy/approval.md`, commands that need no approval).
+    /// A run without approval, which rests on no admission (`spec/policy/approval.md`, commands
+    /// that need no approval).
     pub without_approval: bool,
+    /// How the run's process starts (`spec/policy/eligibility.md`, what a run without approval
+    /// gets): under Overcoil's responsibility for every run but one without approval whose file
+    /// fixes nothing that calls for it.
+    pub responsibility: Responsibility,
 }
 
 impl Prepared {
@@ -288,6 +307,8 @@ pub struct Definition {
     pub command: Command,
     pub params: Vec<Parameter>,
     pub full_file_revision: String,
+    /// The revision of the file without its signature lines, which the eligibility evidence binds.
+    pub content_revision: String,
     pub executable_digest: String,
     pub schema_digest: String,
     pub version_2: Option<Version2>,
@@ -490,6 +511,7 @@ fn version_1_definition(
         command,
         params,
         full_file_revision,
+        content_revision: overcoil_format::content_revision(bytes),
         executable_digest,
         schema_digest,
         version_2: None,
@@ -577,6 +599,7 @@ pub(crate) fn definition_of(
         params: view.frontmatter.params.clone().unwrap_or_default(),
         command: view,
         full_file_revision: overcoil_format::full_file_revision(bytes),
+        content_revision: overcoil_format::content_revision(bytes),
         executable_digest,
         schema_digest: document.schema_digest(),
         version_2: Some(Version2 {
@@ -706,12 +729,12 @@ fn named_by(by: &NamedBy) -> (&'static str, Option<String>) {
     }
 }
 
-/// The admission gate's refusal of a run without approval whose invocation names a protected
-/// location (`spec/policy/approval.md`, what the file fixes): when the command's file fixes a
-/// protected location or Overcoil's bundle into its runs (`fixed`), so the person is offered its
-/// approval, `refusal`, the reason its admission state gives; otherwise `not_approved` with the
-/// reason `protected_location`, since nothing offers an approval for a file that needs none. Both
-/// name the location and what names it.
+/// The admission gate's refusal of a run without approval for a protected location its invocation
+/// names (`spec/policy/approval.md`, what the file fixes): where its command's file fixes the
+/// location (`fixed`) and a setting in force asks for approval of that, `refusal`, the reason its
+/// admission state gives, so the person is offered its approval; for a location the file doesn't
+/// fix, `not_approved` with the reason `protected_location`, since nothing offers an approval for
+/// a file that needs none. Both name the location and what names it.
 fn protected_refusal(
     refusal: &ProtocolError,
     name: &str,
@@ -725,7 +748,7 @@ fn protected_refusal(
         error::error(
             "not_approved",
             format!(
-                "{name} needs no approval as written, but this run names a path in the protected location {}, which a run without approval never reaches. Use a path outside it, or write the folder into the command\u{2019}s file, as its cwd or a path parameter\u{2019}s default, so the person can approve it.",
+                "{name} needs no approval as written, but this run names a path in the protected location {}, which its file doesn\u{2019}t name. Use a path outside it, or write the folder into the command\u{2019}s file, as its cwd or a path parameter\u{2019}s default.",
                 location.location
             ),
             None,
@@ -1015,51 +1038,71 @@ fn proposal(
             json!({"reason": "secret_not_granted"}),
         ));
     }
+    Ok(Admitted {
+        root,
+        admission: None,
+        profiles: current_profiles(chain, definition, rows, false)?,
+    })
+}
+
+/// Each profile a command lists, in the file's order, at the revision the chain holds now, for a
+/// run that rests on no admission. A name the store doesn't hold is refused, except that a
+/// `forecast` reads a shipped preset as the run's request will store it, under the sequence
+/// number 0, which no record has.
+fn current_profiles(
+    chain: &ChainView<'_>,
+    definition: &Definition,
+    rows: &[ProfileRow],
+    forecast: bool,
+) -> Result<Vec<(ProfileUse, u64, Profile)>, Box<ProtocolError>> {
+    let name = &definition.command.frontmatter.name;
+    let unreadable = |detail: String| {
+        error::error(
+            "internal_error",
+            "A stored profile no longer passes the contract.",
+            None,
+            json!({"incident": detail}),
+        )
+    };
     let mut profiles = Vec::new();
     for listed in definition.command.frontmatter.profiles.iter().flatten() {
-        let needs_acknowledgment = || {
+        let missing = || {
             error::error(
                 "not_approved",
-                format!("The profile {listed} is granted only by an approval of {name}."),
+                format!("{name} names the profile {listed}, which isn\u{2019}t saved."),
                 None,
                 json!({"reason": "needs_acknowledgment", "profile": listed}),
             )
         };
-        let current = chain.profile(listed).ok_or_else(needs_acknowledgment)?;
-        let row = rows
-            .iter()
-            .find(|row| row.name == *listed && row.revision == current.payload.revision)
-            .ok_or_else(needs_acknowledgment)?;
-        let content = profiles::stored_profile(row).map_err(|detail| {
-            error::error(
-                "internal_error",
-                "A stored profile no longer passes the contract.",
-                None,
-                json!({"incident": detail}),
-            )
-        })?;
-        if profiles::definition_digest(&content) != current.payload.definition_digest {
-            return Err(error::error(
-                "internal_error",
-                "A stored profile differs from the definition its record names.",
-                None,
-                json!({"incident": format!("profile {listed} revision {}", current.payload.revision)}),
-            ));
-        }
+        let resolved = profiles::resolve(listed, rows, chain)
+            .map_err(unreadable)?
+            .ok_or_else(missing)?;
+        let seq = match chain.profile(listed) {
+            Some(current) if resolved.stored => {
+                if resolved.revision != current.payload.revision
+                    || profiles::definition_digest(&resolved.profile)
+                        != current.payload.definition_digest
+                {
+                    return Err(unreadable(format!(
+                        "profile {listed} revision {} differs from its record",
+                        resolved.revision
+                    )));
+                }
+                current.seq
+            }
+            _ if forecast && !resolved.stored => 0,
+            _ => return Err(missing()),
+        };
         profiles.push((
             ProfileUse {
                 name: listed.clone(),
-                revision: current.payload.revision,
+                revision: resolved.revision,
             },
-            current.seq,
-            content,
+            seq,
+            resolved.profile,
         ));
     }
-    Ok(Admitted {
-        root,
-        admission: None,
-        profiles,
-    })
+    Ok(profiles)
 }
 
 /// The policy and target of the proposal basis: the registry's `proposed` policy for the
@@ -1135,9 +1178,9 @@ pub(crate) fn enabled(
     Ok(())
 }
 
-/// The caller gate for a scheduled run: the approval in force is the schedule's enablement, so
-/// the gate holds unless the schedule's latest enablement record pauses it or names another
-/// command (`spec/policy/gates.md`). Whether that approval admits the file is the admission
+/// The caller gate for a scheduled run: the approval in force, or the version's running without
+/// one, is the schedule's enablement, so the gate holds unless the schedule's latest enablement
+/// record pauses it or names another command (`spec/policy/gates.md`). Whether that approval admits the file is the admission
 /// gate's, and a schedule enabled apart from its file whose enablement names a superseded
 /// generation is blocked before every gate. A refusal cancels the run before dispatch.
 pub(crate) fn schedule_caller(
@@ -1634,10 +1677,12 @@ pub fn confirmation(
     Ok(row.confirmation_id.clone())
 }
 
-/// The boundary checks the registry marks `in_transaction` that follow the gates: the command
-/// has no other active run unless its current `command_settings` record allows parallel runs,
-/// and the queue has room. The executable check is part of preparation, because the fingerprint
-/// the invocation gate compares names the resolved executable.
+/// The conflict check the registry marks `in_transaction`, which follows the gates: the command
+/// has no other active run unless its current `command_settings` record allows parallel runs. The
+/// queue's bound is not read here: it was checked when the run was admitted ([`at_request`]), and
+/// a lower one never evicts what was accepted (`spec/policy/decisions.md`, the running cap). The
+/// executable check is part of preparation, because the fingerprint the invocation gate compares
+/// names the resolved executable.
 pub fn boundary(facts: &Facts<'_>, name: &str) -> Result<(), Box<ProtocolError>> {
     let parallel = facts
         .entry
@@ -1652,15 +1697,27 @@ pub fn boundary(facts: &Facts<'_>, name: &str) -> Result<(), Box<ProtocolError>>
             json!({"active_run_id": active}),
         ));
     }
-    if facts.queued >= facts.queue_limit {
-        return Err(error::error(
-            "queue_full",
-            "The run queue is full.",
-            None,
-            json!({"limit": facts.queue_limit}),
-        ));
-    }
     Ok(())
+}
+
+/// The checks a new run's request passes after its gates: the conflict check its boundary makes
+/// again ([`boundary`]), then room in the queue, which only the request checks.
+pub fn at_request(facts: &Facts<'_>, name: &str) -> Result<(), Box<ProtocolError>> {
+    boundary(facts, name)?;
+    queue_room(facts.queued, facts.queue_limit)
+}
+
+/// Whether the queue, holding `queued` other runs, has room for a new one under `limit`.
+pub fn queue_room(queued: u64, limit: u64) -> Result<(), Box<ProtocolError>> {
+    if queued < limit {
+        return Ok(());
+    }
+    Err(error::error(
+        "queue_full",
+        "The run queue is full.",
+        None,
+        json!({"limit": limit}),
+    ))
 }
 
 /// A binding failure as the `protocol` area's error: `missing_input`, `unknown_input` or
@@ -1798,16 +1855,22 @@ pub fn forecast(facts: &Facts<'_>) -> Result<Forecast, Box<ProtocolError>> {
                 invocation = Some(prepared.covered);
                 Ok(())
             }
-            // A refusal for a protected location names it, and one for the requester says so,
-            // as the run's would.
-            Err(error)
-                if error.code == "not_approved"
-                    && (error.details.get("location").is_some()
-                        || error.details.get("reason") == Some(&json!("client_not_allowed"))) =>
-            {
-                Err(error)
+            // The run's own refusal says which condition stops it, or what it waits for.
+            Err(error) if error.code == "not_approved" => Err(error),
+            Ok(_) => Err(refusal),
+            // Another gate stops the run, which says nothing about whether the version needs
+            // approval: the conditions its file and the records settle do.
+            Err(_) => {
+                unapproved_admission(facts, &chain, entry, &definition, refusal).and_then(|_| {
+                    if crate::unapproved::requester_allowed(&chain, facts.principal_id) {
+                        Ok(())
+                    } else {
+                        Err(crate::unapproved::client_not_allowed(
+                            &definition.command.frontmatter.name,
+                        ))
+                    }
+                })
             }
-            _ => Err(refusal),
         },
         admitted => admitted.map(|_| ()),
     };
@@ -1868,7 +1931,48 @@ pub fn admits(facts: &Facts<'_>) -> Result<Definition, Box<ProtocolError>> {
 /// executable, the working directory and the path inputs, and measuring the known size), and
 /// reports whether a scope covers it. The caller finishes the invocation gate, a covering scope
 /// or [`confirmation`], and then runs [`boundary`].
+///
+/// A step of a flow that runs without approval is decided for its child
+/// (`spec/policy/flows.md`, a flow without approval): without approval when the child qualifies,
+/// its prepared invocation included, whatever approval it also has, and otherwise under the
+/// child's own approval, as an ordinary request for it would be. With neither, the refusal is the
+/// one its run without approval gave, which carries the child's admission state.
 pub fn evaluate(facts: &Facts<'_>) -> Result<Prepared, Box<ProtocolError>> {
+    let step_without_pin = facts.step.as_ref().is_some_and(|step| step.pin.is_none());
+    if !step_without_pin {
+        return evaluate_as(
+            facts,
+            match facts.basis {
+                None => Resting::ApprovalFirst,
+                Some(EligibilityBasis::Ordinary) => Resting::NoApproval,
+                Some(EligibilityBasis::Admitted) => Resting::ApprovalAlone,
+            },
+        );
+    }
+    match evaluate_as(facts, Resting::NoApproval) {
+        Err(refusal) if refusal.code == "not_approved" => {
+            evaluate_as(facts, Resting::ApprovalAlone).map_err(|approved| {
+                if approved.code == "not_approved" {
+                    refusal
+                } else {
+                    approved
+                }
+            })
+        }
+        decided => decided,
+    }
+}
+
+/// What one evaluation may rest a run on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Resting {
+    /// The approval in force, and a run without approval only where that refuses.
+    ApprovalFirst,
+    NoApproval,
+    ApprovalAlone,
+}
+
+fn evaluate_as(facts: &Facts<'_>, resting: Resting) -> Result<Prepared, Box<ProtocolError>> {
     let entry = facts.entry;
     let chain = ChainView::new(facts.records);
     let command_id = entry.id.clone().unwrap_or_default();
@@ -1881,28 +1985,29 @@ pub fn evaluate(facts: &Facts<'_>) -> Result<Prepared, Box<ProtocolError>> {
     }
     // A command no admission covers may still run without approval; the admission gate's refusal
     // stands whenever a condition doesn't hold, the run's prepared invocation's included.
-    let mut without_approval: Option<(Box<ProtocolError>, crate::unapproved::Unapproved<'_>)> =
-        None;
+    let mut without_approval: Option<Ordinary<'_>> = None;
     let Admitted {
         root,
         admission,
         profiles: granted_profiles,
     } = if facts.proposal {
         proposal(&chain, entry, &definition, facts.profiles)?
-    } else if facts.step.is_some() && pin.is_none() {
-        // A step of a flow that runs without approval reads no admission of its child at all.
-        let refusal = step_needs_approval(&definition.command.frontmatter.name);
-        let (admitted, unapproved) =
-            unapproved_admission(facts, &chain, entry, &definition, refusal.clone())?;
-        without_approval = Some((refusal, unapproved));
-        admitted
     } else {
-        match admission(&chain, entry, &definition, facts.profiles) {
-            Ok(admitted) => admitted,
-            Err(refusal) => {
-                let (admitted, unapproved) =
-                    unapproved_admission(facts, &chain, entry, &definition, refusal.clone())?;
-                without_approval = Some((refusal, unapproved));
+        let approved = admission(&chain, entry, &definition, facts.profiles);
+        match (resting, approved) {
+            (Resting::ApprovalFirst | Resting::ApprovalAlone, Ok(admitted)) => admitted,
+            (Resting::ApprovalAlone, Err(refusal)) => return Err(refusal),
+            (_, approved) => {
+                let refusal = match approved {
+                    Ok(_) if facts.step.is_some() => {
+                        step_needs_approval(&definition.command.frontmatter.name)
+                    }
+                    Ok(_) => request_again(&definition.command.frontmatter.name),
+                    Err(refusal) => refusal,
+                };
+                let (admitted, ordinary) =
+                    unapproved_admission(facts, &chain, entry, &definition, refusal)?;
+                without_approval = Some(ordinary);
                 admitted
             }
         }
@@ -1910,7 +2015,7 @@ pub fn evaluate(facts: &Facts<'_>) -> Result<Prepared, Box<ProtocolError>> {
     let refused = || {
         without_approval
             .as_ref()
-            .map(|(refusal, _)| refusal.clone())
+            .map(|ordinary| ordinary.refusal.clone())
     };
     enabled(&chain, entry, &definition)?;
     // The caller's own enrollment record stays out of the basis, so the fingerprint is the same
@@ -1929,6 +2034,7 @@ pub fn evaluate(facts: &Facts<'_>) -> Result<Prepared, Box<ProtocolError>> {
         command,
         params,
         full_file_revision,
+        content_revision,
         executable_digest,
         schema_digest,
         version_2,
@@ -1959,33 +2065,56 @@ pub fn evaluate(facts: &Facts<'_>) -> Result<Prepared, Box<ProtocolError>> {
     // The protected locations in force for this evaluation: the registry's and the folders the
     // chain's value of `protected_locations.extra` adds, placed alike by every check below.
     let protection = crate::access::protection(facts.records, facts.integrity, &facts.user.home);
-    // A run without approval refused for a protected location its invocation names says which,
-    // and whether its file fixes it, which decides the reason (`spec/policy/approval.md`, what
-    // the file fixes).
+    // What a run without approval gets is its file's to say (`spec/policy/eligibility.md`, what a
+    // run without approval gets): a protected location the file fixes starts the run under
+    // Overcoil's responsibility, unless the settings in force ask for approval of that.
+    let fixes = without_approval.as_ref().map(|ordinary| {
+        crate::unapproved::fixed_by_file(
+            &command,
+            version_2
+                .as_ref()
+                .map(|version_2| version_2.params.as_slice()),
+            &protection,
+            ordinary.unapproved.starter,
+        )
+    });
+    // A location the invocation names that the file doesn't fix is refused, naming it.
     let refuse_at = |refusal: &ProtocolError, location: &Location, by: NamedBy| {
-        let fixed = without_approval.as_ref().and_then(|(_, unapproved)| {
-            crate::unapproved::fixed_by_file(
-                &command,
-                version_2
-                    .as_ref()
-                    .map(|version_2| version_2.params.as_slice()),
-                &protection,
-                unapproved.starter,
-            )
-        });
         protected_refusal(
             refusal,
             &command.frontmatter.name,
             location,
             &by,
-            fixed.is_some(),
+            fixes.as_ref().is_some_and(|fixes| fixes.holds(location)),
         )
     };
-    // A run without approval never reads inside a protected location, whatever the grant: one
-    // its invocation names makes it need approval instead.
-    let reach = match &without_approval {
-        Some(_) => Reach::Unprotected(protection.clone()),
-        None => crate::access::reach(facts.full_disk_access, protection.clone()),
+    if let (Some(ordinary), Some(fixes)) = (&without_approval, &fixes) {
+        if fixes.unplaced {
+            return Err(ordinary.refusal.clone());
+        }
+        if ordinary.needs.access
+            && let Some(first) = fixes.overcoil.first()
+        {
+            return Err(match first {
+                crate::unapproved::Fixed::Location { location, by } => {
+                    refuse_at(&ordinary.refusal, location, by.clone())
+                }
+                crate::unapproved::Fixed::OtherCommand(program) => {
+                    other_commands_bundle(&ordinary.refusal, &command.frontmatter.name, program)
+                }
+                crate::unapproved::Fixed::Bundle => ordinary.refusal.clone(),
+            });
+        }
+    }
+    let mut responsibility = fixes
+        .as_ref()
+        .map_or(Responsibility::Overcoil, |fixes| fixes.responsibility());
+    // A run that starts disclaimed never reads inside a protected location, whatever the grant.
+    let reach = match responsibility {
+        Responsibility::Disclaimed => Reach::Unprotected(protection.clone()),
+        Responsibility::Overcoil => {
+            crate::access::reach(facts.full_disk_access, protection.clone())
+        }
     };
     let granted: Vec<Granted<'_>> = granted_profiles
         .iter()
@@ -2008,7 +2137,9 @@ pub fn evaluate(facts: &Facts<'_>) -> Result<Prepared, Box<ProtocolError>> {
                 .map_err(|e| error::simple("internal_error", e.to_string()))?;
             let found = argv::find_executable(&arguments.program, &path, &reach).map_err(
                 |protected| match (refused(), protected) {
-                    (Some(refusal), argv::Protected::Location(location)) => {
+                    (Some(refusal), argv::Protected::Location(location))
+                        if !fixes.as_ref().is_some_and(|fixes| fixes.holds(&location)) =>
+                    {
                         refuse_at(&refusal, &location, NamedBy::Executable)
                     }
                     (_, protected) => match protected {
@@ -2050,14 +2181,21 @@ pub fn evaluate(facts: &Facts<'_>) -> Result<Prepared, Box<ProtocolError>> {
                     format!("The bundled Bash is unusable: {e}."),
                 )
             })?;
-            // A run without approval starts the clone in its command's own bundle, outside
-            // Overcoil's, once it holds the bundled Bash (decisions 0025 and 0028).
+            // A run that starts disclaimed starts the Bash in its command's own bundle, outside
+            // Overcoil's, once it is the one the runtime signs (decisions 0025, 0028 and 0065).
             let executable = match &without_approval {
-                Some((refusal, unapproved)) => unapproved
+                Some(ordinary) if responsibility == Responsibility::Disclaimed => ordinary
+                    .unapproved
                     .starter
                     .command_bash(&command_id, &command.frontmatter.name)
-                    .ok_or_else(|| refusal.clone())?,
-                None => executable,
+                    .ok_or_else(|| {
+                        unstartable_bundle(
+                            &ordinary.refusal,
+                            ordinary.unapproved.starter,
+                            &command.frontmatter.name,
+                        )
+                    })?,
+                _ => executable,
             };
             let mut strings = vec![executable.to_string_lossy().into_owned()];
             strings.extend(bash::FLAGS.iter().map(|flag| (*flag).to_owned()));
@@ -2070,6 +2208,13 @@ pub fn evaluate(facts: &Facts<'_>) -> Result<Prepared, Box<ProtocolError>> {
             "cwd names a workspace this Mac hasn\u{2019}t configured.",
         )
     })?;
+    // An input that names a protected location the file doesn't fix is refused before anything
+    // there is read, since only the file adds access.
+    if let (Some(ordinary), Some(fixes)) = (&without_approval, &fixes)
+        && let Some((location, by)) = unfixed(fixes, &protection, &cwd, &params, facts.bound)?
+    {
+        return Err(refuse_at(&ordinary.refusal, &location, by));
+    }
     // Path inputs are checked at preparation and again at dispatch, against the resolved
     // working directory; one inside a protected location is checked only with the grant.
     paths::check_inputs(&params, facts.bound, &cwd, &reach).map_err(bind_error)?;
@@ -2078,41 +2223,50 @@ pub fn evaluate(facts: &Facts<'_>) -> Result<Prepared, Box<ProtocolError>> {
             .map_err(bind_error)?;
     }
     let protected = named_location(&reach, facts.full_disk_access, &cwd, &params, facts.bound)?;
-    let protected = match (protected, refused()) {
-        (Some(named), Some(refusal)) => {
-            return Err(refuse_at(&refusal, &named.location, named.by));
-        }
-        (protected, _) => protected,
-    };
     let executable = match (&without_approval, command.run.runner) {
-        (Some((refusal, unapproved)), Runner::Argv)
-            if unapproved.starter.in_other_commands_bundle(
-                &command_id,
-                &executable,
-                &protection,
-                &cwd,
-            ) =>
-        {
-            return Err(other_commands_bundle(
-                refusal,
-                &command.frontmatter.name,
-                &executable,
-            ));
-        }
-        (Some((refusal, unapproved)), Runner::Argv) => unapproved_program(
-            unapproved.starter,
-            (&command_id, &command.frontmatter.name),
-            &executable,
-            &protection,
-            &cwd,
-        )
-        .ok_or_else(|| match locations::place(&executable, &protection) {
-            Ok(locations::Placed {
+        (Some(ordinary), Runner::Argv) => {
+            let starter = ordinary.unapproved.starter;
+            let refusal = &ordinary.refusal;
+            let name = &command.frontmatter.name;
+            let may_read = matches!(reach, Reach::Everywhere);
+            // An executable a `PATH` search found in a protected location the file doesn't fix.
+            if let Ok(locations::Placed {
                 location: Some(location),
                 ..
-            }) => refuse_at(refusal, &location, NamedBy::Executable),
-            _ => refusal.clone(),
-        })?,
+            }) = locations::place(&executable, &protection)
+                && !fixes.as_ref().is_some_and(|fixes| fixes.holds(&location))
+            {
+                return Err(refuse_at(refusal, &location, NamedBy::Executable));
+            }
+            match starter.program(&command_id, &executable, &protection, &cwd, may_read) {
+                Program::Outside => executable,
+                Program::BundledBash if responsibility == Responsibility::Overcoil => executable,
+                Program::BundledBash => starter
+                    .command_bash(&command_id, name)
+                    .ok_or_else(|| unstartable_bundle(refusal, starter, name))?,
+                // macOS would judge the run by a bundle that isn't its command's, so it starts
+                // under Overcoil's responsibility, as the settings in force let it.
+                Program::Overcoil | Program::OtherCommand if !ordinary.needs.access => {
+                    responsibility = Responsibility::Overcoil;
+                    executable
+                }
+                Program::Overcoil => return Err(refusal.clone()),
+                Program::OtherCommand | Program::Apart => {
+                    return Err(other_commands_bundle(refusal, name, &executable));
+                }
+                Program::Refused => return Err(unsigned_bundle(refusal, name)),
+                Program::Protected(location)
+                    if fixes.as_ref().is_some_and(|fixes| fixes.holds(&location)) =>
+                {
+                    executable
+                }
+                Program::Protected(location) => {
+                    return Err(refuse_at(refusal, &location, NamedBy::Executable));
+                }
+                // A program that can't be placed or read needs approval.
+                Program::Unreadable => return Err(refusal.clone()),
+            }
+        }
         _ => executable,
     };
     let volume = match reach {
@@ -2264,6 +2418,21 @@ pub fn evaluate(facts: &Facts<'_>) -> Result<Prepared, Box<ProtocolError>> {
         basis: Basis {
             admission: admission.as_ref().map(|admission| admission.seq),
             children: None,
+            // A proposal verification rests on the person's decision and on no eligibility.
+            eligibility: (!facts.proposal).then(|| {
+                vec![Eligibility {
+                    basis: if without_approval.is_some() {
+                        EligibilityBasis::Ordinary
+                    } else {
+                        EligibilityBasis::Admitted
+                    },
+                    command_id: command_id.clone(),
+                    content_revision: content_revision.clone(),
+                    dependency_revision: None,
+                    responsibility: Some(responsibility),
+                    review: None,
+                }]
+            }),
             flow: pin.map(|pin| pin.flow_admission),
             policy: policy_seq,
             profiles: granted_profiles.iter().map(|(_, seq, _)| *seq).collect(),
@@ -2337,36 +2506,95 @@ pub fn evaluate(facts: &Facts<'_>) -> Result<Prepared, Box<ProtocolError>> {
         volume,
         version_2,
         without_approval: without_approval.is_some(),
+        responsibility,
     })
+}
+
+/// Whether no saved path input names a protected location that the file of the command it runs
+/// doesn't fix, which its run without approval would be refused for; true for a flow, which
+/// reaches no file itself. False where a path can't be placed.
+pub(crate) fn inputs_stay_outside(
+    entry: &Entry,
+    bound: &Bound,
+    protection: &Protection,
+    starter: &crate::unapproved::Starter,
+) -> bool {
+    let Some(command) = crate::ops::process_command(entry) else {
+        return true;
+    };
+    let version_2 = entry
+        .version_2
+        .as_deref()
+        .and_then(|command| command.frontmatter.params.as_deref());
+    let fixes = crate::unapproved::fixed_by_file(&command, version_2, protection, starter);
+    let Some(cwd) = crate::unapproved::workspace_path(&command.frontmatter.cwd, protection.home())
+    else {
+        return false;
+    };
+    let params = command.frontmatter.params.clone().unwrap_or_default();
+    matches!(unfixed(&fixes, protection, &cwd, &params, bound), Ok(None))
+}
+
+/// The first path input that names a protected location `fixes` doesn't hold, in declaration
+/// order, with what names it. Nothing inside one is read.
+fn unfixed(
+    fixes: &crate::unapproved::FileFixes,
+    protection: &Protection,
+    cwd: &Path,
+    params: &[Parameter],
+    bound: &Bound,
+) -> Result<Option<(Location, NamedBy)>, Box<ProtocolError>> {
+    for param in params {
+        if !matches!(param, Parameter::Path { .. }) {
+            continue;
+        }
+        let Some(InputValue::Text(value)) = bound.get(param.name()).map(|input| &input.value)
+        else {
+            continue;
+        };
+        let placed = locations::place(&paths::resolve_input(cwd, value), protection)
+            .map_err(|error| error::simple("internal_error", error.to_string()))?;
+        if let Some(location) = placed.location
+            && !fixes.holds(&location)
+        {
+            return Ok(Some((location, NamedBy::Input(param.name().to_owned()))));
+        }
+    }
+    Ok(None)
+}
+
+/// A run without approval as the admission gate let it through: the refusal its admission state
+/// gives, which stands when its prepared invocation fails a condition, what the runtime starts it
+/// with, and the settings in force for it.
+struct Ordinary<'a> {
+    refusal: Box<ProtocolError>,
+    unapproved: crate::unapproved::Unapproved<'a>,
+    needs: crate::unapproved::Needs,
 }
 
 /// The admission gate's answer for a run without approval, when the admission gate refused with
 /// `not_approved` (`spec/policy/approval.md`, commands that need no approval): the root
-/// registration in force, no admission and no profile, while the evaluation may admit such a
-/// run, the run is no schedule's and no step's but one of a flow that runs without approval, the
-/// root is registered, and the command uses nothing Overcoil adds as its file and the records
-/// say, or for such a step, as conditions 1 and 2 read the captured source. Condition 6 is read
-/// once the invocation is prepared. A flow's own run is never one here: its boundary is the
-/// flows'. Otherwise the admission gate's `refusal` stands, except for a version the person
-/// declined, a rejection note on the full-file revision the run would run, which is refused with
-/// the reason `rejected`: their decline wins until the file changes.
+/// registration in force, no admission and the current revision of each profile the file names,
+/// while the evaluation may admit such a run, the root is registered, and the version meets
+/// conditions 1 to 4 and 7 as its file, the records and the settings in force say. Condition 6 is
+/// read once the invocation is prepared. For a step of a flow that runs
+/// without approval the requester's button is left out, since the button names the flow. A flow's
+/// own run is never one here: its boundary is the flows'. Otherwise the admission gate's
+/// `refusal` stands, a withdrawn approval's of this very version included, except for a version the person declined, which is refused with the reason
+/// `rejected`: their decline wins until the file changes.
 fn unapproved_admission<'a>(
     facts: &Facts<'a>,
     chain: &ChainView<'_>,
     entry: &Entry,
     definition: &Definition,
     refusal: Box<ProtocolError>,
-) -> Result<(Admitted, crate::unapproved::Unapproved<'a>), Box<ProtocolError>> {
+) -> Result<(Admitted, Ordinary<'a>), Box<ProtocolError>> {
     let Some(unapproved) = facts.unapproved else {
         return Err(refusal);
     };
-    // A step run falls back only as a step of a flow that runs without approval, which pins
-    // nothing; a step of an approved flow runs under its pin and grant or not at all.
+    // A step run of an approved flow runs under its pin and grant or not at all.
     let step_without_pin = facts.step.as_ref().is_some_and(|step| step.pin.is_none());
-    if refusal.code != "not_approved"
-        || (facts.step.is_some() && !step_without_pin)
-        || facts.schedule_id.is_some()
-    {
+    if refusal.code != "not_approved" || (facts.step.is_some() && !step_without_pin) {
         return Err(refusal);
     }
     let Some(root) = chain.root(&entry.root.root_id) else {
@@ -2375,69 +2603,73 @@ fn unapproved_admission<'a>(
     let Some(command_id) = entry.id.as_deref() else {
         return Err(refusal);
     };
+    if crate::unapproved::withdrawn(chain, command_id, Some(&definition.executable_digest)) {
+        return Err(refusal);
+    }
     // The approval keys in force for the command in its folder, for the run's requester, read
     // from the records this evaluation verified.
-    let needs = crate::unapproved::Needs::of_entry(chain, entry, Some(facts.principal_id));
-    // A step run reads conditions 1 and 2 of the source its flow's boundary captured: its
-    // schedule and buttons are its own runs', and no button requested the flow's step
-    // (`spec/policy/flows.md`, a flow without approval).
-    let uses_nothing = if step_without_pin {
-        crate::unapproved::command_adds_nothing(&definition.command, &needs)
-    } else {
-        crate::unapproved::uses_nothing_added(
-            &definition.command,
-            command_id,
-            chain,
-            facts.principal_id,
-            &unapproved,
-            &needs,
-        )
-    };
-    if !uses_nothing {
+    let needs =
+        crate::unapproved::Needs::of_entry(chain, entry, Some(facts.principal_id), &unapproved);
+    if crate::unapproved::command_needs_approval(&definition.command, &unapproved, &needs)
+        || (!step_without_pin
+            && crate::unapproved::button_requester(chain, facts.principal_id, &needs))
+    {
         return Err(refusal);
     }
     if crate::unapproved::declined(
         &unapproved,
         command_id,
-        Some(&definition.full_file_revision),
+        &[&definition.full_file_revision, &definition.content_revision],
         &needs,
     ) {
-        return Err(error::error(
-            "not_approved",
-            format!(
-                "The person declined this version of {}.",
-                definition.command.frontmatter.name
-            ),
-            None,
-            json!({"reason": "rejected"}),
+        return Err(crate::unapproved::rejected(
+            &definition.command.frontmatter.name,
         ));
     }
+    let profiles = current_profiles(chain, definition, facts.profiles, facts.run_dir.is_none())?;
     Ok((
         Admitted {
             root,
             admission: None,
-            profiles: Vec::new(),
+            profiles,
         },
-        unapproved,
+        Ordinary {
+            refusal,
+            unapproved,
+            needs,
+        },
     ))
 }
 
-/// The admission gate's refusal of a step run of a flow that runs without approval, when its
-/// child needs approval: `not_approved` with the reason `never_approved`, since no approval of the
-/// flow ever covered the step.
+/// The admission gate's refusal of a run requested without approval whose version no longer runs
+/// so but has an approval since: the run rests on what it was requested on or not at all
+/// (`spec/policy/eligibility.md`, never switch the basis of a queued request).
+pub(crate) fn request_again(name: &str) -> Box<ProtocolError> {
+    error::error(
+        "not_approved",
+        format!("What {name} needs changed after this run was requested. Request it again."),
+        None,
+        json!({"reason": "changed_since_approval"}),
+    )
+}
+
+/// The admission gate's refusal of a step run or a sub-flow of a flow that runs without approval,
+/// when its child needs approval and nothing more particular says why: `not_approved` with the
+/// reason `never_approved`.
 pub(crate) fn step_needs_approval(name: &str) -> Box<ProtocolError> {
     error::error(
         "not_approved",
-        format!("{name} needs approval, so a flow that runs without approval can\u{2019}t run it."),
+        format!("{name} needs its own approval before a flow can run it."),
         None,
         json!({"reason": "never_approved"}),
     )
 }
 
 /// The admission gate's refusal of a run without approval of `name` whose program, `executable`,
-/// or the interpreter its `#!` line names, lies in another command's bundle: the admission state's
-/// own refusal, `not_approved` with its reason, saying that the program belongs to another command
-/// (`spec/policy/approval.md`, condition 6, and decision 0028).
+/// or the interpreter its `#!` line names, lies in another command's bundle, where the settings in
+/// force ask for approval of that or the bundle waits to be removed: the admission state's own
+/// refusal, `not_approved` with its reason, saying so (`spec/policy/approval.md`, condition 6,
+/// and decision 0028).
 fn other_commands_bundle(
     refusal: &ProtocolError,
     name: &str,
@@ -2445,36 +2677,37 @@ fn other_commands_bundle(
 ) -> Box<ProtocolError> {
     let mut refused = Box::new(refusal.clone());
     refused.message = format!(
-        "{name} needs approval to run: {} starts from another command\u{2019}s own bundle, and a run without approval starts only from its own command\u{2019}s.",
+        "{name} needs approval to run: {} starts from another command\u{2019}s own bundle.",
         executable.display()
     );
     refused
 }
 
-/// The program a run without approval of the command `(id, name)` starts, from the executable
-/// the search found (`spec/policy/approval.md`, condition 6, and decisions 0025 and 0028): the
-/// clone in the command's own bundle for the bundled Bash, and otherwise the executable itself,
-/// once neither it nor the interpreter its `#!` line names lies in an application bundle
-/// Overcoil's team signed. Links are resolved first, up to a protected location, so a link into a
-/// bundle names the bundle. None when the run needs approval.
-fn unapproved_program(
+/// The admission gate's refusal of a run without approval of `name` whose command's bundle
+/// couldn't be made the one it starts from: the admission state's own refusal, `not_approved`
+/// with its reason, saying so when no bundle can be signed (`spec/policy/approval.md`, and
+/// decision 0065).
+fn unstartable_bundle(
+    refusal: &ProtocolError,
     starter: &crate::unapproved::Starter,
-    (id, name): (&str, &str),
-    executable: &Path,
-    protection: &Protection,
-    cwd: &Path,
-) -> Option<PathBuf> {
-    let resolved = locations::place(executable, protection).ok()?;
-    if resolved.location.is_some() {
-        return None;
+    name: &str,
+) -> Box<ProtocolError> {
+    if starter.bundles_refused() {
+        unsigned_bundle(refusal, name)
+    } else {
+        Box::new(refusal.clone())
     }
-    if starter.is_bundled_bash(&resolved.path) {
-        return starter.command_bash(id, name);
-    }
-    // A program that can't be placed or read needs approval.
-    starter
-        .outside_own_bundles(executable, protection, cwd)
-        .then(|| executable.to_path_buf())
+}
+
+/// The admission gate's refusal of a run without approval of `name` that would start from a
+/// command's bundle whose signature doesn't seal it, which macOS may refuse to start: the admission
+/// state's own refusal, saying why (`spec/policy/approval.md`, and decision 0065).
+fn unsigned_bundle(refusal: &ProtocolError, name: &str) -> Box<ProtocolError> {
+    let mut refused = Box::new(refusal.clone());
+    refused.message = format!(
+        "{name} needs approval to run. Overcoil couldn\u{2019}t sign the command\u{2019}s own copy of Bash or verify its signature, and macOS may refuse to start it."
+    );
+    refused
 }
 
 /// The invocation fingerprint: the SHA-256 of the canonical bytes, which for this document are

@@ -517,6 +517,7 @@ async fn a_flow_whose_child_is_unapproved_is_reported_not_runnable() {
                 capability: None,
                 command_id: Some(child_id("0021")),
                 generation: Some(1),
+                output_folder_id: None,
                 principal_id: None,
                 root_id: None,
                 running_flows: None,

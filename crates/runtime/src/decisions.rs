@@ -717,10 +717,10 @@ pub(crate) fn build_admission(
 }
 
 /// The admission a flow's tap gives a child that needs no approval (`spec/policy/flows.md`,
-/// children approved with the flow): its current file, the policy its run setting records, no
-/// profiles and no secret grants, at its next generation, with no examples, which the decision
-/// records. Every rule of `decision.admit` that `build_admission` checks holds for it, so a child
-/// whose file names a secret or a profile has none.
+/// children approved with the flow): its current file, the policy its run setting records, the
+/// profiles and secret grants its file names, at its next generation, with no examples, which the
+/// decision records. Every rule of `decision.admit` that `build_admission` checks holds for it.
+/// A preset it names for the first time is stored as the decision commits.
 pub(crate) fn child_admission(
     at: &str,
     catalogue: &Catalogue,
@@ -735,6 +735,21 @@ pub(crate) fn child_admission(
             subject.run_setting
         ))
     })?;
+    let chain = ChainView::new(records);
+    let profiles = subject
+        .profiles
+        .iter()
+        .map(|name| {
+            // A name that resolves to nothing is refused as the grant is checked.
+            let revision = profiles::resolve(name, rows, &chain)
+                .map_err(internal)?
+                .map_or(1, |resolved| resolved.revision);
+            to_map(&ProfileUse {
+                name: name.clone(),
+                revision,
+            })
+        })
+        .collect::<Result<_, _>>()?;
     let decision = AdmissionDecision {
         command_id: command_id.to_owned(),
         executable_digest: subject.executable_digest.clone(),
@@ -746,8 +761,12 @@ pub(crate) fn child_admission(
         },
         scope: scope.as_ref().map(to_map).transpose()?,
         target: None,
-        profiles: Vec::new(),
-        secret_grants: Vec::new(),
+        profiles,
+        secret_grants: subject
+            .secret_references
+            .iter()
+            .map(to_map)
+            .collect::<Result<_, _>>()?,
         examples_override: false,
         children: None,
         step_grants: None,
@@ -764,6 +783,24 @@ pub(crate) fn child_admission(
         PolicyRule::RunSetting,
     )
     .map(|built| built.admission)
+}
+
+/// The record and rows of each preset an admission is the first to grant.
+fn first_grants_of(
+    admission: &Admission,
+    records: &[ChainRecord],
+    rows: &[ProfileRow],
+) -> Result<Vec<FirstGrant>, Box<ProtocolError>> {
+    let chain = ChainView::new(records);
+    let mut grants = Vec::new();
+    for used in &admission.profiles {
+        grants.extend(
+            profiles::resolve(&used.name, rows, &chain)
+                .map_err(internal)?
+                .and_then(|resolved| resolved.first_grant()),
+        );
+    }
+    Ok(grants)
 }
 
 /// The policy and scope a new admission records for a run setting (`spec/policy/policies.json`,
@@ -1623,7 +1660,13 @@ async fn admit(
                 .map(|planned| planned.built.admission.command_id.clone())
                 .collect();
             for planned in &planned {
-                for (payload, write) in &planned.built.first_grants {
+                let with_it = planned
+                    .children
+                    .iter()
+                    .map(|child| first_grants_of(&child.admission, &records, &rows))
+                    .collect::<Result<Vec<_>, _>>()?;
+                for (payload, write) in with_it.iter().flatten().chain(&planned.built.first_grants)
+                {
                     // Two commands granting the same preset for the first time store it once.
                     if writes.iter().all(|stored| stored.name != write.name) {
                         payloads.push(payload.clone());
@@ -2282,6 +2325,9 @@ async fn recover(
             let recovered = store
                 .recover_chain(resolution, &challenge, now)
                 .map_err(store_error)?;
+            // The values the file states are judged against the new chain before the current
+            // defaults apply again.
+            owner.settings.settle(false);
             serve_new_chain(&owner, store, now);
             invalidate_after(&owner, store, now);
             let (Some(first), Some(last)) = (recovered.records.first(), recovered.records.last())
@@ -2298,6 +2344,7 @@ async fn recover(
         })
         .await
         .map_err(internal)??;
+    crate::settings_file::reload(shared).await;
     to_map(&result)
 }
 

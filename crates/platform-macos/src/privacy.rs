@@ -1,8 +1,9 @@
 //! A command's own privacy identity for its runs without approval, as
 //! `spec/decisions/0028-give-each-command-its-own-privacy-identity.md` records it.
 //!
-//! - [`clone_file`] makes the APFS clone of the copy of the bundled Bash that a command's bundle
-//!   holds, which shares the copy's blocks and keeps its signature.
+//! - [`sign_bundle`] signs a command's bundle as a whole, ad hoc, so its signature seals its
+//!   `Info.plist` and its program together
+//!   (`spec/decisions/0065-sign-each-commands-bundle-ad-hoc.md`).
 //! - [`register`], [`reset`] and [`unregister`] are the steps that remove the privacy records
 //!   macOS keeps for a bundle's identifier: `tccutil` names a bundle only once LaunchServices
 //!   knows it, so the bundle is registered, its records reset for every service, and registered
@@ -15,9 +16,7 @@
 //! `TCCAccessPreflight` has no header. It is looked up with `dlopen` and `dlsym` once, so a release
 //! without it is a value ([`PreflightMissing`]) and the caller reports that it can't tell.
 
-use std::ffi::{CString, c_void};
-use std::io;
-use std::os::unix::ffi::OsStrExt;
+use std::ffi::{OsStr, c_void};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
@@ -32,58 +31,32 @@ pub const LSREGISTER: &str = "/System/Library/Frameworks/CoreServices.framework/
 /// The privacy database's reset tool.
 pub const TCCUTIL: &str = "/usr/bin/tccutil";
 
+/// Apple's signing tool, part of macOS itself rather than of its developer tools.
+pub const CODESIGN: &str = "/usr/bin/codesign";
+
+/// What [`sign_bundle`] gives `codesign` as its environment. `codesign` lays a signature out
+/// itself; a release whose `codesign` started the helper this variable replaces would find
+/// `/usr/bin/codesign_allocate`, a stand-in that offers to install the developer tools in a dialog
+/// on a Mac without them. With a program that is no such helper, signing there fails instead.
+const CODESIGN_ENVIRONMENT: [(&str, &str); 1] = [("CODESIGN_ALLOCATE", "/usr/bin/false")];
+
 /// The private framework that exports `TCCAccessPreflight`.
 const TCC_FRAMEWORK: &std::ffi::CStr = c"/System/Library/PrivateFrameworks/TCC.framework/TCC";
 
 /// How long one of the system tools may take before it is ended.
 const TOOL_BOUND: Duration = Duration::from_secs(10);
 
-/// `CLONE_NOFOLLOW` from `<sys/clonefile.h>`: a link at the source is cloned as a link, never
-/// followed.
-const CLONE_NOFOLLOW: u32 = 0x0001;
-
-/// `CLONE_NOOWNERCOPY` from `<sys/clonefile.h>`: the clone belongs to the caller, whoever owns the
-/// source.
-const CLONE_NOOWNERCOPY: u32 = 0x0002;
-
 type Preflight = unsafe extern "C" fn(*const c_void, *const c_void) -> libc::c_int;
 
-/// Makes `to`, which must not exist, an APFS clone of the file `from`: a new file that shares
-/// `from`'s blocks until either is written, with its bytes, mode and extended attributes. A
-/// volume that can't clone, or a `to` that exists, is the call's error and nothing is made.
-#[expect(
-    unsafe_code,
-    reason = "clonefile is the C library's call for an APFS clone, with no standard library binding"
-)]
-pub fn clone_file(from: &Path, to: &Path) -> io::Result<()> {
-    let from = CString::new(from.as_os_str().as_bytes())
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "a NUL byte in the source"))?;
-    let to = CString::new(to.as_os_str().as_bytes())
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "a NUL byte in the target"))?;
-    // SAFETY: both paths are valid NUL-terminated strings that outlive the call, which only
-    // reads them.
-    let cloned = unsafe {
-        libc::clonefile(
-            from.as_ptr(),
-            to.as_ptr(),
-            CLONE_NOFOLLOW | CLONE_NOOWNERCOPY,
-        )
-    };
-    if cloned == 0 {
-        Ok(())
-    } else {
-        Err(io::Error::last_os_error())
-    }
-}
-
-/// Runs one of the system tools with `args`, nothing on its standard streams and no
-/// environment, and answers whether it exited 0 within [`TOOL_BOUND`]. A tool past its bound is
-/// killed. Both are system programs that run nothing a person's files choose, so they start under
+/// Runs one of the system tools with `args`, nothing on its standard streams and only `env` as
+/// its environment, and answers whether it exited 0 within [`TOOL_BOUND`]. A tool past its bound
+/// is killed. All are system programs that run nothing a person's files choose, so they start under
 /// the caller's responsibility (decision 0029).
-fn tool(program: &str, args: &[&std::ffi::OsStr]) -> Result<(), String> {
+fn tool(program: &str, args: &[&OsStr], env: &[(&str, &str)]) -> Result<(), String> {
     let mut child = Command::new(program)
         .args(args)
         .env_clear()
+        .envs(env.iter().copied())
         .current_dir("/")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -108,14 +81,36 @@ fn tool(program: &str, args: &[&std::ffi::OsStr]) -> Result<(), String> {
     }
 }
 
+/// Signs the bundle at `bundle` as a whole under `identifier`, in place of any signature its
+/// program carries: ad hoc, so with no key, no keychain and no prompt, with the hardened runtime
+/// and no timestamp, so the same bytes and identifier give the same code directory hash. It starts
+/// nothing in the bundle.
+pub fn sign_bundle(bundle: &Path, identifier: &str) -> Result<(), String> {
+    tool(
+        CODESIGN,
+        &[
+            "--sign".as_ref(),
+            "-".as_ref(),
+            "--force".as_ref(),
+            "--options".as_ref(),
+            "runtime".as_ref(),
+            "--identifier".as_ref(),
+            identifier.as_ref(),
+            "--timestamp=none".as_ref(),
+            bundle.as_os_str(),
+        ],
+        &CODESIGN_ENVIRONMENT,
+    )
+}
+
 /// Registers the bundle at `bundle` with LaunchServices, so `tccutil` can name its identifier.
 pub fn register(bundle: &Path) -> Result<(), String> {
-    tool(LSREGISTER, &["-f".as_ref(), bundle.as_os_str()])
+    tool(LSREGISTER, &["-f".as_ref(), bundle.as_os_str()], &[])
 }
 
 /// Removes the bundle at `bundle` from LaunchServices' database.
 pub fn unregister(bundle: &Path) -> Result<(), String> {
-    tool(LSREGISTER, &["-u".as_ref(), bundle.as_os_str()])
+    tool(LSREGISTER, &["-u".as_ref(), bundle.as_os_str()], &[])
 }
 
 /// Resets every privacy record macOS keeps for the bundle identifier `identifier`. It fails
@@ -124,6 +119,7 @@ pub fn reset(identifier: &str) -> Result<(), String> {
     tool(
         TCCUTIL,
         &["reset".as_ref(), "All".as_ref(), identifier.as_ref()],
+        &[],
     )
 }
 
@@ -184,30 +180,6 @@ pub fn preflight(service: &str) -> Result<i32, PreflightMissing> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    #[test]
-    fn a_clone_has_the_sources_bytes_and_mode_and_never_replaces_a_file() {
-        use std::os::unix::fs::PermissionsExt;
-        let dir =
-            std::env::temp_dir().join(format!("overcoil-privacy-clone-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let from = dir.join("from");
-        std::fs::write(&from, b"#!/bin/sh\n").unwrap();
-        std::fs::set_permissions(&from, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let to = dir.join("to");
-        clone_file(&from, &to).unwrap();
-        assert_eq!(std::fs::read(&to).unwrap(), b"#!/bin/sh\n");
-        assert_eq!(
-            std::fs::metadata(&to).unwrap().permissions().mode() & 0o777,
-            0o755
-        );
-        assert!(clone_file(&from, &to).is_err(), "an existing target");
-        assert!(clone_file(&dir.join("missing"), &dir.join("other")).is_err());
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
     /// The privacy and LaunchServices calls on this Mac, which `make test-macos` runs. None
     /// writes, changes or resets a privacy record: a preflight writes none, and `reset` and
     /// `forget` are never called here. A bundle the test builds is registered and unregistered.
@@ -277,6 +249,81 @@ mod tests {
             unregister(&bundle).unwrap();
             assert!(!registered(&bundle), "registered no more");
             drop(registration);
+        }
+
+        /// A signed bundle's seal covers all of it, and the same bytes give the same hash. Nothing
+        /// here starts the bundle: macOS shows a dialog for one it judges damaged.
+        #[test]
+        #[ignore = "macOS integration test: signs a bundle the test builds, ad hoc, and never starts it; run with make test-macos"]
+        fn a_bundle_signed_ad_hoc_is_sealed_as_a_whole_and_signs_to_the_same_hash() {
+            use crate::peer::{file_code, verified_code};
+            let dir =
+                std::env::temp_dir().join(format!("overcoil-privacy-sign-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            let identifier = "dev.overcoil.test.signed";
+            let build = |name: &str, shown: &str| {
+                let bundle = dir.join(name);
+                std::fs::create_dir_all(bundle.join("Contents/MacOS")).unwrap();
+                std::fs::write(
+                    bundle.join("Contents/Info.plist"),
+                    format!(
+                        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\">\n<dict>\n  <key>CFBundleIdentifier</key><string>{identifier}</string>\n  <key>CFBundleExecutable</key><string>bash</string>\n  <key>CFBundleName</key><string>{shown}</string>\n  <key>CFBundlePackageType</key><string>APPL</string>\n</dict>\n</plist>\n"
+                    ),
+                )
+                .unwrap();
+                std::fs::write(
+                    bundle.join("Contents/MacOS/bash"),
+                    std::fs::read("/bin/bash").unwrap(),
+                )
+                .unwrap();
+                bundle
+            };
+            let first = build("First.app", "one");
+            assert!(
+                verified_code(&first).is_err(),
+                "a program's own signature seals no Info.plist"
+            );
+            sign_bundle(&first, identifier).unwrap();
+            let signed = verified_code(&first).unwrap();
+            assert_eq!(signed.signing.identifier.as_deref(), Some(identifier));
+            assert_eq!(signed.signing.team, None);
+            assert!(signed.code_directory_hash.is_some());
+            assert_eq!(file_code(&first).unwrap(), signed);
+
+            // The same bytes at another path, and the first signed again, give the same hash;
+            // another Info.plist gives another.
+            let second = build("Second.app", "one");
+            sign_bundle(&second, identifier).unwrap();
+            assert_eq!(verified_code(&second).unwrap(), signed);
+            sign_bundle(&first, identifier).unwrap();
+            assert_eq!(verified_code(&first).unwrap(), signed);
+            let renamed = build("Renamed.app", "two");
+            sign_bundle(&renamed, identifier).unwrap();
+            assert_ne!(
+                verified_code(&renamed).unwrap().code_directory_hash,
+                signed.code_directory_hash
+            );
+
+            // Whatever changes in the bundle breaks its seal, though its hash still reads the same.
+            let plist = renamed.join("Contents/Info.plist");
+            let kept = std::fs::read(&plist).unwrap();
+            std::fs::write(&plist, [kept.as_slice(), b"\n"].concat()).unwrap();
+            assert!(verified_code(&renamed).is_err(), "a changed Info.plist");
+            std::fs::write(&plist, &kept).unwrap();
+            assert!(verified_code(&renamed).is_ok());
+            std::fs::write(first.join("Contents/added"), b"added").unwrap();
+            assert!(verified_code(&first).is_err(), "an added file");
+            let program = second.join("Contents/MacOS/bash");
+            let mut bytes = std::fs::read(&program).unwrap();
+            // Inside the text of every architecture's slice, wherever this release lays them out.
+            for at in (0..bytes.len() / 2).step_by(64 * 1024).skip(1) {
+                bytes[at] ^= 0xff;
+            }
+            std::fs::write(&program, &bytes).unwrap();
+            assert!(verified_code(&second).is_err(), "a changed program");
+
+            assert!(sign_bundle(&dir.join("Missing.app"), identifier).is_err());
+            std::fs::remove_dir_all(&dir).unwrap();
         }
     }
 }

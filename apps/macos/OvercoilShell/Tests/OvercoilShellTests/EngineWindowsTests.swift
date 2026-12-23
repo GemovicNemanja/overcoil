@@ -273,6 +273,40 @@ final class EngineWindowsTests: ShellTestCase {
         XCTAssertEqual(OffscreenRendererCount.windows(), 0)
     }
 
+    /// The box sets its rows 8 apart on an agent's Connect page, which holds a switch under it,
+    /// and 12 apart on every other page.
+    func testOnlyAnAgentsConnectPageSetsItsRowsCloser() {
+        let can = (0..<7).map { "What it can do, \($0)" }
+        let height = { (gap: CGFloat) -> CGFloat in
+            NSHostingView(rootView: EngineCanBox(can: can, cannot: [], gap: gap, palette: .light).frame(width: 512))
+                .fittingSize.height
+        }
+        XCTAssertEqual(EngineCanBox.gap(besideSwitch: true), 8)
+        XCTAssertEqual(EngineCanBox.gap(besideSwitch: false), 12)
+        XCTAssertEqual(height(12) - height(8), 6 * 4, accuracy: 0.5)
+    }
+
+    /// The commands inside a sub-flow stand 8 apart, and a long name or a long list of what one
+    /// uses wraps inside the width it is given.
+    func testTheCommandsInsideASubFlowStandEightApartAndWrap() {
+        let size = { (commands: [FlowInnerCommandView]) -> CGSize in
+            NSHostingView(rootView: DecisionInnerCommands(commands: commands, palette: .light).frame(width: 440))
+                .fittingSize
+        }
+        let short = FlowInnerCommandView(title: "Measure free space", uses: nil)
+        let one = size([short]).height
+        // Over many rows, so the rounding of a whole view's height doesn't count.
+        let pitch = (size(Array(repeating: short, count: 21)).height - one) / 20
+        XCTAssertEqual(pitch, 12 * EngineLeading.standard + 8, accuracy: 0.1)
+        let long = FlowInnerCommandView(
+            title: String(repeating: "Post the report ", count: 20),
+            uses: "uses " + (0..<20).map { "secret_\($0)" }.joined(separator: ", ")
+        )
+        let wrapped = size([long])
+        XCTAssertEqual(wrapped.width, 440)
+        XCTAssertGreaterThan(wrapped.height, 2 * one)
+    }
+
     func testTheAddRowsHintTakesTheInkOfItsTone() {
         for palette in [EnginePalette.light, .dark] {
             let row = { (tone: Tone) in
@@ -392,7 +426,7 @@ final class EngineWindowsTests: ShellTestCase {
             RaycastFolderView(
                 step: step,
                 hint: "In the folder panel, press \u{21E7}\u{2318}G and paste the path.",
-                path: path, copyLabel: "Copy path", copyText: "/Users/example/raycast"
+                path: path, copyLabel: "Copy path", copy: .copySetupRaycastFolder
             )
         }
         func height(_ view: RaycastFolderView) -> CGFloat {
@@ -406,6 +440,56 @@ final class EngineWindowsTests: ShellTestCase {
         XCTAssertEqual(long, sample, accuracy: 0.5)
         let oneLine = height(folder("~/Library/Application Support/Overcoil/exports/raycast", step: "One step."))
         XCTAssertGreaterThan(sample, oneLine + 10, "the step's second sentence takes a line of its own")
+    }
+
+    func testPasteboardAnswersOnlyTheCopyControlWithTheActualWriteResult() {
+        var answers: [Action] = []
+        var copied: [String] = []
+        for (request, accepted) in [(UInt64?(4), false), (5, true), (nil, true)] {
+            SystemEffects.copy("details", request: request, write: { text in
+                copied.append(text)
+                return accepted
+            }, answer: { answers.append($0) })
+        }
+        XCTAssertEqual(copied, ["details", "details", "details"])
+        XCTAssertEqual(answers, [.copyFinished(request: 4, written: false), .copyFinished(request: 5, written: true)])
+    }
+
+    func testASecondTooltipCannotHideTheCopyConfirmation() {
+        final class Seen { var last: String? }
+        let seen = Seen()
+        let host = NSHostingView(rootView: HStack {
+            Text("First").engineTooltip("Copied", pinned: true)
+            Text("Second").anchorPreference(key: EngineTooltipKey.self, value: .bounds) {
+                EngineTooltipRequest(text: "Other", anchor: $0)
+            }
+        }.onPreferenceChange(EngineTooltipKey.self) { seen.last = $0?.text })
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        host.layoutSubtreeIfNeeded()
+        host.displayIfNeeded()
+        XCTAssertEqual(seen.last, "Copied")
+    }
+
+    /// While the core says Copy path was just pressed, its tooltip, the core's "Copied", is asked
+    /// for with no pointer over it; otherwise none is until the pointer rests there.
+    func testCopyPathShowsCopiedAsItsTooltipWhileTheCoreSaysSo() {
+        final class Seen { var tooltips: [String?] = [] }
+        func drawn(_ copied: Bool) -> Seen {
+            let seen = Seen()
+            let folder = RaycastFolderView(
+                step: "One step.", hint: "A hint.", path: "~/raycast",
+                copyLabel: copied ? "Copied" : "Copy path", copy: .copySetupRaycastFolder, copied: copied
+            )
+            let host = NSHostingView(rootView: RaycastFolderBox(folder: folder, palette: .light) { _ in }
+                .frame(width: 510)
+                .onPreferenceChange(EngineTooltipKey.self) { seen.tooltips.append($0?.text) })
+            host.frame = NSRect(origin: .zero, size: NSSize(width: 510, height: host.fittingSize.height))
+            host.layoutSubtreeIfNeeded()
+            host.displayIfNeeded()
+            return seen
+        }
+        XCTAssertEqual(drawn(true).tooltips.compactMap { $0 }, ["Copied"])
+        XCTAssertEqual(drawn(false).tooltips.compactMap { $0 }, [])
     }
 
     /// The folder panel is a sheet on the window whose press asked for it only while that is one

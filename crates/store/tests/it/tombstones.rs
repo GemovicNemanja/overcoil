@@ -59,6 +59,7 @@ mod helpers {
             capability: None,
             command_id: Some(COMMAND.to_owned()),
             generation: Some(1),
+            output_folder_id: None,
             principal_id: None,
             root_id: None,
             running_flows: None,

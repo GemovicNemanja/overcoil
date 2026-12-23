@@ -990,6 +990,23 @@ async fn a_failed_step_stops_the_list_unless_it_continues() {
         ]
     );
     assert_eq!(step_runs(&temp, &stopped).len(), 1);
+    // A flow's run starts no process of its own, so its history says a step failed, never that
+    // no process started.
+    let listed = client
+        .call("history.list", json!({"kinds": ["run"]}), None)
+        .await;
+    assert!(listed.ok, "{:?}", listed.error);
+    let listed = listed.result.unwrap();
+    let entry = listed["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["run_id"] == json!(stopped))
+        .unwrap();
+    assert_eq!(
+        entry["summary"],
+        "Run of stops failed because a step failed."
+    );
 
     let continued = request(&temp, &running, OTHER_FLOW, "f-2").await;
     assert_eq!(client.wait_for_run(&continued).await["state"], "succeeded");
@@ -1150,6 +1167,78 @@ async fn a_freed_place_goes_to_the_run_recorded_first() {
         }
         running.stop().await;
     }
+}
+
+/// A step's run counts toward the limit of the client that requested its flow
+/// (`spec/policy/decisions.md`, the running cap): at that limit it waits, though the running
+/// limit has a place, another client's run recorded after it takes that place, and it starts
+/// once the client's own run ends.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_step_waits_for_its_flows_clients_place_and_holds_up_no_other_client() {
+    let temp = Temp::new();
+    let mut store = temp.open_store();
+    temp.register_root(&mut store);
+    child(&temp, &mut store, "held", &held(&temp, "0003", "held"));
+    let step_pin = child(
+        &temp,
+        &mut store,
+        "inside",
+        &held_on(&temp, "0004", "inside", "second"),
+    );
+    child(
+        &temp,
+        &mut store,
+        "outside",
+        &held_on(&temp, "0005", "outside", "second"),
+    );
+    let block = format!("steps:\n{}", step("only", "0004", "hi", "stop"));
+    approve_flow(
+        &temp,
+        &mut store,
+        "flow",
+        &flow(FLOW, "capped", OUTLASTING_SECONDS, &block),
+        vec![step_pin],
+        vec![grant("only", "0004")],
+    );
+    let agent = support::enroll_agent_host(&mut store, false);
+    drop(store);
+    let running = start(config(
+        &temp,
+        HeldClock::at(NOW_MS),
+        GateWaiter::new(),
+        overcoil_runtime::gates::Limits::default(),
+    ))
+    .await
+    .unwrap();
+    let mut client = local(&temp, &running).await;
+    temp.saved_settings(
+        &mut client,
+        "runs:\n  at_the_same_time: 2\nclients:\n  local:\n    runs:\n      at_the_same_time: 1\n",
+        |status| {
+            status["runs"]["running_limit"] == 2 && status["settings"]["problems"] == json!([])
+        },
+    )
+    .await;
+    let mut other = Client::connect(&running.protocol_socket()).await;
+    assert!(other.authenticate(&agent).await.ok);
+
+    let holding = request_command(&mut client, "held", "o-1").await;
+    watched_into(&temp, &running, &holding, "running").await;
+    let flow_run = request(&temp, &running, FLOW, "f-1").await;
+    let step_run = step_run_in(&temp, &flow_run, "only", "queued").await;
+    // The later run reaching its boundary shows the pass went over the step's run before it.
+    let passed = request_command(&mut other, "outside", "a-1").await;
+    other.wait_until_running(&passed).await;
+    assert_eq!(run_state(&temp, &step_run), "queued");
+
+    std::fs::write(release(&temp), b"").unwrap();
+    assert_eq!(client.wait_for_run(&holding).await["state"], "succeeded");
+    watched_into(&temp, &running, &step_run, "running").await;
+    assert_eq!(run_state(&temp, &passed), "running");
+    std::fs::write(temp.support.parent().unwrap().join("second"), b"").unwrap();
+    assert_eq!(client.wait_for_run(&flow_run).await["state"], "succeeded");
+    assert_eq!(other.wait_for_run(&passed).await["state"], "succeeded");
+    running.stop().await;
 }
 
 /// A step run waiting for a place when its flow is stopped, by its deadline or by lockdown, ends
@@ -2837,6 +2926,7 @@ mod drivers {
                             capability: None,
                             command_id: Some(child_id(suffix)),
                             generation: Some(1),
+                            output_folder_id: None,
                             principal_id: None,
                             root_id: None,
                             running_flows: None,
@@ -3802,6 +3892,7 @@ async fn a_flows_run_reports_the_change_to_its_approval_that_stopped_it_first() 
                             capability: None,
                             command_id: Some(changed.clone()),
                             generation: Some(1),
+                            output_folder_id: None,
                             principal_id: None,
                             root_id: None,
                             running_flows: None,

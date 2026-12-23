@@ -117,7 +117,7 @@ pub(crate) mod helpers {
             .effects
             .iter()
             .filter_map(|effect| match effect {
-                Effect::CopyText { text } => Some(text.clone()),
+                Effect::CopyText { text, .. } => Some(text.clone()),
                 _ => None,
             })
             .collect()
@@ -162,6 +162,7 @@ fn the_box_lists_what_was_found_with_the_default_marked() {
         })
     );
     assert_eq!(fix.copy_prompt, strings::FIX_WITH_COPY_PROMPT);
+    assert!(!fix.copy_prompt_copied);
     assert_eq!(fix.copy_prompt_action, act(WindowAction::CopyFixPrompt));
     assert_eq!(
         fix.ask_each_time_action,
@@ -377,6 +378,32 @@ fn a_pick_makes_its_target_the_default_and_hands_the_run_to_it() {
 }
 
 #[test]
+fn copy_feedback_waits_for_the_pasteboard_and_never_follows_a_closed_result() {
+    for close in [false, true] {
+        let (_, mut app) = failed();
+        app.dispatch(fix_view(&app).copy_prompt_action).unwrap();
+        let request = crate::copied::helpers::request(&app);
+        assert!(fix_view(&app).done.is_none());
+        assert!(!fix_view(&app).copy_prompt_copied);
+        if close {
+            app.dispatch(act(WindowAction::CloseResult)).unwrap();
+        }
+        app.dispatch(Action::CopyFinished {
+            request,
+            written: close,
+        })
+        .unwrap();
+        assert!(app.state().effects.is_empty());
+        if close {
+            assert!(app.state().result_window.is_none());
+        } else {
+            assert!(fix_view(&app).done.is_none());
+            assert!(!fix_view(&app).copy_prompt_copied);
+        }
+    }
+}
+
+#[test]
 fn copy_fix_prompt_copies_the_prompt_naming_the_written_file() {
     let (world, mut app) = failed();
     app.dispatch(fix_view(&app).copy_prompt_action).unwrap();
@@ -385,10 +412,12 @@ fn copy_fix_prompt_copies_the_prompt_naming_the_written_file() {
     let copies = copied(&app);
     assert_eq!(copies.len(), 1);
     assert!(copies[0].contains(&fix_file(PACKAGE)), "{}", copies[0]);
-    assert_eq!(
-        fix_view(&app).done.as_deref(),
-        Some(strings::FIX_WITH_COPIED)
-    );
+    crate::copied::helpers::accepted(&mut app);
+    let fix = fix_view(&app);
+    assert_eq!(fix.done.as_deref(), Some(strings::FIX_WITH_COPIED));
+    // The menu's row says "Copied" with a check in place of its copy glyph.
+    assert_eq!(fix.copy_prompt, strings::COPIED);
+    assert!(fix.copy_prompt_copied);
 }
 
 #[test]
@@ -448,6 +477,12 @@ fn the_split_button_and_its_menu_are_recorded_as_the_canvas_draws_them() {
     let fix = fix_view(&app);
     assert!(fix.main_opens_menu && fix.ask_each_time);
     support::record_screen("fix-with-ask", &app);
+
+    // The moment after "Copy fix prompt": its row reads "Copied" with a check.
+    app.dispatch(fix.copy_prompt_action).unwrap();
+    crate::copied::helpers::accepted(&mut app);
+    assert!(fix_view(&app).copy_prompt_copied);
+    support::record_screen("fix-with-copied", &app);
 }
 
 /// The run's problem, found on a later page behind newer failures of the same command, is handed

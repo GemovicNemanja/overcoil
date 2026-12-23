@@ -1,5 +1,6 @@
 // What the shell does natively on the core's behalf: opening a path, a link a routine reported or
-// a System Settings pane, putting a run's details or a prompt on the pasteboard, asking the person
+// a System Settings pane, putting a run's details or a prompt on the pasteboard and telling the
+// core once a copy control's "Copied" has had its moment, asking the person
 // for their presence, the steps on the runtime helper's background item and on the app's own login
 // item, quitting, moving the app to the Applications folder, reading which agent hosts are on this Mac, running a host's official installer
 // and adding Overcoil's server to its configuration, reading the Fix with targets this Mac offers
@@ -31,15 +32,30 @@ public struct SystemEffects: EffectPerformer {
     public init() {}
 
     @MainActor
+    static func copy(_ text: String, request: UInt64?, write: (String) -> Bool, answer: (Action) -> Void) {
+        let written = write(text)
+        if let request { answer(.copyFinished(request: request, written: written)) }
+    }
+
+    @MainActor
     public func perform(_ effect: Effect, store: ShellStore) {
         switch effect {
         case .openPath(let path):
             NSWorkspace.shared.open(URL(fileURLWithPath: path))
-        case .copyText(let text):
+        case .copyText(let text, let request):
             // A run's details as the result window copies them, with the core's redaction markers
             // and escapes, or a prompt: the shell adds and removes nothing.
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
+            Self.copy(text, request: request, write: {
+                NSPasteboard.general.clearContents()
+                return NSPasteboard.general.setString($0, forType: .string)
+            }, answer: store.send)
+        case .endCopiedAfter(let ms):
+            // The copy control just pressed says "Copied" until the core's time for it has
+            // passed; the core then reads the snapshot again and the control reads as before.
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: ms * 1_000_000)
+                store.send(.copiedEnded)
+            }
         case .openUrl(let url):
             // The core checked the address's form; the system opens the exact string in the
             // person's default browser, and the shell adds nothing to it.

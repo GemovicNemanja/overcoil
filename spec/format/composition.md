@@ -99,11 +99,11 @@ A condition over a sensitive value would let it choose which steps run, and how 
 
 ## People
 
-A child whose `risk` is `confirm` or `destructive` and whose file leaves `run` at its default, `touch_id`, asks for a confirmation every time it runs, so its step must say what happens when no person is there. Such a child that says `run: automatic` runs as any automatic child does and needs no `person` ([parsing.md](parsing.md#the-run-setting)). Which policies need a confirmation, and what each `person` value does, belong to the `policy` area.
+A child whose `risk` is `high`, or either [earlier word](parsing.md#the-risk), and whose file leaves `run` at its default, `touch_id`, asks for a confirmation every time it runs, so its step must say what happens when no person is there. Such a child that says `run: automatic` runs as any automatic child does and needs no `person` ([parsing.md](parsing.md#the-run-setting)). Which policies need a confirmation, and what each `person` value does, belong to the `policy` area.
 
 | Rule | Code | Span |
 |---|---|---|
-| A step whose child's `risk` is `confirm` or `destructive` and whose child's `run` isn't `automatic` declares `person` | `person_step_required` | The child mapping |
+| A step whose child's `risk` is `high`, or either earlier word, and whose child's `run` isn't `automatic` declares `person` | `person_step_required` | The child mapping |
 
 ## Fan-out bounds
 

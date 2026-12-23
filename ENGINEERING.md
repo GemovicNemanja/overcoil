@@ -21,20 +21,34 @@ that cover the private workflow.
 
 These hold everywhere. Code that violates them is wrong by default. A genuinely necessary exception needs a decision record in `spec/decisions/`.
 
-1. **Human decisions are app-only.** Approving a version (one Touch ID, with its run setting, its schedules and the saved secrets it uses), confirming a `touch_id` run, saving, importing, replacing and deleting secrets, pausing and resuming schedules, disabling, enabling, archiving and restoring a command, client enrollment and disconnection, root registration, retention, changes to a profile an approved command uses, and lockdown recovery reach the runtime only through the app's approval channel (`ARCHITECTURE.md` §4.3–§4.7, `spec/policy/approval.md`), except that a narrowing the settings file asks for which deletes nothing and cuts nothing off applies on save, as below. So do the decisions composed commands add (`ARCHITECTURE.md` §4.9): re-acknowledging flows after a child changes, taking an offer, answering a waiting step and skipping a flow's clean-up steps when cancelling it. The app offers that last one (`decision.skip_cleanup`) only on its Skip clean-up page, opened from a stopping flow's row in the menu, so without the person a flow's clean-up steps always run after a cancellation (`spec/policy/decisions.md`, `spec/design/core-screens.md`). So do granting a client `runs.observe_scheduled` or the CLI access to every run (`ARCHITECTURE.md` §9.3, §4.7) and allowing an agent host to run commands without approval, when connecting it or later, which no client may ask for (`ARCHITECTURE.md` §4.3, `spec/policy/approval.md`). A client may ask for one of those profile changes, `runs.observe_scheduled`, access to every run, an artifact's deletion or protection, a routine state reset, a root's registration, less retention, a secret import or saving a value typed into the command line with a request, which decides nothing and expires after 7 days: only the person's answer in the app decides (`spec/policy/decisions.md`, requests). An import's request names a file, its keys and the slots, never a value, and the runtime reads the file only once the person approves it with Touch ID; a typed value's request names its slot, and the runtime holds the value in memory only until the person saves it with Touch ID or the request ends. An agent changes a profile no approved command uses itself, since nothing approved reads it. The CLI, MCP and shims never gain a path to them: no flags, tokens, environment switches, settings-file values or test hooks in release builds. The settings file holds every default and decision a person may change, and no gate trusts a value it reads there (`ARCHITECTURE.md` §8.6, `spec/storage/settings-file.md`). A preference in it (notifications, the running cap, keeping the Mac awake, the menu bar icon, opening at login, the appearance, the agent a run is handed to and the like) is no human decision: it applies when the person or their agent saves the file. A safety value in it is only a proposal. One that narrows applies on save as a signed record with no presence, as pausing a schedule narrows without one. One that widens, and one that narrows by deleting kept data or cutting off access (less history kept, metadata only, a folder removed, a client disconnected, a capability withdrawn: each key `spec/storage/settings.json` marks `tighten_needs_presence`), takes effect only when the person approves it with Touch ID in the app, which appends the signed record. The value in force of every safety setting is the signed chain's, never the file's. Whether a command needs no approval is an engine-resolved fact from its file and the runtime's records, never a client's claim.
+1. **Human decisions are app-only.** Approving a version (one Touch ID, with its run setting, its schedules and the saved secrets it uses), confirming a `touch_id` run, saving, importing, replacing and deleting secrets, pausing and resuming schedules, disabling, enabling, archiving and restoring a command, client enrollment and disconnection, root registration, output folder registration and removal, retention, changes to a profile an approved command uses, and lockdown recovery reach the runtime only through the app's approval channel (`ARCHITECTURE.md` §4.3–§4.7, `spec/policy/approval.md`), except that a narrowing the settings file asks for which deletes nothing and cuts nothing off applies on save, as below. So do the decisions composed commands add (`ARCHITECTURE.md` §4.9): re-acknowledging flows after a child changes, taking an offer, answering a waiting step and skipping a flow's clean-up steps when cancelling it. The app offers that last one (`decision.skip_cleanup`) only on its Skip clean-up page, opened from a stopping flow's row in the menu, so without the person a flow's clean-up steps always run after a cancellation (`spec/policy/decisions.md`, `spec/design/core-screens.md`). So do granting a client `runs.observe_scheduled` or the CLI access to every run (`ARCHITECTURE.md` §9.3, §4.7) and allowing an agent host to run commands without approval, when connecting it or later, which no client may ask for (`ARCHITECTURE.md` §4.3, `spec/policy/approval.md`). A client may ask for one of those profile changes, `runs.observe_scheduled`, access to every run, an artifact's deletion or protection, a routine state reset, a root’s or output folder’s registration, less retention, a secret import or saving a value typed into the command line with a request, which decides nothing and expires after 7 days: only the person's answer in the app decides (`spec/policy/decisions.md`, requests). An import's request names a file, its keys and the slots, never a value, and the runtime reads the file only once the person approves it with Touch ID; a typed value's request names its slot, and the runtime holds the value in memory only until the person saves it with Touch ID or the request ends. An agent changes a profile no approved command uses itself, since nothing approved reads it. The CLI, MCP and shims never gain a path to them: no flags, tokens, environment switches, settings-file values or test hooks in release builds. The settings file holds every default and decision a person may change, and no gate trusts a value it reads there (`ARCHITECTURE.md` §8.6, `spec/storage/settings-file.md`). A preference in it (notifications, the running cap, keeping the Mac awake, the menu bar icon, opening at login, the appearance, the agent a run is handed to and the like) is no human decision: it applies when the person or their agent saves the file. A safety value in it is only a proposal. One that narrows applies on save as a signed record with no presence, as pausing a schedule narrows without one. One that widens, and one that narrows by deleting kept data or cutting off access (less history kept, metadata only, a folder removed, a client disconnected, a capability withdrawn: each key `spec/storage/settings.json` marks `tighten_needs_presence`), takes effect only when the person approves it with Touch ID in the app, which appends the signed record. The value in force of every safety setting is the signed chain's, never the file's. Whether a command needs no approval is an engine-resolved fact from its file and the runtime's records, never a client's claim.
 2. **One runtime owns execution and durable state** (`ARCHITECTURE.md` §2.1). Clients never spawn commands or write the store.
+   The signed app alone edits agent configurations.
 3. **The `format` module is pure.** Bytes in; structure, spans, diagnostics and digest input out. No I/O, clock or environment access (`ARCHITECTURE.md` §3.8).
 4. **The runtime adds no inference.** Commands call agent CLIs like any other program (`ARCHITECTURE.md` §1.3).
 5. **Parity outside human decisions.** Everything a person can do that isn't a human decision is reachable from the CLI and MCP (`ARCHITECTURE.md` §9.2–§9.3).
 6. **Honest claims.**
    - Never label a command safe, verified or sandboxed because it validated, previewed or exited 0.
-   - Never describe a run without approval as contained or limited: it gets nothing Overcoil adds, and no more is claimed (`ARCHITECTURE.md` §4.3, §4.8).
+   - Never describe a run without approval as contained or limited. Report the saved secrets, the profiles and any Full Disk Access its file gives it, and say plainly that its `low` risk is the author's word (`ARCHITECTURE.md` §4.3, §4.8).
    - Keep process outcome separate from task outcome, and author statements separate from engine-resolved facts (`ARCHITECTURE.md` §4.8, §7.1).
 7. **Fail closed.** Missing, corrupt or unverifiable policy blocks dispatch. Never fall back to a cached definition, a plaintext secret or a default grant (`ARCHITECTURE.md` §4.2, §4.6, §8.4).
 8. **Secrets stay out.** Secret values never reach logs, argv, generated source, plans, diagnostics, fixtures, snapshots or test output. Tests use fake slots (`ARCHITECTURE.md` §8.4–§8.5).
 9. **Platform code stays behind interfaces.** macOS process, permission, notification, keychain and LocalAuthentication calls live in platform modules. Portable crates build and test on Linux (`ARCHITECTURE.md` §1.5, §2.2).
 10. **Contracts before code.** When a spec is missing, ambiguous or wrong, stop and propose the spec change instead of coding around it.
 11. **File over app**, as the block below states. The two agree: approvals, grants and secrets are trust decisions about the person's files, so they stay out of them.
+    A command version that needs no Touch ID requires no approval or manual confirmation.
+    Separate decisions such as deleting a secret or disconnecting a client keep their
+    own requirements.
+    Keep trust decisions, local approvals, grants and private keys outside the file.
+    Apply `spec/policy/eligibility.md` to every source, flow and invocation.
+    A low-risk command never asks for approval, a confirmation, Touch ID or a signing
+    notice, on creation or on any edit, on demand, on a schedule or on a button, also when
+    it uses a saved secret, names a profile or works in a protected folder. A high-risk
+    one always needs approval, `low` and `high` are the only labels to write, and a flow asks only where a step does. The rule is about
+    commands: secret values, clients, folders, trust and looser settings stay the person's
+    decisions, and a stricter setting the person chose holds. A run gets only the access
+    its file names, and its record says what. `approval.needed_when.access` is the person's one
+    choice to be asked again, shown in setup and off by default.
 
 <!-- file-over-app: begin -->
 **File over app.** The person's files are complete without the app: everything the person or
@@ -76,6 +90,24 @@ editor can read and change. The app is a view and a helper over them.
    class, or code that departs from it needs the owner's explicit sign-off under the Rules gate.
 <!-- file-over-app: end -->
 
+12. **Ship procedures as commands.** Across Overcoil, express each procedure the product
+    supplies as an ordinary, editable Markdown command or flow. Use the same runtime,
+    scheduling, approval, history and repair paths as for a command the person or their agent
+    wrote. When instances need independent schedules or repairs, give each its own command.
+    Keep the working file accessible to the person and their agents. A repair changes that
+    file so subsequent runs use the revision once eligible. Preserve edits across restarts
+    and updates.
+
+    The app may offer controls over these files and omit internal commands from the default
+    list. Keep them discoverable for inspection and repair. Always surface failures and
+    decisions that need the person. Visibility and origin confer no trust or extra access.
+
+    Keep native code to the mechanisms that make commands possible, including enforcing
+    policy, obtaining human decisions, platform access and rendering. When adding or changing
+    a feature, check which parts can be commands. If a procedure needs a dedicated mechanism,
+    explain why a command cannot do the work and follow this section's exception process.
+
+
 ---
 
 ## 5. Coding standards
@@ -116,6 +148,16 @@ editor can read and change. The app is a view and a helper over them.
 
   Cover a rule and the boundaries around it, not every value that obeys it. A pull request that adds a file, a case or a captured artifact can say which claim would be unprovable without it.
 - **Verify every symbol.** Any type, function, flag, error code or path written into a spec, doc, error message or example must exist; grep before you write it.
+- **Remove what no longer serves a purpose.** Remove code, dependencies, configuration,
+  commands, settings, controls, protocol fields and documentation when they lose their
+  last use. Clean up their callers and references in the same change. Apply this rule
+  to dead remnants you find in the area you touch. Check all supported consumers first.
+  Reading older data, migrating it or enforcing an invariant is a current use.
+  Preserve the person's files and the evidence those checks need.
+  The only exception for an inactive item is a confirmed return in a specific later
+  release. Record what will use it, why it must stay and which release will restore it.
+  Recheck at that release or when the plan changes. Remove it if the commitment lapses.
+  A possible future use is insufficient.
 - **Describe what exists.** No "coming soon", "not yet implemented", "for now" or other status hedges in specs, docs or comments. If something is absent, say so plainly.
 
 ---

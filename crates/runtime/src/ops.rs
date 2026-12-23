@@ -25,19 +25,19 @@ use overcoil_protocol::ops::{
     Advisory, AdvisoryKind, Approval, ApprovalFlow, ApprovalScope, ApprovalTarget,
     ApprovedStepGrant, ArgvItem, AuthoredCommand, AuthoredEnv, AuthoredSummary,
     BoundInputs as ProtocolInputs, BoundValue as ProtocolValue, CancelOutcome, Cancellation,
-    Capability, ChangedSinceReview, CommandCore, CommandEntry, CommandListParams, CommandParams,
-    CommandRevisionsParams, CommandRunner, CommandShowResult, CommandSourceParams,
-    CommandSourceResult, CommandSummary, CurrentRevision, EnvKind, EnvSource, ExamplesBasis,
-    ExamplesStatus, GateResult, GateStatus, ITEM_INDEX_MAX, ITEMS_PATH_MAX,
+    Capability, ChangedSinceReview, CommandBasis, CommandCore, CommandEntry, CommandListParams,
+    CommandParams, CommandRevisionsParams, CommandRunner, CommandShowResult, CommandSourceParams,
+    CommandSourceResult, CommandSummary, CurrentRevision, Eligibility, EnvKind, EnvSource,
+    ExamplesBasis, ExamplesStatus, GateResult, GateStatus, ITEM_INDEX_MAX, ITEMS_PATH_MAX,
     InputValue as WireValue, InvocationParams, LastRun, Listing, LockdownStatus, Masked,
     MixedScope, NotificationsRead, OperationName, Page, PageParams, PreviewAuthored,
     PreviewCommand, PreviewConfirmation, Principal, PriorApproval, ProcessOutcome, ProfileUse,
     RequestedBy, RequesterKind, Resolved, ResolvedEnv, ResultFileState, ReviewState, RevisionEntry,
-    RevisionOrigin, RootEntry, RootState, RoutineState, Run, RunCancelParams, RunCancelResult,
-    RunCounts, RunFlow, RunOutputParams, RunOutputResult, RunParams, RunPolicy, RunPreviewResult,
-    RunRequestResult, RunState, RunStatusResult, RuntimeState, RuntimeStatusParams,
-    RuntimeStatusResult, SecretGrant, Source, StreamCapture, TaskOutcome, TaskStatus, Unresolved,
-    UnresolvedFact,
+    RevisionOrigin, RootEntry, RootState, RoutineState, Run, RunAccess, RunCancelParams,
+    RunCancelResult, RunCounts, RunFlow, RunOutputParams, RunOutputResult, RunParams, RunPolicy,
+    RunPreviewResult, RunRequestResult, RunState, RunStatusResult, RuntimeState,
+    RuntimeStatusParams, RuntimeStatusResult, ScriptReview, SecretGrant, Source, StreamCapture,
+    TaskOutcome, TaskStatus, Unresolved, UnresolvedFact,
 };
 use overcoil_store::artifacts::RoutineStateRow;
 use overcoil_store::catalogue::RevisionOrigin as StoredOrigin;
@@ -401,6 +401,7 @@ fn with_world<T>(
         records,
         profiles,
         key: &key,
+        without_approval: None,
     })
 }
 
@@ -764,72 +765,123 @@ struct EntryFacts {
     approval: ApprovalFacts,
 }
 
-/// What `needs_approval` reads besides the entry, as the gates do.
+/// What a command's `needs_approval` and `eligibility` read besides the entry, as the gates do.
 pub(crate) struct ApprovalFacts {
-    /// Every command the Raycast export manifest has a row for, every command a Stream Deck key
-    /// record names, and every command and full-file revision a rejection note is on.
-    exported: std::collections::BTreeSet<String>,
-    keyed: std::collections::BTreeSet<String>,
-    declined: std::collections::BTreeSet<(String, String)>,
+    /// None for a runtime that can't start a run without approval at all.
+    read: Option<crate::unapproved::Read>,
     /// The chain's records, whose `setting_change` records give the approval keys in force.
     records: Vec<overcoil_store::chain::ChainRecord>,
-    /// Whether this runtime can start a run without approval at all.
-    starter: Option<Arc<crate::unapproved::Starter>>,
-    /// The protected locations in force on `records`, which `needs_approval` places the paths a
-    /// file fixes in.
-    protection: Protection,
-    /// The catalogue and its composition, which a flow's `needs_approval` reads its children from.
+    integrity: overcoil_store::chain::Integrity,
     catalogue: Arc<overcoil_catalogue::Catalogue>,
-    composition: overcoil_catalogue::Composition,
 }
 
 impl ApprovalFacts {
     /// Reads them from the store and the catalogue as they are now.
     async fn read(shared: &Arc<Shared>) -> Result<Self, Box<ProtocolError>> {
-        let (exported, keyed, declined, records) = shared
-            .with_store(|store| {
+        let held = Arc::clone(shared);
+        let (read, records, integrity) = shared
+            .with_store(move |store| {
+                let records = store.records()?;
                 Ok((
-                    store.exported_commands()?,
-                    store.keyed_commands()?,
-                    store.declined_revisions()?,
-                    store.records()?,
+                    crate::unapproved::Read::of(&held, store, &records)?,
+                    records,
+                    store.integrity(),
                 ))
             })
             .await
             .map_err(internal)?
             .map_err(|e: overcoil_store::chain::StoreError| internal(e.to_string()))?;
-        let catalogue = shared.catalogue();
-        let composition = overcoil_catalogue::Composition::from_catalogue(&catalogue);
-        let protection = shared.protection(&records);
         Ok(Self {
-            exported,
-            keyed,
-            declined,
+            read,
             records,
-            starter: shared.unapproved.clone(),
-            protection,
-            catalogue,
-            composition,
+            integrity,
+            catalogue: shared.catalogue(),
         })
     }
 
     /// The entry's `needs_approval` (`crate::unapproved::needs_approval`).
     fn needs_approval(&self, entry: &Entry) -> Option<bool> {
+        let view = self.read.as_ref().map(crate::unapproved::Read::view);
         crate::unapproved::needs_approval(
             entry,
             &ChainView::new(&self.records),
-            self.starter
-                .as_deref()
-                .map(|starter| crate::unapproved::Unapproved {
-                    starter,
-                    exported: &self.exported,
-                    keyed: &self.keyed,
-                    declined: &self.declined,
-                })
-                .as_ref(),
-            Some((&self.composition, &self.catalogue)),
-            &self.protection,
+            view.as_ref()
+                .map(|view| (&view.unapproved, view.protection)),
         )
+    }
+
+    /// The entry's `eligibility` (`spec/protocol/operations.md`, approval and provenance): what a
+    /// run of the version requested now would rest on, for a requester that is no client's, and
+    /// what it would get. None for a file that isn't present and valid. It decides nothing.
+    fn eligibility(
+        &self,
+        entry: &Entry,
+        state: Option<ReviewState>,
+        disabled: bool,
+    ) -> Option<Eligibility> {
+        let needs_approval = self.needs_approval(entry)?;
+        let chain = ChainView::new(&self.records);
+        let view = self.read.as_ref().map(crate::unapproved::Read::view);
+        let command = process_command(entry);
+        let fixes = command.as_ref().zip(view.as_ref()).map(|(command, view)| {
+            crate::unapproved::fixed_by_file(
+                command,
+                entry
+                    .version_2
+                    .as_deref()
+                    .and_then(|command| command.frontmatter.params.as_deref()),
+                view.protection,
+                view.unapproved.starter,
+            )
+        });
+        let withdrawn = crate::unapproved::withdrawn(
+            &chain,
+            entry.id.as_deref().unwrap_or_default(),
+            entry.executable_digest.as_deref(),
+        );
+        // A refusal no approval waiting for the person would lift.
+        let refused = disabled
+            || withdrawn
+            || state == Some(ReviewState::Rejected)
+            || self.integrity.lockdown().is_some()
+            || chain.root(&entry.root.root_id).is_none();
+        let basis = if refused {
+            CommandBasis::Blocked
+        } else if state == Some(ReviewState::Approved) {
+            CommandBasis::Admitted
+        } else if needs_approval {
+            CommandBasis::Review
+        } else {
+            CommandBasis::Ordinary
+        };
+        let frontmatter = command.as_ref().map(|command| &command.frontmatter);
+        let mut secrets: Vec<String> = frontmatter
+            .and_then(|frontmatter| frontmatter.env.as_ref())
+            .into_iter()
+            .flatten()
+            .filter_map(|(_, value)| match value {
+                overcoil_format::EnvValue::Secret(reference) => Some(reference.secret.clone()),
+                overcoil_format::EnvValue::Literal(_) => None,
+            })
+            .collect();
+        secrets.sort();
+        secrets.dedup();
+        Some(Eligibility {
+            basis,
+            script_review: ScriptReview::Off,
+            signer: None,
+            access: RunAccess {
+                // An approved run starts under Overcoil's responsibility whatever its file names.
+                full_disk_access: command.is_some()
+                    && (basis == CommandBasis::Admitted
+                        || needs_approval
+                        || fixes.is_some_and(|fixes| !fixes.overcoil.is_empty())),
+                secrets,
+                profiles: frontmatter
+                    .and_then(|frontmatter| frontmatter.profiles.clone())
+                    .unwrap_or_default(),
+            },
+        })
     }
 }
 
@@ -974,9 +1026,29 @@ fn core(
         raycast_refusal: crate::exports::exportable(entry, &facts.cli).err(),
         key_refusal: crate::keys::key_refusal(entry),
         needs_approval: facts.approval.needs_approval(entry),
+        eligibility: facts.approval.eligibility(
+            entry,
+            review_state,
+            disabled || entry_enabled(entry) == Some(false),
+        ),
         retention: id.and_then(|id| facts.retentions.get(id).cloned()),
         prior_approval: id.and_then(|id| facts.priors.get(id).cloned()),
     }
+}
+
+/// The `enabled` member of an entry's file, none when it writes none.
+fn entry_enabled(entry: &Entry) -> Option<bool> {
+    entry
+        .command
+        .as_ref()
+        .map(|command| command.frontmatter.enabled)
+        .or_else(|| {
+            entry
+                .version_2
+                .as_ref()
+                .map(|command| command.frontmatter.enabled)
+        })
+        .flatten()
 }
 
 /// The prior approval of each command named, for the app alone: every other principal reads
@@ -1083,8 +1155,10 @@ pub async fn runtime_status(shared: &Arc<Shared>, params: &Map<String, Value>) -
     let full_disk_access = shared.access.recheck(crate::access::Recheck::STATUS);
     // Integrity is what the store last observed: the chain as verified at start and inside
     // every transaction that decided since, or the lockdown one of them found.
+    let owner = Arc::clone(shared);
     let counts = shared
-        .with_store(|store| {
+        .with_store(move |store| {
+            let settled = owner.settings.settled();
             let (running, queued) = store.run_counts()?;
             // What the chain's safety values ask of presence now, so the app asks for Touch ID
             // as the runtime will check it.
@@ -1095,12 +1169,13 @@ pub async fn runtime_status(shared: &Arc<Shared>, params: &Map<String, Value>) -
                 queued,
                 install_missing_hosts(store),
                 presence,
+                approval_settings(store, settled),
             ))
         })
         .await
         .map_err(internal)
         .and_then(|counts| counts.map_err(|e| internal(e.to_string())));
-    let (running, serving, queued, install, presence) = match counts {
+    let (running, serving, queued, install, presence, approval) = match counts {
         Ok(counts) => counts,
         Err(e) => return answer(Err(e)),
     };
@@ -1148,12 +1223,13 @@ pub async fn runtime_status(shared: &Arc<Shared>, params: &Map<String, Value>) -
             serving,
             queued,
             running_limit: shared.limits.running(),
-            queue_limit: shared.limits.queued,
+            queue_limit: shared.limits.queued(),
         },
         keep_awake: shared.keep_awake.status(),
         settings: {
             let mut settings = overcoil_protocol::ops::SettingsStatus {
                 presence,
+                approval,
                 ..shared.settings.status()
             };
             settings.connections.install_missing_hosts = install;
@@ -1178,6 +1254,78 @@ fn install_missing_hosts(store: &overcoil_store::open::Store) -> bool {
             &crate::settings_file::resolve::Context::default(),
         ) == Some(true)
     })
+}
+
+/// The approval settings in force, which decide what the app says of low-risk
+/// commands: read as the gates read them ([`crate::unapproved::Needs`]), so the earlier rules
+/// hold while the settings file isn't `settled`, and a chain that can't be read, or is in
+/// lockdown, asks for everything.
+fn approval_settings(
+    store: &overcoil_store::open::Store,
+    settled: bool,
+) -> overcoil_protocol::ops::ApprovalSettings {
+    let records = if store.integrity().lockdown().is_some() {
+        None
+    } else {
+        store.records().ok()
+    };
+    let asks = |key: &str| {
+        records.as_ref().is_none_or(|records| {
+            crate::settings_file::safety::in_force_bool(
+                records,
+                key,
+                &crate::settings_file::resolve::Context::default(),
+            ) != Some(false)
+        })
+    };
+    let always = asks(crate::unapproved::NEEDED_WHEN_ALWAYS);
+    let access = !settled || asks(crate::unapproved::NEEDED_WHEN_ACCESS);
+    let secret = !settled || asks(crate::unapproved::NEEDED_WHEN_SECRET);
+    overcoil_protocol::ops::ApprovalSettings {
+        always,
+        access,
+        secret,
+        other: !settled
+            || records
+                .as_ref()
+                .is_none_or(|records| other_work_needs_approval(records, always, access, secret)),
+    }
+}
+
+/// Whether some low-risk work that `always`, `access` and `secret` in force everywhere don't
+/// cover needs approval: by a value for one folder or client, or by another of the approval
+/// settings.
+fn other_work_needs_approval(
+    records: &[overcoil_store::chain::ChainRecord],
+    always: bool,
+    access: bool,
+    secret: bool,
+) -> bool {
+    use crate::settings_file::resolve::Target;
+    use crate::unapproved::{
+        NEEDED_WHEN, NEEDED_WHEN_ACCESS, NEEDED_WHEN_ALWAYS, NEEDED_WHEN_SECRET,
+    };
+    let catalogue = overcoil_protocol::settings::catalogue();
+    let offered = catalogue.keys.iter().map(|key| key.key.as_str());
+    let retired = catalogue.retired.iter().map(String::as_str);
+    !always
+        && offered
+            .chain(retired)
+            .filter(|key| key.starts_with(NEEDED_WHEN))
+            .any(|key| {
+                // Whether the values in force everywhere cover the key's work already, and whether
+                // its own value there is one of the three reported by name.
+                let (covered, reported) = match key {
+                    NEEDED_WHEN_ALWAYS => (false, true),
+                    NEEDED_WHEN_ACCESS => (access, true),
+                    NEEDED_WHEN_SECRET => (access || secret, true),
+                    _ => (false, false),
+                };
+                !covered
+                    && crate::settings_file::safety::asked_at(records, key)
+                        .iter()
+                        .any(|target| !reported || *target != Target::Global)
+            })
 }
 
 /// The safety key that lets Connect install a missing agent host (`spec/storage/settings.json`).
@@ -1379,18 +1527,19 @@ pub async fn command_list(
         Ok(facts) => facts,
         Err(e) => return answer(Err(e)),
     };
-    let items: Vec<CommandEntry> = page
-        .items
-        .iter()
-        .map(|entry| CommandEntry {
-            core: core(entry, &chain, &notes, &archived, &pins_changed, &facts),
-            authored: entry
-                .title
-                .clone()
-                .zip(entry.risk)
-                .map(|(title, risk)| AuthoredSummary { title, risk }),
-        })
-        .collect();
+    let items: Vec<CommandEntry> =
+        page.items
+            .iter()
+            .map(|entry| CommandEntry {
+                core: core(entry, &chain, &notes, &archived, &pins_changed, &facts),
+                authored: entry.title.clone().zip(entry.risk).map(|(title, risk)| {
+                    AuthoredSummary {
+                        title,
+                        risk: risk.into(),
+                    }
+                }),
+            })
+            .collect();
     answer(to_map(&Listing {
         items,
         next_cursor: page.next_cursor,
@@ -1407,7 +1556,7 @@ fn authored(entry: &Entry) -> Option<AuthoredCommand> {
             title: fm.title.clone(),
             description: fm.description.clone(),
             tags: fm.tags.clone().unwrap_or_default(),
-            risk: fm.risk,
+            risk: fm.risk.into(),
             runner: command.run.runner.into(),
             cwd: Some(fm.cwd.clone()),
             params: entry.params(),
@@ -1430,7 +1579,7 @@ fn authored(entry: &Entry) -> Option<AuthoredCommand> {
         title: fm.title.clone(),
         description: fm.description.clone(),
         tags: fm.tags.clone().unwrap_or_default(),
-        risk: fm.risk,
+        risk: fm.risk.into(),
         runner,
         cwd: fm.cwd.clone(),
         params: entry.params(),
@@ -2113,7 +2262,8 @@ async fn run_preview_inner(
         session: &shared.session,
         captured_digest: None,
         full_disk_access,
-        queue_limit: shared.limits.queued,
+        queue_limit: shared.limits.queued(),
+        basis: None,
         proposal: false,
         step: None,
         run_dir: None,
@@ -2203,7 +2353,7 @@ async fn run_preview_inner(
         },
         authored: PreviewAuthored {
             title: frontmatter.title.clone(),
-            risk: frontmatter.risk,
+            risk: frontmatter.risk.into(),
             effects: definition
                 .version_2
                 .as_ref()
@@ -2484,6 +2634,15 @@ async fn run_request_inner(
             if let Err(error) = confirmations::settle(&decide_with, store, now) {
                 return (Err(error), None);
             }
+            if let Err(error) = crate::unapproved::store_presets(
+                &decide_with,
+                store,
+                &decide_catalogue,
+                &decide_catalogue.entries[entry_index],
+                now,
+            ) {
+                return (Err(error), None);
+            }
             let mut refusal: Option<Box<ProtocolError>> = None;
             let decide = |facts: &overcoil_store::runs::RequestFacts| {
                 let shared = &decide_with;
@@ -2509,7 +2668,8 @@ async fn run_request_inner(
                     session: &shared.session,
                     captured_digest: None,
                     full_disk_access: shared.access.check(),
-                    queue_limit: shared.limits.queued,
+                    queue_limit: shared.limits.queued(),
+                    basis: None,
                     proposal: false,
                     step: None,
                     run_dir: Some(&run_dir),
@@ -2525,12 +2685,19 @@ async fn run_request_inner(
                 let decided = match unavailable {
                     Some(refusal) => Err(refusal),
                     None => gates::evaluate(&facts).and_then(|prepared| {
-                        gates::boundary(&facts, &prepared.command.frontmatter.name)?;
+                        gates::at_request(&facts, &prepared.command.frontmatter.name)?;
                         gates::full_disk_access(&prepared)?;
                         gates::volume(&prepared)?;
                         Ok(prepared)
                     }),
                 };
+                if let Ok(prepared) = &decided {
+                    crate::executor::hold_basis(
+                        shared,
+                        &run_id_for_error,
+                        prepared.without_approval,
+                    );
+                }
                 match decided {
                     Err(mut error) => {
                         error
@@ -2780,6 +2947,43 @@ pub(crate) fn recorded_environment(invocation: &PreparedInvocation) -> Vec<Resol
         .collect()
 }
 
+/// What a dispatch record's prepared invocation says its run was given: `Some(None)` before the
+/// boundary and for a flow's own run, which has no process, and none for an invocation recorded
+/// before the responsibility was kept.
+fn recorded_access(invocation: Option<&PreparedInvocation>) -> Option<Option<RunAccess>> {
+    let Some(invocation) = invocation else {
+        return Some(None);
+    };
+    if invocation.children.is_some() {
+        return Some(None);
+    }
+    let responsibility = invocation
+        .basis
+        .eligibility
+        .as_ref()?
+        .iter()
+        .find(|evidence| evidence.command_id == invocation.command.id)?
+        .responsibility?;
+    let mut secrets: Vec<String> = invocation
+        .env
+        .iter()
+        .flatten()
+        .filter_map(|entry| entry.slot.clone())
+        .collect();
+    secrets.sort();
+    secrets.dedup();
+    Some(Some(RunAccess {
+        full_disk_access: responsibility == overcoil_store::invocation::Responsibility::Overcoil,
+        secrets,
+        profiles: invocation
+            .profiles
+            .iter()
+            .flatten()
+            .map(|used| used.name.clone())
+            .collect(),
+    }))
+}
+
 /// The engine-observed process outcome a run's row holds, or none before a process outcome
 /// exists.
 pub(crate) fn process_outcome(row: &RunRow) -> Option<ProcessOutcome> {
@@ -2924,6 +3128,7 @@ fn run_object(shared: &Shared, caller: &Caller, row: RunRow, facts: RecordFacts)
         accepted_exit_codes: row.accepted_exit_codes,
         timeout_seconds: invocation.map(|invocation| u64::from(invocation.timeout_seconds)),
         admission: facts.admission,
+        access: recorded_access(invocation),
         scope_kind: facts.scope_kind,
         confirmation: facts.confirmation,
         payloads: facts.payloads,
@@ -3104,68 +3309,34 @@ async fn run_cancel_inner(
     let at = shared.now_ms();
     let principal = caller.principal.principal_id.clone();
     let run_id = params.run_id.clone();
-    // The store's cancel transaction reads the state inside the same hold on the store as it
-    // writes, so no dispatch can move the run past the boundary in between. A flow's run past
-    // its boundary and a step run are cancelled through their flow, which stops what of it is
-    // in flight in the same commit.
     let held = Arc::clone(shared);
-    let (routed, outcome) = shared
-        .with_store(move |store| {
-            if let Some(routed) = crate::flows::cancel(&held, store, &run_id, &principal, at)? {
-                return Ok((Some(routed), runs::CancelOutcome::NotFound));
-            }
-            store
-                .cancel_run(&run_id, Some(&principal), at, &mut runs::never)
-                .map(|outcome| (None, outcome))
-        })
+    let cancelled = shared
+        .with_store(move |store| crate::executor::cancel(&held, store, &run_id, &principal, at))
         .await
         .map_err(internal)?
         .map_err(|e| internal(e.to_string()))?;
-    if let Some(routed) = routed {
-        return to_map(&RunCancelResult {
-            run_id: routed.row.run_id.clone(),
-            state: run_state(&routed.row.state),
-            cancel: if routed.already {
-                CancelOutcome::AlreadyRequested
-            } else {
-                CancelOutcome::Requested
-            },
-            before_dispatch: Some(routed.before_dispatch),
-            step_runs: None,
-        });
-    }
+    let outcome = match cancelled {
+        crate::executor::Cancelled::Routed(routed) => {
+            return to_map(&RunCancelResult {
+                run_id: routed.row.run_id.clone(),
+                state: run_state(&routed.row.state),
+                cancel: if routed.already {
+                    CancelOutcome::AlreadyRequested
+                } else {
+                    CancelOutcome::Requested
+                },
+                before_dispatch: Some(routed.before_dispatch),
+                step_runs: None,
+            });
+        }
+        crate::executor::Cancelled::Run(outcome) => outcome,
+    };
     let (row, cancel, before_dispatch) = match outcome {
         runs::CancelOutcome::NotFound => {
             return Err(error::simple("run_not_found", "No run has that ID."));
         }
-        runs::CancelOutcome::Cancelled(row) => {
-            shared
-                .preparations
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .remove(&row.run_id);
-            shared
-                .flow_inputs
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .remove(&row.run_id);
-            // The command's active slot is free again.
-            shared.executor.notify_one();
-            (row, CancelOutcome::Requested, Some(true))
-        }
-        runs::CancelOutcome::Recorded(row) => {
-            // The dispatch registered the run's request inside its own commit; a job that has
-            // already ended has none left, and its finish settled the run.
-            if let Some(stop) = shared
-                .stops
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .get(&row.run_id)
-            {
-                stop.send_replace(true);
-            }
-            (row, CancelOutcome::Requested, Some(false))
-        }
+        runs::CancelOutcome::Cancelled(row) => (row, CancelOutcome::Requested, Some(true)),
+        runs::CancelOutcome::Recorded(row) => (row, CancelOutcome::Requested, Some(false)),
         runs::CancelOutcome::AlreadyRequested(row) => {
             let before = row.cancel_before_dispatch;
             (row, CancelOutcome::AlreadyRequested, before)

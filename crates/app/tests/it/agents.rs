@@ -35,7 +35,7 @@ use overcoil_protocol::presence::PresenceMethod;
 use support::{CHALLENGE, Core, World, core_in, refusal, shared};
 
 #[cfg(test)]
-mod helpers {
+pub(crate) mod helpers {
     use super::*;
 
     /// A short-lived login home with the support directory inside it, mode 0700 as the runtime
@@ -508,8 +508,8 @@ fn connect_configures_begins_and_approves_with_presence_exactly_its_enrollment()
         name: "claude-code".to_owned(),
         capabilities: capabilities::proposed(ClientKind::Mcp).unwrap(),
         writable_roots: root_ids,
-        // Setup's switch is off until the person turns it on.
-        grants: Vec::new(),
+        // Setup's switch is on until the person turns it off.
+        grants: vec![overcoil_protocol::ops::Capability::RunsWithoutApproval],
     };
     assert_eq!(
         world.borrow().challenges,
@@ -1545,11 +1545,11 @@ fn an_unreachable_runtime_says_so_in_plain_words() {
     assert!(!home.credential("claude-code").exists());
 }
 
-/// Setup's switch "Run commands that need no approval" (`spec/design/core-screens.md`, step 2
-/// of 4): off until the person turns it on, read when an agent host's Connect is pressed, and
+/// Setup's switch "Let agents run low-risk commands" (`spec/design/core-screens.md`, step 2 of
+/// 4): on until the person turns it off, read when an agent host's Connect is pressed, and
 /// granted by that press's one Touch ID as `runs.without_approval` beside the enrollment.
 #[test]
-fn the_agent_runs_switch_is_off_until_turned_on_and_its_connect_grants_it() {
+fn the_agent_runs_switch_is_on_until_turned_off_and_its_connect_grants_it() {
     use overcoil_protocol::ops::Capability;
     let home = Home::new();
     let (world, mut app) = opened(&home);
@@ -1561,21 +1561,31 @@ fn the_agent_runs_switch_is_off_until_turned_on_and_its_connect_grants_it() {
         };
         connect.agent_runs
     };
-    let off = switch(&app);
-    assert!(!off.on);
-    assert_eq!(off.title, "Run commands that need no approval");
-    assert_eq!(off.toggle, Action::SetAgentRuns { on: true });
-    app.dispatch(off.toggle).unwrap();
-    assert!(switch(&app).on);
+    let on = switch(&app);
+    assert!(on.on && on.enabled);
+    assert_eq!(on.title, "Let agents run low-risk commands");
+    assert_eq!(
+        on.detail,
+        "Lets Claude Code and Codex run your low-risk commands without asking you, including ones \
+         that use your saved secrets or protected folders. They run outside the agent\u{2019}s own \
+         sandbox."
+    );
+    assert_eq!(on.toggle, Action::SetAgentRuns { on: false });
 
     connect(&mut app, AgentHost::Codex);
     let Decision::EnrollClient(decision) = world.borrow().challenges[0].clone() else {
         panic!("the challenge binds the enrollment");
     };
     assert_eq!(decision.grants, [Capability::RunsWithoutApproval]);
-    // Turning it off again changes nothing already pressed.
+    // Turning it off changes nothing already pressed, and the next press grants nothing.
     app.dispatch(Action::SetAgentRuns { on: false }).unwrap();
     assert!(!switch(&app).on);
+    connect(&mut app, AgentHost::ClaudeCode);
+    let Some(Decision::EnrollClient(decision)) = world.borrow().challenges.last().cloned() else {
+        panic!("the challenge binds the enrollment");
+    };
+    assert_eq!(decision.name, "claude-code");
+    assert!(decision.grants.is_empty());
 }
 
 /// The Touch ID dialog took the keyboard from setup, whose card asked for it, so setup comes

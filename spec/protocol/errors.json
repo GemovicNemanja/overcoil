@@ -899,12 +899,12 @@
       "consumes_request_id": true,
       "surface": ["protocol"],
       "next_step": "review_command",
-      "meaning": "No current admission covers this executable digest and configuration, or a run without approval names a protected location its file does not fix (reason protected_location), or a command that needs no approval is requested by an agent host the person has not allowed to run commands without approval (reason client_not_allowed). A refusal for a protected location names it in location and named_by.",
+      "meaning": "No current admission covers this executable digest and configuration, or a run without approval names a protected location its file does not fix (reason protected_location), or a command that needs no approval is requested by an agent host the person has not allowed to run commands without approval (reason client_not_allowed). A refusal for a protected location names it in location and named_by. A script_review hold uses next_step none and authorizes no retry of the request. A flow without approval refused because a step's child needs approval carries the child's reason, and its message names the child.",
       "details": {
         "type": "object",
         "properties": {
           "reason": {
-            "enum": ["never_approved", "changed_since_approval", "needs_acknowledgment", "rejected", "revoked", "secret_not_granted", "child_changed", "not_unattended", "button_not_approved", "protected_location", "client_not_allowed"]
+            "enum": ["never_approved", "changed_since_approval", "needs_acknowledgment", "rejected", "revoked", "secret_not_granted", "child_changed", "not_unattended", "button_not_approved", "protected_location", "client_not_allowed", "script_review"]
           },
           "profile": {"type": "string", "minLength": 1, "maxLength": 128},
           "location": {"type": "string", "minLength": 1},

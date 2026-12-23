@@ -435,6 +435,7 @@ pub async fn remove(
                         capability: None,
                         command_id: None,
                         generation: None,
+                        output_folder_id: None,
                         principal_id: None,
                         root_id: Some(root_id),
                         running_flows: None,

@@ -1,7 +1,7 @@
 //! `overcoil new`, `edit`, `adopt` and `archive`: proposals through managed writes
 //! (`spec/protocol/cli.md`).
 //! Each reads what it needs locally, sends one deduplicated operation and reports its result.
-//! None approves anything: a written file waits for the person's review in the app.
+//! None approves anything: a written file that needs approval waits for the person in the app.
 
 use std::io::{self, Read};
 
@@ -190,8 +190,8 @@ fn text<'a>(value: &'a Map<String, Value>, key: &str) -> &'a str {
     value.get(key).and_then(Value::as_str).unwrap_or("-")
 }
 
-/// The written command in human mode, its warnings on stderr, and a reminder that it waits
-/// for review; for an archive, the command and the revision its tombstone keeps.
+/// The written command in human mode, its warnings on stderr, and, when it needs approval, a
+/// reminder that it waits for review; for an archive, the command and the revision its tombstone keeps.
 pub fn render(result: &Map<String, Value>, streams: &mut Streams<'_>) -> io::Result<()> {
     let Some(command) = result.get("command").and_then(Value::as_object) else {
         if result.contains_key("tombstone_revision") {
@@ -240,7 +240,9 @@ pub fn render(result: &Map<String, Value>, streams: &mut Streams<'_>) -> io::Res
             text(diagnostic, "message")
         )?;
     }
-    if text(command, "review_state") != "approved" {
+    if text(command, "review_state") != "approved"
+        && command.get("needs_approval").and_then(Value::as_bool) != Some(false)
+    {
         writeln!(
             streams.stderr,
             "Nothing runs until the person reviews and approves it in the app."
@@ -252,6 +254,31 @@ pub fn render(result: &Map<String, Value>, streams: &mut Streams<'_>) -> io::Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The reminder that a written command waits is for one that needs approval, or one whose need
+    /// the runtime couldn't tell; a low-risk command it says needs none runs as it is.
+    #[test]
+    fn only_a_command_that_needs_approval_is_said_to_wait() {
+        for (needs, waits) in [
+            (Value::Bool(true), true),
+            (Value::Null, true),
+            (Value::Bool(false), false),
+        ] {
+            let result = serde_json::json!({"command": {
+                "id": "a", "root": "r", "name": "n", "full_file_revision": "f",
+                "review_state": "proposed", "needs_approval": needs,
+            }});
+            let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+            let mut streams = Streams {
+                stdin: &mut std::io::empty(),
+                stdout: &mut stdout,
+                stderr: &mut stderr,
+            };
+            render(result.as_object().unwrap(), &mut streams).unwrap();
+            let said = String::from_utf8(stderr).unwrap();
+            assert_eq!(said.contains("approves it in the app"), waits, "{needs}");
+        }
+    }
 
     #[test]
     fn content_comes_from_stdin_or_a_file_and_must_be_utf8() {

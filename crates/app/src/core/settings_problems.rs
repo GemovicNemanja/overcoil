@@ -12,6 +12,7 @@ use overcoil_protocol::ops::{SettingsProblem, SettingsProblemReason};
 use crate::client::ProtocolClient;
 
 use super::channel::ApprovalChannel;
+use super::copied::CopiedControl;
 use super::error::ActionError;
 use super::fix::{FixSurface, outcome_words, terminal_named, view_on};
 use super::model::{FixHanding, Model};
@@ -289,6 +290,7 @@ pub(crate) fn page(model: &Model) -> Option<(String, SettingsProblemsPageView)> 
                 "",
                 decision.settings_fix_done.clone(),
                 decision.settings_fix_handing.is_some(),
+                super::copied::shows(model, &CopiedControl::SettingsFixPrompt),
             ),
         },
     ))
@@ -361,8 +363,8 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
             return Ok(());
         };
         let text = strings::settings_fix_prompt(&file, &lines);
-        self.model.effects.push(Effect::CopyText { text });
-        self.model.decision.settings_fix_done = Some(strings::FIX_WITH_COPIED.to_owned());
+        self.copy_from(CopiedControl::SettingsFixPrompt, text);
+        self.model.decision.settings_fix_done = None;
         Ok(())
     }
 
@@ -378,7 +380,10 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
         let (done, copy) = outcome_words(&self.model, handing, outcome);
         self.model.decision.settings_fix_done = Some(done);
         if let Some(text) = copy {
-            self.model.effects.push(Effect::CopyText { text });
+            self.model.effects.push(Effect::CopyText {
+                text,
+                request: None,
+            });
         }
         Ok(())
     }

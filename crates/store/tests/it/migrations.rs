@@ -2064,3 +2064,243 @@ fn opening_says_whether_it_created_migrated_or_found_the_store_current() {
     let store = Store::open(&temp.path, &Migrations::builtin(), &OPTIONS, temp.keys()).unwrap();
     assert_eq!(store.opened(), Opened::Current);
 }
+
+/// Version 27, the one release 0.10.3 ships, to version 28: the unsigned output paths stay under
+/// `legacy_output_folders`, every request and setting line keeps every value, a step that fails
+/// late leaves version 27 whole, and a runtime at version 27 refuses the migrated store.
+#[test]
+fn output_folder_step_preserves_legacy_rows_and_rolls_back_a_late_failure() {
+    use overcoil_store::migrations::Migration;
+    use overcoil_store::open::OpenError;
+    let previous = through(27);
+    for fail in [true, false] {
+        let temp = TempSupport::new(if fail {
+            "output-rollback"
+        } else {
+            "output-upgrade"
+        });
+        drop(Store::open(&temp.path, &previous, &OPTIONS, temp.keys()).unwrap());
+        let conn = writer(&temp);
+        conn.execute(
+            "INSERT INTO principals (principal_id, name, kind, display_name, client_version,
+                claimed_info_json, key, created_at)
+             VALUES (?1, 'local', 'cli', 'Local', 'test', '{}', zeroblob(32), ?2)",
+            rusqlite::params![PRINCIPAL, NOW_MS],
+        )
+        .unwrap();
+        conn.execute_batch(
+            "INSERT INTO output_folders VALUES ('/fixture/Reports',1), ('/fixture/Other',2);
+             INSERT INTO setting_lines (key,scope_kind,scope_name,line_json,state,page_id,
+                asked_json,in_force_json,read_number,read_at,decided_at,note)
+             VALUES ('registered','folder','Work','false','pending','set_1','false','true',4,2,NULL,NULL),
+                ('registered','folder','Old','false','declined','set_2','false','true',3,1,2,'keep it');"
+        ).unwrap();
+        conn.execute(
+            "INSERT INTO client_requests VALUES
+                ('req_a',?1,'register_root','{}','pending',1,7,NULL,NULL,NULL),
+                ('req_b',?1,'secret_import','{}','decided',1,7,3,NULL,'[]'),
+                ('req_c',?1,'retention','{}','declined',1,7,4,'no',NULL)",
+            [PRINCIPAL],
+        )
+        .unwrap();
+        let legacy = rows(&conn, "output_folders");
+        let requests = rows(&conn, "client_requests");
+        let lines = rows(&conn, "setting_lines");
+        drop(conn);
+
+        let mut steps: Vec<Migration> = through(28).steps().to_vec();
+        if fail {
+            let last = steps.last_mut().unwrap();
+            last.sql
+                .to_mut()
+                .push_str("INSERT INTO setting_lines (key) VALUES (NULL);");
+        }
+        let migrations = Migrations::new(steps).unwrap();
+        let opened = Store::open(&temp.path, &migrations, &OPTIONS, temp.keys());
+        if fail {
+            assert!(matches!(
+                opened,
+                Err(OpenError::MigrationFailed {
+                    from: 27,
+                    step: 28,
+                    ..
+                })
+            ));
+        } else {
+            drop(opened.unwrap());
+        }
+        let backups = temp.backup_names();
+        assert_eq!(backups, [format!("overcoil-v27-{NOW_MS}.db")]);
+        let backup = Connection::open(temp.backups().join(&backups[0])).unwrap();
+        assert_eq!(rows(&backup, "output_folders"), legacy);
+        assert_eq!(rows(&backup, "client_requests"), requests);
+        assert_eq!(rows(&backup, "setting_lines"), lines);
+
+        let conn = writer(&temp);
+        let version: u32 = conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(version, if fail { 27 } else { 28 });
+        assert_eq!(rows(&conn, "client_requests"), requests);
+        assert_eq!(rows(&conn, "setting_lines"), lines);
+        assert_eq!(
+            rows(
+                &conn,
+                if fail {
+                    "output_folders"
+                } else {
+                    "legacy_output_folders"
+                }
+            ),
+            legacy
+        );
+        let new_line = conn.execute(
+            "INSERT INTO setting_lines (key,scope_kind,scope_name,line_json)
+             VALUES ('registered','output_folder','Reports','false')",
+            [],
+        );
+        let new_request = conn.execute(
+            "INSERT INTO client_requests VALUES
+              ('req_d',?1,'register_output_folder','{}','pending',1,7,NULL,NULL,NULL)",
+            [PRINCIPAL],
+        );
+        assert_eq!(new_line.is_ok(), !fail);
+        assert_eq!(new_request.is_ok(), !fail);
+        assert!(
+            conn.execute(
+                "INSERT INTO client_requests VALUES
+              ('req_e',?1,'remove_output_folder','{}','pending',1,7,NULL,NULL,NULL)",
+                [PRINCIPAL]
+            )
+            .is_err()
+        );
+        let violations: i64 = conn
+            .query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(violations, 0);
+        drop(conn);
+        let reopen = Store::open(&temp.path, &previous, &OPTIONS, temp.keys());
+        if fail {
+            drop(reopen.unwrap());
+        } else {
+            assert!(matches!(
+                reopen,
+                Err(OpenError::VersionUnsupported {
+                    found: 28,
+                    supported: 27,
+                    ..
+                })
+            ));
+        }
+    }
+}
+
+/// A signed chain written before the step keeps every byte of every record through it, still
+/// verifies against the key and head it had, and takes an output registration after it. The
+/// chain is the contract's own, whose codes no build under test computed, and its legacy output
+/// path registers nothing.
+#[test]
+fn a_signed_chain_from_before_the_output_step_keeps_its_bytes_and_verifies() {
+    use overcoil_store::base64;
+    use overcoil_store::chain::Integrity;
+    use overcoil_store::keys::KeyItem;
+
+    let manifest = overcoil_fixtures::Manifest::load("policy", "chain").unwrap();
+    let chain = &manifest.document["chains"]["signed"];
+    let records = chain["records"].as_array().unwrap();
+    let temp = TempSupport::new("output-chain");
+    drop(Store::open(&temp.path, &through(27), &OPTIONS, temp.keys()).unwrap());
+    let key = manifest.document["key"]["value"].as_str().unwrap();
+    temp.memory
+        .set(KeyItem::Key, &base64::decode_url(key).unwrap());
+    temp.memory.set(
+        KeyItem::Head,
+        &overcoil_format::canonical_json(&chain["head"]),
+    );
+    let conn = writer(&temp);
+    conn.execute_batch(
+        "INSERT INTO policy_chains (started_at) VALUES (1);
+         INSERT INTO output_folders VALUES ('/fixture/Reports', 1);",
+    )
+    .unwrap();
+    for record in records {
+        conn.execute(
+            "INSERT INTO policy_records (chain_id, seq, record_hash, record_json)
+             VALUES (1, ?1, ?2, ?3)",
+            rusqlite::params![
+                record["seq"].as_i64().unwrap(),
+                overcoil_store::chain::record_hash(record),
+                String::from_utf8(overcoil_format::canonical_json(record)).unwrap(),
+            ],
+        )
+        .unwrap();
+    }
+    let before = rows(&conn, "policy_records");
+    assert_eq!(before.len(), records.len());
+    drop(conn);
+    let writes = temp.memory.writes();
+
+    let mut store = Store::open(&temp.path, &through(28), &OPTIONS, temp.keys()).unwrap();
+    assert_eq!(store.integrity(), Integrity::Verified);
+    assert_eq!(rows(&temp.raw(), "policy_records"), before);
+    assert_eq!(temp.memory.writes(), writes, "no keychain write");
+    assert!(
+        store
+            .registered_output_folders()
+            .unwrap()
+            .history()
+            .is_empty(),
+        "a legacy path is no registration"
+    );
+
+    let new = support::output_folder("Reports", "/fixture/Reports", 'a', '1');
+    support::register_output(&mut store, "challenge", new);
+    drop(store);
+    let mut store = Store::open(&temp.path, &through(28), &OPTIONS, temp.keys()).unwrap();
+    assert_eq!(store.integrity(), Integrity::Verified);
+    assert_eq!(
+        store
+            .registered_output_folders()
+            .unwrap()
+            .in_force()
+            .count(),
+        1
+    );
+    assert_eq!(
+        rows(&temp.raw(), "policy_records")[..before.len()],
+        before[..]
+    );
+}
+
+/// Version 28 to version 29: a schedule keeps every value, and none is said to have run without
+/// approval.
+#[test]
+fn the_version_a_schedule_runs_on_is_unknown_for_every_earlier_row() {
+    let temp = TempSupport::new("eligible-digest");
+    drop(Store::open(&temp.path, &through(28), &OPTIONS, temp.keys()).unwrap());
+    let conn = writer(&temp);
+    conn.execute(
+        "INSERT INTO schedules (schedule_id, command_id, revision, definition_json, state,
+            pause_reason, proposed_by, active_from_at, cursor_due_at, created_at, updated_at,
+            position)
+         VALUES ('sch_01j8x3n1b3c5d7e9f1g3h5j7k9', '4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d', 3,
+            '{}', 'paused', 'person', NULL, 1, 2, 3, 4, 0)",
+        [],
+    )
+    .unwrap();
+    let before = rows(&conn, "schedules");
+    drop(conn);
+    drop(Store::open(&temp.path, &Migrations::builtin(), &OPTIONS, temp.keys()).unwrap());
+    let conn = writer(&temp);
+    let digest: Option<String> = conn
+        .query_row("SELECT eligible_digest FROM schedules", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(digest, None);
+    conn.execute_batch("ALTER TABLE schedules DROP COLUMN eligible_digest")
+        .unwrap();
+    assert_eq!(rows(&conn, "schedules"), before);
+}

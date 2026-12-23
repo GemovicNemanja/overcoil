@@ -99,6 +99,16 @@ mod cases {
         sub_flows: &[&Waiting],
     ) {
         add(world, flow, true);
+        add_graph(world, flow, children, sub_flows);
+    }
+
+    /// The graph of `flow`, whose steps call `children`.
+    fn add_graph(
+        world: &Rc<RefCell<World>>,
+        flow: &Waiting,
+        children: &[&Waiting],
+        sub_flows: &[&Waiting],
+    ) {
         let is_flow = |child: &Waiting| sub_flows.iter().any(|sub| sub.id == child.id);
         let graph = json!({
             "command": {"id": flow.id, "root": "personal", "name": flow.title, "title": flow.title},
@@ -203,6 +213,45 @@ mod cases {
         let expected = vec![command(&CACHES), command(&SUB_FLOW), command(&LATE_FLOW)];
         assert_eq!(rows(&app), expected);
         assert_eq!(pager(&mut app), expected);
+    }
+
+    /// A low-risk sub-flow has no page, and the command inside it that needs approval of its own
+    /// comes before the outer flow, also once an edit of the sub-flow's file alone adds another.
+    #[test]
+    fn a_command_inside_a_sub_flow_comes_before_the_outer_flow() {
+        let world = world();
+        add_flow(&world, &LATE_FLOW, &[&SUB_FLOW], &[&SUB_FLOW]);
+        add_flow(&world, &SUB_FLOW, &[&CACHES], &[]);
+        add(&world, &CACHES, false);
+        add(&world, &WORKTREES, false);
+        let change = |revision: &str| {
+            let mut held = world.borrow_mut();
+            let held = &mut *held;
+            for core in held
+                .commands
+                .iter_mut()
+                .map(|entry| &mut entry.core)
+                .chain(held.shows.iter_mut().map(|show| &mut show.core))
+                .filter(|core| core.id.as_deref() == Some(SUB_FLOW.id))
+            {
+                core.needs_approval = Some(false);
+                core.full_file_revision = Some(format!("sha256:{}", revision.repeat(64)));
+            }
+        };
+        change("1");
+        let mut app = refreshed(&world);
+        assert_eq!(
+            rows(&app),
+            [command(&CACHES), command(&LATE_FLOW), command(&WORKTREES)]
+        );
+
+        add_graph(&world, &SUB_FLOW, &[&CACHES, &WORKTREES], &[]);
+        change("2");
+        app.dispatch(Action::Refresh).unwrap();
+        assert_eq!(
+            rows(&app),
+            [command(&CACHES), command(&WORKTREES), command(&LATE_FLOW)]
+        );
     }
 
     /// Pages that block nothing keep their order, oldest first: a blocker comes up to just before

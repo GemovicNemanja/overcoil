@@ -616,7 +616,7 @@ fn agent_configuration(host: AgentHost) -> AgentConfiguration {
                     .join("Contents")
                     .join("Helpers")
                     .join("overcoil");
-                crate::hosts::configure(&home, host, &cli)
+                crate::hosts::configure(&crate::hosts::MacExchange, &home, host, &cli)
             }
             Err(error) => AgentConfiguration::Failed {
                 file: String::new(),

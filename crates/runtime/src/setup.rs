@@ -1,6 +1,9 @@
 //! First-run setup's one decision on the approval endpoint (`spec/policy/decisions.md`,
 //! `decision.setup`; decision 0049): the first folder's registration and the connections the
 //! person chose, appended as one record each in one transaction under one presence assertion.
+//! When the person turned off running low-risk commands without asking, a `setting_change` that
+//! says so goes ahead of the folder, so nothing in it is ever evaluated under the looser value
+//! (`spec/policy/eligibility.md`, the setting and setup).
 //!
 //! It is served only while no folder is registered, and it registers one, so the transaction
 //! that commits it ends the state it is served in: every later `decision.setup` is
@@ -15,7 +18,7 @@ use std::sync::Arc;
 use serde_json::{Map, Value, json};
 
 use overcoil_protocol::decisions::{
-    DecisionChallengeResult, DecisionSetupParams, DecisionSetupResult, SetupDecision,
+    DecisionChallengeResult, DecisionSetupParams, DecisionSetupResult, SettingScope, SetupDecision,
 };
 use overcoil_protocol::envelope::ProtocolError;
 use overcoil_protocol::ops::{Capability, Principal};
@@ -25,7 +28,9 @@ use overcoil_protocol::presence::{
 use overcoil_store::chain::{ChallengeRow, StoreError};
 use overcoil_store::instant::to_time;
 use overcoil_store::open::Store;
-use overcoil_store::policy::{ClientEnrollment, Payload, PayloadKind, RootRegistration};
+use overcoil_store::policy::{
+    ClientEnrollment, Payload, PayloadKind, RootRegistration, SettingChange,
+};
 
 use overcoil_store::runs::PrincipalRow;
 
@@ -37,6 +42,9 @@ use crate::ids;
 use crate::ops::parse_params;
 use crate::presence;
 use crate::server::Shared;
+use crate::settings_file::resolve::Context;
+use crate::settings_file::safety;
+use crate::unapproved::NEEDED_WHEN_ACCESS;
 
 /// The most enrollments one setup decision holds: one for each tool setup connects.
 const MOST_ENROLLMENTS: usize = 4;
@@ -46,8 +54,8 @@ struct Planned {
     registration: RootRegistration,
     create: bool,
     enrollments: Vec<(ClientEnrollment, PrincipalRow, Vec<Capability>)>,
-    /// Every record, in the order they are appended: the registration, then each enrollment
-    /// followed by the capabilities it grants apart.
+    /// Every record, in the order they are appended: the choice to ask when the person made it,
+    /// the registration, then each enrollment followed by the capabilities it grants apart.
     payloads: Vec<Payload>,
     /// Whether the values in force ask presence of any record it appends.
     required: bool,
@@ -69,6 +77,25 @@ fn at_enrollment(mut refusal: Box<ProtocolError>, base: &str, index: usize) -> B
         refusal.field = Some(format!("{base}/enrollments/{index}{inner}"));
     }
     refusal
+}
+
+/// The record of the person's choice to be asked before low-risk work uses a saved secret, a
+/// profile or a protected location, for everything: read 0, since no read of the settings file
+/// found it.
+fn ask_for_access(
+    records: &[overcoil_store::chain::ChainRecord],
+) -> Result<Payload, Box<ProtocolError>> {
+    let previous = safety::in_force(records, NEEDED_WHEN_ACCESS, &Context::default())
+        .ok_or_else(|| internal(format!("the catalogue has no key {NEEDED_WHEN_ACCESS}")))?;
+    Ok(Payload::SettingChange(SettingChange {
+        generation: None,
+        key: NEEDED_WHEN_ACCESS.to_owned(),
+        page_id: None,
+        previous: previous.to_json(),
+        read: 0,
+        scope: SettingScope::Global,
+        value: json!(true),
+    }))
 }
 
 /// The checks `decision.setup` runs before presence, at the challenge and again at the
@@ -128,7 +155,11 @@ fn plan(
     )?;
     let mut required = presence::requires_presence(PayloadKind::RootRegistration, false)
         && crate::presence_settings::asked(store, PresenceDecision::AddFolder)?;
-    let mut payloads = vec![Payload::RootRegistration(registration.clone())];
+    let mut payloads = Vec::new();
+    if decision.ask_for_access {
+        payloads.push(ask_for_access(&records)?);
+    }
+    payloads.push(Payload::RootRegistration(registration.clone()));
     let mut enrollments = Vec::new();
     for (index, named) in decision.enrollments.iter().enumerate() {
         if decision.enrollments[..index]
@@ -171,7 +202,7 @@ fn plan(
 
 /// `decision.challenge` for setup: every check `decision.setup` runs before presence, then a
 /// challenge bound to the array of every record it would append now. The answer's payload is
-/// the root registration, the first of them.
+/// the root registration.
 pub(crate) async fn challenge(
     shared: &Arc<Shared>,
     decision: SetupDecision,
@@ -272,11 +303,15 @@ pub async fn decide(
         settings_file,
     )
     .await;
-    let first = records
-        .first()
-        .ok_or_else(|| internal("the append wrote no record".to_owned()))?;
-    let root =
-        crate::roots::listed_entry(shared, &planned.registration.root_id, &first.recorded_at);
+    let registered = records
+        .iter()
+        .find(|record| matches!(record.payload, Payload::RootRegistration(_)))
+        .ok_or_else(|| internal("the append wrote no registration".to_owned()))?;
+    let root = crate::roots::listed_entry(
+        shared,
+        &planned.registration.root_id,
+        &registered.recorded_at,
+    );
     let principals: Vec<Principal> = planned
         .enrollments
         .iter()
@@ -291,8 +326,8 @@ pub async fn decide(
         })
         .collect();
     to_map(&DecisionSetupResult {
-        seq: first.seq,
-        recorded_at: first.recorded_at.clone(),
+        seq: registered.seq,
+        recorded_at: registered.recorded_at.clone(),
         root,
         created: planned.create,
         example,

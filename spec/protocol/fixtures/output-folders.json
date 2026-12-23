@@ -1,0 +1,48 @@
+{
+  "cases": [
+    {
+      "name": "listed-even-when-missing",
+      "covers": "output_folder.list",
+      "input": {
+        "json": {
+          "protocol": 1, "type": "request", "id": "1", "op": "output_folder.list",
+          "params": {"page": {"limit": 1}}
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1, "type": "response", "id": "1", "ok": true,
+          "result": {
+            "items": [{
+              "output_folder_id": "out_01j8x3p0a2b4c6d8e0f2g4h6j8",
+              "name": "Reports", "path": "/work/Reports", "state": "unavailable",
+              "registered_at": "2026-01-01T00:00:00Z"
+            }],
+            "next_cursor": "after-reports"
+          }
+        }
+      }
+    },
+    {
+      "name": "request-does-not-register",
+      "covers": "request.create",
+      "input": {
+        "json": {
+          "protocol": 1, "type": "request", "id": "2", "op": "request.create",
+          "request_id": "add-reports",
+          "params": {
+            "kind": "register_output_folder",
+            "decision": {"name": "Reports", "path": "/work/Reports", "create": true}
+          }
+        }
+      },
+      "expected": {
+        "response": {
+          "protocol": 1, "type": "response", "id": "2", "ok": true,
+          "request_id": "add-reports", "deduplicated": false,
+          "result": {"request_id": "req_01j8x7r0a2b4c6d8e0f2g4h6j8", "state": "pending"}
+        }
+      }
+    }
+  ]
+}

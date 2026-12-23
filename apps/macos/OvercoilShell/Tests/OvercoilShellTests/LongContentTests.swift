@@ -186,8 +186,9 @@ final class LongContentTests: ShellTestCase {
                                   grants: [GrantLineView(label: Self.prose(120), button: button("Withdraw"))],
                                   button: nil, disconnect: iconButton(.disconnect, "Disconnect")),
                 ConnectionRowView(key: "tool:other", principalId: nil, name: Self.token(120), pill: "Not connected", pillTone: .neutral,
-                                  line: Self.prose(200), detail: Self.prose(200),
-                                  grants: [], button: button("Connect")),
+                                  line: Self.prose(200), detail: Self.prose(200), grants: [],
+                                  agentRuns: AgentRunsSwitchView(title: Self.token(120), detail: Self.prose(300), on: true, enabled: true, toggle: .refresh),
+                                  button: button("Connect")),
             ],
             note: "A note.", refusal: Self.prose(300), done: button("Done")
         )
@@ -663,7 +664,7 @@ final class LongContentTests: ShellTestCase {
                                       button: SetupButtonView(label: "Connect", touchId: true, enabled: true, action: .refresh))
                 },
                 notes: [Self.prose(300)],
-                agentRuns: AgentRunsSwitchView(title: "Run commands that need no approval", detail: Self.prose(200), on: false, toggle: .refresh),
+                agentRuns: AgentRunsSwitchView(title: "Let agents run low-risk commands", detail: Self.prose(200), on: false, enabled: true, toggle: .refresh),
                 agent: nil
             )),
             footer: SetupNavView(backLabel: "Back", back: .setupBack, forward: forward), activated: nil
@@ -673,7 +674,9 @@ final class LongContentTests: ShellTestCase {
             page: .folder, stepLabel: "Step 1 of 4", stepper: [true, false, false, false],
             body: .folder(folder: SetupFolderView(
                 heading: SetupHeadingView(title: "Where should commands live?", line: Self.prose(2000)),
-                name: Self.token(200), path: Self.token(400), state: nil, change: nil, example: nil, autoUpdate: nil, stage: .editing,
+                name: Self.token(200), path: Self.token(400), state: nil, change: nil, example: nil, autoUpdate: nil,
+                lowRisk: SetupCheckView(title: Self.token(120), line: Self.prose(300), note: Self.prose(300), checked: true, toggle: .toggleSetupLowRisk),
+                stage: .editing,
                 message: Self.prose(1500)
             )),
             footer: SetupNavView(backLabel: "Back", back: .setupBack, forward: forward), activated: nil
@@ -833,7 +836,7 @@ final class LongContentTests: ShellTestCase {
                 heading: SetupHeadingView(title: "Connect your tools", line: "Each one connects in one press."),
                 cards: cards,
                 notes: [],
-                agentRuns: AgentRunsSwitchView(title: "Run commands that need no approval", detail: "What it lets.", on: false, toggle: .refresh),
+                agentRuns: AgentRunsSwitchView(title: "Let agents run low-risk commands", detail: "What it lets.", on: false, enabled: true, toggle: .refresh),
                 agent: nil
             )),
             footer: SetupNavView(

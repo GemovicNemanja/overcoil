@@ -16,23 +16,42 @@ pub struct ReviewNote {
     pub recorded_at: i64,
 }
 
-/// Every command and full-file revision a rejection note is on: the versions the person
-/// declined, none of which runs without approval (`spec/policy/approval.md`, commands that need
-/// no approval).
+/// Every command and full-file revision a rejection note is on, and the content revision of each
+/// whose source the store holds: the versions the person declined, none of which runs without
+/// approval (`spec/policy/approval.md`, commands that need no approval), whatever is done to its
+/// signature lines alone.
 pub(crate) fn declined_revisions(
     conn: &rusqlite::Connection,
 ) -> Result<std::collections::BTreeSet<(String, String)>, StoreError> {
-    let mut statement = conn.prepare("SELECT command_id, full_file_revision FROM review_notes")?;
-    let rows = statement
-        .query_map([], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-        })?
-        .collect::<Result<_, _>>()?;
-    Ok(rows)
+    let mut statement = conn.prepare(
+        "SELECT n.command_id, n.full_file_revision, r.source FROM review_notes n
+         LEFT JOIN command_revisions r
+           ON r.command_id = n.command_id AND r.full_file_revision = n.full_file_revision",
+    )?;
+    let mut declined = std::collections::BTreeSet::new();
+    let rows = statement.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, Option<Vec<u8>>>(2)?,
+        ))
+    })?;
+    for row in rows {
+        let (command_id, revision, source) = row?;
+        if let Some(source) = source {
+            declined.insert((
+                command_id.clone(),
+                overcoil_format::content_revision(&source),
+            ));
+        }
+        declined.insert((command_id, revision));
+    }
+    Ok(declined)
 }
 
 impl Store {
-    /// Every command and full-file revision a rejection note is on.
+    /// Every command and version a rejection note is on, by its full-file revision and its
+    /// content revision.
     pub fn declined_revisions(
         &self,
     ) -> Result<std::collections::BTreeSet<(String, String)>, StoreError> {

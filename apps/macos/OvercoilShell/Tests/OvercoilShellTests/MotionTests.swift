@@ -277,34 +277,41 @@ final class MotionTests: ShellTestCase {
     /// The row hosted with no window: the thumb placed on the chosen option's frame without
     /// motion, then, for the snapshot that names another option, on its way to that option's frame
     /// on the ticker, in glass and solid.
-    func testTheThumbFollowsTheChosenOptionsFrame() throws {
+    func testTheThumbFollowsTheChosenOptionsFrame() async throws {
         let store = try store()
         for reduceTransparency in [false, true] {
             let ticker = ManualTicker()
             let springs = EngineEdgeSprings(ticker: ticker)
-            func host(chosen: Int) -> NSHostingView<some View> {
-                let row = EngineAppearanceRow(appearance: Self.appearance(chosen: chosen), palette: .light, store: store, springs: springs)
+            func row(chosen: Int) -> some View {
+                EngineAppearanceRow(appearance: Self.appearance(chosen: chosen), palette: .light, store: store, springs: springs)
                     .environment(\._accessibilityReduceTransparency, reduceTransparency)
+                    .environment(\._colorSchemeContrast, .standard)
+                    .environment(\._accessibilityReduceMotion, false)
+                    .environment(\.layoutDirection, .leftToRight)
                     .frame(width: 368)
-                let view = NSHostingView(rootView: row)
-                view.frame = CGRect(x: 0, y: 0, width: 368, height: 36)
-                view.layoutSubtreeIfNeeded()
-                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
-                view.layoutSubtreeIfNeeded()
-                return view
             }
-            let first = host(chosen: 0)
+            // The geometry callback records the frames. The next layout hands them to the
+            // springs. Keep one row through the change so both choices use the same frames.
+            let host = NSHostingView(rootView: row(chosen: 0))
+            host.frame = CGRect(x: 0, y: 0, width: 368, height: 36)
+            host.layoutSubtreeIfNeeded()
+            await nextTurn()
+            host.layoutSubtreeIfNeeded()
             let placed = try XCTUnwrap(springs.edges, "the thumb is placed")
             XCTAssertEqual(springs.chosen, 0)
             XCTAssertFalse(ticker.isRunning, "the first placement doesn't move")
             XCTAssertGreaterThan(placed.width, 30)
-            withExtendedLifetime(first) {}
-            let second = host(chosen: 2)
+            host.rootView = row(chosen: 2)
+            host.layoutSubtreeIfNeeded()
+            await nextTurn()
+            host.layoutSubtreeIfNeeded()
+            XCTAssertEqual(springs.chosen, 2)
             XCTAssertTrue(ticker.isRunning, "a new choice moves the thumb")
+            XCTAssertEqual(ticker.starts, 1)
             let target = try XCTUnwrap(springs.target)
             XCTAssertGreaterThan(target.leading, placed.trailing, "to the chosen option, past the first")
             XCTAssertEqual(springs.edges, placed, "from where it was")
-            withExtendedLifetime(second) {}
+            withExtendedLifetime(host) {}
         }
     }
 
@@ -321,6 +328,193 @@ final class MotionTests: ShellTestCase {
         XCTAssertNotEqual(first, EngineMenuScreen.needsKey(row(.command(commandId: "b"))))
         XCTAssertNotEqual(first, EngineMenuScreen.needsKey(row(.secret(name: "a"))))
         XCTAssertNotEqual(EngineMenuScreen.needsKey(row(.recovery)), EngineMenuScreen.needsKey(row(.reapproval)))
+    }
+
+    // MARK: The menu while its panel is closed
+
+    /// A panel for the menu's watcher, on the screen or not as a test says.
+    final class StandInPanel: EngineMenuPanelShowing {
+        var isVisible: Bool
+
+        init(isVisible: Bool) {
+            self.isVisible = isVisible
+        }
+    }
+
+    /// The menu with Needs you rows for `needs` and Recent rows for `recent`, each by its id, and
+    /// the foot rows.
+    func menu(needs: [String], recent: [String]) -> MenuView {
+        let item = { (label: String, detail: String?) in MenuItemRowView(label: label, detail: detail, action: .refresh) }
+        return MenuView(
+            icon: MenuIconView(running: false, needsYou: !needs.isEmpty, label: "Overcoil"),
+            title: "Overcoil", wordmark: WordmarkView(strong: "Over", rest: "coil"),
+            chip: nil, strayCopy: nil,
+            needsYouLabel: needs.isEmpty ? nil : "Needs you \u{b7} \(needs.count)",
+            needsYou: needs.map {
+                WaitingPageView(page: .command(commandId: $0), icon: .new, title: "Command \($0)",
+                                words: "Changed in your folder", open: .refresh)
+            },
+            runningLabel: nil, running: [],
+            recentLabel: recent.isEmpty ? nil : "Recent",
+            recent: recent.map {
+                MenuRecentView(runId: $0, title: "Ended \($0)", word: "succeeded", tone: .success,
+                               line: [.words(text: "16:25 \u{b7} Claude Code", tone: nil)], open: .refresh)
+            },
+            commands: item("Commands", "7"), secrets: item("Secrets", "5"),
+            connections: item("Connections", "2"), schedules: item("Schedules", "2 active"),
+            appearance: AppearanceSwitchView(label: "Appearance", options: [
+                AppearanceOptionView(label: "Auto", selected: true, action: .refresh),
+                AppearanceOptionView(label: "Light", selected: false, action: .refresh),
+                AppearanceOptionView(label: "Dark", selected: false, action: .refresh),
+            ]),
+            openSettings: MenuItemRowView(label: "Settings", detail: nil, shortcut: "\u{2318},", action: .refresh),
+            quit: MenuItemRowView(label: "Quit Overcoil", detail: nil, shortcut: "\u{2318}Q", action: .refresh)
+        )
+    }
+
+    /// Five ended runs, then a replacement at the top, then a new Needs you row.
+    var ended: MenuView { menu(needs: [], recent: ["a", "b", "c", "d", "e"]) }
+    var anotherEnded: MenuView { menu(needs: [], recent: ["f", "a", "b", "c", "d"]) }
+    var needsYou: MenuView { menu(needs: ["x"], recent: ["f", "a", "b", "c", "d"]) }
+
+    func menuStore() throws -> ShellStore {
+        let support = FileManager.default.temporaryDirectory
+            .appendingPathComponent("overcoil-motion-tests-\(getpid())-\(UUID().uuidString)")
+        return ShellStore(application: try Application.open(support: support.path, uid: getuid()), effects: RecordingEffects())
+    }
+
+    /// The menu hosted with no window, as a panel that isn't on the screen holds it: SwiftUI runs
+    /// no frame of a motion in it.
+    func hosted(_ menu: MenuView, _ store: ShellStore) -> NSHostingView<EngineMenuScreen> {
+        let host = NSHostingView(rootView: EngineMenuScreen(menu: menu, store: store, screens: [LongContentTests.laptop]))
+        host.appearance = NSAppearance(named: .aqua)
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        return host
+    }
+
+    /// `host` showing `menu` from now on, at the height it fits, as the panel takes it.
+    func show(_ menu: MenuView, in host: NSHostingView<EngineMenuScreen>, _ store: ShellStore) async {
+        host.rootView = EngineMenuScreen(menu: menu, store: store, screens: [LongContentTests.laptop])
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        host.layoutSubtreeIfNeeded()
+        // Let SwiftUI process this snapshot before the next one. The host has no window,
+        // so no animation frames can run and the test needs no elapsed time.
+        await nextTurn()
+    }
+
+    /// `host` drawn as it stands.
+    func drawn(_ host: NSView) throws -> Data {
+        host.layoutSubtreeIfNeeded()
+        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        return try XCTUnwrap(bitmap.tiffRepresentation)
+    }
+
+    /// Asserts that `host` draws what a menu laid out fresh from `menu` draws.
+    func assertLaidOutAsNew(_ host: NSHostingView<EngineMenuScreen>, _ menu: MenuView, _ store: ShellStore,
+                            _ message: String, file: StaticString = #filePath, line: UInt = #line) async throws {
+        let fresh = hosted(menu, store)
+        fresh.layoutSubtreeIfNeeded()
+        await nextTurn()
+        XCTAssertEqual(host.frame.size, fresh.frame.size, file: file, line: line)
+        XCTAssertTrue(try drawn(host) == drawn(fresh), message, file: file, line: line)
+    }
+
+    /// The menu's watcher in `host`.
+    func watcher(in host: NSView) throws -> EngineMenuOpeningsView {
+        _ = try drawn(host)
+        func find(_ view: NSView) -> EngineMenuOpeningsView? {
+            (view as? EngineMenuOpeningsView) ?? view.subviews.lazy.compactMap(find).first
+        }
+        return try XCTUnwrap(find(host), "the menu watches its panel")
+    }
+
+    /// Ended runs come and go and a Needs you row arrives while the panel is closed, each a
+    /// snapshot of the store's timer: the menu takes each at once, so when the panel opens its
+    /// sections are where a menu laid out fresh puts them. Moved on `list`, the second change
+    /// met the first one's motion unstarted and Recent stayed where the first found it, drawn
+    /// under the Needs you row with a gap above the foot rows.
+    func testAMenuChangedWhileItsPanelIsClosedIsLaidOutAsANewOne() async throws {
+        let store = try menuStore()
+        let host = hosted(ended, store)
+        await nextTurn()
+        XCTAssertNotEqual(try watcher(in: host).told, true, "no panel is on the screen")
+        await show(anotherEnded, in: host, store)
+        await show(needsYou, in: host, store)
+        try await assertLaidOutAsNew(host, needsYou, store, "Recent sits under Needs you, as in a new menu")
+        XCTAssertEqual(OffscreenRendererCount.windows(), 0)
+    }
+
+    /// A change moving on `list` while the panel shows, which closes before its motion ran, and
+    /// another while it is closed. Made at once, the second met the first one's motion frozen and
+    /// left "Ended f" drawn over "Ended a" with a gap above the foot rows; the menu built anew as
+    /// its panel closes drops the frozen motion, so both stand as in a new menu. The host has no
+    /// window, where SwiftUI runs no frame of a motion however long the run loop turns, as in a
+    /// closed panel.
+    func testAMenuWhosePanelClosedMidMotionIsLaidOutAsANewOne() async throws {
+        let store = try menuStore()
+        let host = hosted(ended, store)
+        let watcher = try watcher(in: host)
+        let panel = StandInPanel(isVisible: true)
+        watcher.watched = panel
+        await nextTurn()
+        XCTAssertEqual(watcher.told, true)
+        await show(anotherEnded, in: host, store)
+        panel.isVisible = false
+        NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: panel)
+        await nextTurn()
+        XCTAssertEqual(watcher.told, false)
+        await show(needsYou, in: host, store)
+        try await assertLaidOutAsNew(host, needsYou, store, "Recent sits under Needs you, as in a new menu")
+        XCTAssertEqual(OffscreenRendererCount.windows(), 0)
+    }
+
+    /// The watcher says the panel shows as it comes on the screen and that it doesn't as it
+    /// leaves, each once and on the turn after the panel's notice; another window's notices and
+    /// a view out of its panel say nothing new.
+    func testTheMenuMovesOnlyWhileItsPanelIsOnTheScreen() async {
+        var told: [Bool] = []
+        var ended = 0
+        let watcher = EngineMenuOpeningsView(ended: { ended += 1 }, showing: { told.append($0) })
+        let panel = StandInPanel(isVisible: false)
+        let other = StandInPanel(isVisible: true)
+        watcher.watched = panel
+        await nextTurn()
+        XCTAssertEqual(told, [false], "a panel that isn't on the screen doesn't move")
+        panel.isVisible = true
+        NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: other)
+        await nextTurn()
+        XCTAssertEqual(told, [false], "another window's notice says nothing")
+        NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: panel)
+        XCTAssertEqual(told, [false], "on the turn after the notice")
+        await nextTurn()
+        XCTAssertEqual(told, [false, true], "the panel on the screen moves")
+        XCTAssertEqual(ended, 0, "occlusion alone leaves keyboard focus intact")
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: panel)
+        await nextTurn()
+        XCTAssertEqual(told, [false, true], "said once")
+        XCTAssertEqual(ended, 1, "key changes still clear focus when visibility is unchanged")
+        panel.isVisible = false
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: panel)
+        await nextTurn()
+        XCTAssertEqual(told, [false, true, false], "closing, it stops moving")
+        watcher.watched = nil
+        await nextTurn()
+        XCTAssertEqual(told, [false, true, false], "a view out of its panel is off the screen")
+        XCTAssertFalse(EngineMenuOpeningsView.onScreen(nil))
+        XCTAssertFalse(EngineMenuOpeningsView.onScreen(NSObject()))
+        XCTAssertEqual(OffscreenRendererCount.windows(), 0)
+    }
+
+    /// Every surface but the menu is on the screen while it is drawn, so its motion runs.
+    func testEverySurfaceButTheClosedMenuMoves() {
+        XCTAssertTrue(EnvironmentValues().engineShowing)
+    }
+
+    func nextTurn() async {
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async { done.resume() }
+        }
     }
 
     // MARK: Sources

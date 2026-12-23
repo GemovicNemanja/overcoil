@@ -3,7 +3,7 @@
 **Status:** Proposed
 **Date:** 2026-12-04
 **Supersedes:** 0024 in part: that the settings file holds only preferences, and that nothing which widens reach is ever in it; 0017 in part: that a flow's `timeout_seconds` defaults to 60 s; 0023 in part: the folders where the app looks for an agent host before it offers to install one
-**Superseded by:** —
+**Superseded by:** 0059 in part, for unsupported preferences and scopes, agent guidance and settings operations, and queue priority
 
 ## Context
 

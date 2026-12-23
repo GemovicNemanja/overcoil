@@ -40,7 +40,9 @@ use overcoil_protocol::decisions::{
 };
 use overcoil_protocol::envelope::ProtocolError;
 use overcoil_protocol::ops::Source;
-use overcoil_runtime::composite::approve::{self, Approved, ChildFacts, FlowDecision, FlowFacts};
+use overcoil_runtime::composite::approve::{
+    self, Approved, ChildFacts, FlowDecision, FlowFacts, WithFlow,
+};
 use overcoil_runtime::composite::carry::{self, Appended};
 use overcoil_runtime::composite::forecast::{self, Judgment};
 use overcoil_runtime::composite::rules::{
@@ -227,17 +229,21 @@ mod helpers {
             // A child whose approval doesn't admit its file and that needs no approval would get
             // its next generation from the flow's tap, recording the policy the world gives it.
             let with_flow = (approval.is_err() && child["needs_approval"] == false)
-                .then(|| -> Result<Approved, String> {
-                    Ok(Approved {
-                        admission: Admission {
-                            generation: generation + 1,
-                            examples: examples_held(&child["examples_status"])?,
-                            ..admission(child)?
-                        },
-                        policy: ChildPolicy {
-                            policy: from(&child["policy"])?,
-                            scope: from(&child["scope"])?,
-                            target: from(&child["target"])?,
+                .then(|| -> Result<WithFlow, String> {
+                    Ok(WithFlow {
+                        below: Vec::new(),
+                        runs_unattended: true,
+                        approved: Approved {
+                            admission: Admission {
+                                generation: generation + 1,
+                                examples: examples_held(&child["examples_status"])?,
+                                ..admission(child)?
+                            },
+                            policy: ChildPolicy {
+                                policy: from(&child["policy"])?,
+                                scope: from(&child["scope"])?,
+                                target: from(&child["target"])?,
+                            },
                         },
                     })
                 })
@@ -255,6 +261,7 @@ mod helpers {
                     .map_or_else(|| "8".repeat(64), str::to_owned),
                 generation: Some(generation),
                 approval,
+                without_approval: None,
                 runs_unattended: true,
                 with_flow,
             };
@@ -2436,8 +2443,69 @@ mod over_the_socket {
         (running, watcher, fake)
     }
 
+    /// Decision 0065: a flow without approval whose child is a `bash` block needs approval while no
+    /// command's bundle can be signed, and the next request tries to sign one again, so it runs
+    /// once one can be.
+    #[tokio::test]
+    async fn a_flow_with_a_bash_child_runs_without_approval_once_a_bundle_can_be_signed() {
+        let (temp, _, _) = world();
+        let child = String::from_utf8(printing("0006", "by-bash", "%s"))
+            .unwrap()
+            .replace("```argv", "```bash")
+            .replace(
+                "[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]",
+                "printf '%s' \"$OC_PARAM_WORD\"",
+            );
+        assert!(child.contains("```bash\nprintf"), "{child}");
+        temp.write_command("by-bash", child.as_bytes());
+        let block = format!("steps:\n{}", step("only", "0006", "{input: word}"));
+        temp.write_command("flow", &flow_file(FLOW, "bash-flow", "low", &block));
+        let bash_dir = temp.root.parent().unwrap().join("bundled-bash");
+        std::fs::create_dir_all(&bash_dir).unwrap();
+        overcoil_fixtures::executable::write(
+            &bash_dir.join("bash"),
+            "#!/bin/sh\nprintf done\n",
+            0o755,
+        )
+        .unwrap();
+        let fake = super::support::FakeUnapproved::new();
+        fake.signing_fails
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        let mut config = temp.config();
+        config.bash_dir = Some(bash_dir);
+        config.unapproved =
+            Some(Arc::clone(&fake) as Arc<dyn overcoil_runtime::unapproved::Platform>);
+        let running = start(config).await.unwrap();
+        let mut client = Client::connect(&running.protocol_socket()).await;
+        client.authenticate(&temp.credential()).await;
+        let params = json!({"command": "bash-flow", "inputs": {"word": "hi"}});
+        let refused = client
+            .call("run.request", params.clone(), Some("bash-flow-1"))
+            .await
+            .error
+            .unwrap();
+        assert_eq!(refused.code, "not_approved", "{refused:?}");
+        assert!(fake.started().is_empty());
+
+        fake.signing_fails
+            .store(false, std::sync::atomic::Ordering::SeqCst);
+        let requested = client
+            .call("run.request", params, Some("bash-flow-2"))
+            .await;
+        let result = requested
+            .result
+            .unwrap_or_else(|| panic!("{:?}", requested.error));
+        let run = client
+            .wait_for_run(result["run_id"].as_str().unwrap())
+            .await;
+        assert_eq!(run["state"], "succeeded", "{run:?}");
+        assert_eq!(run["admission"], Value::Null);
+        assert_eq!(fake.started().len(), 1);
+        running.stop().await;
+    }
+
     /// A child the base command's way, printing its word, that reads the saved secret `token`,
-    /// so it needs approval of its own.
+    /// so it needs approval of its own once the person asked for that.
     fn reading_a_secret(suffix: &str, name: &str) -> Vec<u8> {
         String::from_utf8(printing(suffix, name, "%s"))
             .unwrap()
@@ -2625,6 +2693,363 @@ mod over_the_socket {
         running.stop().await;
     }
 
+    /// `spec/policy/flows.md`, children approved with the flow: a low-risk child that reads a saved
+    /// secret and names a shipped profile needs no approval, so it has no page of its own and the
+    /// flow's tap approves it with what its file names; the preset is stored in the same commit.
+    #[tokio::test]
+    async fn a_child_approved_with_its_flow_keeps_what_its_file_names() {
+        let (temp, say, _) = world();
+        let fetch = String::from_utf8(reading_a_secret("0005", "fetch"))
+            .unwrap()
+            .replace("cwd: /tmp\n", "cwd: /tmp\nprofiles:\n  - claude-code\n")
+            .into_bytes();
+        temp.write_command("fetch", &fetch);
+        let block = format!(
+            "steps:\n{}{}result: [fetch]\n",
+            step("caches", "0001", "{input: word}"),
+            step("fetch", "0005", "{input: word}"),
+        );
+        let flow = String::from_utf8(flow_file(FLOW, "with-secret", "high", &block))
+            .unwrap()
+            .replace("risk: high\n", "risk: high\nrun: automatic\n");
+        let flow = temp.write_command("flow", flow.as_bytes());
+        let (running, _watcher, _fake) = starting_unapproved(&temp).await;
+        let mut app = app(&running).await;
+        let asked = decision(&flow, "allow_scoped", json!({"kind": "any_valid"}));
+        let forecast = app.call("admission.forecast", asked, None).await;
+        let forecast = Value::Object(forecast.result.unwrap());
+        let pins = json!([pin(&say, 1), pin(&fetch, 1)]);
+        admit(&mut app, &approval_of(&flow, &forecast, pins)).await;
+        let child = admission_of(&temp, &child_id("0005"));
+        assert_eq!(child.secret_grants.len(), 1);
+        assert_eq!(child.secret_grants[0].slot, "token");
+        assert_eq!(child.profiles.len(), 1);
+        assert_eq!(
+            (child.profiles[0].name.as_str(), child.profiles[0].revision),
+            ("claude-code", 1)
+        );
+        let stored = temp.open_store().profiles().unwrap();
+        assert!(stored.iter().any(|row| row.name == "claude-code"));
+        running.stop().await;
+    }
+
+    /// `spec/policy/flows.md`, children approved with the flow: a low-risk sub-flow is approved with
+    /// the flow above it, with the low-risk command below it, once the high-risk command below it
+    /// is approved on its own page. Until then nothing is offered and naming the sub-flow is
+    /// refused; leaving out what the sub-flow needs is refused too; and each of the three gets its
+    /// own admission, the sub-flow's holding the pins and grants its own page would derive. A
+    /// sub-flow a stricter setting covers is never approved with its parent.
+    #[tokio::test]
+    async fn a_low_risk_sub_flow_is_approved_with_its_flow_and_what_it_runs() {
+        let (temp, _, _) = world();
+        let prune = reading_a_secret("0003", "prune");
+        temp.write_command("prune", &prune);
+        let release = String::from_utf8(printing("0004", "release", "%s"))
+            .unwrap()
+            .replace("risk: low\n", "risk: high\nrun: automatic\n");
+        let release = temp.write_command("release", release.as_bytes());
+        let inner = flow_file(
+            FLOW,
+            "inner",
+            "low",
+            &format!(
+                "steps:\n{}{}result: [prune]\n",
+                step("prune", "0003", "{input: word}"),
+                step("release", "0004", "hi"),
+            ),
+        );
+        let inner = temp.write_command("inner", &inner);
+        let outer = flow_file(
+            PARENT,
+            "outer",
+            "low",
+            &format!(
+                "steps:\n  - id: nested\n    flow: {{id: \"{FLOW}\"}}\n    inputs: {{word: {{input: word}}}}\n"
+            ),
+        );
+        let outer = super::support::file_schedules::with_schedule(
+            &outer,
+            &json!([{"timing": {"kind": "daily", "times": ["09:00"], "time_zone": "UTC"}}]),
+        );
+        let outer = temp.write_command("outer", &outer);
+        {
+            use crate::approval_settings::helpers::{global, record};
+            record(
+                &mut temp.open_store(),
+                overcoil_runtime::unapproved::NEEDED_WHEN_SCHEDULE,
+                global(),
+                json!(true),
+                None,
+            );
+        }
+        let (running, watcher, fake) = starting_unapproved(&temp).await;
+        let mut app = app(&running).await;
+        let asked = decision(&outer, "allow_scoped", json!({"kind": "any_valid"}));
+        let forecast = async |app: &mut Client, asked: &Value| {
+            let answer = app.call("admission.forecast", asked.clone(), None).await;
+            Value::Object(
+                answer
+                    .result
+                    .unwrap_or_else(|| panic!("{:?}", answer.error)),
+            )
+        };
+        let entry = |bytes: &[u8]| {
+            json!({"command_id": pin(bytes, 1)["command_id"], "executable_digest": digests(bytes).0,
+                "schema_digest": digests(bytes).1})
+        };
+
+        // The high-risk command has no approval yet.
+        let early = forecast(&mut app, &asked).await;
+        assert_eq!(early["flow"]["approve_children"], json!([]));
+        assert!(early["flow"]["steps"][0]["grant"].is_null());
+        let nested = json!({"step": "nested", "command_id": FLOW, "policy": "allow_scoped",
+            "target": null, "scope": mixed(json!({}), &["word"])});
+        let mut approve = asked.clone();
+        approve["children"] = json!([pin(&inner, 1)]);
+        approve["step_grants"] = json!([nested]);
+        approve["approve_children"] = json!([entry(&inner)]);
+        let refusal = refused(&mut app, &temp, &approve).await;
+        assert_eq!(
+            (refusal.code.as_str(), refusal.field.as_deref()),
+            ("not_approved", Some("/params/decision/approve_children/0"))
+        );
+
+        admit(
+            &mut app,
+            &decision(&release, "allow_scoped", json!({"kind": "any_valid"})),
+        )
+        .await;
+        let read = forecast(&mut app, &asked).await;
+        let listed: Vec<&Value> = read["flow"]["approve_children"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|child| &child["command_id"])
+            .collect();
+        let mut expected = [json!(child_id("0003")), json!(FLOW)];
+        expected.sort_by_key(|id| id.to_string());
+        assert_eq!(listed, expected.iter().collect::<Vec<_>>());
+        assert_eq!(read["flow"]["steps"][0]["grant"], nested);
+        assert_eq!(read["flow"]["verdict"]["unattended"]["eligible"], true);
+
+        let refusal = refused(&mut app, &temp, &approve).await;
+        assert_eq!(
+            (refusal.code.as_str(), refusal.field.as_deref()),
+            ("invalid_params", Some("/params/decision/approve_children"))
+        );
+
+        let approve = approval_of(&outer, &read, json!([pin(&inner, 1)]));
+        let admitted = admit(&mut app, &approve).await;
+        assert_eq!(admitted["appended"].as_array().unwrap().len(), 2);
+        let sub_flow = admission_of(&temp, FLOW).flow.unwrap();
+        assert_eq!(
+            serde_json::to_value(&sub_flow.children).unwrap(),
+            json!([pin(&prune, 1), pin(&release, 1)])
+        );
+        assert_eq!(sub_flow.step_grants.len(), 2);
+        assert!(sub_flow.unattended.eligible);
+        assert_eq!(
+            admission_of(&temp, &child_id("0003")).secret_grants.len(),
+            1
+        );
+
+        // A later edit of the command below sends both flows back, and one tap covers them again.
+        let edited = edit(
+            &temp,
+            &watcher,
+            &mut app,
+            "prune",
+            &printing("0003", "prune", "pruned %s"),
+        )
+        .await;
+        let again = forecast(&mut app, &asked).await;
+        assert_eq!(
+            again["flow"]["approve_children"].as_array().unwrap().len(),
+            2
+        );
+        let approve = approval_of(&outer, &again, json!([pin(&inner, 2)]));
+        admit(&mut app, &approve).await;
+        let sub_flow = admission_of(&temp, FLOW);
+        assert_eq!(sub_flow.generation, 2);
+        assert_eq!(
+            serde_json::to_value(&sub_flow.flow.unwrap().children).unwrap(),
+            json!([pin(&edited, 2), pin(&release, 1)])
+        );
+        let ran = run_flow(&temp, &running, PARENT, "p-1").await;
+        assert_eq!(ran["state"], "succeeded", "{ran}");
+        assert!(
+            fake.started().is_empty(),
+            "every step ran under an approval"
+        );
+
+        // With a schedule of its own, the setting covers the sub-flow, which gets its own page.
+        let scheduled = super::support::file_schedules::with_schedule(
+            &inner,
+            &json!([{"timing": {"kind": "daily", "times": ["08:00"], "time_zone": "UTC"}}]),
+        );
+        edit(&temp, &watcher, &mut app, "inner", &scheduled).await;
+        let covered = forecast(&mut app, &asked).await;
+        assert_eq!(covered["flow"]["approve_children"], json!([]));
+        running.stop().await;
+    }
+
+    /// `spec/policy/flows.md`, children approved with the flow: what a flow's page says of the
+    /// commands inside a sub-flow, two levels down, is read through each flow's `command.graph`,
+    /// each command's `command.show` and the forecast. The high-risk command with no approval is
+    /// the one that needs it; approved, the forecast lists everything else, and each command
+    /// names what it uses. Once a command changes, the graph of the sub-flow that runs it says
+    /// its pin no longer holds, and the file its approval covered can still be read.
+    #[tokio::test]
+    async fn the_commands_inside_a_sub_flow_are_read_at_any_depth() {
+        let (temp, _, _) = world();
+        let prune = reading_a_secret("0003", "prune");
+        temp.write_command("prune", &prune);
+        let release = String::from_utf8(printing("0004", "release", "%s"))
+            .unwrap()
+            .replace("risk: low\n", "risk: high\nrun: automatic\n");
+        let release = temp.write_command("release", release.as_bytes());
+        let deep_id = child_id("0006");
+        let deep = flow_file(
+            &deep_id,
+            "deep",
+            "low",
+            &format!(
+                "steps:\n{}{}result: [prune]\n",
+                step("prune", "0003", "{input: word}"),
+                step("release", "0004", "hi"),
+            ),
+        );
+        temp.write_command("deep", &deep);
+        let calling = |step: &str, id: &str| {
+            format!(
+                "steps:\n  - id: {step}\n    flow: {{id: \"{id}\"}}\n    inputs: {{word: {{input: word}}}}\n"
+            )
+        };
+        let middle = flow_file(FLOW, "middle", "low", &calling("deep", &deep_id));
+        temp.write_command("middle", &middle);
+        let outer = String::from_utf8(flow_file(PARENT, "outer", "high", &calling("middle", FLOW)))
+            .unwrap()
+            .replace("risk: high\n", "risk: high\nrun: automatic\n");
+        let outer = temp.write_command("outer", outer.as_bytes());
+        let (running, watcher, _fake) = starting_unapproved(&temp).await;
+        let mut app = app(&running).await;
+        let read = async |app: &mut Client, operation: &str, params: Value| {
+            let answer = app.call(operation, params, None).await;
+            Value::Object(
+                answer
+                    .result
+                    .unwrap_or_else(|| panic!("{operation}: {:?}", answer.error)),
+            )
+        };
+        let asked = decision(&outer, "allow_scoped", json!({"kind": "any_valid"}));
+        let listed = |forecast: &Value| -> Vec<String> {
+            forecast["flow"]["approve_children"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|child| child["command_id"].as_str().unwrap().to_owned())
+                .collect()
+        };
+
+        let early = read(&mut app, "admission.forecast", asked.clone()).await;
+        assert_eq!(listed(&early), Vec::<String>::new());
+        for (flow, child) in [
+            (PARENT.to_owned(), FLOW.to_owned()),
+            (FLOW.to_owned(), deep_id.clone()),
+            (deep_id.clone(), child_id("0003")),
+        ] {
+            let graph = read(&mut app, "command.graph", json!({"command": flow})).await;
+            assert_eq!(graph["steps"][0]["child"], child, "{flow}");
+        }
+        for (id, needs) in [
+            (FLOW.to_owned(), false),
+            (deep_id.clone(), false),
+            (child_id("0003"), false),
+            (child_id("0004"), true),
+        ] {
+            let shown = read(&mut app, "command.show", json!({"command": id})).await;
+            assert_eq!(shown["needs_approval"], needs, "{id}");
+        }
+
+        admit(
+            &mut app,
+            &decision(&release, "allow_scoped", json!({"kind": "any_valid"})),
+        )
+        .await;
+        let forecast = read(&mut app, "admission.forecast", asked.clone()).await;
+        let mut inside = vec![child_id("0003"), deep_id.clone(), FLOW.to_owned()];
+        inside.sort();
+        assert_eq!(listed(&forecast), inside);
+        let shown = read(
+            &mut app,
+            "command.show",
+            json!({"command": child_id("0003")}),
+        )
+        .await;
+        assert_eq!(
+            shown["eligibility"]["access"],
+            json!({"full_disk_access": false, "profiles": [], "secrets": ["token"]})
+        );
+        admit(
+            &mut app,
+            &approval_of(&outer, &forecast, json!([pin(&middle, 1)])),
+        )
+        .await;
+
+        edit(
+            &temp,
+            &watcher,
+            &mut app,
+            "prune",
+            &printing("0003", "prune", "pruned %s"),
+        )
+        .await;
+        let again = read(&mut app, "admission.forecast", asked.clone()).await;
+        assert_eq!(listed(&again), inside);
+        for flow in [deep_id.as_str(), FLOW, PARENT] {
+            let shown = read(&mut app, "command.show", json!({"command": flow})).await;
+            assert_eq!(shown["review_state"], "needs_review", "{flow}");
+        }
+        for (flow, holds) in [
+            (deep_id.as_str(), vec![false, true]),
+            (FLOW, vec![false]),
+            (PARENT, vec![false]),
+        ] {
+            let graph = read(&mut app, "command.graph", json!({"command": flow})).await;
+            let pins: Vec<bool> = graph["children"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|child| child["pin"]["holds"].as_bool().unwrap())
+                .collect();
+            assert_eq!(pins, holds, "{flow}");
+        }
+        let shown = read(
+            &mut app,
+            "command.show",
+            json!({"command": child_id("0003")}),
+        )
+        .await;
+        let covered = overcoil_format::full_file_revision(&prune);
+        assert_eq!(shown["approval"]["full_file_revision"], covered);
+        let before = read(
+            &mut app,
+            "command.source",
+            json!({"command": child_id("0003"), "revision": covered}),
+        )
+        .await;
+        assert_eq!(before["content"].as_str().unwrap().as_bytes(), prune);
+        // The sub-flows' own files didn't change.
+        for (id, file) in [(deep_id.as_str(), &deep), (FLOW, &middle)] {
+            let shown = read(&mut app, "command.show", json!({"command": id})).await;
+            assert_eq!(
+                shown["approval"]["full_file_revision"],
+                overcoil_format::full_file_revision(file)
+            );
+        }
+        running.stop().await;
+    }
+
     /// `spec/policy/flows.md`, children approved with the flow: a child that reads a saved secret
     /// needs approval of its own, so the forecast lists no child and derives no grant for its
     /// step, and a decision naming it is refused at its entry, appending nothing, neither the
@@ -2640,6 +3065,7 @@ mod over_the_socket {
             step("fetch", "0005", "{input: word}"),
         );
         let flow = temp.write_command("flow", &flow_file(FLOW, "with-secret", "low", &block));
+        crate::without_approval::helpers::ask_for_access(&mut temp.open_store());
         let (running, _watcher, _fake) = starting_unapproved(&temp).await;
         let mut app = app(&running).await;
 
@@ -2720,7 +3146,7 @@ mod over_the_socket {
             step("prune", "0003", "{input: word}"),
             step("tidy", "0004", "{input: word}"),
         );
-        // On a Raycast button, so the flow needs approval of its own.
+        // On a Raycast button, which the person asked approval for, so the flow needs its own.
         let flow = String::from_utf8(flow_file(FLOW, "morning-cleanup", "low", &block))
             .unwrap()
             .replace(
@@ -2728,6 +3154,7 @@ mod over_the_socket {
                 "timeout_seconds: 60\nbuttons: [raycast]\n",
             );
         let flow = temp.write_command("flow", flow.as_bytes());
+        crate::without_approval::helpers::ask_for_access(&mut temp.open_store());
         let (running, watcher, fake) = starting_unapproved(&temp).await;
         let mut app = app(&running).await;
         let asked = decision(&flow, "allow_scoped", json!({"kind": "any_valid"}));

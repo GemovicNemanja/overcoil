@@ -140,10 +140,12 @@ struct FixWithMenu: View {
             }
             FixWithMenuRow(palette: palette, selected: false, action: { send(fix.copyPromptAction) }) {
                 HStack(spacing: 8) {
-                    EngineGlyphView(glyph: .copy, size: 16, color: palette.muted)
+                    EngineGlyphView(glyph: fix.copyPromptCopied ? .check : .copy, size: 16, color: palette.muted)
                     Text(fix.copyPrompt)
                         .engineType(13, color: palette.body)
                 }
+                // For the moment after its press it reads "Copied" with a check.
+                .engineCrossfade(fix.copyPrompt)
             }
             divider
             FixWithMenuRow(palette: palette, selected: false, action: { send(fix.askEachTimeAction) }) {

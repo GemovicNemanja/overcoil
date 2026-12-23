@@ -926,19 +926,22 @@ impl World {
     }
 
     /// A schedule's detail as `schedule.show` serves it, with the runtime's forecast of an
-    /// enabling decision (`enable_refusal`): no approval in force, then a policy in force other
-    /// than `allow_scoped` for a command the library lists, else what the detail holds, which a
-    /// test sets for the scope.
+    /// enabling decision (`enable_refusal`): no approval in force for a command that needs one,
+    /// then a policy in force other than `allow_scoped` for a command the library lists, else what
+    /// the detail holds, which a test sets for the scope.
     pub fn forecast(&self, detail: &ScheduleShowResult) -> ScheduleShowResult {
         let mut detail = detail.clone();
-        let policy = self
+        let command = self
             .commands
             .iter()
-            .find(|entry| entry.core.id.as_deref() == Some(detail.schedule.command_id.as_str()))
-            .and_then(|entry| entry.core.effective_policy);
-        if detail.admission_generation.is_none() {
+            .find(|entry| entry.core.id.as_deref() == Some(detail.schedule.command_id.as_str()));
+        let policy = command.and_then(|entry| entry.core.effective_policy);
+        let needs_none = command.is_some_and(|entry| entry.core.needs_approval == Some(false));
+        if detail.admission_generation.is_none() && !needs_none {
             detail.enable_refusal = Some(EnableRefusal::GenerationNotCurrent);
-        } else if policy.is_some_and(|policy| policy != RunPolicy::AllowScoped) {
+        } else if detail.admission_generation.is_some()
+            && policy.is_some_and(|policy| policy != RunPolicy::AllowScoped)
+        {
             detail.enable_refusal = Some(EnableRefusal::PolicyNotAllowScoped);
         }
         detail
@@ -992,7 +995,7 @@ impl World {
         let id = choice.schedule_id.as_str();
         match &choice.decision {
             ScheduleDecision::Resume { generation } => {
-                self.set_schedule(id, ScheduleState::Enabled, None, Some(*generation));
+                self.set_schedule(id, ScheduleState::Enabled, None, *generation);
             }
             ScheduleDecision::Pause { .. } => {
                 let generation = self
@@ -1904,6 +1907,39 @@ pub const FINGERPRINT: &str = "0f3b7c2e9a4d6b1c8e5f2a7d4c9b6e3f1a8d5c2b7e4f9a6d3
 /// When the fake runtime records a capability granted apart.
 pub const GRANTED_AT: &str = "2026-09-15T08:32:00.000Z";
 
+/// The capabilities granted with an enrollment, as `client.list` reports them.
+fn granted(
+    grants: &[overcoil_protocol::ops::Capability],
+) -> Vec<overcoil_protocol::ops::CapabilityGrantEntry> {
+    grants
+        .iter()
+        .map(|capability| overcoil_protocol::ops::CapabilityGrantEntry {
+            capability: *capability,
+            recorded_at: "2026-09-15T08:31:00.000Z".to_owned(),
+        })
+        .collect()
+}
+
+/// The page on which running low-risk commands without asking waits for the person's Touch ID.
+pub fn low_risk_page() -> overcoil_protocol::decisions::SettingsPage {
+    use overcoil_protocol::decisions::{
+        PendingSetting, SettingDirection, SettingScope, SettingsPage,
+    };
+    SettingsPage {
+        page_id: "set_01j8x7v3e5f7g9h1j3k5m7n9pq".to_owned(),
+        read: 2,
+        read_at: "2026-09-15T08:30:00.000Z".to_owned(),
+        changes: vec![PendingSetting {
+            key: "approval.needed_when.access".to_owned(),
+            scope: SettingScope::Global,
+            in_force: serde_json::json!(true),
+            asked: serde_json::json!(false),
+            direction: SettingDirection::Looser,
+            reaches_new_commands: true,
+        }],
+    }
+}
+
 impl ApprovalChannel for FakeChannel {
     fn challenge(&mut self, decision: &Decision) -> Result<DecisionChallengeResult, ChannelError> {
         let mut world = self.world.borrow_mut();
@@ -2055,7 +2091,7 @@ impl ApprovalChannel for FakeChannel {
                     display_name: request.display_name,
                     state: EnrollmentState::Enrolled,
                     capabilities: enroll.capabilities.clone(),
-                    capability_grants: Vec::new(),
+                    capability_grants: granted(&enroll.grants),
                     writable_roots: enroll.writable_roots.clone(),
                     created_at: "2026-09-15T08:31:00.000Z".to_owned(),
                     last_seen_at: None,
@@ -2727,6 +2763,9 @@ impl ApprovalChannel for FakeChannel {
         world
             .setups
             .push((decision.clone(), example, assertion.cloned()));
+        if decision.ask_for_access {
+            world.runtime.settings.approval.access = true;
+        }
         let root = &decision.register_root;
         let entry = RootEntry {
             root_id: decision.root_id.clone(),
@@ -2751,7 +2790,7 @@ impl ApprovalChannel for FakeChannel {
                     display_name: request.display_name,
                     state: EnrollmentState::Enrolled,
                     capabilities: enrollment.capabilities.clone(),
-                    capability_grants: Vec::new(),
+                    capability_grants: granted(&enrollment.grants),
                     writable_roots: enrollment.writable_roots.clone(),
                     created_at: "2026-09-15T08:31:00.000Z".to_owned(),
                     last_seen_at: None,
@@ -3166,6 +3205,12 @@ impl ApprovalChannel for FakeChannel {
             SettingChange::AgentOpenIn(value) => settings.agent.open_in = value,
             SettingChange::AskEachTime(value) => settings.fix_failed_runs.ask_each_time = value,
             SettingChange::AutoUpdate(_) => {}
+            // A stricter value applies on save; a looser one waits on a page for Touch ID.
+            SettingChange::AskForAccess(true) => settings.approval.access = true,
+            SettingChange::AskForAccess(false) if settings.approval.access => {
+                world.settings_pages = vec![low_risk_page()];
+            }
+            SettingChange::AskForAccess(false) => {}
         }
         Ok(change)
     }

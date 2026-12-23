@@ -3,7 +3,8 @@
 // `ConnectionsWindowView`. Under the summary its notice; then a row per client: a connected one
 // with its name, the "Connected" pill, what it can do, each capability granted apart with
 // Withdraw, and Disconnect; a tool not connected with its name, the pill saying where it stands,
-// what connecting it gives and its Connect or Install; Raycast's folder under Raycast's connected
+// what connecting it gives, its Connect or Install and, for an agent host, the switch that press
+// reads ("Connections Agent Connect"); Raycast's folder under Raycast's connected
 // row; and Done. Every button sends the action the
 // core put on it, unread.
 
@@ -69,9 +70,9 @@ public struct ConnectionsWindowScreen: View {
     /// that, beside its button at its top end (Disconnect as an icon button, or Connect with the
     /// Touch ID mark, or Install); then each line under it in a box of its own across the row's whole width, under
     /// the button too. A screen reader hears the words, then the lines, then the button.
-    /// What changes a row's shape: its grants, its detail and Raycast's folder.
+    /// What changes a row's shape: its grants, its detail, Raycast's folder and the agents' switch.
     static func shape(_ row: ConnectionRowView) -> [String] {
-        row.grants.map(\.label) + [row.detail ?? "", row.folder == nil ? "" : "folder"]
+        row.grants.map(\.label) + [row.detail ?? "", row.folder == nil ? "" : "folder", row.agentRuns?.title ?? ""]
     }
 
     func row(_ row: ConnectionRowView) -> some View {
@@ -119,8 +120,14 @@ public struct ConnectionsWindowScreen: View {
                     .accessibilitySortPriority(2)
                     .engineTransition(.reveal)
             }
+            if let runs = row.agentRuns {
+                agentRunsLine(runs)
+                    .padding(.top, Self.grantGap)
+                    .accessibilitySortPriority(2)
+                    .engineTransition(.reveal)
+            }
             if let folder = row.folder {
-                RaycastFolderBox(folder: folder, palette: palette) { store.perform(effect: $0) }
+                RaycastFolderBox(folder: folder, palette: palette) { store.send($0) }
                     .padding(.top, Self.grantGap)
                     .accessibilitySortPriority(2)
                     .engineTransition(.reveal)
@@ -143,6 +150,28 @@ public struct ConnectionsWindowScreen: View {
         case .failure: return (palette.danger, palette.dangerBg)
         case .neutral: return (palette.muted, palette.inset)
         }
+    }
+
+    /// The switch an agent host's press reads, across its row: on the inset fill inside the edge at
+    /// radius 6, 12 across and 10 down, its title at 12 medium in the ink over what it lets the
+    /// agent do at 12 in the muted ink, and Graphite's switch at its end.
+    func agentRunsLine(_ view: AgentRunsSwitchView) -> some View {
+        HStack(alignment: .top, spacing: 16) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(view.title).engineType(12, .medium, color: palette.ink)
+                Text(view.detail)
+                    .engineType(12, color: palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityHidden(true)
+            AgentRunsSwitch(view: view, palette: palette, send: send)
+        }
+        .padding(.horizontal, 12 + LineBox.border)
+        .padding(.vertical, 10 + LineBox.border)
+        .background(RoundedRectangle(cornerRadius: EngineMetrics.radiusMedium).fill(palette.inset))
+        .overlay(RoundedRectangle(cornerRadius: EngineMetrics.radiusMedium).strokeBorder(palette.edge, lineWidth: 1))
+        .accessibilityElement(children: .contain)
     }
 
     /// A line under a client: on the inset fill inside the edge at radius 6, its words at 12 in
@@ -193,11 +222,13 @@ struct ConnectionsGrantWidths: PreferenceKey {
 /// body ink, a sentence a line; the path row on the surface inside the edge at radius 6, 10 before
 /// and 4 after, 4 down, the path at 12 in the monospaced face in the ink, cut at its end where it
 /// doesn't fit, beside Copy path, the 28 point icon button with the copy glyph, which copies the
-/// whole path the core gives; and the hint at 12 in the muted ink.
+/// whole path the core gives, its glyph crossfading to a check and its tooltip, "Copied", shown at
+/// once while the core says it was just pressed (the canvas's "Icon Button Copied"); and the hint
+/// at 12 in the muted ink.
 struct RaycastFolderBox: View {
     let folder: RaycastFolderView
     let palette: EnginePalette
-    let perform: (Effect) -> Void
+    let send: (Action) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -210,8 +241,10 @@ struct RaycastFolderBox: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Button { perform(.copyText(text: folder.copyText)) } label: {
-                    EngineGlyphView(glyph: .copy, size: EngineIconButton.glyphSize, color: palette.body)
+                Button { send(folder.copy) } label: {
+                    EngineGlyphView(glyph: folder.copied ? .check : .copy, size: EngineIconButton.glyphSize,
+                                    color: palette.body)
+                        .engineCrossfade(folder.copied)
                         .frame(width: EngineIconButton.side, height: EngineIconButton.side)
                         .background(RoundedRectangle(cornerRadius: EngineMetrics.radiusMedium).fill(palette.surface))
                         .overlay(RoundedRectangle(cornerRadius: EngineMetrics.radiusMedium)
@@ -219,7 +252,7 @@ struct RaycastFolderBox: View {
                         .contentShape(RoundedRectangle(cornerRadius: EngineMetrics.radiusMedium))
                 }
                 .buttonStyle(.wholeLabel)
-                .engineTooltip(folder.copyLabel)
+                .engineTooltip(folder.copyLabel, pinned: folder.copied)
                 .accessibilityLabel(folder.copyLabel)
             }
             .padding(.leading, 10 + LineBox.border)

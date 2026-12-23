@@ -37,25 +37,29 @@ enum EngineTooltipPlacement {
     }
 }
 
-/// The tooltip a hovered control asks its window to show: its words and where the control is.
+/// The tooltip a hovered control asks its window to show: its words, where the control is, and
+/// whether the core pinned it, as a copy control's "Copied".
 struct EngineTooltipRequest: Equatable {
     let text: String
     let anchor: Anchor<CGRect>
+    var pinned = false
 }
 
-/// The tooltip shown in a window, the last one a control asked for.
+/// The last requested tooltip wins unless a copy control is still showing its confirmation.
 struct EngineTooltipKey: PreferenceKey {
     static let defaultValue: EngineTooltipRequest? = nil
 
     static func reduce(value: inout EngineTooltipRequest?, nextValue: () -> EngineTooltipRequest?) {
-        if let next = nextValue() { value = next }
+        if let next = nextValue(), next.pinned || value?.pinned != true { value = next }
     }
 }
 
 /// A control's help: after the pointer rests on it a moment, its window shows `text` in the
-/// tooltip card. Empty or no words show nothing.
+/// tooltip card. Empty or no words show nothing. While `pinned`, as a copy control's "Copied" for
+/// the moment the core says so, the card shows at once wherever the pointer is.
 struct EngineTooltip: ViewModifier {
     let text: String?
+    var pinned = false
     /// How long the pointer rests before the tooltip shows, as a system tooltip waits.
     static let delay: Duration = .milliseconds(700)
 
@@ -81,8 +85,8 @@ struct EngineTooltip: ViewModifier {
                 shown = false
             }
             .anchorPreference(key: EngineTooltipKey.self, value: .bounds) { anchor in
-                guard shown, let text, !text.isEmpty else { return nil }
-                return EngineTooltipRequest(text: text, anchor: anchor)
+                guard shown || pinned, let text, !text.isEmpty else { return nil }
+                return EngineTooltipRequest(text: text, anchor: anchor, pinned: pinned)
             }
     }
 }
@@ -113,9 +117,11 @@ struct EngineTooltipLayout: Layout {
 }
 
 /// The canvas's tooltip card: 12 regular in the ink on the surface, inside a 1 point edge at
-/// radius 6, 8 across and 4 down, with a small shadow.
+/// radius 6, 8 across and 4 down, with a small shadow; a pinned one, "Copied", on the raised fill,
+/// as the canvas's "Icon Button Copied" draws it.
 struct EngineTooltipCard: View {
     let text: String
+    var pinned = false
     let palette: EnginePalette
 
     var body: some View {
@@ -124,7 +130,8 @@ struct EngineTooltipCard: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(RoundedRectangle(cornerRadius: EngineMetrics.radiusMedium).fill(palette.surface))
+            .background(RoundedRectangle(cornerRadius: EngineMetrics.radiusMedium)
+                .fill(pinned ? palette.raised : palette.surface))
             .overlay(RoundedRectangle(cornerRadius: EngineMetrics.radiusMedium)
                 .strokeBorder(palette.edge, lineWidth: 1))
             .shadow(color: .black.opacity(0.1), radius: 1.5, x: 0, y: 1)
@@ -145,7 +152,7 @@ struct EngineTooltipHost: ViewModifier {
                 if let request {
                     GeometryReader { proxy in
                         EngineTooltipLayout(anchor: proxy[request.anchor]) {
-                            EngineTooltipCard(text: request.text, palette: .of(scheme))
+                            EngineTooltipCard(text: request.text, pinned: request.pinned, palette: .of(scheme))
                         }
                     }
                     .allowsHitTesting(false)
@@ -159,10 +166,10 @@ struct EngineTooltipHost: ViewModifier {
 }
 
 extension View {
-    /// The control's help, shown in its window's tooltip card (`EngineTooltip`); a screen reader
-    /// hears the control's own label and hint, not this.
-    func engineTooltip(_ text: String?) -> some View {
-        modifier(EngineTooltip(text: text))
+    /// The control's help, shown in its window's tooltip card (`EngineTooltip`), at once while
+    /// `pinned`; a screen reader hears the control's own label and hint, not this.
+    func engineTooltip(_ text: String?, pinned: Bool = false) -> some View {
+        modifier(EngineTooltip(text: text, pinned: pinned))
     }
 
     /// The window root that draws its controls' tooltips inside the window (`EngineTooltipHost`).

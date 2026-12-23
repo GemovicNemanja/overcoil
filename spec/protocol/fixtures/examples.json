@@ -105,7 +105,8 @@
               "presence": {
                 "asks_for": ["approve_version", "secrets", "connect_client", "add_folder", "profile_in_use", "enable_or_restore", "button_on", "observe_scheduled", "take_offer"],
                 "allow_password": false
-              }
+              },
+              "approval": {"always": false, "access": false, "secret": false, "other": false}
             },
             "attention_items": 0
           }

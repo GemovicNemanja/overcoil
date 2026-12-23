@@ -1,4 +1,5 @@
-//! The settings catalogue (`spec/storage/settings.json`, `spec/storage/settings-file.md`): every
+//! The settings catalogue (`spec/storage/settings.json`, `spec/storage/eligibility-settings.json`,
+//! `spec/storage/settings-file.md`): every
 //! key is well formed, its default and the default the runtime uses today are values of its type,
 //! `settings-file.schema.json` is the schema generated from it, the file setup would write from it
 //! fits well inside the size limit with every line in 80 columns and reads with every key at its
@@ -39,8 +40,9 @@ const DELETE_OR_REVOKE: [&str; 6] = [
 mod helpers {
     use super::*;
 
+    /// The catalogue in force: version 1 with version 2's changes made.
     pub fn catalogue() -> Value {
-        spec_json("storage/settings.json").unwrap()
+        overcoil_protocol::settings::catalogue_document().unwrap()
     }
 
     pub fn keys(catalogue: &Value) -> &Vec<Value> {
@@ -76,6 +78,8 @@ mod helpers {
         };
         hours.len() == 2
             && minutes.len() == 2
+            && hours.bytes().all(|b| b.is_ascii_digit())
+            && minutes.bytes().all(|b| b.is_ascii_digit())
             && hours.parse::<u8>().is_ok_and(|hours| hours < 24)
             && minutes.parse::<u8>().is_ok_and(|minutes| minutes < 60)
     }
@@ -134,6 +138,7 @@ mod helpers {
             "text" => value
                 .as_str()
                 .is_some_and(|written| written.len() as u64 <= kind["max_bytes"].as_u64().unwrap()),
+            "clock_time" => value.as_str().is_some_and(clock),
             "time_range" => {
                 none || value.as_str().is_some_and(|written| {
                     written
@@ -322,6 +327,9 @@ mod helpers {
                 "maxLength": kind["max_bytes"],
                 "$comment": format!("At most {} bytes in UTF-8.", kind["max_bytes"])
             }),
+            "clock_time" => {
+                json!({"$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/clock_time"})
+            }
             "time_range" => {
                 if kind["none"] == true {
                     json!({"oneOf": [{"$ref": "#/$defs/time_range"}, {"const": "none"}]})
@@ -633,11 +641,14 @@ fn the_keys_the_runtime_honours_are_catalogue_keys() {
             .unwrap_or_else(|| panic!("{name} is no key"));
         let expected = match name {
             keys::AT_THE_SAME_TIME
+            | keys::QUEUE_LIMIT
+            | keys::STOP_GRACE_SECONDS
             | keys::PROBLEMS_KEEP_DAYS
             | keys::LOG_FILE_MEGABYTES
             | keys::LOG_FILES => "integer",
             keys::WHEN_SOMETHING_NEEDS_YOU
             | keys::KEEP_MAC_AWAKE
+            | keys::DISABLE_CANCELS_RUNNING
             | keys::MENU_BAR_SHOW
             | keys::OPEN_AT_LOGIN
             | keys::DECISION_WINDOW_OPENS_ITSELF
@@ -738,5 +749,123 @@ fn fixed_values_are_no_keys() {
         let why = text(fixed, "why");
         assert!(why.ends_with('.'), "{name}");
         assert_eq!(straight_apostrophe(why), None, "{name}");
+    }
+}
+
+/// These contexts exercise the same resolver as a real read, without a client, clock or store.
+/// Each case names the identities known to the runtime by using them in a read.
+#[test]
+fn run_preferences_resolve_for_each_requester_and_report_bad_overrides() {
+    use overcoil_fixtures::{Manifest, check_cases};
+    use overcoil_runtime::settings_file::resolve::Context;
+
+    let manifest = Manifest::load("storage", "preferences").unwrap();
+    check_cases(&manifest, |case| {
+        let bytes = manifest
+            .input_bytes(case.input().ok_or("no input")?)
+            .map_err(|e| e.to_string())?;
+        let expected = case.expected().ok_or("no expected")?;
+        let reads = expected["reads"]
+            .as_array()
+            .filter(|v| !v.is_empty())
+            .ok_or("no reads")?;
+        let names = |scope: &str| {
+            reads
+                .iter()
+                .filter_map(|read| read["scope"][scope].as_str().map(str::to_owned))
+                .collect()
+        };
+        let known = Known {
+            commands: names("command"),
+            folders: names("folder"),
+            clients: names("client"),
+            schedules: names("schedule"),
+            ..Known::default()
+        };
+        let found = resolve(&bytes, &known, None).map_err(|e| format!("{e:?}"))?;
+        let problems: Vec<_> = found
+            .problems
+            .iter()
+            .map(|p| json!([p.member, p.line, p.reason]))
+            .collect();
+        if json!(problems) != expected["problems"] {
+            return Err(format!(
+                "found {problems:?}, expected {}",
+                expected["problems"]
+            ));
+        }
+        for read in reads {
+            let scope = read["scope"].as_object().ok_or("no scope")?;
+            let context = Context {
+                command: scope.get("command").and_then(Value::as_str),
+                folder: scope.get("folder").and_then(Value::as_str),
+                client: scope.get("client").and_then(Value::as_str),
+                schedule: scope.get("schedule").and_then(Value::as_str),
+            };
+            for (key, value) in read["values"]
+                .as_object()
+                .filter(|v| !v.is_empty())
+                .ok_or("no values")?
+            {
+                let got = found.value(key, &context).map(|v| v.to_json());
+                if got.as_ref() != Some(value) {
+                    return Err(format!(
+                        "{key} for {scope:?}: got {got:?}, expected {value}"
+                    ));
+                }
+            }
+        }
+        Ok(())
+    })
+    .unwrap();
+}
+
+/// A preference cannot be retired while a runtime accessor or a validation rule uses it.
+/// Each unfinished key must account for its consumers, or have a run context to prove.
+#[test]
+fn the_catalogue_distinguishes_unused_keys_from_partial_and_scoped_uses() {
+    use overcoil_runtime::settings_file::{keys::ALL, resolve::rule_keys};
+
+    let manifest = overcoil_fixtures::Manifest::load("storage", "preferences").unwrap();
+    let mut exercised = BTreeSet::new();
+    for case in &manifest.cases {
+        for read in case.expected().unwrap()["reads"].as_array().unwrap() {
+            exercised.extend(
+                read["values"]
+                    .as_object()
+                    .unwrap()
+                    .keys()
+                    .map(String::as_str),
+            );
+        }
+    }
+    for key in keys(&catalogue()) {
+        let name = text(key, "key");
+        if key["needs_code"] != true {
+            assert!(
+                key.get("retire").is_none() && key.get("limited_to").is_none(),
+                "{name}"
+            );
+            continue;
+        }
+        let accessor = ALL.contains(&name);
+        let rule = rule_keys().any(|k| k == name);
+        match (key.get("retire"), key.get("limited_to")) {
+            (Some(_), None) => {
+                let reason = text(key, "retire");
+                assert!(reason.ends_with('.') && reason.len() > 1, "{name}");
+                assert_eq!(key["class"], "preference", "{name}");
+                assert!(!accessor && !rule && !exercised.contains(name), "{name}");
+            }
+            (None, Some(scope)) if scope == "global" => {
+                assert!(
+                    accessor && key["scopes"][0] == "global" && key["scopes"][1].is_string(),
+                    "{name}"
+                );
+            }
+            (None, Some(scope)) if scope == "validation" => assert!(rule && !accessor, "{name}"),
+            (None, None) => assert!(exercised.contains(name), "missing a read for {name}"),
+            _ => panic!("ambiguous retirement for {name}"),
+        }
     }
 }

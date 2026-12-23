@@ -72,7 +72,9 @@ export function scenario(name, scenarios) {
   };
 }
 
-export async function until(predicate, what, bound = 5000) {
+// The bound only ends a wait for something that never happens, so it is one no passing test
+// reaches, however slowly a busy machine starts the stand-in tool.
+export async function until(predicate, what, bound = 60_000) {
   const started = Date.now();
   while (!predicate()) {
     if (Date.now() - started > bound) throw new Error(`timed out waiting for ${what}`);

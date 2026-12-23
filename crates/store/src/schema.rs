@@ -3,7 +3,7 @@
 /// The schema version this crate creates, held in `PRAGMA user_version`. Version N is the result of
 /// applying `spec/storage/migrations/0001.sql` through `NNNN.sql`, N written as four digits, to an
 /// empty database.
-pub const STORE_SCHEMA_VERSION: u32 = 27;
+pub const STORE_SCHEMA_VERSION: u32 = 29;
 
 /// The `PRAGMA application_id` every Overcoil store carries. It says the file is Overcoil's and
 /// nothing about its version.

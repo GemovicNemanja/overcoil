@@ -304,6 +304,9 @@ pub(crate) async fn disable(
                 .pop()
                 .ok_or_else(|| internal("the append wrote no record".to_owned()))?;
             invalidate_after(&owner, store, now);
+            if params.disabled {
+                cancel_running(&owner, store, &params.command_id, now);
+            }
             Ok::<_, Box<ProtocolError>>(DecisionDisableCommandResult {
                 seq: record.seq,
                 recorded_at: record.recorded_at,
@@ -314,6 +317,33 @@ pub(crate) async fn disable(
         .await
         .map_err(internal)??;
     to_map(&result)
+}
+
+/// Cancels the command's active runs after a disable or an archive of the person's committed, in
+/// the same hold on the store, while `runs.disable_cancels_running` is on
+/// (`spec/policy/decisions.md`, `decision.disable_command`). Each is cancelled as `run.cancel`
+/// cancels it. A run with a cancellation already recorded is left to it, so a stopping flow's
+/// clean-up step goes on. The decision stands whatever a cancellation meets: a failure is logged
+/// and the other runs are still cancelled.
+fn cancel_running(shared: &Shared, store: &mut Store, command_id: &str, now: i64) {
+    if !shared.settings.disable_cancels_running() {
+        return;
+    }
+    let failed = |error: &StoreError| {
+        eprintln!("overcoil-runtime: cancelling the runs of {command_id} failed: {error}");
+        shared.log.failed(crate::runtime_log::Failure::RunRecord(
+            crate::runtime_log::RunPart::End,
+        ));
+    };
+    let active = match store.uncancelled_runs(command_id) {
+        Ok(active) => active,
+        Err(error) => return failed(&error),
+    };
+    for run_id in active {
+        if let Err(error) = crate::executor::cancel(shared, store, &run_id, APP_PRINCIPAL_ID, now) {
+            failed(&error);
+        }
+    }
 }
 
 /// The `command_disable` a disable or an enable appends, which its challenge answers.
@@ -372,6 +402,7 @@ pub(crate) fn revocation_in_force(
             capability: None,
             command_id: Some(command_id.to_owned()),
             generation: Some(generation),
+            output_folder_id: None,
             principal_id: None,
             root_id: None,
             running_flows: None,
@@ -610,6 +641,7 @@ pub(crate) async fn archive(
             &mut |store| {
                 owner.observe_integrity(store);
                 invalidate_after(&owner, store, now);
+                cancel_running(&owner, store, &plan.archive.tombstone.command_id, now);
             },
             &mut |_| false,
         )

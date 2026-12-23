@@ -1259,7 +1259,7 @@ async fn a_killed_runtime_pauses_the_schedule_of_its_interrupted_run() {
                 vec![Payload::ScheduleEnablement(ScheduleEnablement {
                     command_id: "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b7800".to_owned(),
                     enabled: true,
-                    generation: 1,
+                    generation: Some(1),
                     running_flows: None,
                     schedule_id: SCHEDULE.to_owned(),
                 })],
@@ -1345,7 +1345,7 @@ async fn a_killed_runtime_pauses_the_schedule_of_its_interrupted_run() {
     let resumed = app
         .call(
             "decision.schedule",
-            json!({"schedule_id": SCHEDULE, "decision": Decision::Resume { generation: 1 },
+            json!({"schedule_id": SCHEDULE, "decision": Decision::Resume { generation: Some(1) },
                    "presence": null}),
             None,
         )

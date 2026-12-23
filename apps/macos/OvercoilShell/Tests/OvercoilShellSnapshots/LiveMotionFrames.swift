@@ -325,6 +325,7 @@ final class LiveMotionFrameTests: XCTestCase {
         return ResultWindowView(
             windowTitle: result.windowTitle, runId: result.runId, chip: result.chip, chipTone: result.chipTone,
             running: result.running, line: result.line, title: result.title, summary: result.summary,
+            failedStep: result.failedStep,
             outcome: result.outcome, checksTitle: result.checksTitle, checksCaption: result.checksCaption,
             checks: result.checks, output: output, didntStart: result.didntStart, files: result.files,
             links: result.links, runAgain: result.runAgain, review: result.review, copyDetails: result.copyDetails,

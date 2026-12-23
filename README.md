@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.png">
-    <img src="docs/images/banner-light.png" alt="Overcoil. Your agent writes it once. Your Mac runs it, every time." width="100%">
+    <img src="docs/images/banner-light.png" alt="Overcoil. Your agent writes it once. Your Mac runs it, every time. Commands your coding agent writes, run by one local runtime on demand or on a schedule. High-risk ones wait for your Touch ID." width="100%">
   </picture>
 </p>
 
@@ -32,41 +32,44 @@ brew install --cask gemovicnemanja/tap/overcoil
 
 1. **Open Overcoil** and follow setup. Choose the agents to connect, Claude Code or Codex, and one Touch ID at the end connects them.
 2. **Ask your agent** to turn something you do by hand into an Overcoil command. It writes the command file and checks it against Overcoil.
-3. **Run it** from Raycast, a Stream Deck key, `overcoil run`, your agent or a schedule. A command that uses a secret, a profile, a schedule or a button waits in the menu bar for your Touch ID first.
+3. **Run it** from Raycast, a Stream Deck key, `overcoil run`, your agent or a schedule. A low-risk command runs right away. A high-risk one waits in the menu bar for your Touch ID first.
 
 It needs a Mac with Apple silicon and macOS 15 or later. [Install](#install) has the download and the rest.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/comparison-dark.png">
-    <img src="docs/images/comparison-light.png" alt="How Overcoil compares. Open or source available: Overcoil (Apache-2.0) has all four; Autowright (MIT) and n8n (Sustainable Use) run the same steps every run and locally with no account, and partly approve each exact version. Closed source: Claude Code and ChatGPT scheduled tasks and Raycast Automations have none of the four. The four are same steps every run, each exact version approved, Touch ID before a change runs, and runs locally with no account. Footnotes: Autowright makes each approved edit a new version, and n8n's workflow reviews are an Enterprise preview. Overcoil's approval covers every command that uses a secret, a profile, a schedule or a button. Overcoil's approval and Touch ID hold by default: the settings file can turn off Touch ID for approvals, and turning it off itself takes Touch ID." width="100%">
+    <img src="docs/images/comparison-light.png" alt="How Overcoil compares. Open or source available: Overcoil (Apache-2.0) has all four; Autowright (MIT) and n8n (Sustainable Use) run the same steps every run and locally with no account, and partly approve versions. Closed source: Claude Code and ChatGPT scheduled tasks and Raycast Automations have none of the four. The four are same steps every run, High-risk versions approved, Touch ID for high-risk changes, and runs locally with no account. Footnotes: Autowright makes each approved edit a new version, and n8n's workflow reviews are an Enterprise preview. Overcoil asks for commands whose file marks them high risk, and low-risk ones run without asking. Overcoil's approval and Touch ID hold by default: the settings file can turn off Touch ID for approvals, and turning it off itself takes Touch ID." width="100%">
   </picture>
 </p>
 
-<p align="center"><sub>Compared from each product's own documentation on 17 December 2026: <a href="https://github.com/hansololz/autowright">Autowright</a>, <a href="https://docs.n8n.io/">n8n</a>, <a href="https://code.claude.com/docs/en/scheduled-tasks">Claude Code scheduled tasks</a>, <a href="https://learn.chatgpt.com/docs/automations?surface=app">ChatGPT scheduled tasks</a> and <a href="https://manual.raycast.com/ai/automations">Raycast Automations</a>.</sub></p>
+<p align="center"><sub>Compared from each product's own documentation on 23 December 2026: <a href="https://github.com/hansololz/autowright">Autowright</a>, <a href="https://docs.n8n.io/">n8n</a>, <a href="https://code.claude.com/docs/en/scheduled-tasks">Claude Code scheduled tasks</a>, <a href="https://learn.chatgpt.com/docs/automations?surface=app">ChatGPT scheduled tasks</a> and <a href="https://manual.raycast.com/ai/automations">Raycast Automations</a>.</sub></p>
 
-Overcoil turns the things you repeat on your Mac into commands your agents write and you approve. Claude Code or Codex writes each command as a plain Markdown file in your own folder, over MCP. You approve each version with one Touch ID, and any later change comes back to you before it runs again. Approved commands run on demand from Raycast, a Stream Deck key, the command line or your agent, or unattended on a schedule, and every run keeps its output and result.
+Overcoil turns the things you repeat on your Mac into commands your agents write and your Mac runs. Claude Code or Codex writes each command as a plain Markdown file in your own folder, over MCP, and marks it low or high risk. A low-risk command runs without asking you. A high-risk one waits for one Touch ID, and any later change to what it runs asks again. Commands run on demand from Raycast, a Stream Deck key, the command line or your agent, or unattended on a schedule, and every run keeps its output and result.
 
 ## How it works
+
+**Written by your agent, run by your Mac.**
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/how-it-works-dark.png">
-    <img src="docs/images/how-it-works-light.png" alt="1. Your agent writes it. 2. You approve it once. 3. Overcoil runs it." width="100%">
+    <img src="docs/images/how-it-works-light.png" alt="Written by your agent, run by your Mac. 1. Your agent writes it: Claude Code or Codex writes the procedure as a plain Markdown file in your folder, over MCP. 2. You approve what’s risky: low-risk commands run right away, a high-risk one waits for your Touch ID, and a change asks again. 3. Overcoil runs it, on demand or on a schedule, from Raycast, a Stream Deck key, the command line, your agent over MCP or a schedule, and every run keeps its output and result." width="100%">
   </picture>
 </p>
 
-1. **Your agent writes it.** Ask Claude Code or Codex to turn something you do by hand into a command. It writes a Markdown file with a short header and one Run block, checks it against Overcoil, and can save example cases that show it works.
-2. **You approve it once.** A command that uses a secret, a profile, a schedule or a button waits for you in the menu bar. You read what it runs and approve that exact version with Touch ID. Changing the file asks again.
-3. **Overcoil runs it.** One local runtime runs it on demand or on a schedule, keeps its output, result and artifacts, and tells you when something needs you. A failed run can go back to your agent with **Fix with**, and the fix comes back to you for one Touch ID.
+1. **Your agent writes it.** Ask Claude Code or Codex to turn something you do by hand into a command. It writes a Markdown file with a short header and one Run block, marks it low or high risk, checks it against Overcoil, and can save example cases that show it works.
+2. **You approve what’s risky.** Low-risk commands run right away, on a schedule or a button too. A high-risk one waits for you in the menu bar: you read what it runs and approve that exact version with Touch ID, and a change to what it runs asks again.
+3. **Overcoil runs it.** One local runtime runs it on demand or on a schedule, keeps its output, result and artifacts, and tells you when something needs you. A failed run can go back to your agent with **Fix with**, and a fix to a high-risk command comes back to you for one Touch ID.
 
 ## Features
 
 - **Commands are files you own.** Plain Markdown in folders you choose, readable without Overcoil and versioned with git if you like ([format](spec/format/README.md)).
-- **One Touch ID per version.** Approval covers that exact version of the command file, and any change to what it runs asks again. A command that uses nothing Overcoil adds can run without approval for agents you allow; it gets nothing Overcoil adds, and Overcoil claims nothing more for it.
+- **You're asked only for high-risk work.** A command's file says `risk: low` or `risk: high`. Low-risk commands run without asking, when they are written and after every edit, even when they use a saved secret, a profile or a protected folder, or run on a schedule or a button. A high-risk command needs one Touch ID for each exact version, and one Touch ID on a high-risk flow also covers the low-risk commands and flows inside it. An agent you connect can start low-risk commands itself, unless you turn that off when you connect it.
+- **The label decides, and Overcoil doesn't check it.** Whoever writes the file sets its risk, so a harmful command marked `low` runs without asking you. If other people or programs can write to your folder, or you want to read a command before it gets your secrets, turn on a stricter setting: `approval.needed_when.access` asks before low-risk commands use a secret, a profile or a protected folder, and `approval.needed_when.always` asks for every command ([approval settings](spec/policy/approval.md#the-approval-settings)).
 - **Run it from where you work.** Raycast, a Stream Deck key, the `overcoil` command line, your agent over MCP, or a schedule. A result's Run again runs it once more.
-- **Flows.** Chain approved commands into multi-step workflows with typed outputs, conditions, retries and clean-up steps ([flows](spec/format/flows.md)).
-- **Secrets stay in your Keychain.** A command names the secrets it uses, and only the commands you approved to use them get them. Overcoil never puts a value in arguments, source or its own logs, and hides known values in a run's output, best effort: a command that transforms a secret before printing it can still show it.
+- **Flows.** Chain commands into multi-step workflows with typed outputs, conditions, retries and clean-up steps ([flows](spec/format/flows.md)).
+- **Secrets stay in your Keychain.** A command's file names the saved secrets it uses, and a run gets those and no others. A low-risk command gets them without asking you, unless a stricter setting says otherwise. Overcoil never puts a value in arguments, source or its own logs, and hides known values in a run's output, best effort: a command that transforms a secret before printing it can still show it.
 - **One settings file.** Every default lives in `~/Overcoil/overcoil.yaml`, with a comment above each key saying what it does, its default and why. You or your agent edit it. Preferences apply when you save. A safety value that makes Overcoil stricter applies on save too, and one that loosens it, deletes kept data or cuts off access waits in the app for your Touch ID. Decisions you make in the app are written back to the file ([settings file](spec/storage/settings-file.md)).
 - **Results you can read.** Every run keeps its output, a structured result and its artifacts, with the process outcome kept apart from the task outcome ([results](spec/results/README.md)).
 - **No model inside.** Overcoil itself never calls an AI model. A command may call an agent CLI, like any other program.
@@ -80,7 +83,7 @@ A command is one Markdown file: a short YAML header that says what it needs, and
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/commands-writing-dark.png">
-    <img src="docs/images/commands-writing-light.png" alt="Claude Code calls Overcoil over MCP to read its guidance, validate the command, create it and save an example, then saves weekly-metrics-report.md: a header with a weekly schedule and a secret, and a Bash Run block." width="960">
+    <img src="docs/images/commands-writing-light.png" alt="Claude Code calls Overcoil over MCP to read its guidance, validate the command, create it and save an example, then saves weekly-metrics-report.md: a header with low risk, a weekly schedule and a secret, and a Bash Run block. It ends: Saved to ~/Overcoil. It’s low risk, so it runs on Fridays without asking you." width="960">
   </picture>
 </p>
 
@@ -118,40 +121,40 @@ uses no secret, so it is the command Overcoil offers to try a first run with and
 ```
 ````
 
-Your agent leaves the `id` out: Overcoil adds it when the file is created. Run blocks are `argv` lists or `bash` scripts run by a pinned, bundled GNU Bash, and a version 2 file may hold a `flow` block that runs other commands. The [format specification](spec/format/README.md) covers parameters, schedules, profiles, secrets and flows.
+Your agent leaves the `id` out: Overcoil adds it when the file is created. Run blocks are `argv` lists or `bash` scripts run by a pinned, bundled GNU Bash, and a version 2 file may hold a `flow` block that runs other commands. The agent chooses `risk`: `high` for anything that deletes, publishes, deploys, sends or spends, and `low` for the rest. The [format specification](spec/format/README.md) covers parameters, schedules, profiles, secrets and flows.
 
 ### Versions and approval
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/commands-versions-dark.png">
-    <img src="docs/images/commands-versions-light.png" alt="A version history of four versions, three approved with Touch ID and version 4 waiting, beside the approval window showing what changed in version 4: three Run block lines and a new secret, as a diff, with Decline and Approve." width="960">
+    <img src="docs/images/commands-versions-light.png" alt="Every high-risk change waits for your Touch ID. A version history of Publish metrics report, three versions approved with Touch ID and version 4 waiting, beside the approval window showing what changed in version 4: three Run block lines and a new secret, as a diff, with Decline and Approve. Until you approve the new version, the command runs nothing, from any surface or schedule." width="960">
   </picture>
 </p>
 
-A command that uses a secret, a profile, a schedule or a button runs only the version you approved. When a change touches what it runs, the app shows the change as a diff, and the command runs nothing, from any surface or schedule, until you approve the new version with Touch ID ([approval](spec/policy/approval.md)).
+A high-risk command, such as one that publishes a report, runs only the version you approved. When a change touches what it runs, the app shows the change as a diff, and the command runs nothing, from any surface or schedule, until you approve the new version with Touch ID. A low-risk command runs its new version right away ([approval](spec/policy/approval.md)).
 
 ### Running commands
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/commands-running-dark.png">
-    <img src="docs/images/commands-running-light.png" alt="Six cards: Raycast lists the command as a script command; Stream Deck keys show running, done and idle; the command line runs it with overcoil run; an agent asks over MCP; a schedule runs it weekly; one local runtime runs every one of them." width="960">
+    <img src="docs/images/commands-running-light.png" alt="Six cards: Raycast lists the command as a script command; Stream Deck keys show running, done and idle; the command line runs it with overcoil run; an agent asks over MCP; a schedule runs it weekly; one local runtime runs every one of them, and a high-risk version you haven’t approved runs from none of them." width="960">
   </picture>
 </p>
 
-Run a command from Raycast, a Stream Deck key, the `overcoil` command line, your agent over MCP or a schedule. Every one of them reaches the same local runtime, which runs the approved version and keeps what it produced ([Raycast](spec/export/raycast.md), [Stream Deck](spec/export/stream-deck.md), [schedules](spec/scheduling/README.md)).
+Run a command from Raycast, a Stream Deck key, the `overcoil` command line, your agent over MCP or a schedule. Every one of them reaches the same local runtime, which runs the command's current version, or refuses it while a high-risk one waits for you, and keeps what it produced ([Raycast](spec/export/raycast.md), [Stream Deck](spec/export/stream-deck.md), [schedules](spec/scheduling/README.md)).
 
 ### Results
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/commands-results-dark.png">
-    <img src="docs/images/commands-results-light.png" alt="Notes that every run is kept, that the process outcome and the task outcome are kept apart, and that a failed run can go to your agent, beside the result window of a failed run with its output, Run again and Fix with Claude Code." width="960">
+    <img src="docs/images/commands-results-light.png" alt="Every run is kept, and a failure gets fixed. Notes that every run keeps its output, files and result, that the process outcome and the task outcome are kept apart, and that you can hand a failed run to your agent, where a fix to a high-risk command waits for your Touch ID. Beside them, the result window of a failed Weekly metrics report run with its output, Run again and Fix with Claude Code. It says: If its fix needs approval, it comes back to you for one Touch ID." width="960">
   </picture>
 </p>
 
-Every run keeps its output, a structured result and its artifacts. Whether the process exited and whether the task got done are separate facts. A failed run's **Fix with** hands its output and the command to your agent, and the fix comes back as a new version for your Touch ID ([results](spec/results/README.md), [Fix with](spec/policy/fix-handoff.md)).
+Every run keeps its output, a structured result and its artifacts. Whether the process exited and whether the task got done are separate facts. A failed run's **Fix with** hands its output and the command to your agent. The fix is a new version: a high-risk one waits for your Touch ID, and a low-risk one runs without asking ([results](spec/results/README.md), [Fix with](spec/policy/fix-handoff.md)).
 
 ## Install
 
@@ -178,7 +181,9 @@ Then open Overcoil, and it walks you through setup. It keeps itself up to date. 
 
 **Does Overcoil send my data anywhere?** No. The runtime, its store and your secrets stay on your Mac, and Overcoil calls no model or service of its own. What a command does is up to that command.
 
-**Is approval a sandbox?** No. Approval decides what may run, and an approved command runs with your own permissions. Read what you approve.
+**Is approval a sandbox?** No. Approval decides what may run, and every command, approved or not, runs with your own permissions. Read what you approve.
+
+**What stops a low-risk command from doing harm?** Nothing in Overcoil. `low` is what the command's author says, and Overcoil doesn't check it. Such a command can use any saved secret its file names, and with a protected folder in its file it gets the Full Disk Access you gave Overcoil. To be asked first, turn off "Run low-risk commands without asking" in setup, or set `approval.needed_when.access: true` in the settings file.
 
 ## Contributing
 

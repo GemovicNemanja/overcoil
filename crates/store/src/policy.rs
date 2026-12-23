@@ -23,7 +23,7 @@ pub type Mac = String;
 /// schema's `lockdown_cause` and `recovery_resolution`, which the protocol reports and the
 /// approval channel carries, so the one definition is the protocol crate's.
 pub use overcoil_protocol::decisions::RecoveryResolution;
-use overcoil_protocol::decisions::RunningFlows;
+use overcoil_protocol::decisions::{RootDecision, RunningFlows};
 pub use overcoil_protocol::ops::LockdownCause;
 
 string_enum! {
@@ -122,6 +122,8 @@ pub enum Payload {
     CapabilityGrant(CapabilityGrant),
     #[serde(rename = "root_registration")]
     RootRegistration(RootRegistration),
+    #[serde(rename = "output_folder_registration")]
+    OutputFolderRegistration(OutputFolderRegistration),
     #[serde(rename = "profile_definition")]
     ProfileDefinition(ProfileDefinition),
     #[serde(rename = "profile_deletion")]
@@ -148,6 +150,7 @@ string_enum! {
         ClientEnrollment = "client_enrollment",
         CapabilityGrant = "capability_grant",
         RootRegistration = "root_registration",
+        OutputFolderRegistration = "output_folder_registration",
         ProfileDefinition = "profile_definition",
         ProfileDeletion = "profile_deletion",
         ScheduleEnablement = "schedule_enablement",
@@ -171,11 +174,24 @@ impl Payload {
             Self::ClientEnrollment(_) => PayloadKind::ClientEnrollment,
             Self::CapabilityGrant(_) => PayloadKind::CapabilityGrant,
             Self::RootRegistration(_) => PayloadKind::RootRegistration,
+            Self::OutputFolderRegistration(_) => PayloadKind::OutputFolderRegistration,
             Self::ProfileDefinition(_) => PayloadKind::ProfileDefinition,
             Self::ProfileDeletion(_) => PayloadKind::ProfileDeletion,
             Self::ScheduleEnablement(_) => PayloadKind::ScheduleEnablement,
             Self::FileMove(_) => PayloadKind::FileMove,
             Self::IntegrityRecovery(_) => PayloadKind::IntegrityRecovery,
+        }
+    }
+
+    /// What a presence assertion covers of the payload (`spec/policy/presence.md`): the whole
+    /// payload, except that an output folder's registration is covered by its `review`, since a
+    /// folder the decision creates has no identity to show the person first.
+    pub fn presence_value(&self) -> Result<serde_json::Value, serde_json::Error> {
+        match self {
+            Self::OutputFolderRegistration(registration) => {
+                serde_json::to_value(&registration.review)
+            }
+            _ => serde_json::to_value(self),
         }
     }
 }
@@ -469,6 +485,7 @@ string_enum! {
         ClientEnrollment = "client_enrollment",
         CapabilityGrant = "capability_grant",
         RootRegistration = "root_registration",
+        OutputFolderRegistration = "output_folder_registration",
         ScheduleEnablement = "schedule_enablement",
     }
 }
@@ -491,8 +508,9 @@ impl RunningFlowsFinish {
 }
 
 /// A person withdraws something already granted. The members present depend on `subject`;
-/// `running_flows` only on a revocation of a client enrollment or a schedule enablement, which
-/// parsing enforces, since chain verification's schema check is this parse.
+/// `running_flows` only on a revocation of a client enrollment or a schedule enablement, and
+/// `output_folder_id` on an output folder's and on no other, which then names nothing else.
+/// Parsing enforces both, since chain verification's schema check is this parse.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 // `remote = "Self"` turns the derives into inherent functions the trait impls below wrap.
 #[serde(deny_unknown_fields, remote = "Self")]
@@ -503,6 +521,8 @@ pub struct Revocation {
     pub command_id: Option<CommandId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub generation: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_folder_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub principal_id: Option<PrincipalId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -530,6 +550,25 @@ impl<'de> Deserialize<'de> for Revocation {
         if revocation.running_flows.is_some() && !withdraws_a_requester {
             return Err(serde::de::Error::custom(
                 "running_flows on a revocation that withdraws no requester",
+            ));
+        }
+        let names_an_output = revocation
+            .output_folder_id
+            .as_deref()
+            .is_some_and(is_output_folder_id);
+        let names_another = revocation.capability.is_some()
+            || revocation.command_id.is_some()
+            || revocation.generation.is_some()
+            || revocation.principal_id.is_some()
+            || revocation.root_id.is_some()
+            || revocation.schedule_id.is_some();
+        let fits = match revocation.subject {
+            RevocationSubject::OutputFolderRegistration => names_an_output && !names_another,
+            _ => revocation.output_folder_id.is_none(),
+        };
+        if !fits {
+            return Err(serde::de::Error::custom(
+                "an output folder\u{2019}s revocation names its ID alone, and no other names one",
             ));
         }
         Ok(revocation)
@@ -566,6 +605,94 @@ pub struct RootRegistration {
     pub root_id: RootId,
 }
 
+/// The most missing folders a review may cover: the output folder, and in setup the command
+/// folder it goes in.
+const OUTPUT_FOLDER_MISSING_MAX: u8 = 2;
+
+fn is_output_folder_id(text: &str) -> bool {
+    crate::ids::is_id(text, "out_")
+}
+
+fn is_hash(text: &str) -> bool {
+    text.len() == 64 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// What the person reviewed before an output folder was registered, and what their presence
+/// assertion covers: the choice, and the identity of the nearest directory that existed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OutputFolderReview {
+    /// The identity of the folder itself when nothing is missing, and otherwise of the
+    /// directory the first missing one goes in.
+    pub anchor: Hash,
+    pub decision: RootDecision,
+    /// How many directories of the path were absent.
+    pub missing: u8,
+    pub output_folder_id: String,
+    /// The client's request the decision answers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+}
+
+/// A person permits new results to link to files in one folder (`spec/storage/output-folders.md`).
+/// The runtime alone supplies `identity`, the directory it witnessed. The shape is the record
+/// schema's, which parsing enforces, since chain verification's schema check is this parse.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+// `remote = "Self"` turns the derives into inherent functions the trait impls below wrap.
+#[serde(deny_unknown_fields, remote = "Self")]
+pub struct OutputFolderRegistration {
+    pub identity: Hash,
+    pub review: OutputFolderReview,
+}
+
+impl OutputFolderRegistration {
+    /// What the record schema refuses in the registration, or none.
+    pub(crate) fn schema_fault(&self) -> Option<&'static str> {
+        let review = &self.review;
+        let decision = &review.decision;
+        if !is_output_folder_id(&review.output_folder_id) {
+            Some("no output folder ID")
+        } else if !is_hash(&review.anchor) || !is_hash(&self.identity) {
+            Some("an identity that is not a hash")
+        } else if !(1..=128).contains(&decision.name.chars().count()) || decision.name.contains('/')
+        {
+            Some("a name a folder can\u{2019}t have")
+        } else if !decision.path.starts_with('/') {
+            Some("a path that is not absolute")
+        } else if review.missing > OUTPUT_FOLDER_MISSING_MAX {
+            Some("too many missing folders")
+        } else if review.missing > 0 && !decision.create {
+            Some("a missing folder the decision does not create")
+        } else if review
+            .request_id
+            .as_deref()
+            .is_some_and(|id| !crate::ids::is_id(id, "req_"))
+        {
+            Some("a request ID of another shape")
+        } else {
+            None
+        }
+    }
+}
+
+impl Serialize for OutputFolderRegistration {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        Self::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for OutputFolderRegistration {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let registration = Self::deserialize(deserializer)?;
+        match registration.schema_fault() {
+            None => Ok(registration),
+            Some(fault) => Err(serde::de::Error::custom(format!(
+                "an output folder registration with {fault}"
+            ))),
+        }
+    }
+}
+
 /// A person creates or edits a profile.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -592,7 +719,10 @@ pub struct ProfileDeletion {
 pub struct ScheduleEnablement {
     pub command_id: CommandId,
     pub enabled: bool,
-    pub generation: u64,
+    /// The generation of the command's approval; none for a command that runs without one. The
+    /// member is always there, null for none.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub generation: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub running_flows: Option<RunningFlowsFinish>,
     pub schedule_id: ScheduleId,

@@ -1,5 +1,5 @@
 {
-  "store_schema": 27,
+  "store_schema": 29,
   "categories": {
     "authoritative": "The only source of a fact that grants or withholds something. Losing or altering it fails closed.",
     "evidence": "A record of something that happened. Not reconstructible from files; its rows are never deleted, and only its payload columns follow retention.",
@@ -170,10 +170,10 @@
       "json_columns": {}
     },
     {
-      "table": "output_folders",
-      "owner": "runtime",
-      "area": "results",
-      "category": "configuration",
+      "table": "legacy_output_folders",
+      "owner": "store",
+      "area": "storage",
+      "category": "evidence",
       "pruned": "never",
       "payload_columns": [],
       "json_columns": {}

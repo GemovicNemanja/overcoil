@@ -54,10 +54,38 @@ pub fn export_sensitive(parameters: &[String]) -> String {
     }
 }
 
-// The switch that lets an agent host run commands without approval (`spec/design/core-screens.md`,
-// step 2 of 4 and Connect).
-pub const AGENT_RUNS_TITLE: &str = "Run commands that need no approval";
-pub const AGENT_RUNS_DETAIL: &str = "Lets Claude Code and Codex run commands they write that use nothing Overcoil adds, without asking you. They run outside the agent\u{2019}s own sandbox, with your access to files and the network.";
+// The switch that lets an agent host run low-risk commands without approval
+// (`spec/design/core-screens.md`, step 2 of 4, Connect and the Connections window).
+pub const AGENT_RUNS_TITLE: &str = "Let agents run low-risk commands";
+pub const AGENT_RUNS_DETAIL: &str = "Lets Claude Code and Codex run your low-risk commands without asking you, including ones that use your saved secrets or protected folders. They run outside the agent\u{2019}s own sandbox.";
+/// What it lets them do while the person asks for approval of low-risk work that uses a secret or
+/// a protected folder (`approval.needed_when.access`).
+pub const AGENT_RUNS_DETAIL_ASKING: &str = "Lets Claude Code and Codex run your low-risk commands without asking you, except ones that use your saved secrets or protected folders. They run outside the agent\u{2019}s own sandbox.";
+/// What it lets them do while another stricter approval setting is in force.
+pub const AGENT_RUNS_DETAIL_CHOSEN: &str = "Lets Claude Code and Codex run your low-risk commands without asking you, except where you chose to be asked. They run outside the agent\u{2019}s own sandbox.";
+/// The switch under one agent host in the Connections window: "Let Codex run low-risk commands".
+pub fn agent_runs_title_for(agent: &str) -> String {
+    format!("Let {agent} run low-risk commands")
+}
+/// What the switch lets the one agent it speaks for do.
+pub fn agent_runs_detail_for(agent: &str) -> String {
+    format!(
+        "Lets {agent} run your low-risk commands without asking you, including ones that use your saved secrets or protected folders. They run outside its own sandbox."
+    )
+}
+/// The same while the person asks for approval of low-risk work that uses a secret or a protected
+/// folder.
+pub fn agent_runs_detail_for_asking(agent: &str) -> String {
+    format!(
+        "Lets {agent} run your low-risk commands without asking you, except ones that use your saved secrets or protected folders. They run outside its own sandbox."
+    )
+}
+/// The same while another stricter approval setting is in force.
+pub fn agent_runs_detail_for_chosen(agent: &str) -> String {
+    format!(
+        "Lets {agent} run your low-risk commands without asking you, except where you chose to be asked. They run outside its own sandbox."
+    )
+}
 
 // The Raycast connection (`spec/protocol/principals.md`, connecting Raycast in the app).
 pub const CONNECT: &str = "Connect";
@@ -67,8 +95,8 @@ pub const CONNECT: &str = "Connect";
 pub const CAPABILITY_CATALOGUE_READ: &str =
     "See your commands, schedules and settings, never a secret\u{2019}s value";
 pub const CAPABILITY_PROPOSALS_WRITE: &str =
-    "Add and change command files in your folders. Every change waits for your review";
-pub const CAPABILITY_RUNS_REQUEST: &str = "Ask to run commands you approved. Each run passes every check, and asks you first when its approval says so";
+    "Add and change command files in your folders. High-risk changes wait for your review";
+pub const CAPABILITY_RUNS_REQUEST: &str = "Ask to run commands. Each run passes every check, and asks you first when the command needs it";
 /// `runs.request` for Raycast and Stream Deck, which reach only the commands on their button.
 pub const CAPABILITY_RUNS_REQUEST_BUTTON: &str = "Run the commands whose file lists its button. Each run passes every check, and asks you first when its approval says so";
 /// `runs.without_approval`, granted apart to an agent host.
@@ -92,8 +120,7 @@ pub const CAPABILITY_DIAGNOSTICS_READ: &str = "Read Overcoil\u{2019}s diagnostic
 pub const CAPABILITY_DIAGNOSTICS_PROBE: &str = "Run Overcoil\u{2019}s diagnostic checks";
 pub const CAPABILITY_EXPORTS_WRITE: &str = "Write Raycast scripts for your commands";
 pub const CAPABILITY_APP_OPEN: &str = "Bring Overcoil forward to show you something";
-pub const CAPABILITY_KEYS_RECORD: &str =
-    "Record which commands its keys name, so each needs your approval";
+pub const CAPABILITY_KEYS_RECORD: &str = "Record which commands its keys name";
 
 // Settings, Secrets. A slot's value appears in none of these, or anywhere in the app, and nor
 // does anything derived from one.
@@ -1471,8 +1498,8 @@ pub const FACT_RUNS: &str = "Runs";
 /// The review page's first fact row for a version that runs `automatic` with a `risk` other than
 /// `low`, said as the author's statement, never as the engine's verdict.
 pub const FACT_RISK: &str = "Risk";
-pub const RISK_CONFIRM_REVIEW: &str = "Needs confirmation, as its file says";
-pub const RISK_DESTRUCTIVE_REVIEW: &str = "Destructive, as its file says";
+/// The Risk row of a version its file marks high risk: the author’s statement.
+pub const RISK_HIGH_REVIEW: &str = "High, as its file says";
 pub const FACT_USES_SECRET: &str = "Uses secret";
 pub const FACT_USES_PROFILE: &str = "Uses profile";
 pub const FACT_FOLDER: &str = "Folder";
@@ -1548,6 +1575,12 @@ pub fn flow_sub_flow_not_approved(title: &str) -> String {
         "\u{201c}{title}\u{201d} is a flow that isn\u{2019}t approved yet, so this flow can\u{2019}t be approved until it is"
     )
 }
+/// In place of Approve, for a flow whose sub-flow runs a command that needs approval of its own
+/// and has none: "“Delete old branches” needs your approval first, then you can approve this
+/// flow.".
+pub fn flow_inner_command_not_approved(title: &str) -> String {
+    format!("\u{201c}{title}\u{201d} needs your approval first, then you can approve this flow.")
+}
 /// In place of Approve, for a flow whose tap would approve a command with it whose saved
 /// examples failed on its file: "“Prune worktrees” failed its saved examples, so this flow can’t
 /// be approved until they pass".
@@ -1591,6 +1624,34 @@ pub fn approve_version_with_steps_footer(version: u64, steps: usize) -> String {
         "Approves version {version} and {} with it.\nChanging a file asks again.",
         steps_count(steps)
     )
+}
+/// "1 command" or "3 commands".
+fn commands_count(commands: usize) -> String {
+    match commands {
+        1 => "1 command".to_owned(),
+        n => format!("{n} commands"),
+    }
+}
+/// A new flow's footer when its tap approves a sub-flow with it: "Approves this flow and 3
+/// commands with it. Changing a file asks again.".
+pub fn approve_flow_with_commands_footer(commands: usize) -> String {
+    format!(
+        "Approves this flow and {} with it.\nChanging a file asks again.",
+        commands_count(commands)
+    )
+}
+/// A changed flow's footer when its tap approves a sub-flow with it: "Approves version 4 and 3
+/// commands with it. Changing a file asks again.".
+pub fn approve_version_with_commands_footer(version: u64, commands: usize) -> String {
+    format!(
+        "Approves version {version} and {} with it.\nChanging a file asks again.",
+        commands_count(commands)
+    )
+}
+/// What a command inside a sub-flow uses, its saved secrets then its profiles: "uses
+/// slack_token, node-tools".
+pub fn inner_command_uses(names: &[String]) -> String {
+    format!("uses {}", names.join(", "))
 }
 /// After a press, when the runtime couldn't be reached to answer it.
 pub const RUNTIME_NOT_REACHED: &str =
@@ -1736,13 +1797,22 @@ pub fn secret_used_by(command: &str) -> String {
 pub const SECRET_FIELD_LABEL: &str = "Secret value";
 /// Over Save a secret's field.
 pub const SECRET_VALUE_LABEL: &str = "Value";
-/// "Kept in your Keychain. Only approved commands that name slack_token get it, while they run."
+/// "Kept in your Keychain. Commands that name slack_token get it while they run."
 pub fn secret_note(name: &str) -> String {
+    format!("Kept in your Keychain.\nCommands that name {name} get it while they run.")
+}
+pub const SECRET_FOOTER: &str =
+    "Low-risk commands that name it can use it right away.\nOthers wait for your approval.";
+/// The footer while another stricter approval setting is in force.
+pub const SECRET_FOOTER_CHOSEN: &str = "Low-risk commands that name it can use it right away, except where you chose to be asked.\nOthers wait for your approval.";
+/// The note while every command that uses a secret needs approval.
+pub fn secret_note_asking(name: &str) -> String {
     format!(
         "Kept in your Keychain.\nOnly approved commands that name {name} get it, while they run."
     )
 }
-pub const SECRET_FOOTER: &str = "Commands that name it can use it once you approve them.";
+/// The footer while every command that uses a secret needs approval.
+pub const SECRET_FOOTER_ASKING: &str = "Commands that name it can use it once you approve them.";
 
 // Scheduled runs access, and a client's other requests.
 /// "Let Claude Code see scheduled runs?".
@@ -1831,8 +1901,7 @@ pub fn connect_title(client: &str) -> String {
 pub fn connect_asked(client: &str) -> String {
     format!("{client} asked to connect")
 }
-pub const CONNECT_GIVES_AGENT: &str =
-    "Once connected, it can propose commands for you to approve and run the ones you approved.";
+pub const CONNECT_GIVES_AGENT: &str = "Once connected, it can write commands and ask to run them.";
 pub const CONNECT_GIVES_RAYCAST: &str =
     "Once connected and its folder added in Raycast, commands with a Raycast button appear there.";
 pub const CONNECT_GIVES_STREAM_DECK: &str =
@@ -1844,7 +1913,7 @@ pub const CONNECT_STREAM_DECK_ASKED: &str = "The Overcoil plugin asked to connec
 pub const CONNECT_CAN_STREAM_DECK: [&str; 3] = [
     "List and run the commands that have a Stream Deck button",
     "Show each run on its key: running, done or failed",
-    "Record which commands its keys name, so each needs your approval",
+    CAPABILITY_KEYS_RECORD,
 ];
 pub const CONNECT_CANNOT_STREAM_DECK: [&str; 2] = [
     "Can\u{2019}t approve, change or schedule commands",
@@ -1855,7 +1924,7 @@ pub fn connect_check_code(client: &str) -> String {
     format!("Check that {client} shows this code.")
 }
 pub const CONNECT_CANNOT: [&str; 2] = [
-    "Can\u{2019}t approve anything: each change waits for you",
+    "Can\u{2019}t approve anything: high-risk commands wait for you",
     "Can\u{2019}t see secrets",
 ];
 pub const CONNECT_FOOTER: &str = "Disconnect it any time in Connections.";
@@ -1888,6 +1957,18 @@ pub const OPEN_STEP: &str = "Run step";
 /// An offer's line: "Weekly report offers it", before " · " and when.
 pub fn offer_asked(flow: &str) -> String {
     format!("{flow} offers it")
+}
+/// The Needs you line of an offer named by its item: "Fix issue · Weekly triage offers it".
+pub fn item_offer_asked(child: &str, flow: &str) -> String {
+    format!("{child} \u{b7} {}", offer_asked(flow))
+}
+/// The Needs you row for the rest of a flow's offers: "5 more".
+pub fn offers_left(count: usize) -> String {
+    format!("{count} more")
+}
+/// The line of a flow's remaining offers: "Weekly triage offers them".
+pub fn offers_left_asked(flow: &str) -> String {
+    format!("{flow} offers them")
 }
 pub const OFFER_FOOTER: &str = "Runs once, as you.\nDismissing it runs nothing.";
 
@@ -1960,11 +2041,12 @@ pub const STEP_FAILED: &str = "Failed";
 pub fn folder_request_title(path: &str) -> String {
     format!("Add {path} as a command folder?")
 }
-pub const FOLDER_REQUEST_LINE: &str = "Overcoil reads command files from it. Each command in it still waits for your approval before it runs.";
+pub const FOLDER_REQUEST_LINE: &str = "Overcoil reads command files from it. Low-risk commands in it run without asking you, and high-risk ones wait for your approval.";
+/// The line while any stricter approval setting is in force.
+pub const FOLDER_REQUEST_LINE_CHOSEN: &str = "Overcoil reads command files from it. Low-risk commands in it run without asking you, except where you chose to be asked, and high-risk ones wait for your approval.";
 pub const FACT_NAME: &str = "Name";
 pub const FOLDER_CREATES_IT: &str = "Overcoil creates it";
-pub const FOLDER_REQUEST_FOOTER: &str =
-    "Adds this folder only.\nEach command in it still asks for your approval.";
+pub const FOLDER_REQUEST_FOOTER: &str = "Adds this folder only.";
 pub const ADD_FOLDER_DECIDE: &str = "Add folder";
 
 // Saving secrets a client asked for (`spec/design/core-screens.md`, Saving secrets).
@@ -1980,6 +2062,30 @@ pub fn secret_import_title(count: usize, file: &str) -> String {
 pub fn secret_import_line(client: &str, count: usize) -> String {
     if count == 1 {
         format!(
+            "Overcoil copies the value into your Keychain and doesn\u{2019}t show it to {client}. Low-risk commands can use it without asking you."
+        )
+    } else {
+        format!(
+            "Overcoil copies each value into your Keychain and doesn\u{2019}t show them to {client}. Low-risk commands can use them without asking you."
+        )
+    }
+}
+/// The same while another stricter approval setting is in force.
+pub fn secret_import_line_chosen(client: &str, count: usize) -> String {
+    if count == 1 {
+        format!(
+            "Overcoil copies the value into your Keychain and doesn\u{2019}t show it to {client}. Low-risk commands can use it without asking you, except where you chose to be asked."
+        )
+    } else {
+        format!(
+            "Overcoil copies each value into your Keychain and doesn\u{2019}t show them to {client}. Low-risk commands can use them without asking you, except where you chose to be asked."
+        )
+    }
+}
+/// The same while every command that uses a secret needs approval.
+pub fn secret_import_line_asking(client: &str, count: usize) -> String {
+    if count == 1 {
+        format!(
             "Overcoil copies the value into your Keychain. {client} never sees it, and a command still needs your approval to use it."
         )
     } else {
@@ -1989,7 +2095,11 @@ pub fn secret_import_line(client: &str, count: usize) -> String {
     }
 }
 pub const SECRET_TYPED_TITLE: &str = "Save 1 secret from the command line?";
-pub const SECRET_TYPED_LINE: &str = "Overcoil saves the value into your Keychain. Nothing else keeps it, and a command still needs your approval to use it.";
+pub const SECRET_TYPED_LINE: &str = "Overcoil saves the value into your Keychain. Nothing else keeps it. Low-risk commands can use it without asking you.";
+/// The same while another stricter approval setting is in force.
+pub const SECRET_TYPED_LINE_CHOSEN: &str = "Overcoil saves the value into your Keychain. Nothing else keeps it. Low-risk commands can use it without asking you, except where you chose to be asked.";
+/// The same while every command that uses a secret needs approval.
+pub const SECRET_TYPED_LINE_ASKING: &str = "Overcoil saves the value into your Keychain. Nothing else keeps it, and a command still needs your approval to use it.";
 pub const SECRETS_FROM: &str = "From";
 pub const SECRET_TYPED_FROM: &str = "Entered on the command line";
 pub const SECRETS_SAVED_AS: &str = "Saved as";
@@ -2355,18 +2465,15 @@ pub fn kept_duration(ms: u64) -> String {
 
 // Run settings (`spec/design/core-screens.md`, run settings).
 pub const RUN_SETTING_AUTOMATIC_REVIEW: &str = "Automatically, without asking";
-/// The notice on the page of a version that runs `automatic` while its file marks it `confirm`
-/// (`marks` "as needing confirmation") or `destructive` (`marks` "destructive"), saying that its
-/// schedules run it unasked too when its file holds any.
-pub fn automatic_risk_notice(marks: &str, scheduled: bool) -> String {
+/// The notice on the page of a version its file marks high risk and that runs `automatic`, saying
+/// that its schedules run it unasked too when its file holds any.
+pub fn automatic_risk_notice(scheduled: bool) -> &'static str {
     if scheduled {
-        format!("Its file marks it {marks}, and it runs without asking you, on its schedule too.")
+        "Its file marks it high risk.\nOnce you approve it, it runs without asking you, on its schedule too."
     } else {
-        format!("Its file marks it {marks}, and it runs without asking you.")
+        "Its file marks it high risk.\nOnce you approve it, it runs without asking you."
     }
 }
-pub const RISK_CONFIRM_MARKS: &str = "as needing confirmation";
-pub const RISK_DESTRUCTIVE_MARKS: &str = "destructive";
 pub const RUN_SETTING_TOUCH_ID_REVIEW: &str = "Asks for Touch ID on every run";
 /// The name a Stream Deck client goes by.
 pub const CLIENT_STREAM_DECK: &str = "Stream Deck";
@@ -2378,14 +2485,17 @@ pub const ONBOARD_WELCOME_TITLE: &str = "Welcome to Overcoil";
 /// The words before the brand's lockup in the welcome's heading, which together read
 /// `ONBOARD_WELCOME_TITLE`.
 pub const ONBOARD_WELCOME_LEAD: &str = "Welcome to";
-pub const ONBOARD_WELCOME_LINE: &str = "Overcoil runs the commands your agent writes, right here on your Mac. You stay in control: you decide what each one can do, and you see every run.";
+pub const ONBOARD_WELCOME_LINE: &str = "Overcoil runs the commands your agent writes, right here on your Mac. You stay in control: high-risk ones never run without your approval, and you see every run.";
 /// The welcome's numbered steps, in order.
 pub const ONBOARD_WELCOME_STEPS: [&str; 4] = [
     "Do a task once, yourself or with your agent.",
-    "Ask your agent to save it as a command, and approve it with Touch ID.",
+    "Ask your agent to save it as a command. Low-risk ones run right away, and high-risk ones wait for your Touch ID.",
     "Run it whenever you need it: ask your agent, or press it in Raycast or on a Stream Deck key.",
     "Put it on a schedule, and it runs on its own.",
 ];
+/// The second step while every command needs approval (`approval.needed_when.always`).
+pub const ONBOARD_WELCOME_SAVE_ASKING: &str =
+    "Ask your agent to save it as a command, and approve it with Touch ID.";
 pub const ONBOARD_GET_STARTED: &str = "Get started";
 pub const ONBOARD_STEPS: u64 = 4;
 pub const ONBOARD_FOLDER_TITLE: &str = "Where should commands live?";
@@ -2396,6 +2506,12 @@ pub const ONBOARD_FOLDER_CHANGE: &str = "Change";
 pub const ONBOARD_EXAMPLE_TITLE: &str = "Add an example command";
 pub const ONBOARD_EXAMPLE_LINE: &str =
     "\u{201c}Print a message\u{201d}, so you can try a run at the end.";
+/// The person's one choice about low-risk commands (`spec/policy/eligibility.md`, the setting and
+/// setup).
+pub const ONBOARD_LOW_RISK_TITLE: &str = "Run low-risk commands without asking";
+pub const ONBOARD_LOW_RISK_LINE: &str = "The default for everyone, even when a command uses your saved secrets or protected folders. High-risk commands always ask. Whoever writes a command sets its risk, and Overcoil doesn\u{2019}t check it.";
+/// Why a person might turn it off, under what it does.
+pub const ONBOARD_LOW_RISK_OFF: &str = "Turn it off if other people can edit this folder. They could add a command that uses your secrets, and Overcoil wouldn\u{2019}t ask you.";
 pub const ONBOARD_CONNECT_TITLE: &str = "Connect your tools";
 pub const ONBOARD_CONNECT_LINE: &str =
     "Each one connects in one press with Touch ID. Overcoil installs what\u{2019}s missing.";
@@ -2419,7 +2535,9 @@ pub const ONBOARD_PERMISSIONS_TITLE: &str = "Two macOS permissions";
 pub const ONBOARD_PERMISSIONS_LINE: &str =
     "Both are optional. If a run ever needs one, Overcoil shows it in the menu bar.";
 pub const ONBOARD_FDA_TITLE: &str = "Full Disk Access";
-pub const ONBOARD_FDA_LINE: &str = "Lets approved commands reach Documents, Desktop, Downloads and iCloud Drive. Commands that need no approval never get it.";
+pub const ONBOARD_FDA_LINE: &str = "Lets commands reach Documents, Desktop, Downloads and iCloud Drive, including low-risk ones that run without asking you.";
+/// The same while a low-risk command that uses a protected folder needs approval.
+pub const ONBOARD_FDA_LINE_ASKING: &str = "Lets approved commands reach Documents, Desktop, Downloads and iCloud Drive. Commands that need no approval never get it.";
 pub const ONBOARD_NOTIFICATIONS_TITLE: &str = "Notifications";
 pub const ONBOARD_NOTIFICATIONS_LINE: &str =
     "How Overcoil tells you a run finished or something needs you.";
@@ -2457,9 +2575,13 @@ pub const ONBOARD_REVIEW_EXAMPLE: &str = "Example command";
 pub const ONBOARD_REVIEW_EXAMPLE_TITLE: &str = "Print a message";
 pub const ONBOARD_REVIEW_UPDATES: &str = "Updates";
 pub const ONBOARD_REVIEW_CONNECT: &str = "Connect";
-pub const ONBOARD_REVIEW_RUNS: &str = "Runs without approval";
-pub const ONBOARD_REVIEW_ON: &str = "On";
-pub const ONBOARD_REVIEW_OFF: &str = "Off";
+pub const ONBOARD_REVIEW_LOW_RISK: &str = "Low-risk commands";
+pub const ONBOARD_REVIEW_LOW_RISK_RUN: &str = "Run without asking";
+/// The same row while the person chose to be asked.
+pub const ONBOARD_REVIEW_LOW_RISK_ASK: &str = "Ask before using secrets or protected folders";
+pub const ONBOARD_REVIEW_AGENTS: &str = "Agents can start them";
+pub const ONBOARD_REVIEW_YES: &str = "Yes";
+pub const ONBOARD_REVIEW_NO: &str = "No";
 /// The reason the Touch ID dialog gives for Set up.
 pub const SETUP_PRESENCE_REASON: &str = "set up Overcoil with what you chose";
 
@@ -2749,7 +2871,11 @@ fn sentence_start(text: &str) -> String {
 }
 
 pub const SECRETS_WINDOW_TITLE: &str = "Secrets";
-pub const SECRETS_WINDOW_SUBTITLE: &str =
+pub const SECRETS_WINDOW_SUBTITLE: &str = "Kept in your Keychain. Low-risk commands can use one by its name without asking you. Values are never shown.";
+/// The same while another stricter approval setting is in force.
+pub const SECRETS_WINDOW_SUBTITLE_CHOSEN: &str = "Kept in your Keychain. Low-risk commands can use one by its name without asking you, except where you chose to be asked. Values are never shown.";
+/// The same while every command that uses a secret needs approval.
+pub const SECRETS_WINDOW_SUBTITLE_ASKING: &str =
     "Kept in your Keychain. A command you approve can use one by its name. Values are never shown.";
 /// "Used by Fetch Slack feedback, Mark Slack messages as read".
 pub fn secrets_window_used_by(titles: &[String]) -> String {
@@ -2884,7 +3010,8 @@ pub fn commands_window_archived(count: usize) -> String {
 }
 /// The actions the note above the Commands window\u{2019}s list names, each while the settings
 /// file asks Touch ID for it, in this order.
-pub const COMMANDS_WINDOW_NOTE_BUTTON_ON: &str = "turning on Raycast or Deck";
+pub const COMMANDS_WINDOW_NOTE_BUTTON_ON: &str =
+    "turning on Raycast or Deck for an approved command";
 pub const COMMANDS_WINDOW_NOTE_ENABLE: &str = "enabling";
 pub const COMMANDS_WINDOW_NOTE_RESTORE: &str = "restoring";
 pub const COMMANDS_WINDOW_NOTE_DISABLE: &str = "disabling";
@@ -3042,12 +3169,50 @@ pub const RESULT_NO_OUTPUT: &str = "No output";
 /// Why a run didn't start when its record holds no refusal to quote.
 pub const RESULT_DIDNT_START: &str = "Overcoil refused this run before it started.";
 pub const RESULT_OPEN: &str = "Open";
+pub const STEP_TIMEOUT: &str = "the run timed out.";
+pub const STEP_CANCELLED: &str = "the run was cancelled.";
+pub const STEP_INTERRUPTED: &str = "the run was interrupted and its outcome is unknown.";
+pub const STEP_OUTPUTS_MISSING: &str = "the required outputs were unavailable.";
+pub const STEP_TASK_FAILED: &str = "the task failed.";
+
+/// Shared by the result window and Copy details. A missing reason leaves just the step,
+/// its outcome and the item number when it ran as part of a fan-out.
+pub fn result_step_failed(
+    step: &str,
+    item: Option<&str>,
+    started: bool,
+    reason: Option<&str>,
+) -> String {
+    let how = if started {
+        "failed"
+    } else {
+        "didn\u{2019}t start"
+    };
+    let on = item.map(|item| format!(" on {item}")).unwrap_or_default();
+    let step = quoted(step);
+    match reason.map(str::trim).filter(|reason| !reason.is_empty()) {
+        Some(reason) => format!("Step {step} {how}{on}: {reason}"),
+        None => format!("Step {step} {how}{on}."),
+    }
+}
+/// Why a step was refused before it requested a run, by its reason
+/// (`spec/protocol/operations.md`, step reasons); none for any other reason.
+pub fn step_refused_reason(reason: &str) -> Option<&'static str> {
+    match reason {
+        "invalid_binding" => Some("the command rejected an input value."),
+        "too_many_items" => Some("the list exceeded the step\u{2019}s item limit."),
+        _ => None,
+    }
+}
 pub const RESULT_COPY_DETAILS: &str = "Copy details";
+/// What a copy control says for a moment after its press: a text button's and a menu row's
+/// label, and an icon button's tooltip.
+pub const COPIED: &str = "Copied";
 /// Fix with\u{2019}s box: what the person\u{2019}s agent gets.
-pub const FIX_WITH_BOX: &str = "Your agent gets this run\u{2019}s output and the command. Its fix comes back to you for one Touch ID.";
+pub const FIX_WITH_BOX: &str = "Your agent gets this run\u{2019}s output and the command. If its fix needs approval, it comes back to you for one Touch ID.";
 /// The same while the settings file approves a version with no Touch ID
 /// (`presence.approve_version`).
-pub const FIX_WITH_BOX_APPROVAL: &str = "Your agent gets this run\u{2019}s output and the command. Its fix comes back to you for approval.";
+pub const FIX_WITH_BOX_APPROVAL: &str = "Your agent gets this run\u{2019}s output and the command. If its fix needs approval, it comes back to you.";
 pub const FIX_WITH_NOTE: &str = "Add a note (optional)";
 /// The split button\u{2019}s main part for the default target: "Fix with Claude Code".
 pub fn fix_with_agent(agent: &str) -> String {

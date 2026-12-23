@@ -1490,7 +1490,9 @@ fn a_schedule_decision_leaves_through_the_session_in_its_wire_form() {
     let mut connection = SharedConnection::new(support.paths(), support.own_uid());
     let choice = ScheduleChoice {
         schedule_id: "sch_01j8x3k9m2p4q6r8s0t2v4w6y8".to_owned(),
-        decision: ScheduleDecision::Resume { generation: 1 },
+        decision: ScheduleDecision::Resume {
+            generation: Some(1),
+        },
     };
     let decision = Decision::Schedule(choice);
     assert_eq!(decision.command_id(), None);

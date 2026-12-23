@@ -127,6 +127,10 @@ pub struct Shared {
     /// restart drops them, a sensitive one with them (`spec/format/flows.md`, when an input isn't
     /// available).
     pub flow_inputs: crate::flows::HeldInputs,
+    /// What each run waiting for its boundary was requested on: its approval, or none
+    /// (`spec/policy/eligibility.md`, never switch the basis of a queued request). Held like the
+    /// preparations, since a restart cancels what was queued (`executor::hold_basis`).
+    pub queued_on: Mutex<HashMap<String, overcoil_store::invocation::EligibilityBasis>>,
     /// The plan of each running flow's captured source, parsed once and handed out again only for
     /// the bytes it was parsed from (`flows::parsed`). It holds nothing the rows don't, so a
     /// restart parses the same plans again.
@@ -298,8 +302,8 @@ impl Shared {
             // A run that passed its boundary or ended moves the assertion in the same hold, so
             // it is held from the commit that starts the first process to the one that ends the
             // last. A poll's attempt starts and ends inside a run that stays `running`, so while
-            // the setting is on every operation settles it.
-            if moved || shared.keep_awake.status().on {
+            // any scope asks for power every operation settles it.
+            if moved || shared.settings.awake_requested() {
                 shared.settle_keep_awake(&store);
             }
             value
@@ -356,11 +360,15 @@ impl Shared {
         }
     }
 
-    /// Reads whether any run is past its dispatch boundary and moves the assertion with it.
-    /// Called with the store held; a read that fails leaves the assertion as it was.
+    /// Reads which runs are past their dispatch boundary and moves the assertion with whether any
+    /// of them keeps the Mac awake by `runs.keep_mac_awake` in force for its command and
+    /// schedule. Called with the store held; a read that fails leaves the assertion as it was.
     pub fn settle_keep_awake(&self, store: &Store) {
-        match store.holds_runs_past_boundary() {
-            Ok(runs) => self.keep_awake.set_runs(runs),
+        match store.held_runs() {
+            Ok(runs) => self.keep_awake.settle(
+                self.settings.current().keep_mac_awake(),
+                self.settings.keeps_awake(&runs),
+            ),
             Err(error) => {
                 eprintln!("overcoil-runtime: reading whether runs are held failed: {error}");
                 self.log
@@ -595,9 +603,13 @@ impl Shared {
     }
 
     /// Has what waits in Needs you read again: a command's approval, a client's request or an
-    /// enrollment may have joined or left it.
+    /// enrollment may have joined or left it. The same changes may let a command run without
+    /// approval or stop it, so the scheduler reads the schedules of the present files again.
     pub fn needs_you_changed(&self) {
         self.needs_you.notify_one();
+        if self.unapproved.is_some() {
+            self.waiter.nudge();
+        }
     }
 
     /// The catalogue as it is now.
@@ -960,7 +972,7 @@ impl Server {
         );
         let settings = crate::settings_file::Held::new(
             config.settings_file.clone(),
-            config.limits.running,
+            config.limits,
             Arc::clone(&config.settings_watcher),
             &known,
             started_at,
@@ -968,10 +980,7 @@ impl Server {
         .logging(config.log.clone())
         .updating(config.update_settings_file);
         config.log.set_rotation(settings.log_rotation());
-        let limits = crate::gates::HeldLimits::new(crate::gates::Limits {
-            running: settings.running_limit(),
-            queued: config.limits.queued,
-        });
+        let limits = crate::gates::HeldLimits::new(settings.limits());
         let keep_awake = crate::awake::KeepAwake::new(
             Arc::clone(&config.power),
             settings.current().keep_mac_awake(),
@@ -1019,6 +1028,7 @@ impl Server {
             executor: Notify::new(),
             preparations: Mutex::new(HashMap::new()),
             flow_inputs: Mutex::new(HashMap::new()),
+            queued_on: Mutex::new(HashMap::new()),
             flow_plans: crate::flows::parsed::FlowPlans::default(),
             verifications: crate::verification::Verifications::default(),
             stops: Mutex::new(HashMap::new()),
@@ -1120,6 +1130,9 @@ impl Server {
                 // A verification whose runs recovery settled gets its record before anything is
                 // served (`spec/storage/transactions.md`, recover).
                 crate::verification::sweep(&server.shared).await;
+                // Every stricter value the settings file states is on the chain before any
+                // command is evaluated (`spec/storage/settings-file.md`, eligibility upgrade).
+                crate::settings_file::upgrade::at_start(&server.shared).await;
                 // The schedules stored apart from the files move into them once, before the
                 // scheduler reads them (`spec/storage/transactions.md`, schedule move).
                 crate::schedule_moves::at_start(&server.shared, started_at).await;

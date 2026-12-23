@@ -102,9 +102,13 @@ A scheduled run needs no confirmation: its caller gate reads the chain's pause o
 
 The scheduler records due instants it will not run, as one group ([`decisions/0001`](../decisions/0001-schedule-by-wall-clock-and-claim-before-spawn.md)): insert the `skipped_occurrences` row and advance the cursor to its `last_due_at`, in one commit, after the same re-read as a claim.
 
+### Output folders
+
+Serialize the [registration or removal](output-folders.md#registration-and-identity) against client requests, settings decisions, other registrations, result admission and catalogue publication. Hold the checked identities through the effect. With the store held, recheck the still-pending request or page and presence before any creation. Apply [append](#append) once for the whole group. Settle the request or page in that transaction. On failure no partial group survives. Report a created directory separately and never remove it as compensation. A retry starts with a fresh review. After commit rebuild exclusions before permitting work, then attempt ordinary settings write-back. A write-back failure cannot undo a decision.
+
 ### append
 
-A human decision on the approval channel becomes one or more policy records ([chain.md](../policy/chain.md#appending-and-verifying)), and so does an agent's `profile.save` or `profile.delete` of a profile no approval in force names ([decisions.md](../policy/decisions.md#profiles-the-agent-changes)), and the runtime's own `file_move` when it moves a command's schedules into its file ([schedule move](#schedule-move)). A decision that appends several records appends them atomically, in one transaction and in the order the decision states, so either every one of them is in the chain or none is. The first grant of a shipped preset is one: its `profile_definition` record, storing the preset at revision 1, comes first and the admission that grants it after it ([profiles.md](../environment/profiles.md#presets)). An admission commits the change to the schedules its command's file holds in the same transaction, with no record of its own ([schedule change](#schedule-change)). A re-approval of several commands appends each command's admission in turn, in one transaction ([decisions.md](../policy/decisions.md#re-approving-unchanged-commands-together)).
+A human decision on the approval channel becomes one or more policy records ([chain.md](../policy/chain.md#appending-and-verifying)), and so does an agent's `profile.save` or `profile.delete` of a profile no approval in force names ([decisions.md](../policy/decisions.md#profiles-the-agent-changes)), and the runtime's own `file_move` when it moves a command's schedules into its file ([schedule move](#schedule-move)). A decision that appends several records appends them atomically, in one transaction and in the order the decision states, so either every one of them is in the chain or none is. The first grant of a shipped preset is one: its `profile_definition` record, storing the preset at revision 1, comes first and the admission that grants it after it ([profiles.md](../environment/profiles.md#presets)). The first run without approval that names a preset appends that `profile_definition` record alone, before its preparation. An admission commits the change to the schedules its command's file holds in the same transaction, with no record of its own ([schedule change](#schedule-change)). A re-approval of several commands appends each command's admission in turn, in one transaction ([decisions.md](../policy/decisions.md#re-approving-unchanged-commands-together)).
 
 1. When the decision needs presence, check the assertion and select its `presence_challenges` row, which must be unconsumed and unexpired ([presence.md](../policy/presence.md)); mark it consumed by the decision's last record.
 2. Insert one `policy_records` row per record, in order: each `seq` one above the chain's last, `previous_hash` that record's hash, the canonical record bytes and their hash.
@@ -121,7 +125,7 @@ The dispatch boundary ([dispatch.md](../policy/dispatch.md#the-dispatch-transact
 1. Re-read the run; when it is no longer `queued`, nothing is written. While the runtime drains, nothing is written either and the run stays `queued`: the drain is read inside this transaction, so no run passes its boundary once the drain is answered, whenever the attempt began ([decisions.md](../policy/decisions.md#draining)).
 2. Re-read every gate fact from the store and re-evaluate every gate and every boundary check the registry marks `in_transaction` ([gates.json](../policy/gates.json)), verifying the basis records against the chain and the chain head against the keychain, all inside this transaction. For a scheduled run this includes its occurrence and its schedule's row. The conflict check counts the command's other runs ahead of this one: those past the boundary, and those waiting that were recorded before it. Queued runs are attempted in the order they were recorded, and a poll's attempt record in `queued` takes its turn among them by its `claimed_at`, after the runs requested at the same instant.
 3. **Refused:** the run becomes `rejected` with the refusal, or `cancelled` with `cancel_before_dispatch` 1 for the caller gate; a pending confirmation becomes `invalidated`; a scheduled run's occurrence becomes `blocked` with the refusal's code as its reason, or, when the scheduler's own facts or the caller gate stop it, with the reason and cause [occurrences.md](../scheduling/occurrences.md#from-occurrence-to-run) names. Commit.
-4. **Waiting:** when the running limit leaves no room for a run that takes a place in it, or another run ahead of it holds an `exclusive` name its command declares ([flows.md](../policy/flows.md#conflicts-and-exclusive)), nothing is written and the run stays `queued`. The runs that take its places are those in `starting` or `running`, leaving out a flow's run, which has a `flow_runs` row, a poll's run with no attempt record in `starting` or `running`, and a service's run: a step run that isn't detached whose revision's bytes declare `lifetime: service`, which [retention](retention.md#limits) keeps while its flow runs ([flows.md](../policy/flows.md#conflicts-and-exclusive)).
+4. **Waiting:** when the running limit, or the [requesting client's own](../policy/decisions.md#the-running-cap), leaves no room for a run that takes a place in it, or another run ahead of it holds an `exclusive` name its command declares ([flows.md](../policy/flows.md#conflicts-and-exclusive)), nothing is written and the run stays `queued`. The runs that take its places are those in `starting` or `running`, leaving out a flow's run, which has a `flow_runs` row, a poll's run with no attempt record in `starting` or `running`, and a service's run: a step run that isn't detached whose revision's bytes declare `lifetime: service`, which [retention](retention.md#limits) keeps while its flow runs ([flows.md](../policy/flows.md#conflicts-and-exclusive)).
 5. **Dispatched:** move the confirmation to `used`, or record the scope use in the dispatch record; insert the `dispatch_records` row with the fingerprint, basis, chain head, `decided_at` and the prepared invocation; set the run to `starting`; set a scheduled run's occurrence to `dispatched`. Commit.
 
 Only after step 5's commit returns does the runtime create the run directory, resolve secrets and spawn ([layout.md](layout.md#the-run-directory-over-a-runs-life)). A secret that does not resolve ends the run through the finish transaction with `secret_unavailable` and no process.
@@ -185,9 +189,11 @@ After the commit, and before it serves either endpoint, the runtime:
 2. **Reconciles the run directories** to the store ([layout.md](layout.md#the-run-directory-over-a-runs-life)), once nothing an earlier runtime started can still write into them, and removes the scratch folder of every flow run that isn't running ([run-directories.md](../results/run-directories.md#a-flows-scratch-folder)).
 3. **Runs the retention job** ([retention.md](retention.md)).
 
+
 ### write
 
 A managed write (`ARCHITECTURE.md` §8.2), serialized with every other managed write.
+
 
 1. Validate the content and check root containment by file identity. A failure records nothing.
 2. **Transaction:** when the file's current revision has no `command_revisions` row with its bytes, insert one with origin `external`. Commit.
@@ -246,23 +252,13 @@ A crash between 2 and 3 leaves the file in place and the tombstone unrestored: t
 
 The person's `decision.set_buttons` ([decisions.md](../policy/decisions.md#decisionset_buttons)), serialized with every managed write.
 
-1. Check the file as a managed write checks its target: root containment by file identity, and the revision the decision names. Build the written bytes and, for a switch that turns a button on over an approval that covers the file, the admission and the re-acknowledgments it appends, and check its presence assertion. A failure records nothing.
-2. Write the bytes as steps 2 and 3 of a [write](#write) do.
-3. **Transaction:** insert the `command_revisions` row for the written revision, origin `managed`, with the app principal as its writer; update the `catalogue_entries` row. Commit.
-4. **Transaction**, only for a switch that appends: an [append](#append) of the admission and each flow's admission and enablements, consuming the challenge. Commit.
-
-A crash between 2 and 3 leaves a file the store has not recorded, which the startup scan records as an `external` revision. A crash between 3 and 4 leaves the written file with no admission recording its new button, so the command needs approval: it only narrows.
+Validate the edit, check containment, file identity and expected revision, and compute the proposed bytes. Use steps 2 and 3 of [write](#write), then commit the managed revision and catalogue entry with the app principal as writer. A switch that approves a version appends its admission, any re-acknowledgments and schedule changes in one transaction.
+No client submission is created. After a crash a previously unrecorded replacement is recorded as external.
 
 ### schedule timing
 
-The person's `decision.set_schedule_timing` ([decisions.md](../policy/decisions.md#decisionset_schedule_timing)), serialized with every managed write and with the schedules' evaluation, which runs before step 1 and again after step 4.
-
-1. Check the file as a managed write checks its target: root containment by file identity, and the revision the decision names. Build the written bytes, the admission of the written file, the changes to the schedules its entries hold and the re-acknowledgments it appends, and check its presence assertion. A failure records nothing.
-2. Write the bytes as steps 2 and 3 of a [write](#write) do.
-3. **Transaction:** insert the `command_revisions` row for the written revision, origin `managed`, with the app principal as its writer; update the `catalogue_entries` row. Commit.
-4. **Transaction:** an [append](#append) of the admission and each flow's admission and enablements with the schedules' changes, consuming the challenge. Commit.
-
-A crash between 2 and 3 leaves a file the store has not recorded, which the startup scan records as an `external` revision. A crash between 3 and 4 leaves the written file with no admission, so the command and its schedules need approval: it only narrows.
+The person's [timing decision](../policy/decisions.md#decisionset_schedule_timing) is serialized with every managed write and with schedule evaluation. Evaluate schedules before the checks. Validate the edit and derive the proposed file, schedule changes and re-acknowledgments. Replace the file once, then append the admissions and schedule changes together.
+Evaluate schedules again after the commit.
 
 ### key record
 
@@ -295,15 +291,17 @@ A scan or a file-system event updates `catalogue_entries` for the files it saw a
 
 ### schedule change
 
-Pausing, resuming, revising or removing a schedule ([`decisions/0001`](../decisions/0001-schedule-by-wall-clock-and-claim-before-spawn.md)), each made only when its row still has the state and revision the decision read. A `schedules` row's `state` is `proposed`, `enabled`, `paused` or `removed`, with the pause's cause in `pause_reason` while `paused`; the schedule's state as the scheduling area defines it is derived from the row, the chain and the command's present file ([schema.md](schema.md#facts-that-live-in-one-place)). A run of the schedule still queued when it is paused, edited or removed is cancelled before dispatch, and its occurrence `blocked` with reason `paused` and the pause's cause, `revised` or `removed`.
+Pausing, resuming, revising or removing a schedule ([`decisions/0001`](../decisions/0001-schedule-by-wall-clock-and-claim-before-spawn.md)), each made only when its row still has the state and revision the decision read. A `schedules` row's `state` is `proposed`, `enabled`, `paused` or `removed`, with the pause's cause in `pause_reason` while `paused`; the schedule's state as the scheduling area defines it is derived from the row, the chain and the command's present file ([schema.md](schema.md#facts-that-live-in-one-place)). A run of the schedule still queued when it is paused, edited or removed is cancelled before dispatch, and its occurrence `blocked` with reason `paused` and the pause's cause, `revised` or `removed`. Reconcile [independent eligibility](../policy/eligibility.md#schedules-buttons-and-flows) under the same serialization. Check current file identity, registration, script set, active authority and revision. Commit the cursor, revised definition, blocked occurrences and queue invalidations together. A lost basis invalidates dependent requests before any subsequent dispatch. Never use a stored schedule as authority.
 
 - **pause:** `state` and `pause_reason`. The runtime's pause after an `interrupted_unknown` run is the recover transaction's; its pause of every enabled schedule when it observes a lockdown is this one, with cause `lockdown`.
 - **resume:** the paused range since the cursor is recorded as one `skipped_occurrences` group with reason `paused`, the cursor moves to now, then `state` becomes enabled.
-- **revise:** the paused range, if any, is settled the same way; `revision` increments, `definition_json` is replaced, `active_from_at` becomes now and the cursor moves to at least now, so the new revision's occurrences start after the approval.
+- **revise:** the paused range, if any, is settled the same way; `revision` increments, `definition_json` is replaced, `active_from_at` becomes now and the cursor moves to at least now, so the new revision's occurrences start after the eligibility boundary.
 - **remove:** the paused range is settled, then `state` becomes removed. The row stays, and its `position` is free for a later entry.
-- **create:** a row at revision 1 in `state` enabled, with the entry's `position` and its definition, `active_from_at` and the cursor at the approval's instant. It is refused when a schedule of the command that isn't removed holds the position.
+- **restart:** the entry is unchanged in a version that qualifies without approval and that the schedule wasn't running on: `eligible_digest` becomes that version's executable digest, `active_from_at` becomes now and the cursor moves to at least now. A run still queued is cancelled, its occurrence `blocked` with reason `revised`. A paused schedule only takes the digest, so its pause and what came due during it stay as they were.
+- **hold:** the version a schedule ran on without approval no longer lets it: `eligible_digest` becomes null, and a run still queued is cancelled, its occurrence `blocked` with reason `needs_review` and cause `eligibility_changed`. State, pause and cursor stay.
+- **create:** a row at revision 1 in `state` enabled, with the entry's `position` and its definition, `active_from_at` and the cursor at the eligibility boundary. It is refused when a schedule of the command that isn't removed holds the position.
 
-Creating, revising and removing are the approval of a version and happen in its append transaction, one row change for each entry of the version's file that differs from the schedule at its position ([schedules.md](../scheduling/schedules.md#schedules-in-the-command-file)). A person's pause and a resumption that appends a record are appends too, with the change above as their local row. A resumption of a pause the runtime made, while its enablement holds, appends nothing and is this transaction alone.
+A create or a revision of an independently eligible version sets `eligible_digest` to its executable digest, and an approval's sets it to null. For such a version these are this transaction alone, one per schedule, after what is already due is settled ([occurrences.md](../scheduling/occurrences.md#evaluation)); for any other they are the approval of a version and happen in its append transaction, one row change for each entry of the version's file that differs from the schedule at its position ([schedules.md](../scheduling/schedules.md#schedules-in-the-command-file)). A person's pause and a resumption that appends a record are appends too, with the change above as their local row. A resumption of a pause the runtime made, while its enablement holds, appends nothing and is this transaction alone.
 
 ### schedule move
 
@@ -448,7 +446,7 @@ Who holds a key and how many runs count against each cap, as [operations.md](../
 
 ### offer.close, offer.take and offer.dismiss
 
-- **offer.close:** the runtime closes each open offer whose end is due on the continuous clock as `expired`, and each whose child's current generation isn't the one it holds, or is revoked, as `child_changed`, with `closed_at`, in one commit. It runs before it answers `offer.list` or `run.steps` and before a take or a dismissal, and when an offer's end is due.
+- **offer.close:** the runtime closes each open offer whose end is due on the continuous clock as `expired`, and each whose child's current generation isn't the one it holds, or is revoked, or whose child has an unrestored tombstone no older than the offer, as `child_changed`, with `closed_at`, in one commit. It runs before it answers `offer.list` or `run.steps` and before a take or a dismissal, and when an offer's end is due.
 - **offer.take:** `decision.take_offer` ([decisions.md](../policy/decisions.md#decisiontake_offer)) is the [request](#request) transaction for the app principal's run of the offer's child, and the same commit sets the offer `taken`, with `closed_at` and the run in `taken_run_id`. While the runtime drains it writes nothing: the drain is read inside the transaction, so no run is recorded once the drain is answered ([decisions.md](../policy/decisions.md#draining)).
 - **offer.dismiss:** `decision.dismiss_offer` sets the offer `dismissed`, with `closed_at`, in one commit.
 

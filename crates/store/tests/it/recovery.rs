@@ -562,6 +562,7 @@ fn retrust_leaves_out_capabilities_granted_apart_and_keeps_their_withdrawals() {
                 capability: Some(Capability::RunsObserveScheduled),
                 command_id: None,
                 generation: None,
+                output_folder_id: None,
                 principal_id: Some(principal_id.clone()),
                 root_id: None,
                 running_flows: None,
@@ -589,6 +590,69 @@ fn retrust_leaves_out_capabilities_granted_apart_and_keeps_their_withdrawals() {
             PayloadKind::Revocation,
         ]
     );
+}
+
+/// Neither resolution copies an output folder's registration or its removal, and the set of the
+/// new chain is established as empty, so each folder is registered again.
+#[test]
+fn no_recovery_carries_an_output_folder() {
+    for resolution in [RecoveryResolution::Retrust, RecoveryResolution::Reset] {
+        let temp = filled("recover-outputs");
+        let mut store = open(&temp);
+        let kept = support::output_folder("Kept", "/fixture/Kept", 'a', '1');
+        let gone = support::output_folder("Gone", "/fixture/Gone", 'b', '2');
+        support::register_output(&mut store, "kept", kept.clone());
+        support::register_output(&mut store, "gone", gone.clone());
+        store
+            .append(
+                Payload::Revocation(Revocation {
+                    capability: None,
+                    command_id: None,
+                    generation: None,
+                    output_folder_id: Some(gone.review.output_folder_id),
+                    principal_id: None,
+                    root_id: None,
+                    running_flows: None,
+                    schedule_id: None,
+                    subject: RevocationSubject::OutputFolderRegistration,
+                }),
+                LATER,
+            )
+            .unwrap();
+        assert_eq!(
+            store
+                .registered_output_folders()
+                .unwrap()
+                .in_force()
+                .count(),
+            1
+        );
+        drop(store);
+        temp.memory.remove(KeyItem::Key);
+
+        let mut store = open(&temp);
+        assert!(
+            matches!(
+                store.registered_output_folders(),
+                Err(StoreError::Lockdown(_))
+            ),
+            "a chain that fails verification is never an empty set"
+        );
+        let recovered = recover(&mut store, resolution);
+        assert!(recovered.records.iter().all(|record| !matches!(
+            record.payload.kind(),
+            PayloadKind::OutputFolderRegistration | PayloadKind::Revocation
+        )));
+        assert!(
+            store
+                .registered_output_folders()
+                .unwrap()
+                .history()
+                .is_empty()
+        );
+        support::register_output(&mut store, "again", kept);
+        assert_eq!(store.verify().unwrap(), Integrity::Verified);
+    }
 }
 
 #[test]

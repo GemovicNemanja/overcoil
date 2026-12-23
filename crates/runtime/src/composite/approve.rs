@@ -56,12 +56,26 @@ pub struct ChildFacts {
     /// The approval in force when it admits the child's current file, or the refusal the
     /// admission gate gives a run of it now.
     pub approval: Result<Approved, Box<ProtocolError>>,
+    /// The child's run setting when it runs without approval, which decides its step in a flow
+    /// without approval; none when it needs approval, or where nothing asked.
+    pub without_approval: Option<overcoil_format::RunSetting>,
     /// For a sub-flow, whether it can run unattended now.
     pub runs_unattended: bool,
     /// The approval a flow's tap would give the child with the flow, with the admission it would
-    /// append: some only for a command with no approval in force that admits its file and that
+    /// append: some only for a child with no approval in force that admits its file and that
     /// needs no approval (`spec/policy/flows.md`, children approved with the flow).
-    pub with_flow: Option<Approved>,
+    pub with_flow: Option<WithFlow>,
+}
+
+/// The approval a flow's tap gives a child with the flow.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WithFlow {
+    pub approved: Approved,
+    /// For a sub-flow, the admissions its own needs beside it, ordered by command ID: each
+    /// command and flow below it with no approval in force that needs none.
+    pub below: Vec<Admission>,
+    /// For a sub-flow, whether it can run unattended once they are appended.
+    pub runs_unattended: bool,
 }
 
 impl ChildFacts {
@@ -202,42 +216,48 @@ pub fn effective_risk(flow: &FlowFacts, children: &BTreeMap<String, ChildFacts>)
 /// approved, and those children's admissions, in command ID order.
 pub type ReadWithFlow = (BTreeMap<String, ChildFacts>, Vec<Admission>);
 
-/// Whether a flow's tap approves a child with it: a command, not a sub-flow, with no approval in
+/// Whether a flow's tap approves a child with it: a command or a sub-flow with no approval in
 /// force that admits its file, that needs no approval.
-fn approvable_with_flow(child: &ChildFacts) -> Option<&Approved> {
-    child
-        .with_flow
-        .as_ref()
-        .filter(|_| !child.is_flow && child.approval.is_err())
+fn approvable_with_flow(child: &ChildFacts) -> Option<&WithFlow> {
+    child.with_flow.as_ref().filter(|_| child.approval.is_err())
 }
 
 /// `child` read as approved with the flow: its approval and generation are the ones its
 /// admission would record.
-fn approved_with_flow(child: &ChildFacts, approved: &Approved) -> ChildFacts {
+fn approved_with_flow(child: &ChildFacts, with_flow: &WithFlow) -> ChildFacts {
     ChildFacts {
-        generation: Some(approved.admission.generation),
-        approval: Ok(approved.clone()),
+        generation: Some(with_flow.approved.admission.generation),
+        approval: Ok(with_flow.approved.clone()),
+        runs_unattended: with_flow.runs_unattended,
         with_flow: None,
         ..child.clone()
     }
 }
 
-/// Every child the flow's tap would approve with it, read as approved, and those admissions,
-/// ordered by command ID: what `admission.forecast` derives from.
+/// Every child the flow's tap would approve with it, read as approved, and those admissions with
+/// the ones a sub-flow among them needs, each once, ordered by command ID: what
+/// `admission.forecast` derives from.
 pub fn with_flow_applied(children: &BTreeMap<String, ChildFacts>) -> ReadWithFlow {
     let mut applied = children.clone();
-    let mut admissions = Vec::new();
+    let mut admissions = BTreeMap::new();
     for (id, child) in children {
-        if let Some(approved) = approvable_with_flow(child) {
-            applied.insert(id.clone(), approved_with_flow(child, approved));
-            admissions.push(approved.admission.clone());
+        if let Some(with_flow) = approvable_with_flow(child) {
+            applied.insert(id.clone(), approved_with_flow(child, with_flow));
+            for admission in with_flow
+                .below
+                .iter()
+                .chain([&with_flow.approved.admission])
+            {
+                admissions.insert(admission.command_id.clone(), admission.clone());
+            }
         }
     }
-    (applied, admissions)
+    (applied, admissions.into_values().collect())
 }
 
 /// The first half of rule 2: `approve_children` names each child once, ordered by command ID,
-/// each one the flow names, at its current digests, with no approval in force that admits its
+/// each one the flow names or a sub-flow it lists needs approved beside it, and every one such a
+/// sub-flow needs, at its current digests, with no approval in force that admits its
 /// file, and approvable with the flow. Answers the children as the rest of the rules read them,
 /// each listed one as approved, and the listed children's admissions.
 fn check_approved_with(
@@ -251,20 +271,48 @@ fn check_approved_with(
     let ordered = decided
         .windows(2)
         .all(|pair| pair[0].command_id < pair[1].command_id);
+    // What the sub-flows the decision lists need approved beside them.
+    let below: BTreeMap<&str, &Admission> = decided
+        .iter()
+        .filter_map(|listed| approvable_with_flow(children.get(&listed.command_id)?))
+        .flat_map(|with_flow| &with_flow.below)
+        .map(|admission| (admission.command_id.as_str(), admission))
+        .collect();
+    let lists = |id: &str| decided.iter().any(|child| child.command_id == id);
     if !ordered
-        || decided
-            .iter()
-            .any(|child| !named.contains(&child.command_id))
+        || decided.iter().any(|child| {
+            !named.contains(&child.command_id) && !below.contains_key(child.command_id.as_str())
+        })
+        || below.keys().any(|id| !lists(id))
     {
         return Err(invalid(
             at,
-            "The children approved with a flow are ones it names, each once, ordered by command ID.",
+            "The children approved with a flow are ones it names and those its sub-flows approved with it need, each once, ordered by command ID.",
         ));
     }
     let mut read = children.clone();
     let mut admissions = Vec::with_capacity(decided.len());
     for (index, listed) in decided.iter().enumerate() {
         let field = format!("{at}/{index}");
+        let conflict = |current_revision: &str| {
+            error::error(
+                "revision_conflict",
+                "The decision names digests that are not the child\u{2019}s current ones.",
+                Some(&format!("{field}/executable_digest")),
+                json!({"current_revision": current_revision}),
+            )
+        };
+        if let Some(admission) = below.get(listed.command_id.as_str())
+            && !named.contains(&listed.command_id)
+        {
+            if listed.executable_digest != admission.executable_digest
+                || listed.schema_digest != admission.schema_digest
+            {
+                return Err(conflict(&admission.full_file_revision));
+            }
+            admissions.push((*admission).clone());
+            continue;
+        }
         let child = children.get(&listed.command_id).ok_or_else(|| {
             error::simple(
                 "command_invalid",
@@ -274,12 +322,7 @@ fn check_approved_with(
         if listed.executable_digest != child.executable_digest
             || listed.schema_digest != child.schema_digest
         {
-            return Err(error::error(
-                "revision_conflict",
-                "The decision names digests that are not the child\u{2019}s current ones.",
-                Some(&format!("{field}/executable_digest")),
-                json!({"current_revision": child.full_file_revision}),
-            ));
+            return Err(conflict(&child.full_file_revision));
         }
         if child.approval.is_ok() {
             return Err(invalid(
@@ -287,7 +330,7 @@ fn check_approved_with(
                 "This child is approved already, so the flow pins it as it is.",
             ));
         }
-        let Some(approved) = approvable_with_flow(child) else {
+        let Some(with_flow) = approvable_with_flow(child) else {
             let mut refusal = match &child.approval {
                 Err(refusal) => refusal.clone(),
                 Ok(_) => error::simple("not_approved", "The child needs its own approval."),
@@ -297,9 +340,9 @@ fn check_approved_with(
         };
         read.insert(
             listed.command_id.clone(),
-            approved_with_flow(child, approved),
+            approved_with_flow(child, with_flow),
         );
-        admissions.push(approved.admission.clone());
+        admissions.push(with_flow.approved.admission.clone());
     }
     Ok((read, admissions))
 }

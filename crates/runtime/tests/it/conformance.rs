@@ -468,6 +468,23 @@ fn presence_fixture_fingerprints_are_the_sha256_of_the_canonical_payload() {
             entry["payload"]["kind"]
         );
     }
+    // An output folder's registration is covered by its review, alone and beside other records.
+    let outputs = Manifest::load("storage", "output-folders").unwrap();
+    let case = outputs
+        .cases
+        .iter()
+        .find(|case| case.name == "parent-and-child")
+        .and_then(|case| case.expected())
+        .unwrap();
+    let typed = |name: &str| serde_json::from_value::<Payload>(case[name].clone()).unwrap();
+    let (add, remove) = (typed("registration"), typed("removal"));
+    assert_eq!(decision_fingerprint(&add), case["add_fingerprint"]);
+    assert_eq!(decision_fingerprint(&remove), case["remove_fingerprint"]);
+    let covered = serde_json::json!([case["registration"]["review"], case["removal"]]);
+    assert_eq!(
+        overcoil_runtime::presence::decisions_fingerprint(&[add, remove]),
+        overcoil_store::crypto::sha256_hex(&overcoil_format::canonical_json(&covered))
+    );
     assert_eq!(
         manifest["challenge_lifetime_seconds"].as_i64().unwrap() * 1000,
         overcoil_runtime::presence::CHALLENGE_LIFETIME_MS

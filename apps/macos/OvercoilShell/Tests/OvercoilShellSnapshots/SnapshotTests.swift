@@ -111,6 +111,7 @@ final class SnapshotTests: XCTestCase {
         // The menu, its icon, the decision window, the stop question and the other windows, each
         // beside its artboard.
         Shot(screen: "engine-menu", state: "engine-menu", part: .engineMenu),
+        Shot(screen: "engine-menu-offers", state: "engine-menu-offers", part: .engineMenu),
         Shot(screen: "engine-menu-schedules-paused", state: "engine-menu-schedules-paused", part: .engineMenu),
         Shot(screen: "engine-menu-stop", state: "engine-menu-stop", part: .engineMenu),
         Shot(screen: "engine-menu-stop-question", state: "engine-menu-stop-question", part: .engineMenu),
@@ -118,7 +119,7 @@ final class SnapshotTests: XCTestCase {
         Shot(screen: "engine-icon-running", state: "engine-menu-running", part: .engineIcon),
         Shot(screen: "engine-icon-needs-you", state: "engine-menu", part: .engineIcon),
         Shot(screen: "engine-approve-new", state: "engine-approve-new", part: .engineDecisions),
-        Shot(screen: "engine-approve-destructive-automatic", state: "engine-approve-destructive-automatic", part: .engineDecisions),
+        Shot(screen: "engine-approve-high-risk", state: "engine-approve-high-risk", part: .engineDecisions),
         Shot(screen: "engine-approve-new-code-shown", state: "engine-approve-new-code-shown", part: .engineDecisions),
         Shot(screen: "engine-approve-changed", state: "engine-approve-changed", part: .engineDecisions),
         Shot(screen: "engine-approve-changed-inputs", state: "engine-approve-changed-inputs", part: .engineDecisions),
@@ -133,6 +134,9 @@ final class SnapshotTests: XCTestCase {
         // once: the timing stays whole on its line and the note wraps beside it.
         Shot(screen: "review-weekly-catch-up", state: "review-weekly-catch-up", part: .engineDecisions),
         Shot(screen: "review-interval-catch-up", state: "review-interval-catch-up", part: .engineDecisions),
+        Shot(screen: "engine-approve-flow-inner", state: "engine-approve-flow-inner", part: .engineDecisions),
+        Shot(screen: "engine-approve-flow-inner-blocked", state: "engine-approve-flow-inner-blocked", part: .engineDecisions),
+        Shot(screen: "engine-approve-flow-inner-changed", state: "engine-approve-flow-inner-changed", part: .engineDecisions),
         Shot(screen: "engine-approve-flow-shown", state: "engine-approve-flow-shown", part: .engineDecisions),
         Shot(screen: "engine-approve-flow-blocked", state: "engine-approve-flow-blocked", part: .engineDecisions),
         Shot(screen: "engine-approve-flow-step-changed", state: "engine-approve-flow-step-changed", part: .engineDecisions),
@@ -146,12 +150,14 @@ final class SnapshotTests: XCTestCase {
         Shot(screen: "engine-run-refused-unknown", state: "engine-run-refused-unknown", part: .engineDecisions),
         Shot(screen: "engine-run-refused-changed", state: "engine-run-refused-changed", part: .engineDecisions),
         Shot(screen: "engine-give-secret", state: "engine-give-secret", part: .engineDecisions),
+        Shot(screen: "engine-give-secret-chosen", state: "engine-give-secret-chosen", part: .engineDecisions),
         Shot(screen: "engine-scheduled-runs", state: "engine-scheduled-runs", part: .engineDecisions),
         Shot(screen: "engine-every-run-access", state: "engine-every-run-access", part: .engineDecisions),
         Shot(screen: "engine-waiting-step", state: "engine-waiting-step", part: .engineDecisions),
         Shot(screen: "engine-skip-cleanup", state: "engine-skip-cleanup", part: .engineDecisions),
         Shot(screen: "engine-connect", state: "engine-connect", part: .engineDecisions),
         Shot(screen: "engine-connect-agent", state: "engine-connect-agent", part: .engineDecisions),
+        Shot(screen: "engine-connect-agent-asking", state: "engine-connect-agent-asking", part: .engineDecisions),
         Shot(screen: "engine-connect-stream-deck", state: "engine-connect-stream-deck", part: .engineDecisions),
         Shot(screen: "engine-folder-request", state: "engine-folder-request", part: .engineDecisions),
         Shot(screen: "engine-retention-request", state: "engine-retention-request", part: .engineDecisions),
@@ -173,7 +179,10 @@ final class SnapshotTests: XCTestCase {
         Shot(screen: "engine-move-question-failed", state: "engine-move-question-failed", part: .engineWindow("move-question")),
         Shot(screen: "engine-result-success", state: "engine-result-success", part: .engineWindow("result")),
         Shot(screen: "engine-result-failure", state: "engine-result-failure", part: .engineWindow("result")),
+        // "Result Copied": the moment after Copy details.
+        Shot(screen: "engine-result-copied", state: "engine-result-copied", part: .engineWindow("result")),
         Shot(screen: "engine-result-didnt-start", state: "engine-result-didnt-start", part: .engineWindow("result")),
+        Shot(screen: "engine-result-flow-failed", state: "engine-result-flow-failed", part: .engineWindow("result")),
         // A run Run again started, under way, which the canvas doesn't draw.
         Shot(screen: "engine-result-running", state: "engine-result-running", part: .engineWindow("result")),
         Shot(screen: "engine-result-stop-question", state: "engine-result-stop-question", part: .engineWindow("result")),
@@ -187,6 +196,10 @@ final class SnapshotTests: XCTestCase {
         Shot(screen: "engine-commands", state: "engine-commands", part: .engineWindow("commands")),
         Shot(screen: "engine-commands-remove-folder", state: "engine-commands-remove-folder", part: .engineWindow("commands")),
         Shot(screen: "engine-connections", state: "engine-connections", part: .engineWindow("connections")),
+        // "Icon Button Copied": the moment after Raycast's Copy path, its tooltip shown.
+        Shot(screen: "engine-connections-copied", state: "engine-connections-copied", part: .engineWindow("connections")),
+        Shot(screen: "engine-connections-agent-connect", state: "engine-connections-agent-connect",
+             part: .engineWindow("connections")),
         Shot(screen: "engine-connections-not-connected", state: "engine-connections-not-connected",
              part: .engineWindow("connections")),
         // Setup's pages, each beside its "Setup …" artboard on the same pages.
@@ -197,11 +210,16 @@ final class SnapshotTests: XCTestCase {
         Shot(screen: "engine-setup-connect-raycast", state: "engine-setup-connect-raycast", part: .engineSetup),
         Shot(screen: "engine-setup-permissions", state: "engine-setup-permissions", part: .engineSetup),
         Shot(screen: "engine-setup-review", state: "engine-setup-review", part: .engineSetup),
+        Shot(screen: "engine-setup-folder-asking", state: "engine-setup-folder-asking", part: .engineSetup),
+        Shot(screen: "engine-setup-connect-asking", state: "engine-setup-connect-asking", part: .engineSetup),
+        Shot(screen: "engine-setup-permissions-asking", state: "engine-setup-permissions-asking", part: .engineSetup),
+        Shot(screen: "engine-setup-review-asking", state: "engine-setup-review-asking", part: .engineSetup),
         Shot(screen: "engine-setup-ready", state: "engine-setup-ready", part: .engineSetup),
         // Fix with's split button beside "Result Failure"'s footer, and its menu beside "Fix
         // With Menu", on the canvas pages "Engine app" and "Engine app (dark)".
         Shot(screen: "fix-with", state: "fix-with", part: .fixWith),
         Shot(screen: "fix-with-ask", state: "fix-with-ask", part: .fixWith),
+        Shot(screen: "fix-with-copied", state: "fix-with-copied", part: .fixWith),
         // The same surfaces holding more than the canvas's samples do (`crates/app/tests/it/
         // long_content.rs`): each stays at its canvas width, and a window taller than the
         // screen scrolls under its pinned footer.
@@ -440,7 +458,9 @@ final class SnapshotTests: XCTestCase {
                 case let .engineWindow(key):
                     let surface = try XCTUnwrap(EngineSurface.all.first { $0.key == key }, "a surface keyed \(key)")
                     let window = try XCTUnwrap(surface.content(state, store), "\(shot.state) has the \(key) window open")
-                    let content = EngineFramed { window }
+                    // The window's root draws its tooltip as the app's does, which only a tooltip
+                    // the core pins, as Copy path's "Copied", shows with no pointer.
+                    let content = EngineFramed { window.engineTooltipHost() }
                     renders = [("window", Self.surface(content, width: Self.width(of: key), shot: shot, appearance: appearance))]
                 case .engineSetup:
                     let window = try XCTUnwrap(state.setup, "\(shot.state) has setup open")

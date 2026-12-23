@@ -32,9 +32,9 @@ window shows as a page ([decision 0027](../decisions/0027-place-what-the-main-wi
 | Behavior | Where the rule lives |
 |---|---|
 | One Touch ID approves a version with its run setting, its schedules and the saved secrets it uses, and a changed command runs nothing until then | `spec/policy/approval.md` (What an approval covers, Saved secrets) |
-| A command that uses nothing Overcoil adds runs without approval, and the window never calls it safe | `spec/policy/approval.md` (Commands that need no approval) |
+| A low-risk command runs without approval, with the access its file names, setup shows that choice as the default with why to turn it off, and the window never calls it safe | `spec/policy/approval.md` (Commands that need no approval) |
 | A `touch_id` command asks on every run, with Touch ID | `spec/policy/approval.md` (The run setting) and `spec/policy/dispatch.md` (Confirmations) |
-| A schedule is in the command file and turns on with the version's tap; pausing and resuming take no Touch ID | `spec/policy/approval.md` (Schedules) and `spec/scheduling/schedules.md` (Schedules in the command file) |
+| A schedule is in the command file and turns on with the version's tap, or by itself for a version that needs no approval; pausing and resuming take no Touch ID | `spec/policy/approval.md` (Schedules) and `spec/scheduling/schedules.md` (Schedules in the command file) |
 | Fix with hands over the redacted package and starts only the person's own agent | `spec/policy/fix-handoff.md` |
 | Connecting an agent host, Raycast or a Stream Deck is one press and one Touch ID | `spec/protocol/principals.md` (Enrollment), decisions 0012 and 0023, and `spec/export/stream-deck.md` |
 | Preferences come from the settings file and fall back to their defaults | `spec/storage/settings-file.md` |
@@ -42,7 +42,7 @@ window shows as a page ([decision 0027](../decisions/0027-place-what-the-main-wi
 | Disable and Archive take no Touch ID; Enable and Restore take it | `spec/policy/decisions.md` (A command's lifecycle) and `spec/policy/presence.md` (In the Commands window) |
 | Removing a folder takes no Touch ID, stops its commands and leaves its files where they are | `spec/policy/decisions.md` (`decision.remove_root`) and `spec/policy/presence.md` (In the Commands window) |
 | Saving a secret under a name the person types takes Touch ID, whether or not a command names it yet, and replaces a value saved under that name | `spec/policy/decisions.md` (`decision.secret_set`) |
-| The file's `buttons` puts a command on Raycast or Stream Deck; adding one needs approval and taking one away doesn't; a switch on an approved command approves its own write | `spec/policy/approval.md` (Buttons) and `spec/policy/decisions.md` (`decision.set_buttons`) |
+| The file's `buttons` puts a command on Raycast or Stream Deck; adding one to a command that needs approval asks again and taking one away doesn't; a switch on an approved command approves its own write | `spec/policy/approval.md` (Buttons) and `spec/policy/decisions.md` (`decision.set_buttons`) |
 | A client's request for a profile change, a scheduled-runs grant, an artifact's deletion or protection, a state reset, a folder's registration or a reduction of retention decides nothing until the person answers it, and expires after 7 days | `spec/policy/decisions.md` (Requests) |
 | Raycast and Stream Deck reach only the commands whose file lists their button | `spec/protocol/principals.md` (Capabilities) |
 | Disconnecting a client and withdrawing a grant take no Touch ID; connecting and granting do | `spec/policy/decisions.md` (Enrollment, Capabilities granted apart) |
@@ -124,8 +124,39 @@ card is absent.
 An approval carried over from a run policy is said as the run setting it maps to
 ([approval.md](../policy/approval.md#admissions-recorded-under-the-run-policies)); an `exact` scope
 adds "only with the inputs you approved", and a `confirm_target` admission's run page names its
-target. A command that needs no approval is said "Runs without approval: it uses nothing Overcoil
-adds", never "safe".
+target. A command that needs no approval is said "Runs without approval", with [the access its file
+names](../policy/eligibility.md#what-a-run-without-approval-gets) beside it, never "safe".
+
+### Low-risk commands
+
+Words that say a low-risk command runs or uses something without asking are true only while no
+stricter [approval setting](../policy/approval.md#the-approval-settings) says otherwise. The app
+reads what is in force in `runtime.status`'s `settings.approval`: `always`, `access` and `secret`
+for the keys of those names everywhere, and `other` for any other stricter value, such as one for a
+single folder or client. The words a page then shows:
+
+- **The person's one choice** (`access`, setup's own included): the words that say every command
+  that uses a saved secret, a profile or a protected folder asks.
+- **Any other** (`always`, `secret` or `other`): the default's sentence with ", except where you
+  chose to be asked" after "without asking you", or after "right away" where it says that, in place of a
+  switch's "including ones that use your saved secrets or protected folders".
+
+[approval.md](../policy/approval.md#registries-that-follow-the-engine) lists the states no
+artboard has words for.
+
+| Where | While `access` asks | While any other value asks |
+|---|---|---|
+| [Setup's switch](#step-2-of-4-connect-your-tools) | "… without asking you, except ones that use your saved secrets or protected folders. They run outside the agent’s own sandbox." | "Lets Claude Code and Codex run your low-risk commands without asking you, except where you chose to be asked. They run outside the agent’s own sandbox.", also while both ask |
+| The one-agent switch, on an agent's [Connect page](#connect) and in the [Connections window](#the-connections-window) | "Lets Codex run your low-risk commands without asking you, except ones that use your saved secrets or protected folders. They run outside its own sandbox." | "Lets Codex run your low-risk commands without asking you, except where you chose to be asked. They run outside its own sandbox.", also while both ask |
+| [Save a secret](#save-a-secret) | "Kept in your Keychain. Only approved commands that name <name> get it, while they run." and "Commands that name it can use it once you approve them." | The default's notice, and "Low-risk commands that name it can use it right away, except where you chose to be asked. Others wait for your approval." |
+| [An import](#saving-secrets) | "Overcoil copies each value into your Keychain. <Client> never sees them, and a command still needs your approval to use one.", or for one entry "Overcoil copies the value into your Keychain. <Client> never sees it, and a command still needs your approval to use it." | "… Low-risk commands can use them without asking you, except where you chose to be asked.", with "it" for one entry |
+| [A typed value](#saving-secrets) | "Overcoil saves the value into your Keychain. Nothing else keeps it, and a command still needs your approval to use it." | "… Low-risk commands can use it without asking you, except where you chose to be asked." |
+| [The Secrets window](#the-secrets-window) | "Kept in your Keychain. A command you approve can use one by its name. Values are never shown." | "Kept in your Keychain. Low-risk commands can use one by its name without asking you, except where you chose to be asked. Values are never shown." |
+| [A folder's request](#other-pages) | The other column's | "Overcoil reads command files from it. Low-risk commands in it run without asking you, except where you chose to be asked, and high-risk ones wait for your approval." |
+| Setup's [Full Disk Access](#step-3-of-4-permissions) and [review](#step-4-of-4-ready-to-set-up) | The words each gives for the box unticked | The same while `always` asks; otherwise the default's |
+
+[Welcome](#welcome)'s second step describes the default, before any choice; while `always` asks it
+says "Ask your agent to save it as a command, and approve it with Touch ID."
 
 ### Client names
 
@@ -157,8 +188,8 @@ do with a check and what it can't with a cross, as [Connect](#connect) shows.
 | Identifier | Sentence |
 |---|---|
 | `catalogue.read` | See your commands, schedules and settings, never a secret's value |
-| `proposals.write` | Add and change command files in your folders. Every change waits for your review |
-| `runs.request` | Ask to run commands you approved. Each run passes every check, and asks you first when its approval says so |
+| `proposals.write` | Add and change command files in your folders. High-risk changes wait for your review |
+| `runs.request` | Ask to run commands. Each run passes every check, and asks you first when the command needs it |
 | `runs.observe_own` | Read the runs it asked for and their results |
 | `runs.observe_all` | Read every run, scheduled ones included |
 | `runs.cancel_own` | Stop the runs it asked for |
@@ -174,7 +205,7 @@ do with a check and what it can't with a cross, as [Connect](#connect) shows.
 | `app.open` | Bring Overcoil forward to show you something |
 | `runs.observe_scheduled` | Read the runs your schedules started, and their results |
 | `runs.without_approval` | Run commands that need no approval without asking you |
-| `keys.record` | Record which commands its keys name, so each needs your approval |
+| `keys.record` | Record which commands its keys name |
 
 A Raycast or Stream Deck client reaches only the commands on its button, so its connect page reads
 `runs.request` as "Run the commands whose file lists its button. Each run passes every check, and
@@ -305,7 +336,7 @@ row Pause buttons, as icon buttons, carry no mark but announce it
 |---|---|---|
 | [Approve changed](#approve-changed)'s note (`presence.approve_version`) | "It now reads a secret, so it needs your Touch ID." | "It now reads a secret, so it needs your approval.", and so for "It now has a schedule" and "It’s now on a button" |
 | A profile request's footer (`presence.approve_version`) | "The commands that use it ask for your Touch ID again before their next run." | "The commands that use it ask for your approval again before their next run." |
-| [Fix with](#fix-with)'s box (`presence.approve_version`) | "… Its fix comes back to you for one Touch ID." | "… Its fix comes back to you for approval." |
+| [Fix with](#fix-with)'s box (`presence.approve_version`) | "… If its fix needs approval, it comes back to you for one Touch ID." | "… If its fix needs approval, it comes back to you." |
 | Approving unchanged commands again (`presence.approve_version`) | "One Touch ID covers the commands selected." and, under the choices, "macOS asks for Touch ID or your password. Cancelling makes no decision." | Neither |
 | Setup's [connect step](#step-2-of-4-connect-your-tools) while no folder is registered, and its [review](#step-4-of-4-ready-to-set-up) (Set up asks for Touch ID) | "Choose what to connect. One Touch ID at the end connects them all." and "One Touch ID sets up everything you chose." | "Choose what to connect. They all connect when you finish." and "Set up sets up everything you chose." |
 | Setup's [connect step](#step-2-of-4-connect-your-tools) once a folder is registered (`presence.connect_client`) | "Each one connects in one press with Touch ID. Overcoil installs what’s missing." | "Each one connects in one press. Overcoil installs what’s missing." |
@@ -361,7 +392,15 @@ the menu, and with the icon hidden there is no menu for either to open.
   [order](#the-order-of-what-waits), each with its command's title and its
   [state words](#command-states) ("Needs secret slack_token", "Changed by Codex"); a row opens
   the decision window at its page, and a waiting run's row with its Touch ID dialog up
-  ([Run with Touch ID](#run-with-touch-id)).
+  ([Run with Touch ID](#run-with-touch-id)). An offer a flow made for one item of a list is named
+  by the item ("Search times out on large files"), as `offer.list` labels it, with the command and
+  the flow under it ("Fix issue · Weekly triage offers it"); any other offer is named by its
+  command, with "Weekly triage offers it". One flow's offers take at most three rows, then one row
+  for the rest, titled "5 more" with "Weekly triage offers them", which stands where the next
+  offer's row would and opens its page; a single one left over keeps its own row. N still counts
+  every offer. Their tile is the neutral one with the play glyph. An offer whose command's file, or whose flow's, is gone has no row and no page
+  ([flows.md](../policy/flows.md#offers)). Artboards **Menu Rows Offers Dark** and **Menu Rows
+  Offers Light**.
 - **Running:** each run past its boundary with its elapsed time ("1m 12s") and a bar when it
   reports progress; a flow shows its run with its step count ("Step 2 of 5", its place among its
   top-level steps), and a run that is [stopping](#run-outcomes) says "Stopping" under its title. A
@@ -521,7 +560,8 @@ orders a page:
 - **A secret name with nothing saved** blocks each waiting command whose file uses it: it is asked
   for before the version's tap ([approval.md](../policy/approval.md#saved-secrets)).
 - **A command or sub-flow that needs approval of its own** blocks each waiting flow that names it
-  as a step or service: the flow can't be approved until it is
+  as a step or service, or that runs it inside a sub-flow, at any depth: the flow can't be approved
+  until it is
   ([flows.md](../policy/flows.md#children-approved-with-the-flow)). A child the flow's tap
   approves with it has no page, and blocks nothing.
 
@@ -556,7 +596,7 @@ panel headed "Details", each a row:
 
 | Row | Shows |
 |---|---|
-| Risk | Only when the version's run setting is `automatic` and its file's `risk` isn't `low`: "Destructive, as its file says" or "Needs confirmation, as its file says", the author's statement, never the engine's verdict |
+| Risk | Only when the version's run setting is `automatic` and its file's `risk` [means `high`](../format/parsing.md#the-risk): "High, as its file says", the author's statement, never the engine's verdict |
 | Runs | The [run setting](#run-settings) |
 | Folder | The command's working folder and each path parameter's `within`, as paths with `~` for the home folder ("~/Feedback") |
 | Schedule | Each schedule the file holds, as its [timing](#timings) with its missed-run policy beside it in `muted` at 12 ("a missed run is skipped"), the timing whole on its line and the policy wrapping beside it where the row is too narrow for both, and under them, on a line of its own, right-aligned in `muted` at 12, "next" and its next due instant in the Day and time form ("next tomorrow at 9:00") when the runtime lists one; or "None" |
@@ -569,14 +609,13 @@ panel headed "Details", each a row:
 Last, the [Run block](#the-run-block). The footer says "Approves this
 exact version. Changing the file asks again." with Decline and Approve, which takes Touch ID.
 
-A version whose run setting is `automatic` while its file's `risk` is `confirm` or `destructive`
-(**Decision Approve Destructive Automatic**, [decision 0052](../decisions/0052-let-a-command-of-any-risk-run-automatically.md))
+A version whose run setting is `automatic` while its file's `risk` means `high`
+(**Decision Approve High Risk**, in light and dark, [decision 0052](../decisions/0052-let-a-command-of-any-risk-run-automatically.md))
 shows, under the description and above the Details, the notice a window puts at its top, led by
-the warning glyph: "Its file marks it destructive, and it runs without asking you, on its schedule
-too.", or "Its file marks it as needing confirmation, and it runs without asking you, on its
-schedule too." for `confirm`, without ", on its schedule too" when its file holds no schedule. Its
-Details lead with the Risk row. A low-risk version, and one that asks for Touch ID on every run,
-shows neither.
+the warning glyph: "Its file marks it high risk. Once you approve it, it runs without asking you,
+on its schedule too.", or, when its file holds no schedule, "Its file marks it high risk. Once you
+approve it, it runs without asking you." Its Details lead with the Risk row. A version its file
+marks low risk, and one that asks for Touch ID on every run, shows neither.
 Decline rejects the proposal, with an optional note for the agent. A file that schedules a
 `touch_id` command shows "It asks for Touch ID on every run, so it can't run on a schedule" in
 place of Approve, and the agent changes the file. So does a file whose approval can't be put
@@ -586,7 +625,9 @@ profiles the runtime didn't report, "Overcoil couldn't read the profiles it uses
 approved"; a flow that runs a command with no approval in force that its tap can't approve with it,
 the first such step's child by its title, "“Clear developer caches” isn't approved yet, so this
 flow can't be approved until it is", or for a sub-flow "“Weekly digest” is a flow that isn't
-approved yet, so this flow can't be approved until it is"; a flow whose steps the runtime didn't
+approved yet, so this flow can't be approved until it is", but for a sub-flow that needs no approval
+of its own, the first command inside it, at any depth, that needs one and has none, "“Delete old
+branches” needs your approval first, then you can approve this flow."; a flow whose steps the runtime didn't
 report, "Overcoil couldn't read this flow's steps, so nothing was asked"; a flow whose
 `admission.forecast` it didn't answer, "Overcoil couldn't read how this flow's steps would run, so
 nothing was asked", which comes before any step's child is named, since without the forecast no
@@ -604,8 +645,15 @@ whether it "runs automatically" or "asks for Touch ID"; a step whose child needs
 no approval in force that admits its file, never approved or changed since, reads "approved with
 this flow", since the same tap approves that child
 ([flows.md](../policy/flows.md#children-approved-with-the-flow)), and a step whose child needs its
-own approval first reads "not approved yet". So does a step whose child the tap would approve with
-the flow but whose saved examples failed on its file, and the footer says so in place of Approve,
+own approval first reads "not approved yet". Under a step whose child is a sub-flow approved with
+this flow, as **Decision Approve Flow Inner Flow** draws it in light and dark, a list names the
+commands inside it that the same Touch ID approves: 12 under the step's row, behind a 1 point line in
+`edge` 10 from the row's left, its text 21 past the line, in line with the steps' names, and its rows
+8 apart, each the command's title at 12 in `body` and, at its end at 12 in `muted`, the saved secrets
+and then the profiles its file names, separated by commas, "uses slack_token", or nothing for a
+command that names none. The list runs in the written order of the steps at any depth, each once, a
+sub-flow inside it before what it runs, and leaves out a command approved already. A step reads "not approved yet" too when the tap would approve its child with the flow but the saved examples of that child, or of a
+command inside it, failed on its file, and the footer says so in place of Approve,
 from the forecast, before the person presses anything: "“Prune worktrees” failed its saved examples,
 so this flow can't be approved until they pass". Below the Steps, in a panel headed "Decided at
 run time", it lists every dynamic edge of the step grants the tap records
@@ -623,7 +671,10 @@ edge leaves the panel out. Below it, in a panel of their own, the page lists the
 tap re-acknowledges. When the tap approves children with the flow, the footer counts
 the steps it marks: "Approves this flow and 2 steps with it. Changing a file asks again.",
 "1 step" for one, and for a changed flow "Approves version N and 2 steps with it. Changing a file
-asks again."
+asks again." Once a sub-flow is among them it counts every command the tap approves instead, the
+sub-flow and those inside it, each once: "Approves this flow and 3 commands with it. Changing a file
+asks again.", "1 command" for one, and for a changed flow "Approves version N and 3 commands with
+it. Changing a file asks again."
 
 ### Approve changed
 
@@ -655,9 +706,10 @@ the file the approval in force covered is no longer kept, there is nothing to co
 version not kept" is the badge, and the panel shows the whole file as it reads now, every line
 unmarked. The page lists no fact rows: What changed names a secret, schedule or button the change
 adds. A changed version whose run
-setting is `automatic` while its file's `risk` is `confirm` or `destructive` shows the review
+setting is `automatic` while its file's `risk` means `high` shows the review
 page's notice under that line. A note in the attention treatment says
-when the change makes a command need approval that didn't before, such as "It now reads a secret,
+when the change makes a command need approval that didn't before: for a version its file doesn't mark high risk, a secret it now reads, a schedule added or a button
+added while the [approval settings](../policy/approval.md#the-approval-settings) ask for that and not for every command, such as "It now reads a secret,
 so it needs your Touch ID", or "… so it needs your approval" while approving a version takes no
 Touch ID ([Where Touch ID is asked](#where-touch-id-is-asked)). The footer: "Approves version N. Changing the file asks again." with
 Decline and Approve. Decline rejects the new version with an optional note for the agent, and the
@@ -680,7 +732,9 @@ headed "Also approves “Prune worktrees”" with "changed" as a neutral badge a
 its file's diff against the file its approval covered in the diff's treatment, hunks included, or
 its whole file unmarked when that earlier file is no longer kept, so the one
 Touch ID approves no change of a child the page didn't show. Such a child has no page of its own
-while it needs no approval: the flow's page is the one place it is decided.
+while it needs no approval: the flow's page is the one place it is decided. A command inside a
+sub-flow the tap approves shows its change the same way, at any depth: its own chip and panel, in
+place of a chip for the sub-flow, which has them only when its own file changed too.
 
 ### A refused approval
 
@@ -746,12 +800,11 @@ had already ended.
 
 ### Save a secret
 
-A secret name a command uses with nothing saved (**Decision Give Secret**): "Save a secret named
+A secret name a command uses with nothing saved (**Decision Give Secret Low Risk**, in light and dark): "Save a secret named
 <name>", which command uses it and that nothing is saved under that name yet, then the notice
-with a key, "Kept in your Keychain. Only approved commands that name <name> get it, while they
-run.", and under it one secure field under the label "Value", whose content is never read aloud
-or shown unless the person reveals it. The footer says "Commands that name it can use it once you
-approve them." with Not now, which sets the page aside until Overcoil next opens and lets the review show
+with a key, "Kept in your Keychain. Commands that name <name> get it while they run.", and under it one secure field under the label "Value", whose content is never read aloud
+or shown unless the person reveals it. The footer says "Low-risk commands that name it can use it
+right away. Others wait for your approval." with Not now, which sets the page aside until Overcoil next opens and lets the review show
 the name as "not saved yet", and Save, which takes Touch ID.
 
 ### Scheduled runs access
@@ -825,25 +878,32 @@ in the monospaced face at 20 semibold ("123-456"), so the person approves the re
 ([principals.md](../protocol/principals.md#enrollment)). A request the app began from a Connect
 press has no box, since nothing else shows its code. Then a box listing what it can do, each with a check, and what it can't, each with a cross,
 from its kind's [capabilities](#capabilities). What connecting gives reads, for an agent host,
-"Once connected, it can propose commands for you to approve and run the ones you approved.", and
+"Once connected, it can write commands and ask to run them.", and
 for Raycast "Once connected and its folder added in Raycast, commands with a Raycast button
 appear there.", since Raycast shows them only from the folder the person adds
 ([raycast.md](../export/raycast.md#where-raycast-finds-the-shims)); the checks are
-the capability sentences of what it is granted, and the crosses "Can’t approve anything: each
-change waits for you" and "Can’t see secrets". Stream Deck's page has words of its own for the set
-its kind is proposed, as **Decision Connect Stream Deck** draws them: for the plugin's own request,
+the capability sentences of what it is granted, and the crosses "Can’t approve anything: high-risk commands wait for you" and "Can’t see secrets". Stream Deck's page has words of its own for the set
+its kind is proposed, as **Decision Connect Stream Deck Low Risk** draws them, in light and dark: for the plugin's own request,
 what asked and what connecting gives, "The Overcoil plugin asked to connect a moment ago. Once
 connected, commands with a Stream Deck button can be put on keys in the Stream Deck app." (a request
 the app began says only what connecting gives); the checks "List and run the commands that have a
 Stream Deck button", "Show each run on its key: running, done or failed" and "Record which commands
-its keys name, so each needs your approval"; and the crosses "Can’t approve, change or schedule
+its keys name"; and the crosses "Can’t approve, change or schedule
 commands" and "Can’t see secrets, or runs it didn’t start". Any other set a `stream_deck` request
 names reads in the capability sentences. The footer says "Disconnect it any time in
 Connections." with Decline and Connect, which takes Touch ID. Raycast connects the same way, from setup, the [Connections window](#the-connections-window) or its own request, and an agent host from its own request only: its Connect in setup or the Connections window is its one press and has no page ([step 2](#step-2-of-4-connect-your-tools)).
-An agent's own request (kind `mcp`) adds, under the box, the row of setup's [connect
-step](#step-2-of-4-connect-your-tools), "Run commands that need no approval", with its switch off
-until the person turns it on; its Connect reads the switch, and the one Touch ID grants
-`runs.without_approval` with the connection ([approval.md](../policy/approval.md#agents-the-person-allows)).
+An agent's own request (kind `mcp`), as **Decision Connect Agent Low Risk** draws it in light and
+dark, sets the box's rows 8 apart, where every other page's are 12, so the whole page shows without
+scrolling, and adds, under the box, the row of setup's [connect
+step](#step-2-of-4-connect-your-tools), "Let agents run low-risk commands", with a switch of its
+own and a sentence that names the client on the page: "Lets <Client> run your low-risk commands
+without asking you, including ones that use your saved secrets or protected folders. They run
+outside its own sandbox." The switch starts on, whatever setup's was, shows only when the request asks to run commands, which
+the grant requires, and speaks for the client on the page alone:
+its Connect reads the switch, and while it is on the one Touch ID, always asked for then, grants
+that client `runs.without_approval` with the connection. Turned off, the client connects without the grant, and
+the person can allow it later in the [Connections window](#the-connections-window)
+([approval.md](../policy/approval.md#agents-the-person-allows)).
 
 ### Other pages
 
@@ -859,11 +919,12 @@ expires, 7 days after it is made, leaves the window and decides nothing. A profi
 command uses has no page: the agent changes it itself, and the review page of a command that names
 it shows it, so that command's one tap covers it. Decline answers the agent, with an optional note.
 
-- **A folder** (`register_root`): "Add <path> as a command folder?", the line "Overcoil reads
-  command files from it. Each command in it still waits for your approval before it runs.", the
+- **A folder** (`register_root`, **Decision Folder Request Low Risk**, in light and dark): "Add
+  <path> as a command folder?", the line "Overcoil reads command files from it. Low-risk commands in
+  it run without asking you, and high-risk ones wait for your approval.", the
   rows "Folder", the path in the monospaced face with "Overcoil creates it" beside it as a neutral
-  badge when the request asks to create it, and "Name", the root's name. The footer says "Adds this folder only.
-  Each command in it still asks for your approval." with Decline and "Add folder", which takes
+  badge when the request asks to create it, and "Name", the root's name. The footer says "Adds this folder only."
+  with Decline and "Add folder", which takes
   Touch ID. It registers the folder as setup's folder step does, writing neither the example nor
   the settings file.
 - **Retention** (`retention`): "Keep less run history?", or "Keep less run history for <command>?"
@@ -916,20 +977,20 @@ then a header row on `inset`, 11 medium in `muted`, and one row per secret, a ru
 the name it is saved under in the monospaced face at 12 in `ink`, then its key in the monospaced
 face in `muted`, each column half the row, and under the key a note at 12. No value is ever shown.
 
-- **An import** (**Decision Secret Import**): "Save <n> secrets from <file name>?", or "Save 1
-  secret from <file name>?" for one entry, and the line "Overcoil copies each value into your
-  Keychain. <Client> never sees them, and a command still needs your approval to use one.", or for
-  one entry "Overcoil copies the value into your Keychain. <Client> never sees it, and a command
-  still needs your approval to use it." "From" holds the file's path in the monospaced face, under
+- **An import** (**Decision Secret Import Low Risk**, in light and dark): "Save <n> secrets from
+  <file name>?", or "Save 1 secret from <file name>?" for one entry, and the line "Overcoil copies
+  each value into your Keychain and doesn’t show them to <Client>. Low-risk commands can use them
+  without asking you.", or for one entry "Overcoil copies the value into your Keychain and doesn’t
+  show it to <Client>. Low-risk commands can use it without asking you." "From" holds the file's path in the monospaced face, under
   the home folder as "~"; the header reads "Saved as" and "Copied from"; an entry that saves the
   whole file reads "whole file" in place of its key, in the text face. A name the person already
   saved reads "Replaces the saved value" under its key, in `warn`. The footer says "Values
   are never shown. Replace or delete each one in Secrets.", or for one entry "The value is never
   shown. Replace or delete it in Secrets.", with Decline and "Save secrets", or "Save secret",
   which takes Touch ID.
-- **A typed value** (**Decision Secret Typed**): "Save 1 secret from the command line?", the line
-  "Overcoil saves the value into your Keychain. Nothing else keeps it, and a command still needs
-  your approval to use it.", and a panel of two rows, "From" reading "Entered on the command
+- **A typed value** (**Decision Secret Typed Low Risk**, in light and dark): "Save 1 secret from
+  the command line?", the line "Overcoil saves the value into your Keychain. Nothing else keeps it.
+  Low-risk commands can use it without asking you.", and a panel of two rows, "From" reading "Entered on the command
   line" in the text face and "Saved as" with the one name in the monospaced face, with "Replaces
   the saved value" under it when it is saved already. The footer says "The value is never shown. Replace or delete it in Secrets." with
   Decline and "Save secret", which takes Touch ID. A second request for the same name while one
@@ -996,11 +1057,12 @@ windows and setup, and pressing the button again asks for Touch ID with a new ch
 
 ## The Secrets window
 
-Artboards: **Secrets Window**, **Secrets Replace** and **Secrets Delete**. "Secrets" in the menu
+Artboards: **Secrets Window**, **Secrets Replace** and **Secrets Delete**, and, in light and dark,
+**Secrets Window Low Risk**, which decides the summary's words. "Secrets" in the menu
 opens it, titled "Secrets".
 
-"Kept in your Keychain. A command you approve can use one by its name. Values are never shown."
-Under it the notice: "Saving, replacing and deleting a secret ask for Touch ID.", which the window
+"Kept in your Keychain. Low-risk commands can use one by its name without asking you. Values are
+never shown." Under it the notice: "Saving, replacing and deleting a secret ask for Touch ID.", which the window
 leaves out while `presence.secrets` is off, when its Saves and Delete carry no Touch ID mark
 ([Where Touch ID is asked](#where-touch-id-is-asked)). Then the list:
 the add row at its top in every state of the window, then one row per saved secret, by name: its
@@ -1016,7 +1078,8 @@ footer has Done, which closes the window and takes Escape, on the right.
   and under them the hint "A name of lowercase letters, digits and underscores, as a command file
   names it." Save takes Touch ID and saves the value under the name with `decision.secret_set`
   ([decisions.md](../policy/decisions.md#decisionsecret_set)), whether or not a command's file
-  names it yet; a command that names it later uses it once its version is approved. Once the value
+  names it yet; a command that names it later uses it as
+  [approval.md](../policy/approval.md#saved-secrets) says. Once the value
   is saved, both fields empty and the row stays. Save stays off until both fields hold something
   and the name is one a command file can name: the name is checked as the person types it against
   the `secret` member of `secret_reference` ([frontmatter.schema.json](../format/frontmatter.schema.json)),
@@ -1149,12 +1212,14 @@ A cancelled Touch ID dialog sends nothing, and a failed one says so on the same 
 
 ## The Commands window
 
-Artboards: **Commands Window** and **Commands Remove Folder**. "Commands" in the menu opens it,
+Artboards: **Commands Window**, **Commands Remove Folder** and, in light and dark, **Commands Window
+Low Risk**, which decides the note's words. "Commands" in the menu opens it,
 titled "Commands" ([decision 0027](../decisions/0027-place-what-the-main-window-held.md)).
 
 "Every command in your folders, folder by folder. Disabling or archiving one stops it at once."
-Directly under it, above the list, a note: "Turning on Raycast or Deck, enabling, restoring and
-adding a folder ask for Touch ID." It names, in this order, each of "turning on Raycast or Deck",
+Directly under it, above the list, a note: "Turning on Raycast or Deck for an approved command,
+enabling, restoring and adding a folder ask for Touch ID." It names, in this order, each of "turning
+on Raycast or Deck for an approved command",
 "enabling", "restoring", "disabling", "archiving", "adding a folder" and "removing a folder" whose
 decision asks for Touch ID under the settings in force, and the window shows no note while none
 does ([Where Touch ID is asked](#where-touch-id-is-asked)). Then one list with the columns
@@ -1213,8 +1278,8 @@ either.
 - **The switches** show the file's `buttons`: Raycast for `raycast`, Deck for `stream_deck`
   ([approval.md](../policy/approval.md#buttons)). Turning one on for a command whose approval in
   force covers its file takes Touch ID, and that one Touch ID approves the file as the switch
-  writes it. For any other command it writes the line with no Touch ID, and the new version waits
-  in the decision window for its one tap. Turning one off takes no Touch ID and keeps the approval;
+  writes it. For any other command it writes the line with no Touch ID, and a version that needs
+  approval waits in the decision window for its one tap. Turning one off takes no Touch ID and keeps the approval;
   the Deck switch turned off leaves every key that names the command, and its record
   ([stream-deck.md](../export/stream-deck.md#key-records)). A switch whose button can't carry the
   command, by its `raycast_refusal` or, once `command.list` reports it, a `key_refusal` other than
@@ -1256,7 +1321,7 @@ either.
 - **Add folder** opens the folder panel, so it carries no Touch ID mark, and the folder chosen is
   registered with Touch ID, named after its last component, as
   [setup](#step-1-of-4-the-command-folder) registers one (`decision.register_root`). Each command in
-  it still asks for approval.
+  it that needs approval still asks for it.
 - **Every decision is the person's,** sent on the approval channel; Run is a run request, which
   decides nothing. A switch and Archive name the full-file revision the window shows, so a file
   changed since conflicts and the row shows it as it is now.
@@ -1264,7 +1329,7 @@ either.
 ## The Connections window
 
 Artboards: **Connections Window**, **Connections Window Agent Grants**, **Connections Window Not
-Connected**. "Connections" in the menu opens it, titled "Connections", and so
+Connected**, **Connections Agent Connect Light** and **Connections Agent Connect Dark**. "Connections" in the menu opens it, titled "Connections", and so
 does the command-line tool's `client manage`, whose `app.open` view `clients` it is
 ([decision 0027](../decisions/0027-place-what-the-main-window-held.md)).
 
@@ -1277,7 +1342,8 @@ own, and a pending one waits in the decision window. The notice sits under the s
 rows: "Connecting and allowing ask for Touch ID. Disconnecting and withdrawing don’t." It names,
 in the order "connecting", "allowing", "disconnecting" and "withdrawing", first those that ask for
 Touch ID under the settings in force, then, as "<actions> don’t." ("… doesn’t." for one), the
-rest; allowing always asks ([Where Touch ID is asked](#where-touch-id-is-asked)). Done closes
+rest; allowing always asks, and so does connecting while the agents' switch below is on
+([Where Touch ID is asked](#where-touch-id-is-asked)). Done closes
 the window. Opening the window reads which agent hosts and whether the Stream Deck app are on the
 Mac, and what Stream Deck holds, as the connect step does.
 
@@ -1289,10 +1355,19 @@ Mac, and what Stream Deck holds, as the connect step does.
   "Puts commands with a Stream Deck button on its keys" for Stream Deck and "Runs commands and
   reads its own runs" for an agent host. Each press is the card's own, and while it runs or after
   it fails the pill takes the card's status and the card's note sits under the line, as for a
-  request begun elsewhere; the only difference is that the window has no switch "Run commands
-  that need no approval", so an agent host it connects runs only commands the person approved
-  until the person allows more with its row's Allow, below. Once connected, the tool's row is a
+  request begun elsewhere. Once connected, the tool's row is a
   connected one, in the same place.
+- **The switch under an agent host not connected**, as **Connections Agent Connect Light** and
+  **Connections Agent Connect Dark** draw it, is a line inside the host's row, under its line, on
+  `inset` inside the edge at radius 6: "Let Codex run low-risk commands" at 12 medium in `ink`,
+  "Lets Codex run your low-risk commands without asking you, including ones that use your saved
+  secrets or protected folders. They run outside its own sandbox." at 12 in `muted`, with the host's
+  own [name](#client-names) in Codex's place, and the switch at its end, on until the person turns it
+  off. The host's press reads its own switch, and while it is on the press's one Touch ID, always
+  asked for then, grants that host alone `runs.without_approval` with the connection
+  ([approval.md](../policy/approval.md#agents-the-person-allows)). Turned off, the press grants
+  nothing, and the connected row reads "Runs only commands you approved" with Allow, below. Raycast
+  and Stream Deck have no such line.
 - **A connected row** has the client's [name it goes by](#client-names), a "Connected" pill, and a line for
   what it can do, by its kind: "Runs commands with a Raycast button" for `raycast`, "Runs commands
   with a Stream Deck button" for `stream_deck`, since each reaches only the commands on its button
@@ -1436,6 +1511,16 @@ Artboards: **Result Success**, **Result Failure**, **Result Running**. A notific
 - **A run that didn't start** shows no output: in its place, under the title where a summary
   would be, the runtime's refusal says why ("This version of walk-input hasn't been approved."),
   and Copy details carries it too. Its chip takes the failed tone's cross.
+- **A flow's run** has no output panel. Below its title show the [composed summary and
+  links](../results/flows.md#the-flows-task-outcome-summary-links-and-outputs) as for a command.
+  Once the flow ends, name the first failed step in step-row order below the summary. Prefer
+  a concrete step or item to its enclosing scope or fan-out. A refused step keeps its place.
+  Use the item's one-based number, never its value. Say when the step didn't start and quote
+  the refusal or launch error. Otherwise use the recorded timeout, cancellation, interruption
+  or unavailable outputs, then the child's reported summary, failed task or process exit.
+  If only the row survives, keep the name and what its state establishes. Never infer a cause
+  from missing evidence. Copy details includes the same summary and failure line in place
+  of output. It carries no step inputs, output fields or logs.
 - **Run again**, an ordinary run request that asks for Touch ID when the command's run setting is
   `touch_id`, with the Touch ID mark then and the circular arrow otherwise, and **Copy details**.
   A run that ended offers it, and the window then follows the run it asked for: a run that
@@ -1460,10 +1545,11 @@ Artboards: **Result Success**, **Result Failure**, **Result Running**. A notific
 
 ### Fix with
 
-Artboard: **Fix With Menu**. A failed run, one whose process didn't succeed or whose routine
-reported its task incomplete or failed, adds a box saying what is sent ("Your agent gets this run's
-output and the command. Its fix comes back to you for one Touch ID.", ending "… for approval."
-while approving a version takes no Touch ID) with an optional note, and
+Artboards: **Fix With Menu** and, in light and dark, **Result Failure Low Risk**, which decides the
+box's words. A failed run, one whose process didn't succeed or whose routine
+reported its task incomplete or failed, adds a box saying what is sent ("Your agent gets this run’s
+output and the command. If its fix needs approval, it comes back to you for one Touch ID.", or "…
+If its fix needs approval, it comes back to you." while approving a version takes no Touch ID) with an optional note, and
 the footer's split button ([fix-handoff.md](../policy/fix-handoff.md)):
 
 - **The main part** reads "Fix with" and the default's agent, "Fix with Claude Code", for the
@@ -1491,8 +1577,12 @@ the footer's split button ([fix-handoff.md](../policy/fix-handoff.md)):
 
 ## Onboarding
 
-Artboards: **Setup Welcome**, **Setup Command Folder**, **Setup Connect**, **Setup Connect Agent
-Runs Switch**, **Setup Permissions**, **Setup Review**, **Setup Ready**. Setup opens on first launch, before the menu bar icon is the app's only surface.
+Artboards: **Setup Welcome**, **Setup Command Folder**, **Setup Connect**, **Setup Permissions**,
+**Setup Review**, **Setup Ready**, and, each in light and dark, **Setup Welcome Low Risk**, **Setup Command Folder Low Risk**,
+**Setup Connect Low Risk Switch**, **Setup Permissions Low Risk** and **Setup Review Low Risk**,
+and, for the [folder step's](#step-1-of-4-the-command-folder) box unticked, **Setup Connect Ask
+First**, **Setup Permissions Ask First** and **Setup Review Ask First**,
+which decide the words on low-risk commands. Setup opens on first launch, before the menu bar icon is the app's only surface.
 
 Each step's window bar reads "Step 1 of 4" over a stepper of four segments, filled up to the
 step shown, and its footer has Back and the step's forward button. Closing the window undoes
@@ -1511,9 +1601,9 @@ ID, as the Connections window's do.
 What Overcoil is, how it is used, and Get started. The heading is one line: "Welcome to" before
 the [brand's](visual-system.md#the-brand) bare coil and wordmark, which read "Welcome to Overcoil".
 Under it, "Overcoil runs the commands your agent writes, right here on your Mac. You stay in
-control: you decide what each one can do, and you see every run." Then four numbered steps: "Do a
-task once, yourself or with your agent.", "Ask your agent to save it as a command, and approve it
-with Touch ID.", "Run it whenever you need it: ask your agent, or press it in Raycast or on a
+control: high-risk ones never run without your approval, and you see every run." Then four numbered steps: "Do a
+task once, yourself or with your agent.", "Ask your agent to save it as a command. Low-risk ones run
+right away, and high-risk ones wait for your Touch ID.", "Run it whenever you need it: ask your agent, or press it in Raycast or on a
 Stream Deck key." and "Put it on a schedule, and it runs on its own." "Get started" is the
 footer's one button, at its end.
 
@@ -1536,6 +1626,18 @@ registered, left checked it writes nothing, since on is the setting's default in
 it writes `auto_update: false` with `settings.set`, which applies at once; turned on again once the
 runtime recorded it off, it opens the page a looser safety value waits on, which asks for Touch ID
 ([updates](#updates)).
+
+**Setup Command Folder Low Risk** adds the step's last checkbox row, drawn as those are, checked: "Run low-risk
+commands without asking", with "The default for everyone, even when a command uses your saved
+secrets or protected folders. High-risk commands always ask. Whoever writes a command sets its risk,
+and Overcoil doesn’t check it." and, 8 below on a line of its own, "Turn it off if other people can edit this folder. They could
+add a command that uses your secrets, and Overcoil wouldn’t ask you." The words stay the same
+unticked. It is the person's one choice
+about the rule, and [eligibility.md](../policy/eligibility.md#the-setting-and-setup) says what each
+answer records, and what the box shows once a folder is registered.
+Ticked again then, it opens the [page](#other-pages) the looser value waits on, which asks for
+Touch ID, and stays unticked until the person allows it there. The step leaves the row out while
+`approval.needed_when.always` is true in force, when the choice changes nothing.
 
 ### Step 2 of 4: connect your tools
 
@@ -1594,13 +1696,19 @@ ellipsis where it doesn't fit, and **Copy path**, the 28 point icon button with 
 named "Copy path" as its tooltip, which puts the whole path on the pasteboard with no Touch ID; and
 "In the folder panel, press ⇧⌘G and paste the path." at 12 in `muted`. Overcoil reads nothing of
 Raycast's, so it shows the folder whether or not the person has added it. Below them, on
-the quiet fill as **Setup Connect Agent Runs Switch** draws it, the row "Run commands that need no
-approval" with its switch, off until the person turns it on, and "Lets Claude Code and Codex run
-commands they write that use nothing Overcoil adds, without asking you. They run outside the
-agent’s own sandbox, with your access to files and the network." While no folder is registered,
+the quiet fill as **Setup Connect Low Risk Switch** draws it, the row "Let agents run low-risk
+commands" with its switch, on until the person turns it off
+([decision 0067](../decisions/0067-start-the-switch-for-agents-low-risk-runs-on.md)), and "Lets Claude Code and
+Codex run your low-risk commands without asking you, including ones that use your saved secrets or
+protected folders. They run outside the agent’s own sandbox."; while the folder step's box is unticked,
+"Lets Claude Code and Codex run your low-risk commands without asking you, except ones that use your
+saved secrets or protected folders. They run outside the agent’s own sandbox." (**Setup Connect Ask
+First**). While no folder is registered,
 Set up reads the switch and its one Touch ID grants `runs.without_approval` with each agent host it
 connects; once one is, an agent host's Connect reads the switch when it is pressed, and its one
-Touch ID grants it with the connection ([approval.md](../policy/approval.md#agents-the-person-allows)). Below that,
+Touch ID grants it with the connection ([approval.md](../policy/approval.md#agents-the-person-allows)).
+The switch reaches only the hosts connected from this step: one connected already keeps the grant it
+has or lacks, which the [Connections window](#the-connections-window) shows and changes. Below that,
 the row "Your agent" and a menu of the installed targets, each terminal target named with the
 person's default terminal ("Claude Code in iTerm") and each app as "Claude app" or "ChatGPT app",
 whose line says where fixes go and where the choice opens: "Fixes and anything Overcoil hands an
@@ -1625,8 +1733,11 @@ active, so a default the person changes in another app shows when they come back
 "Two macOS permissions", "Both are optional. If a run ever needs one, Overcoil shows it in the
 menu bar." Full Disk Access, with the drag-in panel below, and notifications, asked once
 ([decision 0009](../decisions/0009-post-from-the-helper-and-open-items-by-url.md)). The step says
-what each one is for: Full Disk Access "Lets approved commands reach Documents, Desktop, Downloads
-and iCloud Drive. Commands that need no approval never get it.", and notifications are "How
+what each one is for: Full Disk Access, as **Setup Permissions Low Risk** draws it, "Lets
+commands reach Documents, Desktop, Downloads and iCloud Drive, including low-risk ones that run
+without asking you.", or, as **Setup Permissions Ask First** draws it while the folder step's box is
+unticked, "Lets approved commands reach Documents, Desktop, Downloads and iCloud Drive. Commands that
+need no approval never get it.", and notifications are "How
 Overcoil tells you a run finished or something needs you." Each row's action is "Open System
 Settings", or "Allow" for notifications not asked yet, and where it stands once the runtime reports
 it: "On", "Off" with "Open System Settings", or "Asking" while the system's prompt is up.
@@ -1651,7 +1762,10 @@ asks for Touch ID. A panel of property rows, drawn as the decision window's fact
 folder" with its path from the home folder in the monospaced face; "Example command", "Print a
 message", while the example is ticked; "Updates", "Keep Overcoil up to date", while that box is
 ticked; "Connect" with the chosen tools not yet connected, in the cards' order, separated by commas,
-while any is chosen; "Runs without approval", "On" or "Off" as the switch is, while an agent host
+while any is chosen; then, as **Setup Review Low Risk** draws them, "Low-risk commands", "Run
+without asking" while the [folder step's](#step-1-of-4-the-command-folder) box is ticked and "Ask
+before using secrets or protected folders" while it isn't (**Setup Review Ask First**), and
+"Agents can start them", "Yes" or "No" as the connect step's switch is, while an agent host
 is chosen, since no other tool gets it; and "Your agent" with the menu's choice, while there is
 one. The footer has Back and "Set up" with the Touch ID mark while it asks.
 
@@ -1822,8 +1936,8 @@ the one kind of client that window lets run without approval.
 
 Artboards: **Stream Deck Key Idle**, **Stream Deck Key Running**, **Stream Deck Key Done**,
 **Stream Deck Key Failed**, **Stream Deck Key Touch ID**, **Stream Deck Key Not Connected**,
-**Stream Deck Key Command Missing**, **Stream Deck Key Settings**, **Stream Deck Key Settings Not
-Connected**, **Stream Deck Key Settings Waiting** and **Stream Deck Key Settings Refused Press**. The plugin's contract is
+**Stream Deck Key Command Missing**, **Stream Deck Key Settings**, **Stream Deck Key Settings Low
+Risk**, **Stream Deck Key Settings Not Connected**, **Stream Deck Key Settings Waiting** and **Stream Deck Key Settings Refused Press**. The plugin's contract is
 [stream-deck.md](../export/stream-deck.md), and its words live in the plugin's `bin/words.mjs`.
 
 - **Keys.** Each image is a key on `graphite/canvas` inside a 1 `graphite/edge` border at radius
@@ -1860,7 +1974,8 @@ Connected**, **Stream Deck Key Settings Waiting** and **Stream Deck Key Settings
   - Connected, "Connected to Overcoil on this Mac": "Command", chosen from the commands whose file
     lists `stream_deck` ([stream-deck.md](../export/stream-deck.md#what-a-key-is)) under "Choose a
     command"; "Show the run on the key" with its line "Running, done or failed, then back after
-    10s"; and the note "A key runs a command once you approve its current version on this Mac."
+    10s"; and, as **Stream Deck Key Settings Low Risk** draws it, the note "Commands run
+    right away unless they need your approval or Touch ID in Overcoil.", whatever the settings say.
     With no such command the menu gives way to "No command has a Stream Deck button yet. Turn one
     on in Overcoil’s Commands."
   - A listed command a key can't take is shown but can't be chosen, with why, by its `key_refusal`:
@@ -1935,7 +2050,8 @@ The contracts decide. Each of these artboard details is illustrative until a con
   line, then each line under it with its button, Allow announcing that it asks for Touch ID, then
   Disconnect, or Connect, or Install, each button announcing that it asks for Touch ID while its
   decision does.
-- **The switch "Run commands that need no approval"** is announced as its title, what it lets the
+- **The switch "Let agents run low-risk commands"**, and the one that names its agent in the
+  Connections window, is announced as its title, what it lets the
   agents do, and whether it is on.
 - **The Commands window:** each row is announced as its title, its line, each switch with its
   button and whether it is on, and its actions; a switch or action that asks for Touch ID announces

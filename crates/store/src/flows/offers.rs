@@ -12,13 +12,14 @@ use crate::chain::StoreError;
 use crate::open::Store;
 use crate::runs::{NewRun, Request, RequestDecision, RequestFacts, RequestOutcome, request_in};
 
-/// The offer a step makes: the child and the generation the flow pinned, the bound inputs, each
+/// The offer a step makes: the child and the generation the flow pinned, none for a flow without
+/// approval, whose captured child it rests on instead; the bound inputs, each
 /// sensitive one as a commitment and never as a value, and how long it stays open.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewOffer {
     pub offer_id: String,
     pub command_id: String,
-    pub generation: u64,
+    pub generation: Option<u64>,
     pub inputs_json: String,
     /// How long the offer stays open on the flow's clock, in milliseconds: the lifetime of the
     /// step that makes it (`spec/policy/flows.md`, offers).
@@ -56,8 +57,12 @@ pub(crate) fn insert_offer(
             instance.step,
             instance.items_json()?,
             offer.command_id,
-            i64::try_from(offer.generation).map_err(|_| StoreError::Invalid {
-                what: format!("generation {}", offer.generation),
+            // The column holds no null. An offer that rests on no generation is read back so from
+            // its flow's dispatch record, never from the 1 that stands here.
+            offer.generation.map_or(Ok(1), |generation| {
+                i64::try_from(generation).map_err(|_| StoreError::Invalid {
+                    what: format!("generation {generation}"),
+                })
             })?,
             offer.inputs_json,
             dedupe_key,
@@ -72,8 +77,8 @@ pub(crate) fn insert_offer(
 
 impl Store {
     /// The `offer.close` transaction: each open offer whose end has passed on the continuous
-    /// clock ([`FlowClock::has_passed`]) closes `expired`, and each other one for which `child_changed` answers true, its child's
-    /// current generation no longer the one it holds or revoked, closes `child_changed`, with
+    /// clock ([`FlowClock::has_passed`]) closes `expired`, and each other one for which `child_changed` answers true, its child
+    /// no longer the one it rests on, closes `child_changed`, with
     /// `closed_at` the clock's instant, in one commit. Answers each closed offer with how it
     /// closed; with none, nothing is written.
     pub fn close_offers(

@@ -354,6 +354,52 @@ async fn a_probe_runs_the_recipe_on_the_profile_path_and_discloses_it() {
     running.stop().await;
 }
 
+/// A probe never starts a program inside a command's bundle whose signature doesn't cover it, such as
+/// one an earlier release left, which Gatekeeper judges damaged (decisions 0056 and 0065): not a link to it, and not a script whose `#!` line names it.
+#[tokio::test]
+async fn a_program_inside_a_commands_bundle_is_never_probed_while_no_signature_seals_it() {
+    let (temp, bin) = setup();
+    let ran = format!(
+        "#!/bin/sh\n/usr/bin/env > '{}/env.txt'\necho 2.1.273\n",
+        bin.display()
+    );
+    let left = temp
+        .support
+        .join("bash/commands/4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d.app/Contents/MacOS/bash");
+    fs::create_dir_all(left.parent().unwrap()).unwrap();
+    overcoil_fixtures::executable::write(&left, &ran, 0o755).unwrap();
+    let bash_dir = temp.root.parent().unwrap().join("refused-bundle-bash");
+    fs::create_dir_all(&bash_dir).unwrap();
+    overcoil_fixtures::executable::write(&bash_dir.join("bash"), "#!/bin/sh\n", 0o755).unwrap();
+    let fake = support::FakeUnapproved::new();
+    let mut config = temp.config();
+    config.bash_dir = Some(bash_dir);
+    config.unapproved = Some(fake as std::sync::Arc<dyn overcoil_runtime::unapproved::Platform>);
+    let running = start(config).await.unwrap();
+    let mut client = local(&temp, &running.protocol_socket()).await;
+    let claude = bin.join("claude");
+    let by_left = format!("#!{}\necho 2.1.273\n", left.display());
+    for place in ["script", "link"] {
+        fs::remove_file(&claude).unwrap();
+        match place {
+            "script" => overcoil_fixtures::executable::write(&claude, &by_left, 0o755).unwrap(),
+            _ => std::os::unix::fs::symlink(&left, &claude).unwrap(),
+        }
+        let (result, _) = probe(&mut client, json!(["environment.agent_cli_version"])).await;
+        let version = for_recipe(&result.findings, "claude-code");
+        assert_eq!(
+            version.severity,
+            FindingSeverity::Warning,
+            "{place}: {version:?}"
+        );
+        let reason = version.details["reason"].as_str().unwrap();
+        assert!(reason.contains("own bundle"), "{place}: {reason}");
+        assert!(!result.probes[0].ran, "{place}");
+        assert!(!bin.join("env.txt").exists(), "{place}: nothing started");
+    }
+    running.stop().await;
+}
+
 /// A program started disclaimed from inside Overcoil's bundle would still be judged as Overcoil
 /// (decision 0025), so a probe never starts one: not a script whose `#!` line names the bundled
 /// Bash, and not a link to a program in the bundle. The fake platform counts a bundle named

@@ -79,7 +79,7 @@ mod helpers {
         NewOffer {
             offer_id: offer_id.to_owned(),
             command_id: CHILD_COMMAND.to_owned(),
-            generation: 1,
+            generation: Some(1),
             inputs_json: r#"{"token":{"commitment":"abc"}}"#.to_owned(),
             lifetime_ms: OFFER_LIFETIME_MS,
         }

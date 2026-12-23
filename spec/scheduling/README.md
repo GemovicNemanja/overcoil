@@ -2,7 +2,7 @@
 
 This area specifies schedules: what one states, who may change it, how its occurrences are identified and settled exactly once, what happens to the ones the runtime could not run on time, and which instants time zones and daylight saving time produce. It formalizes `ARCHITECTURE.md` §6, with the parts of §2.4, §4.5 to §4.7, §5.5, §5.6, §8.5 and §9.5 that schedules govern. [Decision 0001](../decisions/0001-schedule-by-wall-clock-and-claim-before-spawn.md) fixed the mechanism behind it; this area is the contract the code is checked against.
 
-The rule the whole area exists to keep: **a schedule never creates approval, and never bypasses it.** A schedule is written in its command's file, the version's approval turns it on with everything else the version holds ([schedules.md](schedules.md#schedules-in-the-command-file)), and every occurrence passes every gate at its own dispatch boundary.
+The rule the whole area exists to keep: **a schedule never creates approval, and never bypasses it.** A schedule is written in its command's file, current eligibility turns it on ([schedules.md](schedules.md#schedules-in-the-command-file)), and every occurrence passes every gate at its own dispatch boundary.
 
 ## Versioned formats
 
@@ -15,6 +15,7 @@ The `overlap` member, the `overlap` occurrence reason, the two flow reasons of `
 No earlier versions exist. The occurrence record is history the runtime writes and reads, shaped by the same schema. States, reasons, the grace period and the missed-run rules govern behavior rather than stored data, so they carry no version of their own ([spec/README.md](../README.md#versioning)).
 
 ## Contract
+
 
 | Document | States |
 |---|---|

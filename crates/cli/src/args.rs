@@ -171,7 +171,7 @@ commands:
 
 preview takes the same inputs as run. run also takes --request-id <id> and
 --expect-schema-digest <digest>. new, edit, adopt and archive take --request-id <id>;
-none of them approves anything, and a written file waits for review in the app. repair also
+none of them approves anything, and a written file that needs approval waits for it in the app. repair also
 takes --request-id <id>; the person previews a package and shares it in the app. examples put,
 examples remove and verify take --request-id <id>; a passed verification says the recorded cases
 passed on that version, not that the command is safe or correct. export raycast takes

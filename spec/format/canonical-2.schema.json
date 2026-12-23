@@ -121,6 +121,7 @@
       "type": ["integer", "null"]
     },
     "risk": {
+      "description": "The file's risk in the words the form has always used: destructive for a file that writes high (digests.md, the risk).",
       "enum": ["low", "confirm", "destructive"]
     },
     "run_setting": {
@@ -139,7 +140,7 @@
           "inputs": {"$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/saved_inputs"},
           "missed": {"$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/missed"},
           "overlap": {"$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/overlap"},
-          "timing": {"$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/timing"}
+          "timing": {"$ref": "urn:overcoil:spec:format:frontmatter:1#/$defs/file_timing"}
         }
       }
     },

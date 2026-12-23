@@ -221,7 +221,7 @@ async fn doctor_warns_while_the_assertion_is_wanted_and_refused() {
     assert_eq!(off["severity"], "ok");
     assert_eq!(
         off["summary"],
-        "Overcoil lets this Mac sleep when it is idle, even while something runs."
+        "Overcoil lets this Mac sleep when it is idle unless a command or schedule asks to keep it awake."
     );
     assert_eq!(off["details"], json!({"on": false, "holding": false}));
     set(&temp, &mut app, true).await;
@@ -229,7 +229,7 @@ async fn doctor_warns_while_the_assertion_is_wanted_and_refused() {
     assert_eq!(idle["severity"], "ok");
     assert_eq!(
         idle["summary"],
-        "Overcoil keeps this Mac out of idle sleep while something runs; nothing holds it now."
+        "Overcoil keeps this Mac awake by default during runs. No run is keeping it awake now."
     );
     assert_eq!(idle["details"], json!({"on": true, "holding": false}));
 
@@ -388,5 +388,78 @@ async fn no_decision_sets_it_and_a_malformed_value_is_off() {
         json!([{"member": "runs.keep_mac_awake", "line": 2, "reason": "invalid_value",
                 "nearest": null, "other": null}])
     );
+    running.stop().await;
+}
+
+/// A command's entry decides for its runs over the top level, either way; `runtime.status`'s
+/// `on` stays the top level's (`spec/policy/decisions.md`, keeping the Mac awake).
+#[tokio::test]
+async fn a_commands_entry_decides_whether_its_runs_keep_the_mac_awake() {
+    let (temp, release) = prepared();
+    let power = Arc::new(FakePower::default());
+    let running = serve(&temp, &power).await;
+    let (mut app, mut local) = clients(&temp, &running).await;
+    let before = status(&mut local).await["settings"]["read"]["number"].as_u64();
+    temp.saved_settings(
+        &mut app,
+        &format!(
+            "runs:\n  keep_mac_awake: false\n\ncommands:\n  \"{PARALLEL_ID}\":\n    runs:\n      \
+             keep_mac_awake: true\n"
+        ),
+        |status| {
+            status["settings"]["read"]["number"].as_u64() > before
+                && status["settings"]["problems"] == json!([])
+        },
+    )
+    .await;
+    let first = request(&mut local, "scoped-on").await;
+    local.wait_until_running(&first).await;
+    assert_eq!(power.counts(), (1, 1), "the command's entry holds it");
+    assert_eq!(
+        status(&mut local).await["keep_awake"],
+        json!({"on": false, "holding": true})
+    );
+    assert_eq!(
+        doctor(&mut local).await["details"],
+        json!({"on":false, "holding":true})
+    );
+    release_one(&release, &first);
+    assert_eq!(local.wait_for_run(&first).await["state"], "succeeded");
+    assert_eq!(power.counts(), (1, 0));
+
+    temp.saved_settings(
+        &mut app,
+        &format!(
+            "runs:\n  keep_mac_awake: true\n\ncommands:\n  \"{PARALLEL_ID}\":\n    runs:\n      \
+             keep_mac_awake: false\n"
+        ),
+        |status| status["keep_awake"]["on"] == true,
+    )
+    .await;
+    let second = request(&mut local, "scoped-off").await;
+    local.wait_until_running(&second).await;
+    assert_eq!(power.counts(), (1, 0), "the command's entry holds nothing");
+    assert_eq!(
+        status(&mut local).await["keep_awake"],
+        json!({"on": true, "holding": false})
+    );
+    // A live override must settle the one assertion even when the top-level
+    // value stays unchanged and the process has not moved.
+    let saved = temp.saved_settings(
+        &mut app,
+        &format!("runs:\n  keep_mac_awake: true\ncommands:\n  \"{PARALLEL_ID}\":\n    runs:\n      keep_mac_awake: true\n"),
+        |status| status["keep_awake"]["holding"] == true,
+    ).await;
+    assert_eq!(saved["settings"]["problems"], json!([]));
+    assert_eq!(power.counts(), (2, 1));
+    let saved = temp.saved_settings(
+        &mut app,
+        &format!("runs:\n  keep_mac_awake: true\ncommands:\n  \"{PARALLEL_ID}\":\n    runs:\n      keep_mac_awake: false\n"),
+        |status| status["keep_awake"]["holding"] == false,
+    ).await;
+    assert_eq!(saved["settings"]["problems"], json!([]));
+    assert_eq!(power.counts(), (2, 0));
+    release_one(&release, &second);
+    assert_eq!(local.wait_for_run(&second).await["state"], "succeeded");
     running.stop().await;
 }

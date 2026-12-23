@@ -981,6 +981,7 @@ async fn the_app_passes_the_caller_gate_and_other_principals_still_need_the_capa
                     capability: None,
                     command_id: None,
                     generation: None,
+                    output_folder_id: None,
                     principal_id: Some(credential.principal_id.clone()),
                     root_id: None,
                     running_flows: None,

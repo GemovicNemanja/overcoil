@@ -169,8 +169,8 @@ export class Key {
     this.render();
   }
 
-  // The runtime keeps every command a key has named, so each one needs approval from every
-  // surface; recording again is harmless, and the set only saves a process per appearance. An ID
+  // The runtime keeps every command a key has named, since being on a key counts as being on a
+  // button when it decides whether a command needs approval; recording again is harmless, and the set only saves a process per appearance. An ID
   // joins the set when its record starts and leaves it if the record fails, so the next appearance
   // tries again.
   record() {

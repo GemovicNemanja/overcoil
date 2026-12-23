@@ -18,9 +18,14 @@ Version 2 gained a step's `offer_seconds` in place ([decision 0022](../decisions
 
 Both versions gained `run`, the run setting, in place ([decision 0024](../decisions/0024-run-commands-as-an-engine-with-one-tap-per-change.md), [parsing.md](parsing.md#the-run-setting)): a file that leaves it out reads as before, with the same digest, its default following `risk`; the canonical form holds `run_setting` only when the file's `run` differs from that default; and a runtime that predates the member refuses a file that writes it with `field_unknown`.
 
+
+Both versions gained the `risk` value `high` in place ([decision 0062](../decisions/0062-check-eligibility-at-dispatch.md), [parsing.md](parsing.md#the-risk)): every earlier word reads as before, with the same digest, `high` hashes as `destructive` does, and a runtime that predates the value refuses a file that writes it with `value_not_allowed`, so none misreads it.
+
 Both versions gained `schedule` in place the same way ([decision 0024](../decisions/0024-run-commands-as-an-engine-with-one-tap-per-change.md), [parsing.md](parsing.md#the-schedule)): a file that leaves it out reads as before, with the same digest; the canonical form holds `schedule` only when the file has one; and a runtime that predates the member refuses a file that writes it with `field_unknown`. A schedule's value grammar is the scheduling area's proposal, so neither version adds a grammar of its own.
 
 Both versions gained `buttons` in place too ([decision 0027](../decisions/0027-place-what-the-main-window-held.md), [parsing.md](parsing.md#the-buttons)): a file that leaves it out reads as before, it is outside the executable digest, so no canonical form changes, and a runtime that predates the member refuses a file that writes it with `field_unknown`.
+
+Both versions came to ignore the [properties they don't define](parsing.md#properties-the-format-doesnt-define) in place ([decision 0055](../decisions/0055-ignore-frontmatter-properties-the-format-doesnt-define.md)): a top-level member no version defines, such as a note editor's `created`, is noted with `field_ignored` and is outside every digest, while a near miss of a member stays `field_unknown`. Every file that was valid reads as before, with the same digest, and a runtime that predates the change refuses a file with such a property with `field_unknown`. Since then a runtime ignores a top-level member it doesn't know rather than refusing it, so a later top-level member grows a version in place only when a runtime that ignores it does nothing the file forbids, as for a member outside every digest; any other takes a new format version. A nested member still grows in place as `offer_seconds` did.
 
 A file that declares another version is reported with `format_version_unsupported` and never runs ([parsing.md](parsing.md#version-detection)). An implementation of version 1 alone reports a version 2 file the same way, so a runtime that doesn't support version 2 refuses it rather than guess (`ARCHITECTURE.md` §12).
 
@@ -38,7 +43,7 @@ A file that declares another version is reported with `format_version_unsupporte
 | [flow.schema.json](flow.schema.json) | The flow block's members, types, defaults and bounds |
 | [composition.md](composition.md) | The checks that need the commands a flow names: children, sub-flows, parameters, type checks, assertions, people and fan-out bounds |
 | [diagnostics.md](diagnostics.md) | Spans, validation stages, how each kind of schema failure is reported, order and messages |
-| [diagnostic.schema.json](diagnostic.schema.json) | The diagnostic shape and the list of codes |
+| [diagnostic.schema.json](diagnostic.schema.json) | The diagnostic shape, the list of codes and the severity each carries |
 | [diagnostic-2.schema.json](diagnostic-2.schema.json) | A version 2 file's diagnostics: version 1's codes and the codes version 2 adds |
 | [advisories.md](advisories.md) | The static advisories the review shows beside the executable text: remote hosts, file moves and deletions, and credential-looking literals, what they don't claim, and their order |
 | [advisories.json](advisories.json) | The advisory kinds, and the programs, flags, patterns and bounds the rules read |

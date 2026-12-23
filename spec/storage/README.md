@@ -12,9 +12,9 @@ Three rules hold over everything below.
 
 | Format | Current version | Where the data records it |
 |---|---|---|
-| Store schema | 26 | `PRAGMA user_version` of the database file ([migrations.md](migrations.md#versions)) |
+| Store schema | 28 | `PRAGMA user_version` of the database file ([migrations.md](migrations.md#versions)) |
 
-The settings file in the person's folder carries no version, for the reason [settings-file.md](settings-file.md#where-it-is-and-when-it-is-read) gives. Versions 1 to 25 are migrated forward ([migrations.md](migrations.md#versions)). The database file also carries `PRAGMA application_id` 1331053906, which says the file is Overcoil's and nothing about its version.
+The settings file in the person's folder carries no version, for the reason [settings-file.md](settings-file.md#where-it-is-and-when-it-is-read) gives. Versions 1 to 27 are migrated forward ([migrations.md](migrations.md#versions)). The database file also carries `PRAGMA application_id` 1331053906, which says the file is Overcoil's and nothing about its version.
 
 ## Contract
 
@@ -22,18 +22,22 @@ The documents state behavior:
 
 | Document | States |
 |---|---|
+| [host-cleanup.md](host-cleanup.md) | Which server in an agent host's configuration is Overcoil's, how it is added and removed, the two backups, and cleanup after disconnection or during uninstall |
 | [layout.md](layout.md) | Every path under the application-support directory and who writes it, the keychain items, and what is never persisted |
 | [schema.md](schema.md) | Why the schema is stated as DDL, the conventions every table follows, which module owns which table, the categories, and how JSON columns keep their owners' shapes |
 | [transactions.md](transactions.md) | The connection settings, every named transaction and what it makes durable before what, the order between the store, the keychain and the file system, and what startup recovery settles |
 | [migrations.md](migrations.md) | Versions, how a store is opened and checked, forward-only migration, refusal of downgrades and corrupt stores, backups and restores |
 | [retention.md](retention.md) | The retention limits, when the job runs, what it may remove and what it never touches |
 | [runtime-log.md](runtime-log.md) | The runtime log in the account's log folder: where it is, its entries and what an entry never holds, rotation, why a failed write stops nothing, who reads it and how uninstall removes it |
+| [output-folders.md](output-folders.md) | Signed output registrations, path identity, discovery exclusions and recovery |
+| [output-folder-settings.schema.json](output-folder-settings.schema.json) | Output section of the settings file, activated with its reader |
 | [settings-file.md](settings-file.md) | The settings file in the person's folder: where it is and when it is read, its keys, sections, comment blocks and scopes, how values from several scopes combine, how a safety value in it becomes a proposal the signed chain decides, validation, size and a broken file, what the runtime writes into it, what agents get, and what stays out of it |
 
 The DDL and the registries are the single source for every shape and every mapping. The documents link to them and never restate them.
 
 | File | Defines |
 |---|---|
+| [eligibility-settings.json](eligibility-settings.json) | Catalogue changes for schedule and button eligibility under the [upgrade rules](settings-file.md#eligibility-upgrade) |
 | [settings.json](settings.json) | The settings catalogue: every key of the settings file with its class, type, default, scopes, how scopes combine, its comment block and the source of its decision, and every value that can't safely change, with the reason |
 | [settings-file.schema.json](settings-file.schema.json) | The settings file's shape, generated from the catalogue: each key's type, meaning and the default the runtime uses today, and the scope sections |
 | [migrations/0001.sql](migrations/0001.sql) | Every table, column, constraint and index of schema version 1, as the SQL that creates it. Each later version adds `migrations/NNNN.sql`, its version N written as four digits, the step from version N-1 to N |
@@ -63,6 +67,8 @@ The DDL and the registries are the single source for every shape and every mappi
 | [migrations/0025.sql](migrations/0025.sql) | Version 25: the title each run's command declared at the revision the run names |
 | [migrations/0026.sql](migrations/0026.sql) | Version 26: the problem log, one row per refused decision, refused or failed run and blocked occurrence an agent may read to fix it |
 | [migrations/0027.sql](migrations/0027.sql) | Version 27: `setting_lines`, what the runtime last read of each safety line of the settings file and the change proposed from it |
+| [migrations/0028.sql](migrations/0028.sql) | Version 28: the request kind and setting scope of [output folders](migrations.md#output-folders), and the unsigned output paths kept as evidence |
+| [migrations/0029.sql](migrations/0029.sql) | Version 29: the version a schedule [runs on without approval](migrations.md#independent-schedules) |
 | [tables.json](tables.json) | Every table with its owning module, owning area, category, what retention prunes, and the schema each JSON column's content follows |
 | [crash-points.json](crash-points.json) | Every named point at which the runtime may be killed, the transaction it sits in, what a restart finds and what recovery settles |
 | [refusals.json](refusals.json) | Every reason the runtime refuses to open a store, what it observed and what it leaves behind |
@@ -79,10 +85,14 @@ The DDL and the registries are the single source for every shape and every mappi
 
 ## Fixtures
 
-Each manifest in `fixtures/` holds cases in the form [spec/README.md](../README.md#fixtures) defines. Every input takes the `json` form: a case describes a store to build and an event to apply, and a test builds the store from the DDL, applies the event and compares the outcome. No case needs a stored database file. Cases record the schema version the way a store does, in `user_version`.
+Each manifest in `fixtures/` holds cases in the form [spec/README.md](../README.md#fixtures) defines. Settings use `text`. The other inputs use `json`. Host cleanup uses disposable host files.
+For database cases a test builds the store from the DDL, applies the event and compares the outcome. No case needs a stored database file. Database cases record the schema version the way a store does, in `user_version`.
 
 | Manifest | Covers | A test compares |
 |---|---|---|
+| [`preferences.json`](fixtures/preferences.json) | Settings text read for different commands, folders, clients and schedules | Resolved preferences and individual line problems |
+| `host-cleanup.json` | Adding and removing Overcoil's server in an agent's settings, disconnect and uninstall | Which bytes and backups change, and what each removal answers |
+| `output-folders.json` | Joint setup, requests, presence, exclusion and containment | Verified changes, effects on disk, rechecks and preserved links |
 | `opening.json` | Stores at a path against the opening procedure: absent, current, older, newer, foreign, corrupt, untrusted, and a migration that fails | Whether the store opened, its version afterwards, the refusal reason, whether a backup was made, and that a refused store's bytes are unchanged |
 | `retention.json` | Runs, artifacts and deduplication records against the limits, with small limits per case so the boundaries read plainly | Which payloads are removed and which stay, in the order the job decides them, and that every row the job never touches is still there |
 | `flows.json` | Rows of the flow tables written to a fresh store, against the rules their constraints hold: one claim per identity, one run in flight per instance and per poll, one offer per instance, one holder per lease integer, and the members that go together | Whether each row is accepted, and the first one the store refuses |

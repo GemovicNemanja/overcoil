@@ -1,9 +1,9 @@
 {
-  "description": "Every schedule state, the fact that puts a schedule in it, the causes its `cause` member may carry, whether the scheduler evaluates it, and the decisions and events that take it to another state. A schedule is an entry of its command's file, and approving the version that holds it is its enablement (schedules.md, schedules in the command file); `admit` is that approval, and an entry of a version never approved is not a schedule and has no state. schedules.md states what each decision needs.",
+  "description": "Effective schedule states after first eligibility. A lost basis is checked before launch. An edit retaining eligibility preserves any independent pause. The null target removes the entry.",
   "states": [
     {
       "state": "enabled",
-      "fact": "The command's approval in force admits its present file, the version that approval admits holds the schedule's entry, and neither a person nor the runtime paused it. A schedule enabled apart from its file before schedules moved into the files is enabled while its enablement names the command's current admission generation.",
+      "fact": "The entry is admitted or independently eligible for unattended execution and no pause holds. A legacy enablement must name the current generation.",
       "causes": [],
       "evaluated": true,
       "leaves_by": [
@@ -14,7 +14,10 @@
         { "event": "file_changed", "to": "needs_review" },
         { "event": "admission_superseded", "to": "needs_review" },
         { "event": "admission_revoked", "to": "needs_review" },
-        { "event": "child_changed", "to": "needs_review" }
+        { "event": "child_changed", "to": "needs_review" },
+        { "event": "eligibility_changed", "to": "needs_review" },
+        { "event": "script_review", "to": "needs_review" },
+        { "event": "removed", "to": null }
       ]
     },
     {
@@ -25,16 +28,18 @@
       "leaves_by": [
         { "decision": "resume", "to": "enabled" },
         { "decision": "admit", "to": null },
-        { "event": "chain_replaced", "to": "needs_review" }
+        { "event": "removed", "to": null }
       ]
     },
     {
       "state": "needs_review",
-      "fact": "The schedule was enabled and nothing in force approves what it would run: its command's file changed while its approval still stands, that approval was revoked, a pin a flow's approval records no longer holds (a pinned child has a new admission generation, its pinned one was revoked, or its file changed so that its approval no longer admits it), or a recovery replaced the chain that held its approval. A schedule enabled apart from its file also needs review when its enablement names a generation the command's current one superseded. Its occurrences are claimed and blocked at the dispatch boundary until a person approves the version its command's file is now, or for a flow re-acknowledges it in its child's approval.",
-      "causes": ["file_changed", "admission_superseded", "admission_revoked", "child_changed", "chain_replaced"],
+      "fact": "A prior enablement has lost its basis, including a change of registration, required review or effective settings. Claim and block due occurrences once. Reconcile only for future dispatches.",
+      "causes": ["file_changed", "admission_superseded", "admission_revoked", "child_changed", "chain_replaced", "eligibility_changed", "script_review"],
       "evaluated": true,
       "leaves_by": [
-        { "decision": "admit", "to": "enabled" }
+        { "decision": "admit", "to": "enabled" },
+        { "event": "eligible", "to": "enabled" },
+        { "event": "removed", "to": null }
       ]
     }
   ]

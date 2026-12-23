@@ -3,7 +3,8 @@
 //! parked on the person or a step run waiting for its confirmation, posts under one item,
 //! `flow.<run ID>`, keyed on the run's origin, the flow run a principal, a schedule or a
 //! verification requested. The steps raise no item of their own, and the item clears once nothing
-//! with that origin is open in `offer.list` or waiting in `run.pending`.
+//! with that origin is open in `offer.list` or waiting in `run.pending`: an open offer whose child's
+//! file, or whose flow's, is gone waits for nobody until the file is back.
 //!
 //! The items are read again from the rows after each evaluation of the flows, so an item opens
 //! and clears with what the rows say, a restart included: the runtime keeps which items it
@@ -12,6 +13,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use overcoil_catalogue::Catalogue;
 use overcoil_store::chain::StoreError;
 use overcoil_store::open::Store;
 
@@ -27,7 +29,10 @@ pub(crate) struct Waiting {
 }
 
 /// What waits for the person under each origin flow run, by the origin's run ID.
-pub(crate) fn waiting(store: &Store) -> Result<BTreeMap<String, Waiting>, StoreError> {
+pub(crate) fn waiting(
+    store: &Store,
+    catalogue: &Catalogue,
+) -> Result<BTreeMap<String, Waiting>, StoreError> {
     let mut waiting: BTreeMap<String, Waiting> = BTreeMap::new();
     let mut add = |store: &Store, flow_run_id: &str, offer: bool| -> Result<(), StoreError> {
         let Some(run) = store.run(flow_run_id)? else {
@@ -49,7 +54,11 @@ pub(crate) fn waiting(store: &Store) -> Result<BTreeMap<String, Waiting>, StoreE
     for flow_run_id in store.flows_awaiting_confirmation()? {
         add(store, &flow_run_id, false)?;
     }
+    let mut files = super::person::Files::new(catalogue);
     for offer in store.open_offers()? {
+        if !files.hold(store, &offer)? {
+            continue;
+        }
         add(store, &offer.instance.flow_run_id, true)?;
     }
     Ok(waiting)
@@ -68,7 +77,10 @@ pub(crate) fn notice(origin_run_id: &str, waiting: &Waiting) -> Notice {
 /// Opens the item of each origin flow run with something waiting for the person, posting its
 /// notice once, and clears the item of each with nothing waiting any more.
 pub(crate) async fn reconcile(shared: &Arc<Shared>) {
-    let read = shared.with_store(|store| waiting(store)).await;
+    let catalogue = shared.catalogue();
+    let read = shared
+        .with_store(move |store| waiting(store, &catalogue))
+        .await;
     let waiting = match read {
         Ok(Ok(waiting)) => waiting,
         Ok(Err(error)) => {

@@ -67,7 +67,7 @@ Two kinds of statement travel together and are never merged (`ARCHITECTURE.md` Â
 - The run environment beyond the bindings below, profiles, protected names and agent CLI recipes: the `environment` area, which also decides whether a command is an agent routine.
 - Gates, approval, confirmations, the target challenge and the dispatch boundary: the `policy` area.
 - How runs, artifacts, verifications and revisions are persisted, and the retention jobs that remove them: the `storage` area.
-- Registering an output folder, which is a human decision made in the app.
+- [Registering an output folder](../storage/output-folders.md), a human decision made in the app.
 
 ## Fixtures
 

@@ -113,13 +113,13 @@ pub(crate) fn runner_rules(root: &Node, opening: ByteSpan, kind: Kind) -> Vec<Di
             );
         }
     }
-    // A missing member isn't reported beside an unknown one, and `lifetime: service` already
+    // A missing member isn't reported beside a near miss of one, and `lifetime: service` already
     // makes the schema require `timeout_seconds`.
     let service = matches!(
         Validator::member(entries, "lifetime").map(|node| &node.value),
         Some(Value::String(lifetime)) if lifetime == "service"
     );
-    if !has_unknown(entries, TOP_LEVEL_2) {
+    if !has_near_miss(entries, Version::Two) {
         for &member in required {
             let by_schema = service && SERVICE_REQUIRED.contains(&member);
             if !by_schema && Validator::member(entries, member).is_none() {
@@ -215,7 +215,9 @@ const EFFECTS: &[&str] = &["none", "local", "external"];
 const MAX_WORK_TIMEOUT: i64 = 3600;
 /// The largest `timeout_seconds` of a version 2 flow or service.
 const MAX_TIMEOUT_2: i64 = 86400;
-const RISKS: &[&str] = &["low", "confirm", "destructive"];
+const RISKS: &[&str] = &["low", "high"];
+/// The words `risk` had before `high`, which files may keep (`spec/format/parsing.md`, the risk).
+const EARLIER_RISKS: &[&str] = &["confirm", "destructive"];
 const RUN_SETTINGS: &[&str] = &["automatic", "touch_id"];
 /// The values `buttons` takes, in the schema's order.
 const BUTTONS: &[&str] = &["raycast", "stream_deck"];
@@ -323,6 +325,110 @@ pub(crate) fn has_unknown(entries: &[Entry], known: &[&str]) -> bool {
         .any(|entry| !known.contains(&entry.key.as_str()))
 }
 
+/// The top-level members a file of `version` defines.
+pub(crate) const fn top_level(version: Version) -> &'static [&'static str] {
+    match version {
+        Version::One => TOP_LEVEL,
+        Version::Two => TOP_LEVEL_2,
+    }
+}
+
+/// What a top-level member a file of its version doesn't define is
+/// (`spec/format/parsing.md`, properties the format doesn't define).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Undefined {
+    /// A near miss of `member`, a member of the file's version.
+    NearMiss { member: &'static str },
+    /// A near miss of `member`, a member only another version defines.
+    OtherVersion { member: &'static str },
+    /// A property the format doesn't define, which it ignores.
+    Ignored,
+}
+
+/// Judges `key`, a top-level member a file of `version` doesn't define: a near miss of a member
+/// of its version, then of a member of any version, the closest first and the earlier member of
+/// the schema's order among equally close ones; otherwise a property the format ignores.
+pub(crate) fn undefined(key: &str, version: Version) -> Undefined {
+    if let Some(member) = nearest(key, top_level(version)) {
+        return Undefined::NearMiss { member };
+    }
+    match nearest(key, TOP_LEVEL_2) {
+        Some(member) => Undefined::OtherVersion { member },
+        None => Undefined::Ignored,
+    }
+}
+
+/// The member of `members` nearest `key` within the near-miss bound: an edit distance of at
+/// most 2 for a key of 5 or more characters and at most 1 for a shorter one, counted in
+/// Unicode scalar values with ASCII letters compared without case.
+fn nearest(key: &str, members: &[&'static str]) -> Option<&'static str> {
+    let bound = if key.chars().count() >= 5 { 2 } else { 1 };
+    let folded = key.to_ascii_lowercase();
+    members
+        .iter()
+        .map(|&member| (restricted_edit_distance(&folded, member), member))
+        .filter(|&(distance, _)| distance <= bound)
+        .min_by_key(|&(distance, _)| distance)
+        .map(|(_, member)| member)
+}
+
+/// The optimal string alignment distance, the restricted Damerau-Levenshtein distance: the
+/// fewest insertions, deletions, substitutions and swaps of two adjacent characters that turn
+/// `a` into `b`, where no character is edited after a swap moved it.
+pub(crate) fn restricted_edit_distance(a: &str, b: &str) -> usize {
+    let a: Vec<char> = a.chars().collect();
+    let b: Vec<char> = b.chars().collect();
+    let width = b.len() + 1;
+    let mut table = vec![0usize; (a.len() + 1) * width];
+    let at = |i: usize, j: usize| i * width + j;
+    for i in 0..=a.len() {
+        table[at(i, 0)] = i;
+    }
+    for j in 0..=b.len() {
+        table[at(0, j)] = j;
+    }
+    for i in 1..=a.len() {
+        for j in 1..=b.len() {
+            let cost = usize::from(a[i - 1] != b[j - 1]);
+            let mut best = (table[at(i - 1, j)] + 1)
+                .min(table[at(i, j - 1)] + 1)
+                .min(table[at(i - 1, j - 1)] + cost);
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                best = best.min(table[at(i - 2, j - 2)] + 1);
+            }
+            table[at(i, j)] = best;
+        }
+    }
+    table[at(a.len(), b.len())]
+}
+
+/// Whether a frontmatter holds a near miss of a member, of its version's or another's: the
+/// members a near miss stands for may be the ones a rule finds missing.
+pub(crate) fn has_near_miss(entries: &[Entry], version: Version) -> bool {
+    entries.iter().any(|entry| {
+        !top_level(version).contains(&entry.key.as_str())
+            && undefined(&entry.key, version) != Undefined::Ignored
+    })
+}
+
+/// The frontmatter with only the top-level members its version defines, the members every shape
+/// is built from.
+pub(crate) fn defined_members(root: &Node, version: Version) -> Node {
+    let Value::Mapping(entries) = &root.value else {
+        return root.clone();
+    };
+    Node {
+        value: Value::Mapping(
+            entries
+                .iter()
+                .filter(|entry| top_level(version).contains(&entry.key.as_str()))
+                .cloned()
+                .collect(),
+        ),
+        span: root.span,
+    }
+}
+
 fn is_absolute_path(text: &str) -> bool {
     text.starts_with('/') && no_control(text)
 }
@@ -382,6 +488,17 @@ impl Validator {
         self.diagnostics.push(Diagnostic {
             code,
             severity: Severity::Error,
+            span,
+            field: Some(field.to_owned()),
+            message: Some(message),
+        });
+    }
+
+    /// A note, which asks for no change.
+    fn note(&mut self, code: DiagnosticCode, span: ByteSpan, field: &str, message: String) {
+        self.diagnostics.push(Diagnostic {
+            code,
+            severity: Severity::Note,
             span,
             field: Some(field.to_owned()),
             message: Some(message),
@@ -621,6 +738,68 @@ impl Validator {
         }
     }
 
+    /// The top-level members: each one the file's version doesn't define is a near miss of a
+    /// member, reported as unknown with the member it most likely means, or a property the
+    /// format ignores, noted. A required member isn't reported missing beside a near miss, which
+    /// is where the fix is, while an ignored property changes nothing.
+    fn top_level_members(&mut self, entries: &[Entry]) {
+        let known = top_level(self.version);
+        let mut near_miss = false;
+        for entry in entries {
+            if known.contains(&entry.key.as_str()) {
+                continue;
+            }
+            let key = &entry.key;
+            let field = pointer("", key);
+            let message = match undefined(key, self.version) {
+                Undefined::NearMiss { member } => {
+                    format!("`{key}` isn\u{2019}t a field. Did you mean `{member}`?")
+                }
+                Undefined::OtherVersion { member } if *key == member => format!(
+                    "`{key}` is a field of format version 2, and this file declares version 1."
+                ),
+                Undefined::OtherVersion { member } => format!(
+                    "`{key}` isn\u{2019}t a field. Did you mean `{member}`? It\u{2019}s a field of format version 2, and this file declares version 1."
+                ),
+                Undefined::Ignored => {
+                    self.note(
+                        DiagnosticCode::FieldIgnored,
+                        entry.key_span,
+                        &field,
+                        format!(
+                            "`{key}` isn\u{2019}t a field Overcoil reads, so it ignores it: it never changes what runs or what an approval covers."
+                        ),
+                    );
+                    continue;
+                }
+            };
+            near_miss = true;
+            self.report(
+                DiagnosticCode::FieldUnknown,
+                entry.key_span,
+                &field,
+                message,
+            );
+        }
+        if near_miss {
+            return;
+        }
+        let required = match self.version {
+            Version::One => REQUIRED,
+            Version::Two => REQUIRED_2,
+        };
+        for &name in required {
+            if !entries.iter().any(|entry| entry.key == name) {
+                self.report(
+                    DiagnosticCode::FieldMissing,
+                    self.opening,
+                    &pointer("", name),
+                    format!("`{name}` is required here."),
+                );
+            }
+        }
+    }
+
     pub(crate) fn member<'n>(entries: &'n [Entry], key: &str) -> Option<&'n Node> {
         entries
             .iter()
@@ -632,18 +811,8 @@ impl Validator {
 
     fn frontmatter(&mut self, root: &Node) -> Option<HashSet<String>> {
         let entries = self.mapping(root, "")?;
-        let (known, required) = match self.version {
-            Version::One => (TOP_LEVEL, REQUIRED),
-            Version::Two => (TOP_LEVEL_2, REQUIRED_2),
-        };
-        self.members(
-            entries,
-            known,
-            required,
-            "",
-            self.opening,
-            "Custom properties belong under `metadata`.",
-        );
+        let known = top_level(self.version);
+        self.top_level_members(entries);
         if self.version == Version::Two {
             self.service_members(entries);
         }
@@ -741,7 +910,7 @@ impl Validator {
                         ..StringRule::any()
                     },
                 ),
-                "risk" => self.enumeration(node, &field, RISKS),
+                "risk" => self.enumeration_with_earlier(node, &field, RISKS, EARLIER_RISKS),
                 "run" => self.enumeration(node, &field, RUN_SETTINGS),
                 "schedule" => schedule = self.schedule(node, &field).map(|list| (node, list)),
                 "buttons" => {
@@ -990,14 +1159,14 @@ impl Validator {
     }
 
     /// The schema's own rule for a service: with `lifetime: service`, `ready` and
-    /// `timeout_seconds` are required. Like every missing member, they aren't reported beside an
-    /// unknown member, which is where the fix is.
+    /// `timeout_seconds` are required. Like every missing member, they aren't reported beside a
+    /// near miss of a member, which is where the fix is.
     fn service_members(&mut self, entries: &[Entry]) {
         let is_service = matches!(
             Self::member(entries, "lifetime").map(|node| &node.value),
             Some(Value::String(lifetime)) if lifetime == "service"
         );
-        if !is_service || has_unknown(entries, TOP_LEVEL_2) {
+        if !is_service || has_near_miss(entries, self.version) {
             return;
         }
         for name in SERVICE_REQUIRED {
@@ -1013,8 +1182,20 @@ impl Validator {
     }
 
     pub(crate) fn enumeration(&mut self, node: &Node, field: &str, allowed: &[&str]) {
+        self.enumeration_with_earlier(node, field, allowed, &[]);
+    }
+
+    /// An enumeration whose `earlier` values still read but are never offered in the message.
+    fn enumeration_with_earlier(
+        &mut self,
+        node: &Node,
+        field: &str,
+        allowed: &[&str],
+        earlier: &[&str],
+    ) {
         if let Some(text) = self.string(node, field, &StringRule::any())
             && !allowed.contains(&text)
+            && !earlier.contains(&text)
         {
             self.report(
                 DiagnosticCode::ValueNotAllowed,
@@ -1818,6 +1999,33 @@ mod tests {
     }
 
     #[test]
+    fn a_misspelled_member_names_the_member_and_an_ignored_property_is_a_note() {
+        let file = |extra: &str| {
+            format!(
+                "---\novercoil: 1\nid: \"3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c\"\nname: t\ntitle: T\nrisk: low\ncwd: /tmp\n{extra}---\n\n# T\n\n## Run\n\n```argv\n[\"/bin/echo\"]\n```\n"
+            )
+        };
+        let misspelled = crate::parse(file("shedule: []\n").as_bytes());
+        assert!(!misspelled.is_valid());
+        let [unknown] = misspelled.diagnostics.as_slice() else {
+            panic!("{:?}", misspelled.diagnostics);
+        };
+        assert_eq!(unknown.code, DiagnosticCode::FieldUnknown);
+        let message = unknown.message.as_deref().unwrap_or_default();
+        assert!(message.contains("Did you mean `schedule`?"), "{message}");
+
+        let tagged = crate::parse(file("tags: [a]\ncreated: 2026-12-17\n").as_bytes());
+        assert!(tagged.is_valid(), "{:?}", tagged.diagnostics);
+        let [ignored] = tagged.diagnostics.as_slice() else {
+            panic!("{:?}", tagged.diagnostics);
+        };
+        assert_eq!(
+            (ignored.code, ignored.severity),
+            (DiagnosticCode::FieldIgnored, Severity::Note)
+        );
+    }
+
+    #[test]
     fn the_schema_patterns_match_their_expressions() {
         assert!(is_slug("a-b1"));
         assert!(!is_slug("-a"));
@@ -2103,6 +2311,88 @@ mod tests {
         assert_eq!(closest("secrets", &["secret"]), Some("secret"));
         assert_eq!(edit_distance("kitten", "sitting"), 3);
         assert_eq!(edit_distance("", "abc"), 3);
+    }
+
+    #[test]
+    fn the_restricted_distance_counts_a_swap_once_and_never_edits_swapped_letters_again() {
+        assert_eq!(restricted_edit_distance("rnu", "run"), 1);
+        assert_eq!(restricted_edit_distance("shedule", "schedule"), 1);
+        assert_eq!(restricted_edit_distance("", "abc"), 3);
+        // The unrestricted distance is 2 (swap, then insert between the swapped letters); the
+        // restricted one never edits a swapped pair again.
+        assert_eq!(restricted_edit_distance("ca", "abc"), 3);
+    }
+
+    #[test]
+    fn a_near_miss_is_within_its_bound_of_a_member_without_case() {
+        use Undefined::*;
+        for version in [Version::One, Version::Two] {
+            // A key of 5 or more characters may be 2 edits away; a shorter one 1.
+            assert_eq!(
+                undefined("cwdir", version),
+                NearMiss { member: "cwd" },
+                "{version:?}"
+            );
+            assert_eq!(undefined("cwdirs", version), Ignored, "{version:?}");
+            assert_eq!(
+                undefined("rnu", version),
+                NearMiss { member: "run" },
+                "{version:?}"
+            );
+            assert_eq!(undefined("tilt", version), Ignored, "{version:?}");
+            assert_eq!(
+                undefined("TITLE", version),
+                NearMiss { member: "title" },
+                "{version:?}"
+            );
+        }
+        assert_eq!(
+            undefined("effects", Version::One),
+            OtherVersion { member: "effects" }
+        );
+        assert_eq!(
+            undefined("outptus", Version::One),
+            OtherVersion { member: "outputs" }
+        );
+        assert_eq!(
+            undefined("outptus", Version::Two),
+            NearMiss { member: "outputs" }
+        );
+    }
+
+    /// Two members within the bound of each other would make a typo of one read as the other,
+    /// and the properties note editors write must stay outside every member's bound.
+    #[test]
+    fn no_member_or_note_editor_property_is_a_near_miss_of_another_member() {
+        for &a in TOP_LEVEL_2 {
+            for &b in TOP_LEVEL_2 {
+                if a != b {
+                    assert_eq!(nearest(a, &[b]), None, "{a} and {b}");
+                }
+            }
+        }
+        let properties = [
+            "created",
+            "updated",
+            "modified",
+            "date",
+            "publish",
+            "permalink",
+            "author",
+            "source",
+            "status",
+            "type",
+            "category",
+        ];
+        for property in properties {
+            for version in [Version::One, Version::Two] {
+                assert_eq!(
+                    undefined(property, version),
+                    Undefined::Ignored,
+                    "{property}"
+                );
+            }
+        }
     }
 
     #[test]

@@ -11,6 +11,7 @@
 
 pub mod resolve;
 pub mod safety;
+pub mod upgrade;
 pub mod write_back;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -18,6 +19,7 @@ use std::fs;
 use std::io::{self, Read as _, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -32,6 +34,7 @@ use overcoil_protocol::settings::{MAX_FILE_BYTES, SettingValue, Shortcut};
 use overcoil_store::open::Store;
 use tokio::sync::{Notify, watch};
 
+use crate::gates::Limits;
 use crate::server::Shared;
 use crate::watching::{Change, Debounce, Sink, Watch};
 use resolve::{Context, Known, Target};
@@ -58,6 +61,56 @@ pub struct Settings {
     pub read: Option<SettingsRead>,
     /// The read whose lines are in force; none while no read since the runtime started was good.
     pub in_force: Option<SettingsRead>,
+    /// Whether the read in force found no file.
+    pub absent: bool,
+    /// The keys whose line in the read in force is an earlier release's own default
+    /// ([`upgrade::generated`]), which asks for nothing.
+    pub generated: BTreeSet<String>,
+}
+
+/// What a run's settings are resolved for (`settings-file.md`, scopes): its command, the folder
+/// it was requested from, the client that requested it and the schedule that did, each by the
+/// name a scope's entry gives it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RunScope {
+    pub command: String,
+    pub folder: Option<String>,
+    pub client: Option<String>,
+    pub schedule: Option<String>,
+}
+
+impl RunScope {
+    /// The scope of `run`: its folder is the registered root it was requested from, and its
+    /// client the name the current enrollment of the principal that requested it gives.
+    pub fn of(
+        run: &overcoil_store::runs::RunRow,
+        roots: &[crate::catalogue::RegisteredRoot],
+        records: &[overcoil_store::chain::ChainRecord],
+    ) -> Self {
+        Self {
+            command: run.command_id.clone(),
+            folder: roots
+                .iter()
+                .find(|root| root.root.root_id == run.root_id)
+                .map(|root| root.root.name.clone()),
+            client: run.principal_id.as_deref().and_then(|principal| {
+                crate::chain::ChainView::new(records)
+                    .enrollment(principal)
+                    .map(|enrollment| enrollment.payload.name)
+            }),
+            schedule: run.schedule_id.clone(),
+        }
+    }
+
+    /// The resolver's context for this scope.
+    pub fn context(&self) -> Context<'_> {
+        Context {
+            command: Some(&self.command),
+            folder: self.folder.as_deref(),
+            client: self.client.as_deref(),
+            schedule: self.schedule.as_deref(),
+        }
+    }
 }
 
 /// A key the runtime honours today, by its dotted name: each is a catalogue key, which the
@@ -67,6 +120,9 @@ pub mod keys {
     pub const WHEN_SOMETHING_NEEDS_YOU: &str = "notifications.when_something_needs_you";
     pub const AT_THE_SAME_TIME: &str = "runs.at_the_same_time";
     pub const KEEP_MAC_AWAKE: &str = "runs.keep_mac_awake";
+    pub const QUEUE_LIMIT: &str = "runs.queue_limit";
+    pub const STOP_GRACE_SECONDS: &str = "runs.stop_grace_seconds";
+    pub const DISABLE_CANCELS_RUNNING: &str = "runs.disable_cancels_running";
     pub const MENU_BAR_SHOW: &str = "menu_bar.show";
     pub const OPEN_AT_LOGIN: &str = "menu_bar.open_at_login";
     pub const MENU_SHORTCUT: &str = "menu_bar.shortcut";
@@ -81,11 +137,14 @@ pub mod keys {
     pub const LOG_FILES: &str = "runtime.log_files";
 
     /// Every one of them.
-    pub const ALL: [&str; 16] = [
+    pub const ALL: [&str; 19] = [
         WHEN_A_RUN_FINISHES,
         WHEN_SOMETHING_NEEDS_YOU,
         AT_THE_SAME_TIME,
         KEEP_MAC_AWAKE,
+        QUEUE_LIMIT,
+        STOP_GRACE_SECONDS,
+        DISABLE_CANCELS_RUNNING,
         MENU_BAR_SHOW,
         OPEN_AT_LOGIN,
         MENU_SHORTCUT,
@@ -122,10 +181,13 @@ impl Settings {
     /// `runs.at_the_same_time` as the file gives it, none while it gives no valid one, so the
     /// runtime's configured cap applies.
     pub fn running_limit(&self) -> Option<u64> {
-        self.lines
-            .line(keys::AT_THE_SAME_TIME, &Target::Global)
-            .and_then(|line| line.value.as_integer())
-            .and_then(|limit| u64::try_from(limit).ok())
+        self.whole_number(keys::AT_THE_SAME_TIME)
+    }
+
+    /// `runs.queue_limit` as the file gives it, none while it gives no valid one, so the
+    /// runtime's configured bound applies.
+    pub fn queue_limit(&self) -> Option<u64> {
+        self.whole_number(keys::QUEUE_LIMIT)
     }
 
     /// `problems.keep_days` as the file gives it, none while it gives no valid one, so the
@@ -234,6 +296,7 @@ impl Settings {
             // A safety value the app acts on is read from the chain where `runtime.status` is
             // answered; until then it holds what installs nothing.
             connections: ConnectionSettings::default(),
+            approval: defaults.approval,
             problems: self.problems(),
             read: self.read.clone(),
             in_force: self.in_force.clone(),
@@ -248,6 +311,11 @@ impl Settings {
             number,
             at: overcoil_protocol::time::to_time(at_ms),
         };
+        let absent = found == Found::Absent;
+        let generated = match &found {
+            Found::Bytes(bytes) => upgrade::generated(bytes),
+            _ => BTreeSet::new(),
+        };
         let resolved = match found {
             Found::Absent => Ok(resolve::Read::empty(known)),
             Found::Bytes(bytes) => resolve::resolve(&bytes, known, Some(&self.lines)),
@@ -260,6 +328,8 @@ impl Settings {
                 self.lines = lines;
                 self.broken = None;
                 self.in_force = Some(read);
+                self.absent = absent;
+                self.generated = generated;
                 changed
             }
             Err(problem) => {
@@ -398,15 +468,13 @@ fn use_line(agent: AgentName) -> String {
     format!("use: {}        # or {}", agent.as_str(), other.as_str())
 }
 
-/// The file setup writes: every default with the comments of `spec/storage/settings-file.md`,
+/// The file setup writes before the first update adds the catalogue blocks,
 /// and a `use` line only when an agent is named.
 pub fn template(agent: Option<AgentName>) -> String {
     let agent = agent.map_or_else(String::new, |agent| format!("  {}\n", use_line(agent)));
+    let header = write_back::SETUP_HEADER;
     format!(
-        "# Overcoil settings. You or your agent can edit this file.\n\
-         # Folders, secrets, connections and how long history is kept\n\
-         # are not here: those take Touch ID in Overcoil.\n\
-         \n\
+        "{header}\n\
          notifications:\n\
          \x20 when_a_run_finishes: failures    # all, failures or none\n\
          \x20 when_something_needs_you: true\n\
@@ -558,29 +626,36 @@ fn append_lines(bytes: &[u8], text: &str, eol: &str) -> Vec<u8> {
 pub fn edit(bytes: &[u8], change: SettingChange) -> Result<Vec<u8>, Unwritable> {
     let root = subset::parse(bytes).map_err(|_| Unwritable::NotYaml)?;
     let eol = terminator(bytes);
-    let member = change.member();
-    let (parent, key) = match member.split_once('.') {
-        Some((parent, key)) => (Some(parent), key),
-        None => (None, member),
-    };
-    let top: &[Entry] = match &root.value {
+    let path: Vec<&str> = change.member().split('.').collect();
+    let mut top: &[Entry] = match &root.value {
         Value::Null => &[],
         Value::Mapping(entries) => entries,
         _ => return Err(Unwritable::NotAMapping),
     };
-    let edited = match parent {
-        None => match top.iter().find(|entry| entry.key == key) {
-            Some(entry) => replace_value(bytes, entry, change),
-            None => append_lines(bytes, &format!("{}{eol}", member_line(change, key)), eol),
-        },
-        Some(parent) => match top.iter().find(|entry| entry.key == parent) {
-            None => append_lines(
-                bytes,
-                &format!("{parent}:{eol}  {}{eol}", member_line(change, key)),
-                eol,
-            ),
-            Some(section) => edit_section(bytes, section, key, change, eol)?,
-        },
+    // Down the member's parents as far as the file holds them.
+    let mut section: Option<&Entry> = None;
+    let mut depth = 0;
+    let edited = loop {
+        let Some(found) = top
+            .iter()
+            .find(|entry| Some(&entry.key.as_str()) == path.get(depth))
+        else {
+            let missing = path.get(depth..).unwrap_or_default();
+            break match section {
+                Some(section) => insert_in(bytes, section, missing, change, eol)?,
+                None => append_lines(bytes, &lines_of(missing, change, 0, eol), eol),
+            };
+        };
+        depth += 1;
+        if depth == path.len() {
+            break replace_value(bytes, found, change);
+        }
+        top = match &found.value.value {
+            Value::Mapping(entries) => entries,
+            Value::Null => &[],
+            _ => return Err(Unwritable::NotAMapping),
+        };
+        section = Some(found);
     };
     let read = resolve::resolve(&edited, &Known::default(), None);
     if !read.is_ok_and(|read| reads_as(&read, change)) || edited.len() as u64 > MAX_BYTES {
@@ -614,58 +689,70 @@ fn replace_value(bytes: &[u8], entry: &Entry, change: SettingChange) -> Vec<u8> 
     splice(bytes, start, end, change.value_text())
 }
 
-/// The change made under a parent the file holds.
-fn edit_section(
+/// The lines that hold the member's value under the parents of `path`, the file's missing part
+/// of the member's name, each two spaces further in than the one above it, from `indent`.
+fn lines_of(path: &[&str], change: SettingChange, indent: usize, eol: &str) -> String {
+    let last = path.len().saturating_sub(1);
+    path.iter()
+        .enumerate()
+        .map(|(at, key)| {
+            let pad = " ".repeat(indent + 2 * at);
+            if at == last {
+                format!("{pad}{}{eol}", member_line(change, key))
+            } else {
+                format!("{pad}{key}:{eol}")
+            }
+        })
+        .collect()
+}
+
+/// The member added under a parent the file holds, with the parents between them it lacks:
+/// directly after the parent's key line, at its members' own column, or two spaces past the
+/// parent's when it has none.
+fn insert_in(
     bytes: &[u8],
     section: &Entry,
-    key: &str,
+    missing: &[&str],
     change: SettingChange,
     eol: &str,
 ) -> Result<Vec<u8>, Unwritable> {
-    let line = member_line(change, key);
     let node = &section.value;
-    match &node.value {
-        Value::Mapping(entries) => {
-            if let Some(entry) = entries.iter().find(|entry| entry.key == key) {
-                return Ok(replace_value(bytes, entry, change));
-            }
-            let (start, end) = (node.span.start as usize, node.span.end as usize);
-            if bytes.get(start) == Some(&b'{') {
-                // A flow mapping takes the member before its closing brace.
-                let close = end.saturating_sub(1);
-                let text = if entries.is_empty() {
-                    format!("{key}: {}", change.value_text())
-                } else {
-                    format!(", {key}: {}", change.value_text())
-                };
-                return Ok(splice(bytes, close, close, &text));
-            }
-            let indent = entries
-                .first()
-                .map_or(2, |first| column(bytes, first.key_span.start as usize));
-            Ok(insert_under(bytes, section, indent, &line, eol))
+    let entries: &[Entry] = match &node.value {
+        Value::Mapping(entries) => entries,
+        Value::Null => &[],
+        _ => return Err(Unwritable::NotAMapping),
+    };
+    if bytes.get(node.span.start as usize) == Some(&b'{') && node.value != Value::Null {
+        // A flow mapping takes the member before its closing brace.
+        let close = (node.span.end as usize).saturating_sub(1);
+        let mut text = change.value_text().to_owned();
+        for (at, key) in missing.iter().rev().enumerate() {
+            text = if at == 0 {
+                format!("{key}: {text}")
+            } else {
+                format!("{key}: {{{text}}}")
+            };
         }
-        Value::Null => Ok(insert_under(bytes, section, 2, &line, eol)),
-        _ => Err(Unwritable::NotAMapping),
+        let text = if entries.is_empty() {
+            text
+        } else {
+            format!(", {text}")
+        };
+        return Ok(splice(bytes, close, close, &text));
     }
-}
-
-/// The line inserted directly after the parent's key line, at `indent` spaces past the parent's
-/// own indentation when the parent has no members, or at the members' own column.
-fn insert_under(bytes: &[u8], section: &Entry, indent: usize, line: &str, eol: &str) -> Vec<u8> {
     let key_start = section.key_span.start as usize;
-    let indent = match &section.value.value {
-        Value::Mapping(entries) if !entries.is_empty() => indent,
-        _ => column(bytes, key_start) + indent,
-    };
+    let indent = entries.first().map_or_else(
+        || column(bytes, key_start) + 2,
+        |first| column(bytes, first.key_span.start as usize),
+    );
     let (at, ended) = next_line(bytes, section.key_span.end as usize);
-    let pad = " ".repeat(indent);
+    let lines = lines_of(missing, change, indent, eol);
     let text = if ended {
-        format!("{pad}{line}{eol}")
+        lines
     } else {
-        format!("{eol}{pad}{line}{eol}")
+        format!("{eol}{lines}")
     };
-    splice(bytes, at, at, &text)
+    Ok(splice(bytes, at, at, &text))
 }
 
 /// Reads the file at `path` for an edit as [`read`] reads it, but keeps the bytes and the file's
@@ -763,8 +850,8 @@ pub struct Held {
     current: Mutex<Settings>,
     /// The number of the latest read, 0 before the first.
     reads: Mutex<u64>,
-    /// The running cap while the file gives none.
-    default_running: u64,
+    /// The limits on runs while the file gives none.
+    default_limits: Limits,
     pending: Arc<Pending>,
     watcher: Arc<dyn crate::watching::RootWatcher>,
     watch: Mutex<Option<Box<dyn Watch>>>,
@@ -777,6 +864,9 @@ pub struct Held {
     log: crate::runtime_log::RuntimeLog,
     /// Whether the loop brings the file up to date as it starts ([`write_back::update`]).
     update_at_start: bool,
+    /// Whether every stricter value the file states is on the chain, so the current defaults
+    /// apply ([`upgrade`]). Set and read with the store held.
+    settled: AtomicBool,
 }
 
 /// The burst of changes the watch reported and not yet read.
@@ -824,7 +914,7 @@ impl Held {
     /// folder once the loop runs.
     pub fn new(
         path: Option<PathBuf>,
-        default_running: u64,
+        default_limits: Limits,
         watcher: Arc<dyn crate::watching::RootWatcher>,
         known: &Known,
         now_ms: i64,
@@ -833,7 +923,7 @@ impl Held {
             path,
             current: Mutex::new(Settings::default()),
             reads: Mutex::new(0),
-            default_running,
+            default_limits,
             pending: Arc::new(Pending::default()),
             watcher,
             watch: Mutex::new(None),
@@ -841,7 +931,9 @@ impl Held {
             behind: Mutex::new(BTreeMap::new()),
             log: crate::runtime_log::RuntimeLog::disabled(),
             update_at_start: false,
+            settled: AtomicBool::new(false),
         };
+        held.settled.store(held.path.is_none(), Ordering::SeqCst);
         if let Some(path) = held.path.as_deref() {
             let found = read(path, crate::platform::current_uid());
             held.take(found, known, now_ms);
@@ -873,6 +965,18 @@ impl Held {
     pub fn updating(mut self, on: bool) -> Self {
         self.update_at_start = on;
         self
+    }
+
+    /// Whether the current defaults of the approval keys apply ([`upgrade`]): not from a start
+    /// until the file was judged, nor from a reset until it is judged again.
+    pub fn settled(&self) -> bool {
+        self.settled.load(Ordering::SeqCst)
+    }
+
+    /// Says whether the file is settled; a runtime that reads none always is.
+    pub(crate) fn settle(&self, settled: bool) {
+        self.settled
+            .store(settled || self.path.is_none(), Ordering::SeqCst);
     }
 
     /// Where the settings file is; none for a runtime that reads none.
@@ -920,13 +1024,42 @@ impl Held {
             .extend(slots);
     }
 
-    /// The running cap in force.
-    pub fn running_limit(&self) -> u64 {
+    /// The limits on runs in force: `runs.at_the_same_time` and `runs.queue_limit`.
+    pub fn limits(&self) -> Limits {
+        let current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
+        Limits {
+            running: current
+                .running_limit()
+                .unwrap_or(self.default_limits.running),
+            queued: current.queue_limit().unwrap_or(self.default_limits.queued),
+        }
+    }
+
+    /// `runs.stop_grace_seconds` in force for a run of the command `command_id`: how long its
+    /// process group has between `SIGTERM` and `SIGKILL` (`spec/environment/baseline.md`,
+    /// Stopping a run).
+    pub fn stop_grace(&self, command_id: &str) -> Duration {
+        let scope = Context {
+            command: Some(command_id),
+            ..Context::default()
+        };
         self.current
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .running_limit()
-            .unwrap_or(self.default_running)
+            .lines
+            .value(keys::STOP_GRACE_SECONDS, &scope)
+            .and_then(|value| value.as_integer())
+            .and_then(|seconds| u64::try_from(seconds).ok())
+            .map_or(overcoil_engine::process::STOP_GRACE, Duration::from_secs)
+    }
+
+    /// `runs.disable_cancels_running` in force: whether disabling or archiving a command also
+    /// cancels its active runs.
+    pub fn disable_cancels_running(&self) -> bool {
+        self.current
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .flag(keys::DISABLE_CANCELS_RUNNING, false)
     }
 
     /// `problems.keep_days` in force: how many days a problem is kept after it was recorded.
@@ -947,14 +1080,58 @@ impl Held {
             .log_rotation()
     }
 
-    /// `notifications.when_a_run_finishes` in force.
-    pub fn when_a_run_finishes(&self) -> WhenARunFinishes {
+    /// `notifications.when_a_run_finishes` in force for a run of `scope` (`settings-file.md`,
+    /// precedence): the command's line, then its folder's, the client's that requested it or its
+    /// schedule's, then the top level's, then the default.
+    pub fn when_a_run_finishes_for(&self, scope: &RunScope) -> WhenARunFinishes {
+        let current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
+        current
+            .lines
+            .value(keys::WHEN_A_RUN_FINISHES, &scope.context())
+            .as_ref()
+            .and_then(SettingValue::as_text)
+            .and_then(|word| {
+                WhenARunFinishes::ALL
+                    .iter()
+                    .copied()
+                    .find(|choice| choice.text() == word)
+            })
+            .unwrap_or(NotificationSettings::default().when_a_run_finishes)
+    }
+
+    pub(crate) fn awake_requested(&self) -> bool {
+        let current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
+        current.lines.awake_requested()
+    }
+
+    /// Decide the one power assertion from one coherent read over all processes.
+    pub fn keeps_awake(&self, runs: &[overcoil_store::keep_awake::HeldRun]) -> bool {
+        let current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
+        runs.iter().any(|run| {
+            let scope = Context {
+                command: Some(&run.command_id),
+                schedule: run.schedule_id.as_deref(),
+                ..Context::default()
+            };
+            current
+                .lines
+                .value(keys::KEEP_MAC_AWAKE, &scope)
+                .and_then(|value| value.as_bool())
+                .unwrap_or(false)
+        })
+    }
+
+    /// The cap the entry of the client named `client` sets on how many of the runs it requested
+    /// run at once, none while its entry gives no valid one; the global cap applies to every
+    /// run beside it, so the smaller of the two decides.
+    pub fn client_running_limit(&self, client: &str) -> Option<u64> {
         self.current
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .status()
-            .notifications
-            .when_a_run_finishes
+            .lines
+            .line(keys::AT_THE_SAME_TIME, &Target::Client(client.to_owned()))
+            .and_then(|line| line.value.as_integer())
+            .and_then(|limit| u64::try_from(limit).ok())
     }
 
     /// `notifications.when_something_needs_you` in force.
@@ -1013,7 +1190,7 @@ impl Held {
 
 /// Reads the file again, off the async threads, and holds what it found as the next read, its
 /// scope entries checked against what the store holds then: when the lines in force changed, the
-/// running cap and keeping the Mac awake move in the same hold on the store, so a dispatch
+/// limits on runs and keeping the Mac awake move in the same hold on the store, so a dispatch
 /// decided after the read meets the new values, and a higher cap starts what waits at once. The
 /// file's folder is watched first when it has appeared.
 pub async fn reload(shared: &Arc<Shared>) {
@@ -1037,12 +1214,7 @@ pub async fn reload(shared: &Arc<Shared>) {
                 return false;
             }
             let current = held.settings.current();
-            held.limits.set_running(
-                current
-                    .running_limit()
-                    .unwrap_or(held.settings.default_running),
-            );
-            held.keep_awake.set_on(current.keep_mac_awake());
+            held.limits.set(held.settings.limits());
             held.log.set_rotation(current.log_rotation());
             held.settle_keep_awake(store);
             true
@@ -1056,12 +1228,13 @@ pub async fn reload(shared: &Arc<Shared>) {
 }
 
 /// The members `settings.set` writes, by their dotted names.
-const SETTABLE: [&str; 5] = [
+const SETTABLE: [&str; 6] = [
     "appearance",
     "agent.use",
     "agent.open_in",
     "fix_failed_runs.ask_each_time",
     "auto_update",
+    crate::unapproved::NEEDED_WHEN_ACCESS,
 ];
 
 /// `settings.set` (`spec/policy/decisions.md`, preferences the app writes): changes one line of
@@ -1147,16 +1320,6 @@ pub const CHECK_INTERVAL: Duration = crate::watching::CHECK_INTERVAL;
 pub(crate) async fn run_loop(shared: Arc<Shared>, mut stop: watch::Receiver<bool>) {
     if shared.settings.path().is_none() {
         return;
-    }
-    // The read the runtime made as it started is judged once it serves.
-    let held = Arc::clone(&shared);
-    if let Err(failure) = shared
-        .with_store(move |store| safety::judge_held(&held, store))
-        .await
-    {
-        eprintln!(
-            "overcoil-runtime: the settings file\u{2019}s safety lines were not judged: {failure}"
-        );
     }
     if shared.settings.update_at_start {
         write_back::update(&shared).await;
@@ -1340,6 +1503,42 @@ mod tests {
         );
     }
 
+    /// A member two parents deep takes the parents the file lacks with it, wherever they stop.
+    #[test]
+    fn a_member_under_two_parents_is_changed_or_added_with_the_parents_it_lacks() {
+        let ask = SettingChange::AskForAccess(true);
+        for (before, after) in [
+            ("", "approval:\n  needed_when:\n    access: true\n"),
+            (
+                "approval:\n  needed_when:\n    # Mine.\n    access: false # kept\n    always: false\n",
+                "approval:\n  needed_when:\n    # Mine.\n    access: true # kept\n    always: false\n",
+            ),
+            (
+                "approval:\n    needed_when:\n        always: false\nappearance: dark\n",
+                "approval:\n    needed_when:\n        access: true\n        always: false\nappearance: dark\n",
+            ),
+            (
+                "approval:\n  offer_unchanged_after_recovery: true\n",
+                "approval:\n  needed_when:\n    access: true\n  offer_unchanged_after_recovery: true\n",
+            ),
+            ("approval:", "approval:\n  needed_when:\n    access: true\n"),
+            (
+                "approval: {}\n",
+                "approval: {needed_when: {access: true}}\n",
+            ),
+            (
+                "approval: {needed_when: {always: false}}\r\n",
+                "approval: {needed_when: {always: false, access: true}}\r\n",
+            ),
+        ] {
+            assert_eq!(edited(before, ask), after, "{before:?}");
+        }
+        assert_eq!(
+            edit(b"approval:\n  needed_when: always\n", ask).unwrap_err(),
+            Unwritable::NotAMapping
+        );
+    }
+
     #[test]
     fn a_file_or_parent_the_edit_cant_place_a_line_in_is_refused() {
         let refused = |text: &str, change| edit(text.as_bytes(), change).unwrap_err();
@@ -1458,8 +1657,7 @@ mod tests {
         assert!(named.problems().is_empty());
     }
 
-    /// The file setup writes is the one `spec/storage/settings-file.md` shows as the file an
-    /// earlier release wrote, once setup's connect step has named Claude Code.
+    /// Setup keeps the earlier file's body. Both exact headers reach the same update.
     #[test]
     fn the_template_is_the_contracts() {
         let text = overcoil_fixtures::spec_text("storage/settings-file.md").unwrap();
@@ -1468,7 +1666,23 @@ mod tests {
             .unwrap();
         let start = section + text[section..].find("```yaml\n").unwrap() + "```yaml\n".len();
         let end = start + text[start..].find("```").unwrap();
-        assert_eq!(template(Some(AgentName::ClaudeCode)), &text[start..end]);
+        let old = &text[start..end];
+        let (_, compact) = text.split_once("  ```yaml\n").unwrap();
+        let (compact, _) = compact.split_once("  ```\n").unwrap();
+        let header: String = compact
+            .lines()
+            .map(|line| format!("{}\n", line.strip_prefix("  ").unwrap()))
+            .collect();
+        assert_eq!(header, write_back::SETUP_HEADER);
+        let setup = template(Some(AgentName::ClaudeCode));
+        assert_eq!(
+            setup,
+            old.replacen(write_back::EARLIER_HEADER, write_back::SETUP_HEADER, 1)
+        );
+        let upgraded = write_back::migrated(old.as_bytes()).unwrap();
+        assert_eq!(write_back::migrated(setup.as_bytes()).unwrap(), upgraded);
+        let custom = old.replacen("Folders", "My folders", 1);
+        assert_eq!(write_back::migrated(custom.as_bytes()), None);
     }
 
     /// An `agent` with no valid `use` asks, and is reported like any member.
@@ -1547,6 +1761,7 @@ mod tests {
                     ask_each_time: true,
                 },
                 connections: ConnectionSettings::default(),
+                approval: overcoil_protocol::ops::ApprovalSettings::default(),
                 problems: Vec::new(),
                 presence: overcoil_protocol::presence::PresenceSettings::default(),
                 read: Some(SettingsRead {

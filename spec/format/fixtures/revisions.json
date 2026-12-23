@@ -21,6 +21,13 @@
       "executable_digest": "5f31b70336e8efc0e3d123db34419ed0e970dd6e7d83a31f146f90a8139aceb6",
       "schema_digest": "335068c7135ee44903d6b1feb42a53d8626ee2d67888a29a3a97aa90b9a35f84"
     },
+    "noted-command": {
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nupdated: 2026-12-17T10:00\n"}]},
+      "revision": "03760c4b39627e194619605bcfb4bbff16073523078eaf47e4e3d8c3afc5a024",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{},\"format\":1,\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\",\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"argv\",\"source\":\"[\\\"/usr/bin/printf\\\", \\\"%s\\\", {\\\"param\\\": \\\"word\\\"}]\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "f37b13115397c1b616b666e7e574696d7f60596418bf8d31130dfda21594e101",
+      "schema_digest": "335068c7135ee44903d6b1feb42a53d8626ee2d67888a29a3a97aa90b9a35f84"
+    },
     "database-reset": {
       "input": {"file": "files/database-reset.md"},
       "revision": "363f23f5132d7f389f68359b40a40b17851a14c948247ebab34c5aea5fe7a10c",
@@ -71,6 +78,28 @@
       "revision": "9b03c4bf37f21144cb5d3b30dc0442ce03db64a90ac67f939db32ab71e94b458",
       "executable_digest": "77af09d143c38a36ea5aac9632765c595e36e23bc050979a2f354750f543f04e",
       "schema_digest": "4a93697a13eef3406e42bdb5d23dd1fe138f343c118d26b24792a168595a7148",
+      "executable_digest_changed": false,
+      "schema_digest_changed": false
+    },
+    {
+      "name": "ignored-property-added",
+      "covers": "a property the format ignores is outside both digests",
+      "before": "base-command",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nupdated: 2026-12-17T10:00\n"}]},
+      "revision": "03760c4b39627e194619605bcfb4bbff16073523078eaf47e4e3d8c3afc5a024",
+      "executable_digest": "f37b13115397c1b616b666e7e574696d7f60596418bf8d31130dfda21594e101",
+      "schema_digest": "335068c7135ee44903d6b1feb42a53d8626ee2d67888a29a3a97aa90b9a35f84",
+      "executable_digest_changed": false,
+      "schema_digest_changed": false
+    },
+    {
+      "name": "ignored-property-edited",
+      "covers": "editing a property the format ignores changes neither digest",
+      "before": "noted-command",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nupdated: 2026-12-18T09:30\n"}]},
+      "revision": "1679e97f9dfda7b28320a4fdb1242998d64d0fcb0000770e5bfc12e6192c1320",
+      "executable_digest": "f37b13115397c1b616b666e7e574696d7f60596418bf8d31130dfda21594e101",
+      "schema_digest": "335068c7135ee44903d6b1feb42a53d8626ee2d67888a29a3a97aa90b9a35f84",
       "executable_digest_changed": false,
       "schema_digest_changed": false
     },
@@ -174,6 +203,17 @@
       "executable_digest": "4f26265b47e7dbca52381d41d4bfd06527207e57dffbd5bf97809f4f8be305b6",
       "schema_digest": "4a93697a13eef3406e42bdb5d23dd1fe138f343c118d26b24792a168595a7148",
       "executable_digest_changed": true,
+      "schema_digest_changed": false
+    },
+    {
+      "name": "risk-high-for-destructive",
+      "covers": "risk: high in place of the earlier word destructive keeps the canonical form, the digest and so the approval",
+      "before": "database-reset",
+      "input": {"base": "files/database-reset.md", "edits": [{"replace": "risk: destructive", "with": "risk: high"}]},
+      "revision": "1d44a89570eee57cf4245ee3f7b1819d543b7c67985cd8b2d38ffd77814eaf6e",
+      "executable_digest": "23a03d1541389741f279556fb0466ca7efce1531d84ecaf652991d863a7895b4",
+      "schema_digest": "d39c23b3e4bc34c5dd6c44b7db585b9ea0e8aff1f49573b56b9cd7677de73184",
+      "executable_digest_changed": false,
       "schema_digest_changed": false
     },
     {
@@ -372,6 +412,17 @@
       "before": "database-reset",
       "input": {"base": "files/database-reset.md", "edits": [{"replace": "risk: destructive\n", "with": "risk: destructive\nrun: touch_id\n"}]},
       "revision": "a2d9421ab0ad296316c260f9bfa4b07d069e421a853cea8a4b11a8568d9154e9",
+      "executable_digest": "23a03d1541389741f279556fb0466ca7efce1531d84ecaf652991d863a7895b4",
+      "schema_digest": "d39c23b3e4bc34c5dd6c44b7db585b9ea0e8aff1f49573b56b9cd7677de73184",
+      "executable_digest_changed": false,
+      "schema_digest_changed": false
+    },
+    {
+      "name": "run-default-written-for-high-risk",
+      "covers": "run: touch_id written at its default, with risk high, leaves the canonical form",
+      "before": "database-reset",
+      "input": {"base": "files/database-reset.md", "edits": [{"replace": "risk: destructive\n", "with": "risk: high\nrun: touch_id\n"}]},
+      "revision": "b3e113d29bd03a780bd8a86e0841c6cd122493862f014dbeeefb52172ecf8e2e",
       "executable_digest": "23a03d1541389741f279556fb0466ca7efce1531d84ecaf652991d863a7895b4",
       "schema_digest": "d39c23b3e4bc34c5dd6c44b7db585b9ea0e8aff1f49573b56b9cd7677de73184",
       "executable_digest_changed": false,

@@ -11,7 +11,7 @@ The runtime writes the shims in the export folder, `<support>/exports/raycast/` 
 
 ## Which commands can be exported
 
-A command is exported when its file lists `raycast` in `buttons` ([manifest.md](manifest.md#following-the-files)), and those are the only commands the `raycast` principal sees or may run ([principals.md](../protocol/principals.md#capabilities)): a shim left behind for a command that lost the button is refused with `command_not_found`, and says Overcoil no longer has the command. It can be exported when its file is valid and has an ID, and every parameter a run needs can reach it. Whether it is approved, enabled or unconflicted is not a question for the export: those are the gates' questions each time the shim runs, and the shim reports their answer. A flow is exported like any command (`ARCHITECTURE.md` §9.4): its shim requests the flow's run, and the flow requests its steps. A service, a command that declares `lifetime: service`, can't be exported, since it runs only inside a flow's scope and a request of it is refused ([operations.md](../protocol/operations.md#runrequest)); the refusal's reason is `service`.
+A command is exported when its file lists `raycast` in `buttons` ([manifest.md](manifest.md#following-the-files)), and those are the only commands the `raycast` principal sees or may run ([principals.md](../protocol/principals.md#capabilities)): a shim left behind for a command that lost the button is refused with `command_not_found`, and says Overcoil no longer has the command. It can be exported when its file is valid and has an ID, and every parameter a run needs can reach it. Whether it is approved, enabled or unconflicted is not a question for the export: those are the gates' questions each time the shim runs, and the shim reports their answer. A flow is exported like any command (`ARCHITECTURE.md` §9.4): its shim requests the flow's run, and the flow requests its steps. A service, a command that declares `lifetime: service`, can't be exported, since it runs only inside a flow's scope and a request of it is refused ([operations.md](../protocol/operations.md#runrequest)); the refusal's reason is `service`. Count the caller and manifest as [button exposure](../policy/approval.md#buttons). Qualifying versions run without approval. A script hold reports pending review without asking the person to approve.
 
 ## Mapping parameters to arguments
 
@@ -60,6 +60,7 @@ case $code in
   4) echo 'Overcoil no longer has this command.' ;;
   5) echo 'Export out of date. Export it again.' ;;
   6) case $out in
+       *'"reason":"script_review"'*) echo 'Waiting for script review.' ;;
        *'"code":"not_approved"'*) echo 'Needs your approval in Overcoil.' ;;
        *'"code":"command_disabled"'*) echo 'Turned off in Overcoil.' ;;
        *) echo 'Overcoil refused the run.' ;;

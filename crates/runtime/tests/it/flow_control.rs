@@ -1282,6 +1282,7 @@ async fn no_clean_up_step_runs_after_any_other_stop() {
                 capability: None,
                 command_id: Some(child_id("0124")),
                 generation: Some(1),
+                output_folder_id: None,
                 principal_id: None,
                 root_id: None,
                 running_flows: None,

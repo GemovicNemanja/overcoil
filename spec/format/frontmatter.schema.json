@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:overcoil:spec:format:frontmatter:1",
   "title": "Command file frontmatter, format version 1",
-  "description": "The frontmatter mapping as the YAML subset in parsing.md resolves it. diagnostics.md maps each kind of failure to a code, and parameters.md states the rules that relate several members.",
+  "description": "The frontmatter mapping as the YAML subset in parsing.md resolves it. diagnostics.md maps each kind of failure to a code, and parameters.md states the rules that relate several members. A top-level member no format version defines that is no near miss of one is set aside with the note field_ignored before this schema applies (parsing.md, properties the format doesn't define), so additionalProperties refuses only a near miss.",
   "type": "object",
   "required": ["overcoil", "id", "name", "title", "risk", "cwd"],
   "additionalProperties": false,
@@ -52,9 +52,9 @@
       }
     },
     "risk": {
-      "description": "The author's statement of what a run can change. The default of run follows it (parsing.md, the run setting). Never grants permission.",
+      "description": "The author's statement of whether a person should decide on the command: low or high. confirm and destructive are earlier words that still read (parsing.md, the risk). The default of run follows it (parsing.md, the run setting).",
       "type": "string",
-      "enum": ["low", "confirm", "destructive"]
+      "enum": ["low", "high", "confirm", "destructive"]
     },
     "run": {
       "description": "How an approved run proceeds: automatic, with no prompt, or touch_id, with Touch ID on every run. Absent, automatic when risk is low and touch_id otherwise; either value holds with every risk (parsing.md, the run setting).",
@@ -62,7 +62,7 @@
       "enum": ["automatic", "touch_id"]
     },
     "schedule": {
-      "description": "When the command runs on its own: one or more schedules, each with the members of a schedule proposal (spec/scheduling/schedule.schema.json) but overcoil_schedule. The version's approval covers them (parsing.md, the schedule).",
+      "description": "When the command runs on its own: one or more schedules, each with literal or referenced timing (parsing.md, the schedule). The version's approval covers them (parsing.md, the schedule).",
       "type": "array",
       "minItems": 1,
       "maxItems": 16,
@@ -239,13 +239,29 @@
         }
       }
     },
+    "file_timing": {
+      "oneOf": [
+        {"$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/timing"},
+        {
+          "type": "object",
+          "required": ["kind", "from_settings", "root_id", "time_zone"],
+          "properties": {
+            "kind": {"const": "daily"},
+            "from_settings": {"const": "git.morning_sync"},
+            "root_id": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/root_id"},
+            "time_zone": {"$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/time_zone"}
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
     "schedule_entry": {
-      "description": "One schedule of the command, with the members a schedule proposal takes but overcoil_schedule, so the value grammar is the scheduling area's.",
+      "description": "One schedule of the command, with the proposal defaults and either literal or settings-backed timing.",
       "type": "object",
       "required": ["timing"],
       "additionalProperties": false,
       "properties": {
-        "timing": {"$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/timing"},
+        "timing": {"$ref": "urn:overcoil:spec:format:frontmatter:1#/$defs/file_timing"},
         "inputs": {"$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/saved_inputs", "default": {}},
         "missed": {"$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/missed", "default": {"policy": "skip"}},
         "overlap": {"$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/overlap", "default": "block"}

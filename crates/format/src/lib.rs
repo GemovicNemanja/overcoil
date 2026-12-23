@@ -23,7 +23,8 @@
 //!
 //! From a parsed command, [`executable_digest`] hashes the canonical form
 //! `spec/format/digests.md` defines, [`schema_digest`] hashes its parameter declarations alone,
-//! and [`full_file_revision`] hashes any file's exact bytes; a [`Document`] hashes the canonical
+//! [`full_file_revision`] hashes any file's exact bytes and [`content_revision`] the same without
+//! its signature lines; a [`Document`] hashes the canonical
 //! form of its own version the same way.
 //! [`serialize`] writes a frontmatter and a body as one deterministic byte sequence, and
 //! [`set_member`], [`remove_member`] and [`set_run_source`] change one part of an existing file
@@ -66,7 +67,8 @@ pub use creation::{
 pub use cursor::TextCursor;
 pub use diagnostic::{ByteSpan, Diagnostic, DiagnosticCode, Severity};
 pub use digest::{
-    RevisionHasher, examples_folder, executable_digest, full_file_revision, schema_digest,
+    RevisionHasher, content_revision, examples_folder, executable_digest, full_file_revision,
+    schema_digest,
 };
 pub use edit::{EditError, remove_member, set_member, set_run_source, set_schedule_timing};
 pub use frontmatter::{

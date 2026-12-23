@@ -30,6 +30,7 @@ pub mod keys;
 pub mod limits;
 pub mod migrations;
 pub mod open;
+pub mod output_folders;
 mod platform;
 pub mod policy;
 pub mod problems;

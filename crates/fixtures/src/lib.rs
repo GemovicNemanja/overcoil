@@ -10,6 +10,7 @@
 
 pub mod bash;
 pub mod executable;
+pub mod signing;
 pub mod words;
 
 use std::fmt;

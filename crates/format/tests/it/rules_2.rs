@@ -270,14 +270,28 @@ fn each_kind_refuses_and_requires_its_own_members() {
             flow("lifetime: service\n", &step),
             &[(FieldMissing, "/ready"), (MemberConflict, "/lifetime")],
         ),
-        // An unknown member is where the fix is, so no missing member is reported beside it.
+        // A near miss of a member is where the fix is, so no missing member is reported beside
+        // it, while a property the format ignores changes nothing.
         (
-            work("timeout: 5\n").replace("cwd: /tmp\n", ""),
-            &[(FieldUnknown, "/timeout")],
+            work("cwdd: /tmp\n").replace("cwd: /tmp\n", ""),
+            &[(FieldUnknown, "/cwdd")],
         ),
         (
+            work("created: 2026-12-17\n").replace("cwd: /tmp\n", ""),
+            &[(FieldMissing, "/cwd"), (FieldIgnored, "/created")],
+        ),
+        (
+            service("timeout_secnds: 5\n").replace("timeout_seconds: 600\n", ""),
+            &[(FieldUnknown, "/timeout_secnds")],
+        ),
+        // `timout` is more than two edits from `timeout_seconds`, so it's ignored, and the
+        // member a service requires is still reported missing.
+        (
             service("timout: 5\n").replace("timeout_seconds: 600\n", ""),
-            &[(FieldUnknown, "/timout")],
+            &[
+                (FieldMissing, "/timeout_seconds"),
+                (FieldIgnored, "/timout"),
+            ],
         ),
     ]);
     // `exclusive` is a work command's alone: a service's message says what to write instead.

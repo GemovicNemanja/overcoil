@@ -509,7 +509,7 @@ fn a_run_that_didnt_start_says_why_and_offers_review_while_its_version_waits() {
     app.dispatch(window.copy_details.action).unwrap();
     assert!(app.state().effects.iter().any(|effect| matches!(
         effect,
-        Effect::CopyText { text } if text.contains("Refused with not_approved")
+        Effect::CopyText { text, .. } if text.contains("Refused with not_approved")
     )));
     support::record_screen("engine-result-didnt-start", &app);
 }
@@ -1499,7 +1499,7 @@ fn the_commands_window_lines_and_lifecycle() {
     assert_eq!(
         window.note.as_deref(),
         Some(
-            "Turning on Raycast or Deck, enabling, restoring and adding a folder ask for Touch ID."
+            "Turning on Raycast or Deck for an approved command, enabling, restoring and adding a folder ask for Touch ID."
         )
     );
     assert_eq!(window.add_folder.label, strings::COMMANDS_WINDOW_ADD_FOLDER);
@@ -2095,7 +2095,7 @@ fn remove_folder_asks_once_and_removes_without_touch_id() {
     assert_eq!(
         window.note.as_deref(),
         Some(
-            "Turning on Raycast or Deck, enabling, restoring and adding a folder ask for Touch ID."
+            "Turning on Raycast or Deck for an approved command, enabling, restoring and adding a folder ask for Touch ID."
         )
     );
     assert!(
@@ -2357,11 +2357,9 @@ fn a_result_shows_what_overcoil_saw_and_what_the_routine_reports() {
     assert!(!output.folded);
     assert!(window.fix_with.is_none());
     app.dispatch(window.copy_details.action).unwrap();
-    assert!(
-        app.state().effects.iter().any(
-            |effect| matches!(effect, Effect::CopyText { text } if text.contains(&window.title))
-        )
-    );
+    assert!(app.state().effects.iter().any(
+        |effect| matches!(effect, Effect::CopyText { text, .. } if text.contains(&window.title))
+    ));
     app.dispatch(act(WindowAction::CloseResult)).unwrap();
     assert!(app.state().result_window.is_none());
 }
@@ -2682,6 +2680,641 @@ fn why_a_run_didnt_start_reads_in_the_designs_words() {
     }
     assert!(listed >= 16, "{listed}");
     assert_eq!(refusal_words("capability_denied", None), None);
+}
+
+#[cfg(test)]
+mod flow_results {
+    use super::*;
+    use overcoil_protocol::envelope::ProtocolError;
+    use overcoil_protocol::ops::{
+        ResultFileState, ResultGetResult, Run, StepLane, StepRow, StepSettled, TaskOutcome,
+        TaskStatus,
+    };
+    use serde_json::{Value, json};
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    /// The step runs the flow's tests name.
+    pub const NOTIFY_RUN: &str = "run_01j9t0a0b2c4d6e8f0g2h4j6p1";
+    pub const SCAN_RUN: &str = "run_01j9t0a0b2c4d6e8f0g2h4j6p2";
+    pub const ITEM_RUN: &str = "run_01j9t0a0b2c4d6e8f0g2h4j6p3";
+
+    /// A flow result in `state` with `summary` and `links`, its result step `pick`, and how each
+    /// of `steps` settled.
+    pub fn flow_result(state: &str, summary: &str, links: Value, steps: Value) -> Value {
+        json!({
+            "overcoil_flow_result": 1,
+            "state": state,
+            "continued_past_failure": false,
+            "result_step": "pick",
+            "task_status": if state == "succeeded" { "complete" } else { "failed" },
+            "summary": summary,
+            "links": links,
+            "outputs": null,
+            "steps": steps,
+        })
+    }
+
+    /// One settlement of a flow result's `steps`.
+    pub fn settlement(settled: &str, failed: bool, run_state: Option<&str>) -> Value {
+        json!({
+            "settled": settled, "failed": failed, "run_state": run_state,
+            "task_status": null, "inputs": null, "items": null,
+        })
+    }
+
+    /// A settled step row of `step` that ran `run_id`, which ended in `state`.
+    pub fn ran(step: &str, run_id: &str, state: RunState) -> StepRow {
+        StepRow {
+            settled: Some(StepSettled::Ran),
+            failed: Some(state != RunState::Succeeded),
+            run_id: Some(run_id.to_owned()),
+            run_state: Some(state),
+            ..support::flow_runs::row(step, StepLane::Settled)
+        }
+    }
+
+    /// A step run `run_id` of the flow's run, a run of the example command, in `state`.
+    pub fn step_run(world: &Rc<RefCell<World>>, run_id: &str, state: RunState) -> Run {
+        let held = world.borrow();
+        let mut run = held.runs.values().next().unwrap().clone();
+        run.run_id = run_id.to_owned();
+        run.state = state;
+        run
+    }
+
+    /// `run`'s result, its process having exited with `exit_code` and its routine having
+    /// reported `report`.
+    pub fn step_result(run: &Run, exit_code: i64, report: Option<Value>) -> ResultGetResult {
+        serde_json::from_value(json!({
+            "run_id": run.run_id,
+            "state": run.state,
+            "process_outcome": {
+                "exit_code": exit_code, "signal": null, "spawn_error": null, "duration_ms": 2056,
+                "stdout": {"captured_bytes": 0, "total_bytes": 0, "truncated": false},
+                "stderr": {"captured_bytes": 0, "total_bytes": 0, "truncated": false},
+            },
+            "task_outcome": {
+                "status": report.as_ref().map(|report| report["status"].clone()),
+                "result_file": if report.is_some() { "valid" } else { "missing" },
+            },
+            "result": report,
+            "result_diagnostics": [],
+        }))
+        .unwrap()
+    }
+
+    /// The flow's run `FLOW_RUN` ended in `state` with `result` its flow result, `rows` its
+    /// step rows and `children` its step runs, with their results, as the runtime serves them.
+    pub fn ended_flow(
+        world: &Rc<RefCell<World>>,
+        state: RunState,
+        result: Option<Value>,
+        rows: Vec<StepRow>,
+        children: Vec<(Run, Option<ResultGetResult>)>,
+    ) {
+        let mut held = world.borrow_mut();
+        let task_outcome = TaskOutcome {
+            outputs_accepted: None,
+            status: Some(if state == RunState::Succeeded {
+                TaskStatus::Complete
+            } else {
+                TaskStatus::Failed
+            }),
+            result_file: ResultFileState::Composed,
+        };
+        let mut flow = flow_run(FLOW_RUN, state);
+        flow.process_outcome = None;
+        flow.task_outcome = Some(task_outcome.clone());
+        let entry = held.run_entry(FLOW_RUN, state, "A run.");
+        held.history.insert(0, entry);
+        held.step_rows.insert(FLOW_RUN.to_owned(), rows);
+        held.runs.insert(FLOW_RUN.to_owned(), flow);
+        for (child, read) in children {
+            if let Some(read) = read {
+                held.results.insert(child.run_id.clone(), read);
+            }
+            held.runs.insert(child.run_id.clone(), child);
+        }
+        held.results.insert(
+            FLOW_RUN.to_owned(),
+            ResultGetResult {
+                run_id: FLOW_RUN.to_owned(),
+                state,
+                process_outcome: None,
+                task_outcome: Some(task_outcome),
+                result: None,
+                result_diagnostics: Vec::new(),
+                flow_result: Some(result.and_then(|result| result.as_object().cloned())),
+            },
+        );
+    }
+
+    /// The flow run's result window, opened, and what its Copy details copies.
+    pub fn opened(world: &Rc<RefCell<World>>) -> (overcoil_app::core::ResultWindowView, String) {
+        let (_, window, copied) = opened_in(world);
+        (window, copied)
+    }
+
+    /// The same, with the core that opened it.
+    pub fn opened_in(
+        world: &Rc<RefCell<World>>,
+    ) -> (Core, overcoil_app::core::ResultWindowView, String) {
+        let mut app = refreshed(world);
+        app.dispatch(act(WindowAction::OpenResult {
+            run_id: FLOW_RUN.to_owned(),
+        }))
+        .unwrap();
+        let window = app.state().result_window.clone().unwrap();
+        app.dispatch(window.copy_details.action.clone()).unwrap();
+        let copied = app
+            .state()
+            .effects
+            .iter()
+            .find_map(|effect| match effect {
+                Effect::CopyText {
+                    text,
+                    request: Some(_),
+                } => Some(text.clone()),
+                _ => None,
+            })
+            .expect("Copy details copies");
+        (app, window, copied)
+    }
+
+    /// The refusal the runtime records for a step run that names a protected folder.
+    pub fn no_full_disk_access() -> ProtocolError {
+        ProtocolError {
+            code: "full_disk_access_missing".to_owned(),
+            message: "cleanup-survey names a path in the protected location documents, which \
+                      Overcoil reaches only with Full Disk Access, and Overcoil doesn\u{2019}t \
+                      have Full Disk Access."
+                .to_owned(),
+            field: None,
+            spans: Vec::new(),
+            diagnostics: Vec::new(),
+            retryable: false,
+            next_step: None,
+            details: serde_json::Map::new(),
+        }
+    }
+}
+
+/// A flow's run writes no result file, so its report is the flow result the engine composed
+/// (`spec/results/flows.md`): its result window shows that summary under the title and its links
+/// as a command's report shows its own, with no checks, no files the flow result doesn't hold
+/// and no output panel, since a flow starts no process of its own. Copy details carries the
+/// summary in place of output.
+#[test]
+fn a_flows_result_shows_its_flow_results_summary_and_links() {
+    use flow_results::*;
+    use serde_json::json;
+    let world = world();
+    let pick = step_run(&world, NOTIFY_RUN, RunState::Succeeded);
+    ended_flow(
+        &world,
+        RunState::Succeeded,
+        Some(flow_result(
+            "succeeded",
+            "8 issues picked.",
+            json!([{"label": "Triage board", "url": "https://tracker.example.com/board/7"}]),
+            json!({"pick": settlement("ran", false, Some("succeeded"))}),
+        )),
+        vec![ran("pick", NOTIFY_RUN, RunState::Succeeded)],
+        vec![(pick, None)],
+    );
+    let (window, copied) = opened(&world);
+    assert_eq!(window.summary.as_deref(), Some("8 issues picked."));
+    let links: Vec<(String, String, String)> = window
+        .links
+        .iter()
+        .map(|link| (link.label.clone(), link.host.clone(), link.url.clone()))
+        .collect();
+    assert_eq!(
+        links,
+        [(
+            strings::quoted("Triage board"),
+            "tracker.example.com".to_owned(),
+            "https://tracker.example.com/board/7".to_owned(),
+        )]
+    );
+    assert!(window.checks.is_empty());
+    assert_eq!(window.checks_title, None);
+    assert!(window.files.is_empty());
+    // The composed task outcome agrees with what Overcoil saw, so no outcome pair shows.
+    assert!(window.outcome.is_none());
+    assert_eq!(window.output, None, "a flow has no output of its own");
+    assert_eq!(window.failed_step, None, "no step failed");
+    assert!(copied.contains("8 issues picked."), "{copied}");
+    assert!(!copied.contains(strings::RESULT_NO_OUTPUT), "{copied}");
+
+    // A missing flow result contributes neither a summary nor links.
+    world
+        .borrow_mut()
+        .results
+        .get_mut(FLOW_RUN)
+        .unwrap()
+        .flow_result = Some(None);
+    let (window, _) = opened(&world);
+    assert_eq!(window.summary, None);
+    assert!(window.links.is_empty());
+}
+
+/// A flow that failed because a step's routine reported its task failed names that step and
+/// says why in its routine's words, below the flow's summary and in Copy details, however many
+/// steps before it succeeded.
+#[test]
+fn a_failed_flow_names_its_failed_step_and_its_routines_summary() {
+    use flow_results::*;
+    use serde_json::json;
+    let world = world();
+    let before = step_run(&world, ITEM_RUN, RunState::Succeeded);
+    let notify = step_run(&world, NOTIFY_RUN, RunState::Failed);
+    let said = "The channel could not be reached. Check the connection.";
+    let notified = step_result(
+        &notify,
+        1,
+        Some(json!({
+            "overcoil_result": 1, "status": "failed", "summary": said,
+            "checks": [], "deliverables": [], "findings": null,
+        })),
+    );
+    ended_flow(
+        &world,
+        RunState::Failed,
+        Some(flow_result(
+            "failed",
+            "8 issues picked.",
+            json!([]),
+            json!({
+                "pick": settlement("ran", false, Some("succeeded")),
+                "notify": settlement("ran", true, Some("failed")),
+            }),
+        )),
+        vec![
+            ran("pick", ITEM_RUN, RunState::Succeeded),
+            ran("notify", NOTIFY_RUN, RunState::Failed),
+        ],
+        vec![(before, None), (notify, Some(notified))],
+    );
+    let (app, window, copied) = opened_in(&world);
+    assert_eq!(window.summary.as_deref(), Some("8 issues picked."));
+    let failed = format!("Step {} failed: {said}", strings::quoted("notify"));
+    assert_eq!(window.failed_step.as_deref(), Some(failed.as_str()));
+    assert_eq!(window.output, None);
+    assert!(window.fix_with.is_some(), "a failed flow offers Fix with");
+    assert!(copied.contains(&window.title), "{copied}");
+    assert!(copied.contains("8 issues picked."), "{copied}");
+    assert!(copied.contains(&failed), "{copied}");
+    support::record_screen("engine-result-flow-failed", &app);
+}
+
+/// A step whose run was refused at its own boundary never started: the flow's result says which
+/// and quotes the runtime's refusal, as a run that didn't start says it, in the window and in
+/// Copy details, with no summary when its steps reported none.
+#[test]
+fn a_flow_whose_step_was_refused_says_it_didnt_start_and_why() {
+    use flow_results::*;
+    use overcoil_protocol::ops::StepRow;
+    use serde_json::json;
+    let world = world();
+    let mut scan = step_run(&world, SCAN_RUN, RunState::Rejected);
+    scan.started_at = None;
+    scan.process_outcome = None;
+    scan.rejection = Some(no_full_disk_access());
+    ended_flow(
+        &world,
+        RunState::Failed,
+        Some(flow_result(
+            "failed",
+            "",
+            json!([]),
+            json!({
+                "scan": settlement("ran", true, Some("rejected")),
+                "caches": settlement("skipped", false, None),
+            }),
+        )),
+        vec![
+            ran("scan", SCAN_RUN, RunState::Rejected),
+            StepRow {
+                settled: Some(overcoil_protocol::ops::StepSettled::Skipped),
+                reason: Some("stopped_by_failure".to_owned()),
+                failed: Some(false),
+                ..support::flow_runs::row("caches", overcoil_protocol::ops::StepLane::Settled)
+            },
+        ],
+        vec![(scan, None)],
+    );
+    let (window, copied) = opened(&world);
+    assert_eq!(window.summary, None);
+    let failed = format!(
+        "Step {} didn\u{2019}t start: {}",
+        strings::quoted("scan"),
+        no_full_disk_access().message
+    );
+    assert_eq!(window.failed_step.as_deref(), Some(failed.as_str()));
+    assert_eq!(window.output, None);
+    assert_eq!(window.didnt_start, None, "the flow's own run started");
+    assert!(copied.contains(&failed), "{copied}");
+}
+
+/// A fan-out's item whose process failed with no report names the step, the item and how its
+/// process ended; the fan-out's own row, which holds the item, is passed over for it.
+#[test]
+fn a_flow_whose_item_failed_names_the_item_and_its_exit() {
+    use flow_results::*;
+    use overcoil_protocol::ops::{StepLane, StepRow};
+    use serde_json::json;
+    let world = world();
+    let mut item = step_run(&world, ITEM_RUN, RunState::Failed);
+    let read = step_result(&item, 1, None);
+    item.process_outcome = read.process_outcome.clone();
+    ended_flow(
+        &world,
+        RunState::Failed,
+        Some(flow_result(
+            "failed",
+            "",
+            json!([]),
+            json!({"langfuse": settlement("ran", true, None)}),
+        )),
+        vec![
+            StepRow {
+                fans_out: true,
+                failed: Some(true),
+                settled: Some(overcoil_protocol::ops::StepSettled::Ran),
+                ..support::flow_runs::row("langfuse", StepLane::Settled)
+            },
+            StepRow {
+                items: vec![2],
+                item_label: Some("item-value".to_owned()),
+                ..ran("langfuse", ITEM_RUN, RunState::Failed)
+            },
+        ],
+        vec![(item, Some(read))],
+    );
+    let (window, copied) = opened(&world);
+    let exit = window.failed_step.unwrap();
+    assert!(copied.contains(&exit));
+    assert!(!copied.contains("item-value"));
+    assert!(
+        exit.starts_with(&format!(
+            "Step {} failed on item 3: Exit code 1",
+            strings::quoted("langfuse")
+        )),
+        "{exit}"
+    );
+}
+
+/// When retention or visibility leaves only the row, state what it proves. No input value,
+/// unredacted payload or inferred exit code is needed to explain these failures.
+#[test]
+fn a_failed_flow_keeps_the_step_when_the_child_is_unavailable() {
+    use flow_results::*;
+    use overcoil_protocol::ops::{StepRow, TaskStatus};
+    for (state, detail) in [
+        (RunState::Rejected, "didn\u{2019}t start."),
+        (RunState::TimedOut, "failed: the run timed out."),
+        (RunState::Cancelled, "failed: the run was cancelled."),
+        (
+            RunState::InterruptedUnknown,
+            "failed: the run was interrupted and its outcome is unknown.",
+        ),
+        (RunState::Succeeded, "failed: the task failed."),
+        (RunState::Failed, "failed."),
+    ] {
+        let world = world();
+        let row = StepRow {
+            failed: Some(true),
+            task_status: (state == RunState::Succeeded).then_some(TaskStatus::Failed),
+            ..ran("publish", SCAN_RUN, state)
+        };
+        ended_flow(&world, RunState::Failed, None, vec![row], vec![]);
+        let (window, copied) = opened(&world);
+        let line = format!("Step {} {detail}", strings::quoted("publish"));
+        assert_eq!(window.failed_step.as_deref(), Some(line.as_str()));
+        assert!(copied.contains(&line));
+        assert_eq!(window.output, None);
+    }
+}
+
+#[test]
+fn a_failed_flow_names_a_refusal_before_any_child_run() {
+    use flow_results::*;
+    use overcoil_protocol::ops::{StepLane, StepRow, StepSettled};
+    for (why, words) in [
+        ("invalid_binding", "the command rejected an input value."),
+        (
+            "too_many_items",
+            "the list exceeded the step\u{2019}s item limit.",
+        ),
+    ] {
+        let world = world();
+        let row = StepRow {
+            fans_out: why == "too_many_items",
+            failed: Some(true),
+            reason: Some(why.to_owned()),
+            settled: Some(StepSettled::Refused),
+            ..support::flow_runs::row("prepare", StepLane::Settled)
+        };
+        ended_flow(
+            &world,
+            RunState::Failed,
+            None,
+            vec![row, ran("later", ITEM_RUN, RunState::Failed)],
+            vec![],
+        );
+        let (window, copied) = opened(&world);
+        let expected = format!(
+            "Step {} didn\u{2019}t start: {words}",
+            strings::quoted("prepare")
+        );
+        assert_eq!(window.failed_step.as_deref(), Some(expected.as_str()));
+        assert!(copied.contains(&expected));
+    }
+}
+
+#[test]
+fn a_failed_flow_does_not_explain_a_failed_task_by_an_accepted_exit() {
+    use flow_results::*;
+    use overcoil_protocol::ops::{StepRow, TaskStatus};
+    let world = world();
+    let mut child = step_run(&world, ITEM_RUN, RunState::Succeeded);
+    let mut read = step_result(&child, 0, None);
+    read.task_outcome.as_mut().unwrap().outputs_accepted = Some(false);
+    read.task_outcome.as_mut().unwrap().status = Some(TaskStatus::Failed);
+    child.process_outcome = read.process_outcome.clone();
+    let row = StepRow {
+        failed: Some(true),
+        task_status: Some(TaskStatus::Failed),
+        ..ran("create", ITEM_RUN, RunState::Succeeded)
+    };
+    ended_flow(
+        &world,
+        RunState::Failed,
+        None,
+        vec![row],
+        vec![(child, Some(read))],
+    );
+    let (window, copied) = opened(&world);
+    assert!(
+        window
+            .failed_step
+            .as_deref()
+            .unwrap()
+            .contains("required outputs were unavailable")
+    );
+    assert!(copied.contains("required outputs were unavailable"));
+    assert!(!copied.contains("Exit code"));
+}
+
+#[test]
+fn a_failed_flow_explains_a_spawn_failure_and_a_retained_result() {
+    use flow_results::*;
+    let world = world();
+    let mut child = step_run(&world, ITEM_RUN, RunState::Failed);
+    let read = step_result(&child, 12, None);
+    child.process_outcome = read.process_outcome.clone();
+    let process = child.process_outcome.as_mut().unwrap();
+    process.exit_code = None;
+    process.spawn_error = Some("Executable unavailable".to_owned());
+    ended_flow(
+        &world,
+        RunState::Failed,
+        None,
+        vec![ran("fetch", ITEM_RUN, RunState::Failed)],
+        vec![(child, None)],
+    );
+    let (window, copied) = opened(&world);
+    let expected = format!(
+        "Step {} didn\u{2019}t start: Executable unavailable",
+        strings::quoted("fetch")
+    );
+    assert_eq!(window.failed_step.as_deref(), Some(expected.as_str()));
+    assert!(copied.contains(&expected));
+    world.borrow_mut().runs.remove(ITEM_RUN);
+    world.borrow_mut().results.insert(ITEM_RUN.to_owned(), read);
+    let (window, copied) = opened(&world);
+    assert!(window.failed_step.unwrap().contains("Exit code 12"));
+    assert!(copied.contains("Exit code 12"));
+}
+
+#[test]
+fn a_failed_flow_reads_only_the_subflows_reported_summary() {
+    use flow_results::*;
+    use overcoil_protocol::ops::{StepKind, StepLane, StepRow, StepSettled};
+    use serde_json::json;
+    let world = world();
+    let mut child = flow_run(SCAN_RUN, RunState::Failed);
+    child.process_outcome = None;
+    let mut report = flow_result(
+        "failed",
+        "The server rejected [redacted].",
+        json!([]),
+        json!({}),
+    );
+    report["outputs"] = json!({"other":"output-value"});
+    let mut read = step_result(&child, 1, None);
+    read.process_outcome = None;
+    read.flow_result = Some(report.as_object().cloned());
+    let scope = StepRow {
+        kind: StepKind::Scope,
+        failed: Some(true),
+        settled: Some(StepSettled::Ran),
+        ..support::flow_runs::row("group", StepLane::Settled)
+    };
+    ended_flow(
+        &world,
+        RunState::Failed,
+        None,
+        vec![scope.clone(), ran("scan", SCAN_RUN, RunState::Failed)],
+        vec![(child, Some(read))],
+    );
+    let (window, copied) = opened(&world);
+    let expected = format!(
+        "Step {} failed: The server rejected [redacted].",
+        strings::quoted("scan")
+    );
+    assert_eq!(window.failed_step.as_deref(), Some(expected.as_str()));
+    assert!(copied.contains(&expected));
+    assert!(!copied.contains("output-value"));
+    world
+        .borrow_mut()
+        .step_rows
+        .insert(FLOW_RUN.to_owned(), vec![scope]);
+    let (window, copied) = opened(&world);
+    let expected = format!("Step {} failed.", strings::quoted("group"));
+    assert_eq!(window.failed_step.as_deref(), Some(expected.as_str()));
+    assert!(copied.contains(&expected));
+}
+
+#[test]
+fn a_flow_whose_run_is_in_progress_has_no_output_or_terminal_reason() {
+    use flow_results::*;
+    let world = world();
+    ended_flow(
+        &world,
+        RunState::Running,
+        None,
+        vec![ran("early", SCAN_RUN, RunState::Failed)],
+        vec![],
+    );
+    let mut app = refreshed(&world);
+    app.dispatch(act(WindowAction::OpenResult {
+        run_id: FLOW_RUN.to_owned(),
+    }))
+    .unwrap();
+    let window = app.state().result_window.as_ref().unwrap();
+    assert!(window.running);
+    assert_eq!(window.output, None);
+    assert_eq!(window.failed_step, None);
+    assert_eq!(window.summary, None);
+}
+
+/// A command's run shows the summary and links of its own result file, with no flow result
+/// beside it, as before a flow's report was read.
+#[test]
+fn a_commands_result_shows_its_own_reports_summary_and_links() {
+    use serde_json::json;
+    let world = world();
+    end_run(
+        &world,
+        &Ending {
+            state: RunState::Succeeded,
+            started_at: "2026-09-15T07:00:00.000Z",
+            seconds: 14,
+            exit_code: 0,
+            report: Some(json!({
+                "overcoil_result": 2,
+                "status": "complete",
+                "summary": "Opened a pull request.",
+                "deliverables": [],
+                "checks": [{"name": "tests", "ok": true}],
+                "findings": null,
+                "links": [
+                    {"label": "Pull request 4821", "url": "https://code.example.com/pull/4821"},
+                ],
+            })),
+            lines: &[("stdout", "done")],
+        },
+    );
+    let run_id = world.borrow().runs.keys().next().unwrap().clone();
+    assert_eq!(world.borrow().results[&run_id].flow_result, None);
+    let mut app = refreshed(&world);
+    app.dispatch(act(WindowAction::OpenResult { run_id }))
+        .unwrap();
+    let window = app.state().result_window.clone().unwrap();
+    assert_eq!(window.summary.as_deref(), Some("Opened a pull request."));
+    assert_eq!(window.checks.len(), 1);
+    let urls: Vec<&str> = window.links.iter().map(|link| link.url.as_str()).collect();
+    assert_eq!(urls, ["https://code.example.com/pull/4821"]);
+    assert_eq!(window.output.as_ref().unwrap().size, "1 line");
+    assert_eq!(window.failed_step, None);
+    app.dispatch(window.copy_details.action.clone()).unwrap();
+    assert!(app.state().effects.iter().any(|effect| matches!(
+        effect,
+        Effect::CopyText { text, request: Some(_) } if text.contains("done") && !text.contains("Opened a pull request.")
+    )), "a command's Copy details carries its output, as before");
 }
 
 /// A summary that is empty or only white space is no summary: the result window shows no summary

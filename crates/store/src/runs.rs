@@ -495,6 +495,9 @@ pub struct DispatchFacts {
     /// Every other run ahead of it, of any command, each with its revision's bytes, which the
     /// runtime reads the `exclusive` names of (`crate::flows::RunAhead`).
     pub others_ahead: Vec<crate::flows::RunAhead>,
+    /// The requesting principal and its occupied slots, when that principal holds
+    /// any. Kept separate from the caller identity used for authorization.
+    pub client_slots: Option<(String, u64)>,
     /// Runs in `starting` or `running`, this one excluded.
     pub running: u64,
     pub queued: u64,
@@ -989,58 +992,83 @@ pub(crate) fn active_runs_ahead(
     Ok(rows)
 }
 
-/// How many runs take a place in the running limit, `except` left out, and how many are
-/// `queued`. A flow's run, which has a `flow_runs` row, takes none, and neither does a poll's run
-/// with no attempt record in `starting` or `running`, or a service's run
-/// (`spec/storage/transactions.md`, dispatch).
-pub(crate) fn counts(tx: &rusqlite::Connection, except: &str) -> Result<(u64, u64), StoreError> {
-    let past: i64 = tx.query_row(
-        "SELECT count(*) FROM runs r
-         WHERE r.state IN ('starting', 'running') AND r.run_id <> ?1
-           AND NOT EXISTS (SELECT 1 FROM flow_runs f WHERE f.run_id = r.run_id)
-           AND NOT (EXISTS (SELECT 1 FROM poll_attempts p WHERE p.run_id = r.run_id)
-                    AND NOT EXISTS (SELECT 1 FROM poll_attempts p WHERE p.run_id = r.run_id
-                                      AND p.state IN ('starting', 'running')))",
-        [except],
-        |row| row.get(0),
-    )?;
-    let queued: i64 = tx.query_row(
+/// Follow only the active processes and, for dispatch, the candidate (?1) up to
+/// their original requester. A step keeps its own command but shares the outer
+/// run's client or schedule, including through a nested flow. This is bookkeeping
+/// for preferences only: no caller gate or access check uses these identities.
+pub(crate) const PROCESSES: &str = "
+    WITH RECURSIVE active AS (
+        SELECT run_id, command_id, full_file_revision, rowid AS position FROM runs r
+         WHERE state IN ('starting', 'running') AND flow = 0 AND run_id <> ?1
+           AND (NOT EXISTS (SELECT 1 FROM poll_attempts p WHERE p.run_id = r.run_id)
+                OR EXISTS (SELECT 1 FROM poll_attempts p WHERE p.run_id = r.run_id
+                              AND p.state IN ('starting', 'running')))
+    ), ancestors(subject, ancestor) AS (
+        SELECT run_id, run_id FROM active
+        UNION SELECT ?1, ?1 WHERE ?1 <> ''
+        UNION SELECT a.subject, s.flow_run_id FROM ancestors a
+              JOIN flow_step_runs s ON s.run_id = a.ancestor
+    ), origins AS (
+        SELECT a.subject, COALESCE(r.principal_id, v.principal_id) AS principal_id, r.schedule_id
+          FROM ancestors a JOIN runs r ON r.run_id = a.ancestor
+          LEFT JOIN verifications v ON v.verification_id = r.verification_id
+         WHERE NOT EXISTS (SELECT 1 FROM flow_step_runs s WHERE s.run_id = a.ancestor)
+    )";
+
+#[derive(Default)]
+struct Slots {
+    running: u64,
+    serving: u64,
+    client: Option<(String, u64)>,
+}
+
+/// Count global and per-principal slots by the same rules. Only an attached
+/// step can be a service. Read its pinned revision once for all instances.
+/// A missing revision cannot exempt a process from a limit.
+fn slots(tx: &rusqlite::Connection, except: &str) -> Result<Slots, StoreError> {
+    let mut stmt = tx.prepare_cached(&format!(
+        "{PROCESSES}
+        SELECT c.source, count(*), candidate.principal_id,
+               count(CASE WHEN origin.principal_id = candidate.principal_id THEN 1 END)
+          FROM active r
+          LEFT JOIN origins origin ON origin.subject = r.run_id
+          LEFT JOIN origins candidate ON candidate.subject = ?1
+          LEFT JOIN flow_step_runs s ON s.run_id = r.run_id AND s.detached = 0
+          LEFT JOIN command_revisions c ON s.run_id IS NOT NULL
+                AND c.command_id = r.command_id AND c.full_file_revision = r.full_file_revision
+         GROUP BY c.command_id, c.full_file_revision, candidate.principal_id"
+    ))?;
+    let mut rows = stmt.query([except])?;
+    let mut slots = Slots::default();
+    while let Some(row) = rows.next()? {
+        let total = count(row.get(1)?)?;
+        if row
+            .get::<_, Option<Vec<u8>>>(0)?
+            .is_some_and(|source| is_service(&source))
+        {
+            slots.serving += total;
+            continue;
+        }
+        slots.running += total;
+        let held = count(row.get(3)?)?;
+        if held > 0 {
+            slots.client.get_or_insert((row.get(2)?, 0)).1 += held;
+        }
+    }
+    Ok(slots)
+}
+
+fn queued_count(tx: &rusqlite::Connection, except: &str) -> Result<u64, StoreError> {
+    count(tx.query_row(
         "SELECT count(*) FROM runs WHERE state = 'queued' AND run_id <> ?1",
         [except],
         |row| row.get(0),
-    )?;
-    let running = count(past)?.saturating_sub(serving(tx, except)?);
-    Ok((running, count(queued)?))
+    )?)
 }
 
-/// How many services' runs are in `starting` or `running`, `except` left out. A service runs
-/// only as a step run of a flow's scope, so only step runs that aren't detached are read, and a
-/// run is a service's when the revision it runs declares `lifetime: service`, which its bytes
-/// pin: those of a revision a running flow captured are kept while it runs
-/// (`spec/storage/retention.md`, source revisions). The runs are read by revision, so each
-/// revision is parsed once.
-fn serving(tx: &rusqlite::Connection, except: &str) -> Result<u64, StoreError> {
-    let mut statement = tx.prepare(
-        "SELECT c.source, count(*) FROM runs r
-         JOIN flow_step_runs s ON s.run_id = r.run_id AND s.detached = 0
-         JOIN command_revisions c
-           ON c.command_id = r.command_id AND c.full_file_revision = r.full_file_revision
-         WHERE r.state IN ('starting', 'running') AND r.run_id <> ?1 AND r.flow = 0
-           AND c.source IS NOT NULL
-         GROUP BY r.command_id, r.full_file_revision",
-    )?;
-    let revisions = statement
-        .query_map([except], |row| {
-            Ok((row.get::<_, Vec<u8>>(0)?, row.get::<_, i64>(1)?))
-        })?
-        .collect::<Result<Vec<_>, _>>()?;
-    let mut serving = 0;
-    for (source, runs) in revisions {
-        if is_service(&source) {
-            serving += count(runs)?;
-        }
-    }
-    Ok(serving)
+/// Occupied slots and queued requests, leaving out the candidate.
+pub(crate) fn counts(tx: &rusqlite::Connection, except: &str) -> Result<(u64, u64), StoreError> {
+    Ok((slots(tx, except)?.running, queued_count(tx, except)?))
 }
 
 /// Whether a revision's bytes are a service's: a version 2 command declaring
@@ -1224,7 +1252,8 @@ pub(crate) fn boundary_facts(
     run: RunRow,
     active_runs: Vec<String>,
 ) -> Result<(DispatchFacts, VerifiedTip), StoreError> {
-    let (running, queued) = counts(tx, &run.run_id)?;
+    let occupied = slots(tx, &run.run_id)?;
+    let queued = queued_count(tx, &run.run_id)?;
     let chain = read_chain(tx, keys, *lockdown)?;
     if let Some(observed) = chain.integrity.lockdown() {
         lockdown.get_or_insert(observed);
@@ -1241,7 +1270,8 @@ pub(crate) fn boundary_facts(
         profiles: read_profiles(tx)?,
         active_runs,
         others_ahead: crate::flows::other_runs_ahead(tx, &run.run_id)?,
-        running,
+        running: occupied.running,
+        client_slots: occupied.client,
         queued,
         occurrence: crate::schedules::occurrence_facts(tx, &run.run_id)?,
         exported: crate::exports::exported_commands(tx)?,
@@ -2211,17 +2241,6 @@ impl Store {
             .optional()?)
     }
 
-    /// The folders a person registered for deliverables, in byte order of their paths.
-    pub fn output_folders(&self) -> Result<Vec<String>, StoreError> {
-        let mut statement = self
-            .conn
-            .prepare("SELECT path FROM output_folders ORDER BY path")?;
-        let folders = statement
-            .query_map([], |row| row.get(0))?
-            .collect::<Result<Vec<String>, _>>()?;
-        Ok(folders)
-    }
-
     /// The run changes committed since the last call, oldest first. The runtime takes them after
     /// every store operation; nothing else reads them.
     pub fn take_run_changes(&mut self) -> Vec<RunChange> {
@@ -2501,6 +2520,18 @@ impl Store {
         Ok((out, false))
     }
 
+    /// The command's active runs with no cancellation recorded, in the order they were requested.
+    pub fn uncancelled_runs(&self, command_id: &str) -> Result<Vec<String>, StoreError> {
+        let mut active = Vec::new();
+        for run_id in active_runs(&self.conn, command_id, "")? {
+            if select_run(&self.conn, &run_id)?.is_some_and(|run| run.cancel_requested_at.is_none())
+            {
+                active.push(run_id);
+            }
+        }
+        Ok(active)
+    }
+
     /// Runs in `queued`, oldest request first, then in the order they were recorded, which the
     /// dispatch transactions take: runs outside flows and flows' step runs alike, each step run
     /// with its parentage row, since it crosses its boundary by its flow's transactions. A poll's
@@ -2562,7 +2593,7 @@ impl Store {
     /// How many services' runs are in `starting` or `running`, which take no place in the
     /// running limit.
     pub fn serving_count(&self) -> Result<u64, StoreError> {
-        serving(&self.conn, "")
+        Ok(slots(&self.conn, "")?.serving)
     }
 
     /// How many runs wait for a person's confirmation, each its own attention item, leaving out

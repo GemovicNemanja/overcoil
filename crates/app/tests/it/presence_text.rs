@@ -25,7 +25,7 @@ use serde_json::json;
 use support::World;
 
 #[cfg(test)]
-mod helpers {
+pub(crate) mod helpers {
     use super::*;
 
     /// Every decision the defaults ask presence for no longer asked, and the password not allowed.
@@ -145,7 +145,7 @@ fn each_windows_note_names_only_the_actions_that_ask() {
             [
                 Some("Saving, replacing and deleting a secret ask for Touch ID."),
                 Some(
-                    "Turning on Raycast or Deck, enabling, restoring and adding a folder ask for \
+                    "Turning on Raycast or Deck for an approved command, enabling, restoring and adding a folder ask for \
                      Touch ID.",
                 ),
                 Some(
@@ -160,7 +160,8 @@ fn each_windows_note_names_only_the_actions_that_ask() {
                 None,
                 None,
                 Some(
-                    "Allowing asks for Touch ID.\nConnecting, disconnecting and withdrawing don\u{2019}t.",
+                    // An agent's switch is on, and its grant always asks.
+                    "Connecting and allowing ask for Touch ID.\nDisconnecting and withdrawing don\u{2019}t.",
                 ),
             ],
         ),
@@ -169,7 +170,7 @@ fn each_windows_note_names_only_the_actions_that_ask() {
             [
                 Some("Saving, replacing and deleting a secret ask for Touch ID."),
                 Some(
-                    "Turning on Raycast or Deck, enabling, restoring, disabling, archiving, adding \
+                    "Turning on Raycast or Deck for an approved command, enabling, restoring, disabling, archiving, adding \
                      a folder and removing a folder ask for Touch ID.",
                 ),
                 Some("Connecting, allowing, disconnecting and withdrawing ask for Touch ID."),
@@ -189,8 +190,8 @@ fn each_windows_note_names_only_the_actions_that_ask() {
                 Some("Saving, replacing and deleting a secret ask for Touch ID."),
                 Some("Archiving asks for Touch ID."),
                 Some(
-                    "Allowing and disconnecting ask for Touch ID.\nConnecting and withdrawing \
-                     don\u{2019}t.",
+                    "Connecting, allowing and disconnecting ask for Touch ID.\nWithdrawing \
+                     doesn\u{2019}t.",
                 ),
             ],
         ),
@@ -199,7 +200,7 @@ fn each_windows_note_names_only_the_actions_that_ask() {
             [
                 Some("Saving, replacing and deleting a secret ask for Touch ID."),
                 Some(
-                    "Turning on Raycast or Deck, enabling, restoring and adding a folder ask for \
+                    "Turning on Raycast or Deck for an approved command, enabling, restoring and adding a folder ask for \
                      Touch ID.",
                 ),
                 Some(
@@ -263,6 +264,16 @@ fn setups_lines_and_set_up_follow_the_settings() {
             tool: SetupTool::ClaudeCode,
         })
         .unwrap();
+        // Letting the agent run low-risk commands always asks, so what the settings decide shows
+        // with that switch off.
+        let SetupBody::Connect { connect } = crate::setup::helpers::window(&app).body else {
+            panic!("the connect step");
+        };
+        assert_eq!(
+            connect.heading.line,
+            "Choose what to connect. One Touch ID at the end connects them all."
+        );
+        app.dispatch(Action::SetAgentRuns { on: false }).unwrap();
         let SetupBody::Connect { connect } = crate::setup::helpers::window(&app).body else {
             panic!("the connect step");
         };
@@ -396,6 +407,12 @@ fn a_changes_note_names_touch_id_only_while_approving_asks_it() {
         ] {
             let world = changed(added);
             in_force(&world, presence.clone());
+            // Each is why only while the person asks for approval of the commands that have one.
+            {
+                let mut held = world.borrow_mut();
+                held.runtime.settings.approval.secret = true;
+                held.runtime.settings.approval.other = true;
+            }
             let app = crate::decision_window::helpers::refreshed(&world);
             let page = crate::decision_window::helpers::page_of(&app);
             let DecisionBody::Changed { changed } = &page.body else {
@@ -421,13 +438,13 @@ fn fix_with_says_touch_id_only_while_approving_asks_it() {
     for (presence, expected) in [
         (
             PresenceSettings::default(),
-            "Your agent gets this run\u{2019}s output and the command. Its fix comes back to you \
-             for one Touch ID.",
+            "Your agent gets this run\u{2019}s output and the command. If its fix needs approval, \
+             it comes back to you for one Touch ID.",
         ),
         (
             loosened(),
-            "Your agent gets this run\u{2019}s output and the command. Its fix comes back to you \
-             for approval.",
+            "Your agent gets this run\u{2019}s output and the command. If its fix needs approval, \
+             it comes back to you.",
         ),
     ] {
         let world = crate::windows::helpers::world();

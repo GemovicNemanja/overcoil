@@ -22,7 +22,7 @@ pub(crate) mod helpers {
 
     pub const LIFETIME: &str = "confirmations.lifetime_seconds";
     pub const KEPT_DAYS: &str = "retention.run_payload_age_days";
-    pub const SECRET_NEEDS_APPROVAL: &str = "approval.needed_when.secret";
+    pub const DECLINE_BLOCKS: &str = "approval.decline_blocks_runs_without_approval";
 
     /// The app on the approval endpoint, after hello.
     pub async fn connect_app(running: &Running) -> Client {
@@ -179,14 +179,14 @@ async fn a_looser_line_waits_for_touch_id() {
     let pages = save(
         &temp,
         &mut app,
-        "confirmations:\n  lifetime_seconds: 600\napproval:\n  needed_when:\n    secret: false\n",
+        "confirmations:\n  lifetime_seconds: 600\napproval:\n  decline_blocks_runs_without_approval: false\n",
     )
     .await;
     assert_eq!(pages.len(), 1, "one page per read: {pages:?}");
     let page = &pages[0];
     let changes = page["changes"].as_array().unwrap();
     assert_eq!(changes.len(), 2);
-    assert_eq!(changes[0]["key"], SECRET_NEEDS_APPROVAL);
+    assert_eq!(changes[0]["key"], DECLINE_BLOCKS);
     assert_eq!(changes[0]["direction"], "looser");
     assert_eq!(
         changes[0]["reaches_new_commands"], true,

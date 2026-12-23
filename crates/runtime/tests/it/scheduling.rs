@@ -197,6 +197,11 @@ pub(crate) mod helpers {
         pub waiter: Arc<FakeWaiter>,
         pub limits: Limits,
         pub running: Option<Running>,
+        /// The platform a run without approval starts on; a runtime that can't start one when
+        /// none, where every command needs approval.
+        pub unapproved: Option<Arc<support::FakeUnapproved>>,
+        /// The person whose home folder the runs see; the runtime's own when none.
+        pub login_user: Option<overcoil_engine::environment::LoginUser>,
         /// The Full Disk Access probe the runtime starts with; `Unchecked` when none.
         pub access: Option<Arc<FakeAccess>>,
         /// What the runtime would have posted.
@@ -250,6 +255,8 @@ pub(crate) mod helpers {
                 waiter: Arc::new(FakeWaiter::default()),
                 limits,
                 running: None,
+                unapproved: None,
+                login_user: None,
                 access: None,
                 notifier: FakeNotifier::with(
                     overcoil_runtime::notifications::NotificationState::Authorized,
@@ -346,15 +353,29 @@ pub(crate) mod helpers {
         }
 
         pub async fn start(&mut self) {
+            self.start_with_power(None).await;
+        }
+
+        pub async fn start_with_power(&mut self, power: Option<Arc<support::FakePower>>) {
             self.hold();
             let before = self.waiter.armed();
             let mut config = self
                 .temp
                 .config_with(FakeVerifier::accepting(), self.clock.clone());
+            if let Some(power) = power {
+                config.power = power;
+            }
             config.waiter = self.waiter.clone();
             config.limits = self.limits;
             if let Some(access) = &self.access {
                 config.access = access.clone();
+            }
+            if let Some(fake) = &self.unapproved {
+                config.unapproved =
+                    Some(fake.clone() as Arc<dyn overcoil_runtime::unapproved::Platform>);
+            }
+            if let Some(person) = &self.login_user {
+                config.login_user = Some(person.clone());
             }
             config.notifier = self.notifier.clone();
             config.watcher = self.watcher.clone();
@@ -822,9 +843,8 @@ pub(crate) mod helpers {
                         }
                     } else {
                         let mut client = harness.local().await;
-                        let generation = show(&mut client, id).await["admission_generation"]
-                            .as_u64()
-                            .unwrap();
+                        let generation =
+                            show(&mut client, id).await["admission_generation"].as_u64();
                         Decision::Resume { generation }
                     };
                     harness.decide(id, &decision).await.unwrap();
@@ -954,6 +974,7 @@ fn every_decision_case_meets_the_rules() {
         let revision = schedule["revision"].as_u64().ok_or("revision")?;
         let facts = CommandFacts {
             current_generation: command["current_generation"].as_u64(),
+            without_approval: false,
             allow_scoped: command["policy"] == "allow_scoped",
             service: false,
             flow: None,
@@ -1225,7 +1246,12 @@ async fn a_version_turns_on_revises_and_removes_its_schedules() {
     );
     harness.advance_to(instant("2026-06-01T10:30:00Z"), 0).await;
     harness
-        .decide(&first, &Decision::Resume { generation: 2 })
+        .decide(
+            &first,
+            &Decision::Resume {
+                generation: Some(2),
+            },
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -1401,7 +1427,9 @@ async fn pausing_and_resuming_need_no_presence() {
     let pause = Decision::Pause {
         running_flows: None,
     };
-    let resume = Decision::Resume { generation: 2 };
+    let resume = Decision::Resume {
+        generation: Some(2),
+    };
     let other = app
         .call("decision.challenge", challenge(&first, &pause), None)
         .await
@@ -1515,7 +1543,12 @@ async fn a_revoked_approval_puts_the_files_schedules_under_review() {
     assert_eq!(shown["last_occurrence"]["reason"], "not_approved");
     let records = harness.temp.open_store().records().unwrap().len();
     let refused = harness
-        .decide(&id, &Decision::Resume { generation: 2 })
+        .decide(
+            &id,
+            &Decision::Resume {
+                generation: Some(2),
+            },
+        )
         .await
         .unwrap_err();
     assert_eq!(
@@ -2360,6 +2393,72 @@ async fn a_scheduled_run_posts_the_finish_notification_where_no_schedule_notice_
     harness.stop().await;
 }
 
+/// The schedule's own preferences work for unattended runs and an edit takes
+/// effect at the next occurrence without changing the file or its approval.
+#[tokio::test]
+async fn a_schedules_finish_and_awake_preferences_yield_to_its_command() {
+    let mut harness = Harness::new(instant("2026-06-01T06:30:00Z"), Limits::default());
+    let command = harness.command(0, "report", 0, Scope::AnyValid);
+    let power = Arc::new(support::FakePower::default());
+    harness.start_with_power(Some(power.clone())).await;
+    let schedule = harness.enable_in_file(
+        "report", json!({"timing":{"kind":"interval","anchor":"2026-06-01T00:00:00Z","every_seconds":3600}})
+    ).await;
+    let mut local = harness.local().await;
+    let settings = format!(
+        "notifications:\n  when_a_run_finishes: none\nschedules:\n  \"{schedule}\":\n    notifications:\n      when_a_run_finishes: all\n    runs:\n      keep_mac_awake: true\n"
+    );
+    let read = harness
+        .temp
+        .saved_settings(&mut local, &settings, |status| {
+            status["settings"]["notifications"]["when_a_run_finishes"] == "none"
+        })
+        .await;
+    assert_eq!(read["settings"]["problems"], json!([]));
+    harness.advance_to(instant("2026-06-01T07:30:00Z"), 0).await;
+    // The harness sees a run's end in the store file, which the hold that commits it writes before
+    // it moves the assertion. An answer that reads the store comes after that hold.
+    let status = local.call("runtime.status", json!({}), None).await;
+    assert_eq!(status.result.unwrap()["keep_awake"]["holding"], false);
+    assert_eq!(power.counts(), (1, 0));
+    let finished = format!("finished.{command}");
+    assert_eq!(harness.items(), std::slice::from_ref(&finished));
+    let changed = format!(
+        "commands:\n  \"{command}\":\n    notifications:\n      when_a_run_finishes: none\n    runs:\n      keep_mac_awake: false\n{settings}"
+    );
+    let before = local
+        .call("runtime.status", json!({}), None)
+        .await
+        .result
+        .unwrap()["settings"]["read"]["number"]
+        .as_u64()
+        .unwrap();
+    let read = harness
+        .temp
+        .saved_settings(&mut local, &changed, |status| {
+            status["settings"]["read"]["number"].as_u64() > Some(before)
+        })
+        .await;
+    assert_eq!(read["settings"]["problems"], json!([]));
+    harness.advance_to(instant("2026-06-01T08:30:00Z"), 0).await;
+    let status = local.call("runtime.status", json!({}), None).await;
+    assert_eq!(status.result.unwrap()["keep_awake"]["holding"], false);
+    assert_eq!(power.counts(), (1, 0));
+    assert_eq!(harness.items(), [finished]);
+    assert_eq!(
+        harness
+            .db()
+            .query_row(
+                "SELECT count(*) FROM runs WHERE state = 'succeeded'",
+                [],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+        2
+    );
+    harness.stop().await;
+}
+
 /// `spec/design/core-screens.md`, Notifications: an occurrence that waited for a running slot
 /// until it was too late, and was blocked as missed at the boundary, was cancelled before it
 /// started, and posts no finish notification, whatever the setting.
@@ -2552,7 +2651,7 @@ async fn approving_a_version_refuses_an_entry_that_could_never_run() {
 }
 
 #[cfg(test)]
-mod overlapping {
+pub(crate) mod overlapping {
     use super::*;
     use rusqlite::OptionalExtension;
 

@@ -156,8 +156,8 @@ async fn a_failed_migration_keeps_the_store_and_its_backup_and_serves_nothing() 
     let temp = Temp::new();
     let current = Migrations::builtin().version();
     store_at(&temp, current - 1);
-    // A table the last step creates already exists, so the step fails inside the transaction.
-    let obstacle = "CREATE TABLE setting_lines (key TEXT)";
+    // A column the last step adds already exists, so the step fails inside the transaction.
+    let obstacle = "ALTER TABLE schedules ADD COLUMN eligible_digest TEXT";
     rusqlite::Connection::open(db(&temp))
         .unwrap()
         .execute_batch(obstacle)
@@ -193,7 +193,7 @@ async fn a_failed_migration_keeps_the_store_and_its_backup_and_serves_nothing() 
     // Once the cause is gone, the same store migrates and serves, with its approval in force.
     rusqlite::Connection::open(db(&temp))
         .unwrap()
-        .execute_batch("DROP TABLE setting_lines")
+        .execute_batch("ALTER TABLE schedules DROP COLUMN eligible_digest")
         .unwrap();
     let running = start_runtime(&temp).await;
     assert_eq!(user_version(&db(&temp)), current);

@@ -108,6 +108,26 @@
       "description": "Every policy record sequence number the preparation relied on, except the requester's own record, which the caller gate reads at the boundary.",
       "required": ["admission", "policy", "profiles", "root"],
       "properties": {
+        "eligibility": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["command_id", "basis", "content_revision", "dependency_revision", "responsibility", "review"],
+            "properties": {
+              "basis": {"enum": ["ordinary", "admitted"]},
+              "command_id": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id"},
+              "content_revision": {"$ref": "urn:overcoil:spec:policy:record:1#/$defs/hash"},
+              "dependency_revision": {"oneOf": [{"$ref": "urn:overcoil:spec:policy:record:1#/$defs/hash"}, {"type": "null"}]},
+              "responsibility": {
+                "description": "How the run's process starts: overcoil under Overcoil's responsibility and so with its Full Disk Access, disclaimed as its own; null for a flow's own run, which has no process.",
+                "enum": ["disclaimed", "overcoil", null]
+              },
+              "review": {"oneOf": [{"$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq"}, {"type": "null"}]}
+            },
+            "additionalProperties": false
+          }
+        },
         "admission": {
           "description": "Null for a case run of a proposal verification, which rests on the person's decision instead of an admission, and for a run without approval (approval.md, commands that need no approval).",
           "oneOf": [

@@ -561,9 +561,12 @@ async fn nothing_is_written_back_in_lockdown() {
 #[tokio::test]
 async fn at_the_start_the_file_gains_each_key_it_lacks_at_its_value_in_force() {
     use overcoil_runtime::settings_file::write_back::HEADER;
-    let earlier = overcoil_runtime::settings_file::template(Some(
-        overcoil_protocol::ops::AgentName::ClaudeCode,
-    ));
+    let contract = overcoil_fixtures::spec_text("storage/settings-file.md").unwrap();
+    let (_, section) = contract
+        .split_once("## The file an earlier release wrote\n")
+        .unwrap();
+    let (_, yaml) = section.split_once("```yaml\n").unwrap();
+    let (earlier, _) = yaml.split_once("```").unwrap();
     for turned_off in [false, true] {
         let temp = Temp::new();
         if turned_off {
@@ -582,7 +585,7 @@ async fn at_the_start_the_file_gains_each_key_it_lacks_at_its_value_in_force() {
         } else {
             0
         };
-        temp.write_settings(&earlier);
+        temp.write_settings(earlier);
         let mut config = temp.config();
         config.update_settings_file = true;
         let running = overcoil_runtime::serve::start(config).await.unwrap();

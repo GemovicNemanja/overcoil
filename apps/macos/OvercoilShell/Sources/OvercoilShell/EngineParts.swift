@@ -483,11 +483,18 @@ struct EngineFactValue: View {
 struct EngineCanBox: View {
     let can: [String]
     let cannot: [String]
+    var gap: CGFloat = EngineMetrics.factGap
     let palette: EnginePalette
+
+    /// Between the rows: closer on an agent's Connect page, which holds a switch under the box, so
+    /// the whole page shows without scrolling.
+    static func gap(besideSwitch: Bool) -> CGFloat {
+        besideSwitch ? 8 : EngineMetrics.factGap
+    }
 
     var body: some View {
         EngineBox(palette: palette) {
-            VStack(alignment: .leading, spacing: EngineMetrics.factGap) {
+            VStack(alignment: .leading, spacing: gap) {
                 ForEach(Array(can.enumerated()), id: \.offset) { _, line in
                     row(line, glyph: .check, mark: palette.ok)
                 }
@@ -682,7 +689,8 @@ struct EngineSmallPillStyle: ButtonStyle {
 }
 
 /// A footer's ghost button with its glyph: the glyph at 16 in the muted ink, 8 before the label
-/// at 13 medium in the body ink, 8 across, as the canvas draws Copy details.
+/// at 13 medium in the body ink, 8 across, as the canvas draws Copy details. A new glyph or label,
+/// as Copy details turning to the check and "Copied", crossfades in place.
 struct EngineFooterLink: View {
     let label: String
     let glyph: EngineGlyph
@@ -695,6 +703,7 @@ struct EngineFooterLink: View {
                 EngineGlyphView(glyph: glyph, size: EngineMetrics.labelGlyph, color: palette.muted)
                 Text(label).engineType(13, .medium, color: palette.body)
             }
+            .engineCrossfade(label)
             .padding(.horizontal, 8)
             .frame(height: EngineMetrics.buttonHeight)
             .contentShape(Rectangle())
@@ -891,15 +900,19 @@ struct EngineScrollingBody<Content: View>: View {
 
 /// Content measured to the whole point below its height, so a body less than a point taller than
 /// its room, which the pixel grid can leave it, counts as fitting and is laid out whole rather
-/// than in a scroll view that scrolls by a fraction of a point.
+/// than in a scroll view that scrolls by a fraction of a point. It answers its own height
+/// whatever height it is offered and lays its content out at that height: content that gives a
+/// fraction of a point when offered less, as text does, would otherwise answer below the height
+/// `ViewThatFits` measured it at, be given that much room and no longer fit it, and the body would
+/// scroll by that fraction in a window fitted to it.
 struct EngineWholePoints: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let size = subviews.first?.sizeThatFits(proposal) ?? .zero
+        let size = subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)) ?? .zero
         return CGSize(width: size.width, height: size.height.rounded(.down))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: nil))
     }
 }
 

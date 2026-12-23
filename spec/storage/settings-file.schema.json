@@ -120,24 +120,29 @@
       "description": "Whether approving a command whose saved examples fail needs you to say so explicitly.",
       "type": "boolean"
     },
+    "approval.needed_when.access": {
+      "default": false,
+      "description": "Whether a low-risk command that uses a saved secret, a profile or a protected folder needs your approval of its version. High-risk commands always do.",
+      "type": "boolean"
+    },
     "approval.needed_when.always": {
       "default": false,
-      "description": "Whether every command needs your approval, even one that uses nothing Overcoil adds.",
+      "description": "Whether every command needs your approval, low-risk ones included.",
       "type": "boolean"
     },
     "approval.needed_when.button": {
-      "default": true,
-      "description": "Whether a command on a Raycast or Stream Deck button needs your approval of its version. A looser value reaches commands not yet written, and its Touch ID page says so.",
+      "default": false,
+      "description": "Require local approval of every version on a Raycast or Stream Deck button.",
       "type": "boolean"
     },
-    "approval.needed_when.risk_confirm": {
+    "approval.needed_when.schedule": {
       "default": false,
-      "description": "Whether a command whose file says risk: confirm always needs your approval, as risk: destructive always does.",
+      "description": "Require local approval of every version with a schedule.",
       "type": "boolean"
     },
     "approval.needed_when.secret": {
-      "default": true,
-      "description": "Whether a command that uses a saved secret needs your approval of its version. A looser value reaches commands not yet written, and its Touch ID page says so.",
+      "default": false,
+      "description": "Whether a low-risk command that uses a saved secret needs your approval of its version, whatever approval.needed_when.access says.",
       "type": "boolean"
     },
     "approval.offer_unchanged_after_recovery": {
@@ -152,7 +157,7 @@
     },
     "authoring.dry_run": {
       "default": true,
-      "description": "Whether an agent gives a new routine that changes files a dry_run parameter that is true unless a run says otherwise. Agents write this into each new command file, where its approval covers it; it never changes a file already written.",
+      "description": "Whether an agent gives a new routine that changes files a dry_run parameter that is true unless a run says otherwise. Agents write this into each new command file; it never changes a file already written.",
       "type": "boolean"
     },
     "authoring.examples_need_agreement": {
@@ -162,14 +167,14 @@
     },
     "authoring.max_lateness_seconds": {
       "default": 43200,
-      "description": "How late a missed run may still start under run_latest. Agents write this into each new command file, where its approval covers it; it never changes a file already written.",
+      "description": "How late a missed run may still start under run_latest. Agents write this into each new command file; it never changes a file already written.",
       "maximum": 31622400,
       "minimum": 61,
       "type": "integer"
     },
     "authoring.missed": {
       "default": "run_latest",
-      "description": "What a new schedule does with a time it missed while the Mac slept or was off: run_latest runs the latest one late, skip records it. Agents write this into each new command file, where its approval covers it; it never changes a file already written.",
+      "description": "What a new schedule does with a time it missed while the Mac slept or was off: run_latest runs the latest one late, skip records it. Agents write this into each new command file; it never changes a file already written.",
       "enum": [
         "skip",
         "run_latest"
@@ -177,14 +182,14 @@
     },
     "authoring.offer_seconds": {
       "default": 86400,
-      "description": "How long an offer a new flow step makes stays open, written as offer_seconds. Agents write this into each new command file, where its approval covers it; it never changes a file already written.",
+      "description": "How long an offer a new flow step makes stays open, written as offer_seconds. Agents write this into each new command file; it never changes a file already written.",
       "maximum": 604800,
       "minimum": 1,
       "type": "integer"
     },
     "authoring.overlap": {
       "default": "block",
-      "description": "What a new schedule does when its previous run is still going: block records it and tells you, skip_quietly only records it. Agents write this into each new command file, where its approval covers it; it never changes a file already written.",
+      "description": "What a new schedule does when its previous run is still going: block records it and tells you, skip_quietly only records it. Agents write this into each new command file; it never changes a file already written.",
       "enum": [
         "block",
         "skip_quietly"
@@ -193,13 +198,13 @@
     "authoring.time_zone": {
       "$comment": "At most 64 bytes in UTF-8.",
       "default": "system",
-      "description": "The time_zone an agent writes into a new schedule: system, the Mac’s zone when the file is written, or a zone name. Agents write this into each new command file, where its approval covers it; it never changes a file already written.",
+      "description": "The time_zone an agent writes into a new schedule: system, the Mac’s zone when the file is written, or a zone name. Agents write this into each new command file; it never changes a file already written.",
       "maxLength": 64,
       "type": "string"
     },
     "authoring.timeout_seconds": {
       "default": 60,
-      "description": "The timeout_seconds an agent writes into a new command. Agents write this into each new command file, where its approval covers it; it never changes a file already written.",
+      "description": "The timeout_seconds an agent writes into a new command. Agents write this into each new command file; it never changes a file already written.",
       "maximum": 3600,
       "minimum": 1,
       "type": "integer"
@@ -279,14 +284,14 @@
             "needed_when": {
               "additionalProperties": false,
               "properties": {
+                "access": {
+                  "$ref": "#/$defs/approval.needed_when.access"
+                },
                 "always": {
                   "$ref": "#/$defs/approval.needed_when.always"
                 },
                 "button": {
                   "$ref": "#/$defs/approval.needed_when.button"
-                },
-                "risk_confirm": {
-                  "$ref": "#/$defs/approval.needed_when.risk_confirm"
                 },
                 "secret": {
                   "$ref": "#/$defs/approval.needed_when.secret"
@@ -621,14 +626,14 @@
             "needed_when": {
               "additionalProperties": false,
               "properties": {
+                "access": {
+                  "$ref": "#/$defs/approval.needed_when.access"
+                },
                 "always": {
                   "$ref": "#/$defs/approval.needed_when.always"
                 },
                 "button": {
                   "$ref": "#/$defs/approval.needed_when.button"
-                },
-                "risk_confirm": {
-                  "$ref": "#/$defs/approval.needed_when.risk_confirm"
                 },
                 "secret": {
                   "$ref": "#/$defs/approval.needed_when.secret"
@@ -696,6 +701,24 @@
           },
           "type": "object"
         },
+        "git": {
+          "additionalProperties": false,
+          "properties": {
+            "morning_sync": {
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "$ref": "#/$defs/git.morning_sync.enabled"
+                },
+                "time": {
+                  "$ref": "#/$defs/git.morning_sync.time"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
         "notifications": {
           "additionalProperties": false,
           "properties": {
@@ -713,6 +736,16 @@
         }
       },
       "type": "object"
+    },
+    "git.morning_sync.enabled": {
+      "default": true,
+      "description": "Whether a folder with a Git upstream syncs each morning. Overcoil has no such sync, so this changes nothing.",
+      "type": "boolean"
+    },
+    "git.morning_sync.time": {
+      "$ref": "urn:overcoil:spec:scheduling:schedule:1#/$defs/clock_time",
+      "default": "08:00",
+      "description": "When that morning sync runs, on a 24-hour clock. Overcoil has no such sync, so this changes nothing."
     },
     "menu_bar.open_at_login": {
       "default": true,
@@ -878,7 +911,7 @@
     },
     "protected_locations.extra": {
       "default": [],
-      "description": "More folders that runs reach only with Full Disk Access: a command naming one needs approval, and a run fails at once without the grant.",
+      "description": "More folders that runs reach only with Full Disk Access: a run without approval reaches one only when its command’s file names it, and fails at once without the grant.",
       "items": {
         "minLength": 1,
         "pattern": "^(/|~/)",
@@ -1251,14 +1284,17 @@
         "needed_when": {
           "additionalProperties": false,
           "properties": {
+            "access": {
+              "$ref": "#/$defs/approval.needed_when.access"
+            },
             "always": {
               "$ref": "#/$defs/approval.needed_when.always"
             },
             "button": {
               "$ref": "#/$defs/approval.needed_when.button"
             },
-            "risk_confirm": {
-              "$ref": "#/$defs/approval.needed_when.risk_confirm"
+            "schedule": {
+              "$ref": "#/$defs/approval.needed_when.schedule"
             },
             "secret": {
               "$ref": "#/$defs/approval.needed_when.secret"
@@ -1429,6 +1465,24 @@
         "$ref": "#/$defs/folder_entry"
       },
       "maxProperties": 256,
+      "type": "object"
+    },
+    "git": {
+      "additionalProperties": false,
+      "properties": {
+        "morning_sync": {
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "$ref": "#/$defs/git.morning_sync.enabled"
+            },
+            "time": {
+              "$ref": "#/$defs/git.morning_sync.time"
+            }
+          },
+          "type": "object"
+        }
+      },
       "type": "object"
     },
     "menu_bar": {

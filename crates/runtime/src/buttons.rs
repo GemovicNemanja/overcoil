@@ -200,6 +200,7 @@ pub(crate) fn covered(
             records,
             profiles: rows,
             key: &key,
+            without_approval: None,
         };
         let Some(flow) = world
             .member(command_id)
@@ -230,7 +231,8 @@ pub(crate) fn covered(
         session: &shared.session,
         captured_digest: None,
         full_disk_access: shared.access.check(),
-        queue_limit: shared.limits.queued,
+        queue_limit: shared.limits.queued(),
+        basis: None,
         proposal: false,
         step: None,
         run_dir: None,

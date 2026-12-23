@@ -551,6 +551,158 @@
       }
     },
     {
+      "name": "an-offer-while-its-childs-file-is-gone",
+      "covers": "command_unavailable: an offer can't be taken while its child's file is missing, and stays open",
+      "input": {
+        "json": {
+          "person": "offer",
+          "run": "unattended",
+          "grant_policy": null,
+          "wait_seconds": null,
+          "offer_seconds": null,
+          "events": [
+            {
+              "at": 60,
+              "event": "child_file_gone"
+            },
+            {
+              "at": 70,
+              "event": "take"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "step": "offered",
+        "offer": "open",
+        "refusal": "command_unavailable"
+      }
+    },
+    {
+      "name": "an-offer-while-its-flows-file-is-gone",
+      "covers": "command_unavailable: an offer can't be taken while the file of the flow that made it is missing, and stays open",
+      "input": {
+        "json": {
+          "person": "offer",
+          "run": "unattended",
+          "grant_policy": null,
+          "wait_seconds": null,
+          "offer_seconds": null,
+          "events": [
+            {
+              "at": 60,
+              "event": "flow_file_gone"
+            },
+            {
+              "at": 70,
+              "event": "take"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "step": "offered",
+        "offer": "open",
+        "refusal": "command_unavailable"
+      }
+    },
+    {
+      "name": "an-offer-whose-childs-file-is-back",
+      "covers": "an offer whose child's file went and came back is taken as before",
+      "input": {
+        "json": {
+          "person": "offer",
+          "run": "unattended",
+          "grant_policy": null,
+          "wait_seconds": null,
+          "offer_seconds": null,
+          "events": [
+            {
+              "at": 60,
+              "event": "child_file_gone"
+            },
+            {
+              "at": 70,
+              "event": "observe"
+            },
+            {
+              "at": 80,
+              "event": "child_file_back"
+            },
+            {
+              "at": 90,
+              "event": "take"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "step": "offered",
+        "offer": "taken",
+        "refusal": null
+      }
+    },
+    {
+      "name": "an-offer-that-expires-while-its-childs-file-is-gone",
+      "covers": "a missing file keeps no offer open past its lifetime",
+      "input": {
+        "json": {
+          "person": "offer",
+          "run": "unattended",
+          "grant_policy": null,
+          "wait_seconds": null,
+          "offer_seconds": null,
+          "events": [
+            {
+              "at": 60,
+              "event": "child_file_gone"
+            },
+            {
+              "at": 86401,
+              "event": "child_file_back"
+            },
+            {
+              "at": 86402,
+              "event": "take"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "step": "offered",
+        "offer": "expired",
+        "refusal": "offer_closed"
+      }
+    },
+    {
+      "name": "an-offers-child-archived",
+      "covers": "archiving the child ends its offers",
+      "input": {
+        "json": {
+          "person": "offer",
+          "run": "unattended",
+          "grant_policy": null,
+          "wait_seconds": null,
+          "offer_seconds": null,
+          "events": [
+            {
+              "at": 60,
+              "event": "child_archived"
+            },
+            {
+              "at": 70,
+              "event": "take"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "step": "offered",
+        "offer": "child_changed",
+        "refusal": "offer_closed"
+      }
+    },
+    {
       "name": "an-offer-dismissed",
       "covers": "the person can dismiss an offer, and nothing runs",
       "input": {

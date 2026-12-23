@@ -18,8 +18,9 @@ use overcoil_protocol::decisions::{
 use overcoil_protocol::ops::ScheduleCore;
 use overcoil_protocol::ops::{
     Appearance, Capability, CatalogueState, ClientEntry, ClientKind, CommandCore, CommandEntry,
-    EnrollmentState, HistoryEntry, HistoryListParams, InvocationParams, Page, RaycastRefusalReason,
-    RequesterKind, ReviewState, RootEntry, Run, RunPolicy, RunState, StepLane, SubjectKind,
+    EnableRefusal, EnrollmentState, HistoryEntry, HistoryListParams, InvocationParams, Page,
+    RaycastRefusalReason, RequesterKind, ReviewState, RootEntry, Run, RunPolicy, RunState,
+    StepLane, SubjectKind,
 };
 use overcoil_protocol::presence::{
     PRESENCE_ASSERTION_VERSION, PresenceAssertion, PresenceDecision,
@@ -33,8 +34,10 @@ use super::channel::{
     ApprovalChannel, ChannelError, Decision, LifecycleDecision, RemoveRoot, RevokeClient,
     SecretInput, SecretSlot,
 };
+use super::copied::{CopiedControl, RaycastFolderPlace};
 use super::error::ActionError;
 use super::flow_run::{Graph, Shape};
+use super::low_risk::Asks;
 use super::model::{
     Model, PauseModel, ResultWindowModel, RunningFlowModel, StopKind, StopModel, ValueWait,
     WindowKind, WindowPress,
@@ -138,7 +141,10 @@ pub(crate) fn menu(model: &Model) -> Option<MenuView> {
             })
         }
     };
-    let needs_you = super::decision::waiting_rows(model);
+    let super::decision::WaitingRows {
+        rows: needs_you,
+        count: waiting,
+    } = super::decision::waiting_rows(model);
     let all_running: Vec<MenuRunView> = model
         .windows
         .runs
@@ -149,7 +155,7 @@ pub(crate) fn menu(model: &Model) -> Option<MenuView> {
     let icon = MenuIconView {
         running: !all_running.is_empty(),
         needs_you: !needs_you.is_empty(),
-        label: strings::status_item_label(needs_you.len() as u64, all_running.len() as u64, 0),
+        label: strings::status_item_label(waiting as u64, all_running.len() as u64, 0),
     };
     let running: Vec<MenuRunView> = all_running.into_iter().take(RUNNING_MOST).collect();
     let recent: Vec<MenuRecentView> = model
@@ -176,8 +182,7 @@ pub(crate) fn menu(model: &Model) -> Option<MenuView> {
         wordmark: wordmark(),
         chip,
         stray_copy: (!model.placement.is_installed()).then(strings::stray_copy_note),
-        needs_you_label: (!needs_you.is_empty())
-            .then(|| strings::engine_menu_needs_you(needs_you.len())),
+        needs_you_label: (!needs_you.is_empty()).then(|| strings::engine_menu_needs_you(waiting)),
         needs_you,
         running_label: (!running.is_empty())
             .then(|| strings::ENGINE_MENU_RUNNING_SECTION.to_owned()),
@@ -538,6 +543,7 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
             WindowAction::CloseResult => self.close_result(),
             WindowAction::ResultRunAgain => self.result_run_again(),
             WindowAction::CopyResultDetails => self.copy_result_details(),
+            WindowAction::CopyResultLink { url } => self.copy_result_link(url),
             WindowAction::ToggleResultLog => self.toggle_result_log(),
             WindowAction::EditFixNote { text } => self.edit_fix_note(text),
             WindowAction::FixWith { target } => self.fix_with(target),
@@ -592,6 +598,10 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
                 self.open_window(WindowKind::Connections)
             }
             WindowAction::CloseConnectionsWindow => self.close_window(WindowKind::Connections),
+            WindowAction::ConnectionsCopyRaycastFolder => {
+                self.copy_raycast_folder(RaycastFolderPlace::Connections);
+                Ok(())
+            }
             WindowAction::ConnectionsDisconnect { principal_id } => {
                 self.connections_disconnect(principal_id)
             }
@@ -610,6 +620,9 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
             // An agent host's Connect and Install are setup's presses, made from the window.
             WindowAction::ConnectionsConnectAgent { host } => self.connect_agent(host, false),
             WindowAction::ConnectionsInstallAgent { host } => self.install_agent(host, false),
+            WindowAction::ConnectionsSetAgentRuns { host, on } => {
+                self.connections_set_agent_runs(host, on)
+            }
             WindowAction::OpenSettingsFile => self.open_settings_file(),
         }
     }
@@ -918,19 +931,17 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
         let _ = self.refresh();
     }
 
-    /// Resumes each of `paused` against the generation its version's tap approved, with no
-    /// Touch ID. A schedule whose command has no approval in force has none to resume against.
+    /// Resumes each of `paused` against the generation its version's tap approved, or none for a
+    /// version that runs without approval, with no Touch ID. A schedule the runtime reports
+    /// neither for has nothing to resume against.
     pub(super) fn resume_schedules(&mut self, paused: &[String]) -> Result<(), ActionError> {
         self.window_idle()?;
-        let paused: Vec<(String, u64)> = paused
+        let paused: Vec<(String, Option<u64>)> = paused
             .iter()
             .filter_map(|schedule_id| {
-                let generation = self
-                    .model
-                    .schedule_details
-                    .get(schedule_id)?
-                    .admission_generation?;
-                Some((schedule_id.clone(), generation))
+                let detail = self.model.schedule_details.get(schedule_id)?;
+                (!nothing_to_resume(detail))
+                    .then(|| (schedule_id.clone(), detail.admission_generation))
             })
             .collect();
         if paused.is_empty() {
@@ -1029,12 +1040,31 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
     }
 
     pub(super) fn copy_result_details(&mut self) -> Result<(), ActionError> {
-        let text = {
+        let (run_id, text) = {
             let open = self.result_mut()?;
-            details_text(&open.run)
+            (open.run.run.run_id.clone(), details_text(&open.run))
         };
-        self.model.effects.push(Effect::CopyText { text });
+        self.copy_from(CopiedControl::ResultDetails { run_id }, text);
         Ok(())
+    }
+
+    /// Copy link: the address the result's link button carries, as the core put it there.
+    pub(super) fn copy_result_link(&mut self, url: String) -> Result<(), ActionError> {
+        let run_id = self.result_mut()?.run.run.run_id.clone();
+        self.copy_from(
+            CopiedControl::ResultLink {
+                run_id,
+                url: url.clone(),
+            },
+            url,
+        );
+        Ok(())
+    }
+
+    /// Copy path on Raycast's folder, at `place`: the folder's whole path.
+    pub(super) fn copy_raycast_folder(&mut self, place: RaycastFolderPlace) {
+        let text = self.model.raycast_folder();
+        self.copy_from(CopiedControl::RaycastFolder(place), text);
     }
 
     /// Run again: `run.request` as the app with the run's inputs, or the schedule's saved
@@ -2106,7 +2136,8 @@ fn again_inputs(model: &Model, run: &Run) -> Option<(String, overcoil_protocol::
     }
 }
 
-/// What Copy details carries: the command, how the run ended and when, and its output.
+/// What Copy details carries: the command, how the run ended and when, and its output; for a
+/// flow's run, which has no output of its own, its summary and its first failed step and why.
 fn details_text(run: &super::model::RunModel) -> String {
     let record = &run.run;
     let (word, _) = labels::run_words(
@@ -2127,6 +2158,19 @@ fn details_text(run: &super::model::RunModel) -> String {
     }
     if let Some(started) = &record.started_at {
         text.push_str(&format!("\n{started}"));
+    }
+    if record.flow.is_some() {
+        for line in run
+            .result
+            .as_ref()
+            .and_then(result::reported)
+            .and_then(result::summary)
+            .into_iter()
+            .chain(run.failed_step.clone())
+        {
+            text.push_str(&format!("\n\n{line}"));
+        }
+        return text;
     }
     if let Some(exit) = result::exit_line(record) {
         text.push_str(&format!("\n{exit}"));
@@ -2325,7 +2369,12 @@ pub(crate) fn secrets_window(model: &Model) -> Option<SecretsWindowView> {
         .collect();
     Some(SecretsWindowView {
         title: strings::SECRETS_WINDOW_TITLE.to_owned(),
-        subtitle: strings::SECRETS_WINDOW_SUBTITLE.to_owned(),
+        subtitle: match super::low_risk::for_secrets(model) {
+            Asks::Nothing => strings::SECRETS_WINDOW_SUBTITLE,
+            Asks::Access => strings::SECRETS_WINDOW_SUBTITLE_ASKING,
+            Asks::Chosen => strings::SECRETS_WINDOW_SUBTITLE_CHOSEN,
+        }
+        .to_owned(),
         empty: rows
             .is_empty()
             .then(|| strings::SECRETS_WINDOW_EMPTY.to_owned()),
@@ -2474,6 +2523,13 @@ fn schedules_note(model: &Model) -> Option<String> {
     strings::touch_id_note(&words(ask), &words(dont))
 }
 
+/// Whether a schedule has nothing to resume against: no approval in force, and no version that
+/// runs without one, which the runtime reports as `generation_not_current`.
+fn nothing_to_resume(detail: &overcoil_protocol::ops::ScheduleShowResult) -> bool {
+    detail.admission_generation.is_none()
+        && detail.enable_refusal == Some(EnableRefusal::GenerationNotCurrent)
+}
+
 /// A schedule's row: its timing in words, then its state ("next tomorrow at 9:00", "Paused",
 /// "Waiting for your approval"), with Pause while it is on and Resume while it is paused.
 fn schedule_row(model: &Model, schedule: &ScheduleCore, stage: &ApprovalStage) -> ScheduleRowView {
@@ -2517,11 +2573,12 @@ fn schedule_row(model: &Model, schedule: &ScheduleCore, stage: &ApprovalStage) -
                 false,
                 stage,
             );
-            // With no approval in force there is no version to resume against.
+            // With neither an approval in force nor a version that runs without one there is
+            // nothing to resume against.
             resume.off |= model
                 .schedule_details
                 .get(&schedule.schedule_id)
-                .is_none_or(|detail| detail.admission_generation.is_none());
+                .is_none_or(nothing_to_resume);
             Some(resume)
         }
         ScheduleState::NeedsReview => None,
@@ -3042,7 +3099,11 @@ impl Tool {
     /// Deck while its app isn't on this Mac.
     fn card(self, model: &Model) -> Option<SetupToolCardView> {
         match self {
-            Self::Agent(host) => Some(super::setup::host_card(model, host)),
+            Self::Agent(host) => Some(super::setup::host_card(
+                model,
+                host,
+                super::agents::connections_runs(model, host),
+            )),
             Self::Raycast => Some(super::setup::raycast_card(model)),
             Self::StreamDeck => super::stream_deck::card(model),
         }
@@ -3051,7 +3112,7 @@ impl Tool {
 
 /// The row of a tool that isn't connected: its name and where it stands as setup's card says
 /// it, what connecting it gives, and the card's one press, which is setup's own (an agent host's
-/// sent as the window's, so it grants nothing setup's switch would).
+/// sent as the window's, so it reads the switch the row shows).
 fn offer_row(model: &Model, tool: Tool, stage: &ApprovalStage) -> Option<ConnectionRowView> {
     let card = tool.card(model)?;
     let offered = card.button.map(|offered| {
@@ -3079,6 +3140,10 @@ fn offer_row(model: &Model, tool: Tool, stage: &ApprovalStage) -> Option<Connect
         line: tool.offer_line().to_owned(),
         detail: card.detail,
         grants: Vec::new(),
+        agent_runs: match tool {
+            Tool::Agent(host) => super::agents::connections_switch(model, host),
+            Tool::Raycast | Tool::StreamDeck => None,
+        },
         button: offered,
         disconnect: None,
         folder: None,
@@ -3150,6 +3215,7 @@ fn connected_row(model: &Model, client: &ClientEntry, stage: &ApprovalStage) -> 
                     }),
             )
             .collect(),
+        agent_runs: None,
         button: None,
         disconnect: Some(icon_button(
             RowIcon::Disconnect,
@@ -3160,19 +3226,23 @@ fn connected_row(model: &Model, client: &ClientEntry, stage: &ApprovalStage) -> 
             model.presence.asks(PresenceDecision::Disconnect),
             stage,
         )),
-        folder: (client.kind == ClientKind::Raycast).then(|| super::raycast::folder_view(model)),
+        folder: (client.kind == ClientKind::Raycast)
+            .then(|| super::raycast::folder_view(model, RaycastFolderPlace::Connections)),
     }
 }
 
-/// The Connections window's note: connecting while the settings file asks Touch ID for it,
-/// allowing always, then disconnecting and withdrawing each where it asks; the rest as the ones
+/// The Connections window's note: connecting while the settings file asks Touch ID for it or a
+/// switch that lets an agent run low-risk commands is on, which always asks, allowing always, then disconnecting and withdrawing each where it asks; the rest as the ones
 /// that don't.
 fn connections_note(model: &Model) -> Option<String> {
     let asks = |decision| model.presence.asks(decision);
     let (ask, dont): (Vec<_>, Vec<_>) = [
         (
             strings::CONNECTIONS_WINDOW_NOTE_CONNECT,
-            asks(PresenceDecision::ConnectClient),
+            asks(PresenceDecision::ConnectClient)
+                || AgentHost::ALL.into_iter().any(|host| {
+                    super::agents::connections_switch(model, host).is_some_and(|switch| switch.on)
+                }),
         ),
         (strings::CONNECTIONS_WINDOW_NOTE_ALLOW, true),
         (
@@ -3245,6 +3315,9 @@ pub(crate) fn result_window(model: &Model) -> Option<ResultWindowView> {
     let run = &open.run;
     let record = &run.run;
     let stage = &model.windows.stage;
+    let details = CopiedControl::ResultDetails {
+        run_id: record.run_id.clone(),
+    };
     let (word, _) = labels::run_words(
         record,
         record
@@ -3281,10 +3354,7 @@ pub(crate) fn result_window(model: &Model) -> Option<ResultWindowView> {
     } else if let Some(seconds) = lasted.filter(|_| running) {
         push_part(&mut line, words(strings::short_duration(seconds)));
     }
-    let report = run
-        .result
-        .as_ref()
-        .and_then(|result| result.result.as_ref());
+    let report = run.result.as_ref().and_then(result::reported);
     let summary = report.and_then(result::summary);
     let checks: Vec<ResultCheckView> = report
         .and_then(|report| report.get("checks"))
@@ -3342,9 +3412,9 @@ pub(crate) fn result_window(model: &Model) -> Option<ResultWindowView> {
     // A run that never started has no output to show; the runtime's refusal says why in its
     // place, and Run again shows only where asking again could start it.
     let refused = (record.state == RunState::Rejected).then_some(record.rejection.as_ref());
-    // A run under way shows its output once it has written some.
-    let output = refused
-        .is_none()
+    // A run under way shows its output once it has written some. A flow's run starts no process
+    // of its own, so it has none: its steps' runs wrote what there is.
+    let output = (refused.is_none() && record.flow.is_none())
         .then(|| output_view(open))
         .filter(|view| result::ended(record.state) || view.empty.is_none());
     let refusal_code = refused.flatten().map(|rejection| rejection.code.as_str());
@@ -3378,6 +3448,7 @@ pub(crate) fn result_window(model: &Model) -> Option<ResultWindowView> {
         line,
         title: run.title.clone(),
         summary,
+        failed_step: run.failed_step.clone(),
         outcome: task_outcome
             .as_ref()
             .is_some_and(|outcome| result::report_differs(record.state, outcome))
@@ -3392,7 +3463,9 @@ pub(crate) fn result_window(model: &Model) -> Option<ResultWindowView> {
         checks,
         output,
         files,
-        links: report.map(result::link_buttons).unwrap_or_default(),
+        links: report
+            .map(|report| result::link_buttons(model, &record.run_id, report))
+            .unwrap_or_default(),
         didnt_start: refused.map(|rejection| {
             rejection.map_or_else(
                 || strings::RESULT_DIDNT_START.to_owned(),
@@ -3412,11 +3485,12 @@ pub(crate) fn result_window(model: &Model) -> Option<ResultWindowView> {
         }),
         review,
         copy_details: button(
-            strings::RESULT_COPY_DETAILS,
+            &super::copied::label(model, &details, strings::RESULT_COPY_DETAILS),
             Action::from(WindowAction::CopyResultDetails),
             false,
             stage,
         ),
+        copy_details_copied: super::copied::shows(model, &details),
         done: button(
             strings::DONE,
             Action::from(WindowAction::CloseResult),

@@ -100,11 +100,14 @@ fn diagnostic_enums_match_the_schema() {
 #[test]
 fn frontmatter_enums_match_the_schema() {
     let schema = spec_json("format/frontmatter.schema.json").unwrap();
-    enum_matches(
-        &variant_strings(Risk::ALL).unwrap(),
-        pointer(&schema, "/properties/risk/enum").unwrap(),
-    )
-    .unwrap();
+    // `high` is a word a file may write for a variant whose own word is the canonical form's.
+    let mut risks = variant_strings(Risk::ALL).unwrap();
+    risks.push("high".to_owned());
+    enum_matches(&risks, pointer(&schema, "/properties/risk/enum").unwrap()).unwrap();
+    assert_eq!(
+        serde_json::from_value::<Risk>(serde_json::json!("high")).unwrap(),
+        Risk::Destructive
+    );
     enum_matches(
         &variant_strings(ParameterType::ALL).unwrap(),
         pointer(&schema, "/$defs/parameter/properties/type/enum").unwrap(),

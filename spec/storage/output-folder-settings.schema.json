@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:overcoil:spec:storage:output-folder-settings:1",
+  "title": "The output_folders section of the settings file",
+  "type": "object",
+  "maxProperties": 256,
+  "propertyNames": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/root_name"},
+  "additionalProperties": {
+    "type": "object",
+    "properties": {
+      "path": {"$ref": "urn:overcoil:spec:storage:settings-file:1#/$defs/path"},
+      "registered": {
+        "$ref": "urn:overcoil:spec:storage:settings-file:1#/$defs/registered",
+        "description": "Whether new results may link to files here. Adding or removing the folder through settings needs your Touch ID."
+      }
+    },
+    "additionalProperties": false
+  }
+}

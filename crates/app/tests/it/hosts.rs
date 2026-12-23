@@ -15,6 +15,8 @@ use overcoil_app::hosts::{
 };
 use serde_json::{Value, json};
 
+use crate::host_cleanup::Files;
+
 const CLI: &str = "/Applications/Overcoil.app/Contents/Helpers/overcoil";
 
 #[cfg(test)]
@@ -204,7 +206,12 @@ fn configuring_copies_the_file_first_and_keeps_its_permissions() {
     fs::write(&file, "{\"theme\": \"dark\"}").unwrap();
     fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
 
-    let outcome = configure(&home.0, AgentHost::ClaudeCode, &home.cli());
+    let outcome = configure(
+        &Files::default(),
+        &home.0,
+        AgentHost::ClaudeCode,
+        &home.cli(),
+    );
     let path = file.to_string_lossy().into_owned();
     assert_eq!(outcome, AgentConfiguration::Added { file: path.clone() });
     let edited: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
@@ -236,7 +243,12 @@ fn configuring_copies_the_file_first_and_keeps_its_permissions() {
     // A second time, the server is there and nothing changes.
     let before = fs::read_to_string(&file).unwrap();
     assert_eq!(
-        configure(&home.0, AgentHost::ClaudeCode, &home.cli()),
+        configure(
+            &Files::default(),
+            &home.0,
+            AgentHost::ClaudeCode,
+            &home.cli()
+        ),
         AgentConfiguration::AlreadyPresent { file: path }
     );
     assert_eq!(fs::read_to_string(&file).unwrap(), before);
@@ -245,7 +257,7 @@ fn configuring_copies_the_file_first_and_keeps_its_permissions() {
 #[test]
 fn configuring_makes_a_private_file_where_none_was() {
     let home = Home::new();
-    let outcome = configure(&home.0, AgentHost::Codex, &home.cli());
+    let outcome = configure(&Files::default(), &home.0, AgentHost::Codex, &home.cli());
     let file = home.0.join(".codex").join("config.toml");
     assert_eq!(
         outcome,
@@ -267,7 +279,12 @@ fn configuring_changes_nothing_when_it_fails() {
     let home = Home::new();
     let file = home.0.join(".claude.json");
     fs::write(&file, "not json").unwrap();
-    let outcome = configure(&home.0, AgentHost::ClaudeCode, &home.cli());
+    let outcome = configure(
+        &Files::default(),
+        &home.0,
+        AgentHost::ClaudeCode,
+        &home.cli(),
+    );
     assert!(
         matches!(outcome, AgentConfiguration::Failed { .. }),
         "{outcome:?}"
@@ -276,7 +293,12 @@ fn configuring_changes_nothing_when_it_fails() {
     assert!(!backup_path(&file).exists());
 
     // Without the command-line tool, no file is touched.
-    let outcome = configure(&home.0, AgentHost::Codex, &home.0.join("missing"));
+    let outcome = configure(
+        &Files::default(),
+        &home.0,
+        AgentHost::Codex,
+        &home.0.join("missing"),
+    );
     let AgentConfiguration::Failed { message, .. } = outcome else {
         panic!("{outcome:?}");
     };

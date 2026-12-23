@@ -22,6 +22,7 @@ string_enum! {
         YamlNumberOutOfRange = "yaml_number_out_of_range",
         FieldMissing = "field_missing",
         FieldUnknown = "field_unknown",
+        FieldIgnored = "field_ignored",
         FieldType = "field_type",
         ValueRange = "value_range",
         ValueLength = "value_length",
@@ -63,10 +64,11 @@ string_enum! {
 }
 
 string_enum! {
-    /// An error makes a document invalid; a warning never does.
+    /// An error makes a document invalid; a warning never does, and a note asks for no change.
     pub enum Severity {
         Error = "error",
         Warning = "warning",
+        Note = "note",
     }
 }
 

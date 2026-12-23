@@ -167,7 +167,8 @@ mod helpers {
 
 use helpers::*;
 
-/// `ARCHITECTURE.md` §10.2: a command a key has named needs approval from every surface. The record is
+/// `ARCHITECTURE.md` §10.2: once the person asks for approval of commands on a button, one a key has
+/// named needs it from every surface. The record is
 /// kept as given, never looked up and never repeated, so its answer is the same for a command
 /// that exists and for one that doesn't.
 #[tokio::test]
@@ -178,6 +179,7 @@ async fn a_key_record_makes_a_command_need_approval_and_reveals_nothing() {
         let mut store = temp.open_store();
         temp.register_root(&mut store);
         enroll_deck(&mut store);
+        crate::without_approval::helpers::ask_for_access(&mut store);
     }
     let running = serving(&temp).await;
     let mut cli = local(&temp, &running).await;
@@ -253,6 +255,7 @@ async fn a_stream_deck_client_reaches_only_the_commands_on_its_button() {
         let mut store = temp.open_store();
         temp.register_root(&mut store);
         enroll_deck(&mut store);
+        crate::without_approval::helpers::ask_for_access(&mut store);
     }
     let running = serving(&temp).await;
     let mut deck = deck_client(&running).await;
@@ -399,10 +402,10 @@ async fn the_app_begins_the_stream_deck_enrollment_with_its_set() {
     running.stop().await;
 }
 
-/// A key record judges the command it names and nothing else (`spec/policy/flows.md`, a flow
-/// without approval): a flow whose child a key names still runs without approval, since condition
-/// 5 reads a child's conditions 1 and 2 and not its records, while that child requested on its own
-/// needs approval; and once a key names the flow itself, the flow needs approval too.
+/// Once the person asks for approval of commands on a button, a key record judges the command it
+/// names (`spec/policy/flows.md`, a flow without approval): a flow whose child a key names needs
+/// no approval itself and is refused for that child, which waits for its own; and once a key
+/// names the flow, the flow needs approval too.
 #[tokio::test]
 async fn a_key_record_judges_a_flow_and_its_children_apart() {
     use crate::flows::helpers::{child_id, flow, step};
@@ -417,6 +420,7 @@ async fn a_key_record_judges_a_flow_and_its_children_apart() {
     let mut store = temp.open_store();
     temp.register_root(&mut store);
     enroll_deck(&mut store);
+    crate::without_approval::helpers::ask_for_access(&mut store);
     drop(store);
     temp.write_command("say", &variant(SAY, "say", PRINTF));
     temp.write_command("echo", &variant(ECHO, "echo", PRINTF));
@@ -441,18 +445,13 @@ async fn a_key_record_judges_a_flow_and_its_children_apart() {
         json!(false),
         "a key on a child leaves the flow without approval"
     );
-    let flow_run = client
+    let refused = client
         .call("run.request", run("keyed-steps"), Some("kf-1"))
-        .await;
-    let flow_run = flow_run
-        .result
-        .unwrap_or_else(|| panic!("{:?}", flow_run.error))["run_id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let ended = client.wait_for_run(&flow_run).await;
-    assert_eq!(ended["state"], "succeeded", "{ended:?}");
-    assert_eq!(ended["admission"], Value::Null);
+        .await
+        .error
+        .expect("refused for its child");
+    assert_eq!(refused.code, "not_approved");
+    assert!(refused.message.contains("echo"), "{}", refused.message);
     let alone = client.call("run.request", run("echo"), Some("kf-2")).await;
     assert_eq!(
         alone.error.map(|error| error.code).as_deref(),

@@ -206,6 +206,16 @@ impl Read {
         self.lines.get(&(key.to_owned(), target.clone()))
     }
 
+    /// A power assertion can be needed between two changes of a run's state.
+    /// Look only at this preference's contiguous range on the hot path.
+    pub(super) fn awake_requested(&self) -> bool {
+        let key = super::keys::KEEP_MAC_AWAKE;
+        self.lines
+            .range((key.to_owned(), Target::Global)..)
+            .take_while(|((name, _), _)| name == key)
+            .any(|(_, line)| line.value.as_bool() == Some(true))
+    }
+
     /// Every valid line, by key and target.
     pub fn lines(&self) -> impl Iterator<Item = (&str, &Target, &Line)> {
         self.lines
@@ -526,7 +536,11 @@ impl Walker<'_> {
             }
             return;
         }
-        let nearest = nearest(self.catalogue, &path, target.scope());
+        // A retired key is no misspelling of another.
+        let nearest = match self.catalogue.retired(&path) {
+            Some(_) => None,
+            None => nearest(self.catalogue, &path, target.scope()),
+        };
         self.problem_with(
             shown,
             entry.key_span.start,
@@ -1206,7 +1220,8 @@ mod tests {
             "clients:\n  claude-code:\n    runs:\n      at_the_same_time: 6\n\
              \x20   confirmations:\n      lifetime_seconds: 600\n\
              \x20   connections:\n      agents_write_new_folders: false\n\
-             folders:\n  Work:\n    approval:\n      needed_when:\n        secret: false\n        always: true\n\
+             folders:\n  Work:\n    approval:\n      needed_when:\n        always: true\n\
+             \x20   catalogue:\n      skip_dependency_folders: false\n\
              commands:\n  \"{COMMAND}\":\n    confirmations:\n      lifetime_seconds: 600\n"
         ));
         assert_eq!(
@@ -1223,8 +1238,8 @@ mod tests {
                     SettingsProblemReason::LooserThanGlobal
                 ),
                 problem(
-                    "folders.Work.approval.needed_when.secret",
-                    13,
+                    "folders.Work.catalogue.skip_dependency_folders",
+                    15,
                     SettingsProblemReason::LooserThanGlobal
                 ),
             ]

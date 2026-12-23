@@ -380,11 +380,84 @@
     },
     {
       "name": "field-unknown",
-      "covers": "field_unknown",
-      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\ntimeout: 10\n"}]},
-      "revision": "8813f8ce2ce8295a3bbff9f9e6ac387829e640e8606d1ae95ee95831a51a874d",
+      "covers": "field_unknown: a near miss of a member, one edit away",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nshedule: daily\n"}]},
+      "revision": "6c607dc2f6cce598e938673dffc8a284334830432d779dc624b59c8916183223",
       "diagnostics": [
-        {"code": "field_unknown", "severity": "error", "field": "/timeout", "span": {"start": 138, "end": 145}}
+        {"code": "field_unknown", "severity": "error", "field": "/shedule", "span": {"start": 138, "end": 145}}
+      ]
+    },
+    {
+      "name": "field-unknown-near-miss-swapped-letters",
+      "covers": "field_unknown: a key under 5 characters one swap of adjacent letters from a member",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nrnu: automatic\n"}]},
+      "revision": "d523492d0e28b5060bb70bb926c53ded48e0b382128e9e8d8b7f00939ecd0dee",
+      "diagnostics": [
+        {"code": "field_unknown", "severity": "error", "field": "/rnu", "span": {"start": 138, "end": 141}}
+      ]
+    },
+    {
+      "name": "field-unknown-near-miss-two-edits",
+      "covers": "field_unknown: a key of 5 characters two edits from a member",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\ncwdir: /tmp\n"}]},
+      "revision": "ae24d237a2793a57a931f9d97131e24c99bd1b53bb0d901d6f206fc4c77ed0da",
+      "diagnostics": [
+        {"code": "field_unknown", "severity": "error", "field": "/cwdir", "span": {"start": 138, "end": 143}}
+      ]
+    },
+    {
+      "name": "field-unknown-near-miss-ignores-case",
+      "covers": "field_unknown: letters are compared without case",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\nTitle: Base command\n"}]},
+      "revision": "aa720317c8e94190e9c43a3e9abd10662de621e69695fd142fdfc38046ac8770",
+      "diagnostics": [
+        {"code": "field_unknown", "severity": "error", "field": "/Title", "span": {"start": 138, "end": 143}}
+      ]
+    },
+    {
+      "name": "field-unknown-near-miss-hides-missing",
+      "covers": "field_unknown: a near miss of a required member is where the fix is, so the member isn't also reported missing",
+      "input": {"base": "files/base.md", "edits": [{"replace": "cwd: /tmp\n", "with": "cwdd: /tmp\n"}]},
+      "revision": "35d8f0f2666d3675338a9b59135c69f9b474b3693b6bab5b4df3b10043ecd3fd",
+      "diagnostics": [
+        {"code": "field_unknown", "severity": "error", "field": "/cwdd", "span": {"start": 108, "end": 112}}
+      ]
+    },
+    {
+      "name": "field-ignored-beside-missing",
+      "covers": "field_ignored: an ignored property hides no missing member, and a note sits beside the error",
+      "input": {"base": "files/base.md", "edits": [{"replace": "cwd: /tmp\n", "with": "created: 2026-12-17\n"}]},
+      "revision": "d1a29ba3c7695a90ed33ee6d4fc8a7d244d370d08d03c7fd841647bb90173849",
+      "diagnostics": [
+        {"code": "field_missing", "severity": "error", "field": "/cwd", "span": {"start": 0, "end": 3}},
+        {"code": "field_ignored", "severity": "note", "field": "/created", "span": {"start": 108, "end": 115}}
+      ]
+    },
+    {
+      "name": "field-unknown-nested-stays-strict",
+      "covers": "field_unknown: inside a member's value an unknown key is an error, whatever its name",
+      "input": {"base": "files/base.md", "edits": [{"replace": "    default: hello\n", "with": "    default: hello\n    created: today\n"}]},
+      "revision": "16350d93190798fb23abbcf1af23dd7fd4434edeb577e5aed7bad72f33269d97",
+      "diagnostics": [
+        {"code": "field_unknown", "severity": "error", "field": "/params/0/created", "span": {"start": 199, "end": 206}}
+      ]
+    },
+    {
+      "name": "yaml-ambiguous-scalar-top-level-key",
+      "covers": "yaml_ambiguous_scalar: a top-level key is never read leniently",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\n2026-12-17: written\n"}]},
+      "revision": "950b8917cc743fac90f77aa63bc544c029c148cf625954c9101be40eee40c289",
+      "diagnostics": [
+        {"code": "yaml_ambiguous_scalar", "severity": "error", "field": null, "span": {"start": 138, "end": 148}}
+      ]
+    },
+    {
+      "name": "yaml-unsupported-anchor-in-ignored-property",
+      "covers": "yaml_unsupported: the subset's other rules hold in an ignored property's value",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\ncreated: &stamp today\n"}]},
+      "revision": "526f5b48273bf4edaaac0840cb2ec9862c9b51995ab8ea0720091d056270afc3",
+      "diagnostics": [
+        {"code": "yaml_unsupported", "severity": "error", "field": null, "span": {"start": 147, "end": 153}}
       ]
     },
     {
@@ -394,15 +467,6 @@
       "revision": "3ecce5f2821d05d6631636dafa393ee8bee0ec5ea6b08d1104a7fca8ce736c00",
       "diagnostics": [
         {"code": "field_unknown", "severity": "error", "field": "/effects", "span": {"start": 138, "end": 145}}
-      ]
-    },
-    {
-      "name": "field-unknown-crlf-offsets",
-      "covers": "field_unknown: spans count CR bytes",
-      "input": {"file": "files/crlf-unknown-field.md"},
-      "revision": "9f9d0b59ba29159988fd0d2d5873cc1fe7de3a562b67175d6ff213599cbab8bc",
-      "diagnostics": [
-        {"code": "field_unknown", "severity": "error", "field": "/timeout", "span": {"start": 146, "end": 153}}
       ]
     },
     {

@@ -4,8 +4,9 @@
 //! rules pausing and resuming satisfy, and `schedule.list` and `schedule.show`.
 //!
 //! None of these approves or enables anything. The person's approval of a version, on the
-//! approval channel, turns on the schedules its file holds, and only a person's decision there
-//! pauses or resumes one (`ENGINEERING.md` section 4). A schedule proposed apart from its file before
+//! approval channel, turns on the schedules its file holds, a version that runs without approval
+//! turns its own on (`crate::unapproved_schedules`), and only a person's decision there pauses or
+//! resumes one (`ENGINEERING.md` section 4). A schedule proposed apart from its file before
 //! schedules moved into the files stays `proposed`, which no decision turns on.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -60,12 +61,15 @@ pub struct Standing {
 /// generation its latest enablement named. `present` is the executable digest of the command's
 /// present file, none when it has no valid one. `pins_changed` holds the flows back to review
 /// because a pin their approval records no longer holds (`ops::pins_changed`).
+/// `without_approval` says whether the present version runs without approval and the schedule
+/// runs on it (`crate::unapproved_schedules::enabled`); it then names no generation.
 pub fn standing(
     row: &ScheduleRow,
     chain: &ChainView<'_>,
     last_generation: Option<u64>,
     present: Option<&str>,
     pins_changed: &BTreeSet<String>,
+    without_approval: bool,
 ) -> Option<Standing> {
     let standing = |state, cause: Option<&str>, generation| Standing {
         state,
@@ -77,6 +81,17 @@ pub fn standing(
     match row.state.as_str() {
         row_state::REMOVED | row_state::PROPOSED => return None,
         _ => {}
+    }
+    if without_approval && row.position.is_some() {
+        return Some(if row.state == row_state::PAUSED {
+            standing(
+                ScheduleState::Paused,
+                row.pause_reason.as_deref().or(Some("person")),
+                None,
+            )
+        } else {
+            standing(ScheduleState::Enabled, None, None)
+        });
     }
     if row.position.is_some() {
         return Some(file_standing(
@@ -96,7 +111,7 @@ pub fn standing(
             last_generation.or(Some(1)),
         ));
     };
-    let generation = Some(enablement.payload.generation);
+    let generation = enablement.payload.generation;
     if row.state == row_state::PAUSED {
         return Some(standing(
             ScheduleState::Paused,
@@ -106,7 +121,7 @@ pub fn standing(
     }
     let current = chain.admission(&row.command_id);
     Some(match current {
-        Some(current) if current.payload.generation == enablement.payload.generation => {
+        Some(current) if Some(current.payload.generation) == generation => {
             if chain.admission_revoked(&row.command_id, current.payload.generation) {
                 standing(
                     ScheduleState::NeedsReview,
@@ -135,7 +150,8 @@ pub fn standing(
 /// approval in force is its enablement, so it is enabled while that approval admits the present
 /// file and neither a person nor the runtime paused it, and for a flow while every pin it
 /// records holds. With no admission in the current chain, a recovery replaced the chain that
-/// held it.
+/// held it, or no chain ever held one and the schedule ran without approval until its version
+/// stopped qualifying.
 fn file_standing(
     row: &ScheduleRow,
     chain: &ChainView<'_>,
@@ -151,7 +167,11 @@ fn file_standing(
     let Some(current) = chain.admission(&row.command_id) else {
         return standing(
             ScheduleState::NeedsReview,
-            Some("chain_replaced"),
+            Some(if last_generation.is_some() {
+                "chain_replaced"
+            } else {
+                "eligibility_changed"
+            }),
             last_generation,
         );
     };
@@ -260,8 +280,12 @@ pub use overcoil_protocol::decisions::ScheduleDecision as Decision;
 /// The record a decision appends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Record {
-    /// A `schedule_enablement` with `enabled` and the generation it names.
-    Enablement { enabled: bool, generation: u64 },
+    /// A `schedule_enablement` with `enabled` and the generation it names, none for a command
+    /// that runs without approval.
+    Enablement {
+        enabled: bool,
+        generation: Option<u64>,
+    },
 }
 
 impl Record {
@@ -387,10 +411,16 @@ impl Refusal {
 /// What a decision about a schedule reads of its command: the generation of its approval in
 /// force, none when it was never approved or a revocation withdrew the current generation;
 /// whether the run policy in force for it is `allow_scoped`; whether the command that generation
-/// admits declares `lifetime: service`; and, for a flow, its unattended verdict now.
+/// admits declares `lifetime: service`; and, for a flow, its unattended verdict now. For a command
+/// whose present version runs without approval, and that no approval covers, no generation is in
+/// force and the rest is read from that version.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CommandFacts {
     pub current_generation: Option<u64>,
+    /// Whether the present version runs without approval, so a decision names no generation.
+    pub without_approval: bool,
+    /// The run policy in force is `allow_scoped`, which a version without approval has by its
+    /// run setting `automatic`.
     pub allow_scoped: bool,
     pub service: bool,
     pub flow: Option<FlowFacts>,
@@ -419,8 +449,9 @@ impl FlowFacts {
 }
 
 /// The first requirement other than the schedule's state that refuses an enabling decision naming
-/// `generation`, in the order `spec/scheduling/schedules.md` lists them, or none. `covers` says
-/// whether the scope in force covers the schedule's saved inputs. `schedule.show` forecasts with
+/// `generation`, none for a version that runs without approval, in the order
+/// `spec/scheduling/schedules.md` lists them, or none when nothing refuses it. `covers` says
+/// whether the schedule's saved inputs may run with nobody there ([`inputs_covered`]). `schedule.show` forecasts with
 /// it and every enabling decision checks it again; it decides nothing by itself.
 pub fn enabling_refusal(
     command: &CommandFacts,
@@ -437,7 +468,9 @@ fn before_state(
     generation: Option<u64>,
     covers: impl FnOnce() -> bool,
 ) -> Option<EnableRefusal> {
-    if generation.is_none() || command.current_generation != generation {
+    if command.current_generation != generation
+        || (generation.is_none() && !command.without_approval)
+    {
         Some(EnableRefusal::GenerationNotCurrent)
     } else if command.service {
         Some(EnableRefusal::ServiceOnly)
@@ -471,8 +504,8 @@ pub fn decide(
     decision: &Decision,
     covers: &dyn Fn(&SavedInputs) -> bool,
 ) -> Result<Decided, Refusal> {
-    let enabling = |generation: u64, from: &[ScheduleState]| -> Result<Decided, Refusal> {
-        if let Some(refusal) = before_state(command, Some(generation), || covers(inputs)) {
+    let enabling = |generation: Option<u64>, from: &[ScheduleState]| -> Result<Decided, Refusal> {
+        if let Some(refusal) = before_state(command, generation, || covers(inputs)) {
             return Err(Refusal::Schedule(refusal.as_str()));
         }
         if !from.contains(&standing.state) {
@@ -489,7 +522,7 @@ pub fn decide(
             standing: Some(Standing {
                 state: ScheduleState::Enabled,
                 cause: None,
-                generation: Some(generation),
+                generation,
             }),
             revision: Some(revision),
         })
@@ -502,7 +535,7 @@ pub fn decide(
             Ok(Decided {
                 record: Some(Record::Enablement {
                     enabled: false,
-                    generation: standing.generation.unwrap_or_default(),
+                    generation: standing.generation,
                 }),
                 standing: Some(Standing {
                     state: ScheduleState::Paused,
@@ -515,20 +548,19 @@ pub fn decide(
         Decision::Resume { generation } => {
             // The requirements before the state come first, as for an approval, so a service's
             // schedule is refused as a service whatever its state.
-            if let Some(refusal) = before_state(command, Some(*generation), || covers(inputs)) {
+            if let Some(refusal) = before_state(command, *generation, || covers(inputs)) {
                 return Err(Refusal::Schedule(refusal.as_str()));
             }
             if standing.state != ScheduleState::Paused {
                 return Err(Refusal::Schedule("state_mismatch"));
             }
-            // A schedule is resumed only against the version its approval admits: what the
-            // file says now runs nothing until it is approved.
-            if command.current_generation == Some(*generation) && !command.file_admitted {
+            // A schedule is resumed only against the version its approval admits, or one that
+            // runs without: what any other file says runs nothing until it is approved.
+            if !command.file_admitted {
                 return Err(Refusal::Schedule("file_changed"));
             }
-            let still_holds = standing.cause.as_deref() != Some("person")
-                && standing.generation == Some(*generation)
-                && command.current_generation == Some(*generation);
+            let still_holds =
+                standing.cause.as_deref() != Some("person") && standing.generation == *generation;
             if still_holds {
                 // The runtime paused it and its enablement still holds: nothing to append.
                 return Ok(Decided {
@@ -603,7 +635,7 @@ pub(crate) fn file_entries(entry: &Entry) -> Vec<ScheduleEntry> {
 
 /// The definition a schedule of the file holds for an entry: its timing, saved inputs and
 /// missed-run policy, and its overlap choice when it writes one.
-fn definition_of(entry: &ScheduleEntry) -> Proposal {
+pub(crate) fn definition_of(entry: &ScheduleEntry) -> Proposal {
     Proposal {
         overcoil_schedule: SCHEDULE_VERSION,
         timing: entry.timing.clone(),
@@ -614,7 +646,7 @@ fn definition_of(entry: &ScheduleEntry) -> Proposal {
 }
 
 /// Whether two definitions schedule the same thing: every member in force alike.
-fn same_definition(a: &Proposal, b: &Proposal) -> bool {
+pub(crate) fn same_definition(a: &Proposal, b: &Proposal) -> bool {
     a.timing == b.timing
         && a.inputs == b.inputs
         && a.missed.clone().unwrap_or(Missed::Skip) == b.missed.clone().unwrap_or(Missed::Skip)
@@ -659,6 +691,7 @@ pub(crate) fn approved_schedules(
             &extended,
             profiles,
             &admission.command_id,
+            None,
             None,
         );
         for (index, scheduled) in entries.iter().enumerate() {
@@ -719,6 +752,7 @@ pub(crate) fn approved_schedules(
                 change: ScheduleChange::Edit {
                     definition,
                     group: crate::scheduler::paused_group(row, now),
+                    eligible_digest: None,
                 },
                 at: now,
             }),
@@ -730,6 +764,7 @@ pub(crate) fn approved_schedules(
                     command_id: admission.command_id.clone(),
                     position,
                     definition,
+                    eligible_digest: None,
                 },
                 at: now,
             }),
@@ -839,9 +874,12 @@ struct Read {
     occurrences: BTreeMap<String, Vec<OccurrenceRecord>>,
     /// The flows back to review because a pin their approval records no longer holds.
     pins_changed: BTreeSet<String>,
+    /// The schedules that run without approval.
+    without_approval: BTreeSet<String>,
 }
 
 async fn read(shared: &Arc<Shared>, limit: usize) -> Result<Read, Box<ProtocolError>> {
+    let held = Arc::clone(shared);
     shared
         .with_store(move |store| {
             let rows = store.schedules()?;
@@ -858,7 +896,9 @@ async fn read(shared: &Arc<Shared>, limit: usize) -> Result<Read, Box<ProtocolEr
                 );
             }
             let profiles = store.profiles()?;
+            let without_approval = crate::unapproved_schedules::enabled(&held, store, &rows)?;
             Ok::<_, overcoil_store::chain::StoreError>(Read {
+                without_approval,
                 rows,
                 records,
                 profiles,
@@ -959,6 +999,7 @@ pub(crate) async fn cores(shared: &Arc<Shared>) -> Result<Vec<ScheduleCore>, Box
                 read.last_generations.get(&row.schedule_id).copied(),
                 present_digest(&catalogue, &row.command_id),
                 &read.pins_changed,
+                read.without_approval.contains(&row.schedule_id),
             )?;
             Some(core(&read, &chain, row, &standing, now))
         })
@@ -1054,6 +1095,7 @@ async fn show_inner(
         read.last_generations.get(&row.schedule_id).copied(),
         present_digest(&catalogue, &row.command_id),
         &read.pins_changed,
+        read.without_approval.contains(&row.schedule_id),
     )
     .ok_or_else(not_found)?;
     let recent_occurrences: Vec<Occurrence> = read
@@ -1064,11 +1106,13 @@ async fn show_inner(
     let entry = present_entry(&catalogue, &row.command_id);
     let id = row.command_id.clone();
     let records = read.records.clone();
-    let (profiles, admitted) = shared
+    let held = Arc::clone(shared);
+    let (profiles, admitted, conditions) = shared
         .with_store(move |store| {
             Ok::<_, overcoil_store::chain::StoreError>((
                 store.profiles()?,
                 admitted_source(store, &ChainView::new(&records), &id)?,
+                crate::unapproved_schedules::Facts::of(&held, store)?,
             ))
         })
         .await
@@ -1081,16 +1125,18 @@ async fn show_inner(
         &profiles,
         &row.command_id,
         admitted.as_deref(),
+        conditions.as_ref(),
     );
-    // Forecast against the approval in force, as the enabling decision the app would send
-    // names it; the decision checks every requirement again.
+    // Forecast against the approval in force, or none, as the enabling decision the app would
+    // send names it; the decision checks every requirement again.
     let enable_refusal = enabling_refusal(&command, command.current_generation, || {
-        scope_covers(
+        inputs_covered(
             shared,
             &chain,
             entry,
             &row.command_id,
             &row.definition.inputs,
+            conditions.as_ref().filter(|_| command.without_approval),
         )
     });
     to_map(&ScheduleShowResult {
@@ -1127,7 +1173,8 @@ pub(crate) fn admitted_source(
 /// command it reads whether it declares `lifetime: service`, and, when the admission is a flow's,
 /// the flow's unattended verdict now, judged against `records`, which the flow's reading comes
 /// back with. An admitted flow whose revision can't be read has no verdict that holds, so it
-/// counts as one that fails, with no reading.
+/// counts as one that fails, with no reading. A present version that `conditions` lets run without
+/// approval, with no approval in force that covers it, is read instead, and names no generation.
 pub(crate) fn judged_facts(
     shared: &Shared,
     catalogue: &Catalogue,
@@ -1135,7 +1182,21 @@ pub(crate) fn judged_facts(
     profiles: &[ProfileRow],
     command_id: &str,
     admitted: Option<&[u8]>,
+    conditions: Option<&crate::unapproved_schedules::Facts>,
 ) -> (CommandFacts, Option<crate::unattended::Unattended>) {
+    if let Some(found) =
+        conditions.and_then(|conditions| conditions.independent(shared, catalogue, command_id))
+    {
+        let facts = CommandFacts {
+            current_generation: None,
+            without_approval: true,
+            allow_scoped: found.automatic,
+            service: found.service,
+            flow: found.unattended.as_ref().map(FlowFacts::of),
+            file_admitted: true,
+        };
+        return (facts, found.unattended);
+    }
     let chain = ChainView::new(records);
     let mut facts = command_facts(&chain, command_id);
     let entry = present_entry(catalogue, command_id);
@@ -1171,7 +1232,14 @@ pub(crate) fn judged_facts(
     let unattended = command
         .filter(|command| is_flow && command.kind == Kind::Flow)
         .map(|flow| {
-            crate::unattended::of(catalogue, records, profiles, &shared.commitment_key(), flow)
+            crate::unattended::of(
+                catalogue,
+                records,
+                profiles,
+                &shared.commitment_key(),
+                None,
+                flow,
+            )
         });
     facts.flow = match &unattended {
         Some(unattended) => Some(FlowFacts::of(unattended)),
@@ -1198,6 +1266,7 @@ pub(crate) fn command_facts(chain: &ChainView<'_>, command_id: &str) -> CommandF
     });
     CommandFacts {
         current_generation,
+        without_approval: false,
         allow_scoped: policy == Some(Policy::AllowScoped),
         service: false,
         flow: None,
@@ -1232,6 +1301,24 @@ pub(crate) fn scope_covers(
         && chain
             .run_policy(command_id, admission.payload.generation)
             .is_none_or(|record| covered(&record.payload.scope))
+}
+
+/// Whether a schedule's saved inputs may run with nobody there: the scope in force covers them,
+/// or, with the `conditions` of a version that runs without approval, they bind and stay where
+/// its file lets them ([`crate::unapproved_schedules::Facts::inputs_run`]).
+pub(crate) fn inputs_covered(
+    shared: &Shared,
+    chain: &ChainView<'_>,
+    entry: Option<&Entry>,
+    command_id: &str,
+    inputs: &SavedInputs,
+    conditions: Option<&crate::unapproved_schedules::Facts>,
+) -> bool {
+    match (conditions, entry) {
+        (Some(conditions), Some(entry)) => conditions.inputs_run(shared, entry, inputs),
+        (Some(_), None) => false,
+        (None, entry) => scope_covers(shared, chain, entry, command_id, inputs),
+    }
 }
 
 /// What the scheduler bound for a run it claimed, kept like a request's until its boundary: a
@@ -1285,6 +1372,7 @@ mod tests {
     fn command(file_admitted: bool) -> CommandFacts {
         CommandFacts {
             current_generation: Some(2),
+            without_approval: false,
             allow_scoped: true,
             service: false,
             flow: None,
@@ -1313,7 +1401,9 @@ mod tests {
             Decision::Pause {
                 running_flows: None,
             },
-            Decision::Resume { generation: 2 },
+            Decision::Resume {
+                generation: Some(2),
+            },
         ] {
             let wire = serde_json::to_value(&decision).unwrap();
             assert!(DECIDED_KINDS.contains(&wire["kind"].as_str().unwrap()));
@@ -1327,7 +1417,9 @@ mod tests {
     /// runs nothing until it is approved.
     #[test]
     fn a_schedule_resumes_only_against_its_approved_file() {
-        let resume = Decision::Resume { generation: 2 };
+        let resume = Decision::Resume {
+            generation: Some(2),
+        };
         for cause in ["person", "interrupted_run"] {
             let paused = standing(ScheduleState::Paused, Some(cause), Some(2));
             assert_eq!(

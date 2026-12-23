@@ -670,6 +670,7 @@ fn a_claim_that_blocks_records_the_occurrences_problem() {
             NOW_MS,
             &Claim::Blocked {
                 reason: "missing_input".to_owned(),
+                cause: None,
             },
             NOW_MS + 7,
             &mut never_scheduled,

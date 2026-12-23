@@ -116,7 +116,7 @@ mod helpers {
                 vec![Payload::ScheduleEnablement(ScheduleEnablement {
                     command_id: COMMAND.to_owned(),
                     enabled: true,
-                    generation: 1,
+                    generation: Some(1),
                     running_flows: None,
                     schedule_id: SCHEDULE.to_owned(),
                 })],
@@ -429,7 +429,8 @@ fn a_claim_settles_an_identity_once_and_only_for_an_enabled_schedule() {
                 1,
                 binding,
                 &Claim::Blocked {
-                    reason: "missing_input".to_owned()
+                    reason: "missing_input".to_owned(),
+                    cause: None,
                 },
                 binding,
                 &mut never
@@ -847,6 +848,7 @@ fn quiet_skips_at_the_claim_are_grouped() {
             ScheduleChange::Edit {
                 definition: proposal(),
                 group: None,
+                eligible_digest: None,
             },
         ))
         .unwrap();
@@ -1180,7 +1182,7 @@ fn schedule_changes_settle_queued_runs_and_paused_ranges() {
             vec![Payload::ScheduleEnablement(ScheduleEnablement {
                 command_id: COMMAND.to_owned(),
                 enabled: false,
-                generation: 1,
+                generation: Some(1),
                 running_flows: None,
                 schedule_id: SCHEDULE.to_owned(),
             })],
@@ -1271,6 +1273,7 @@ fn schedule_changes_settle_queued_runs_and_paused_ranges() {
         ScheduleChange::Edit {
             definition: edited.clone(),
             group: None,
+            eligible_digest: None,
         },
     );
     edit.at = next + 1_000;
@@ -1305,6 +1308,7 @@ fn schedule_changes_settle_queued_runs_and_paused_ranges() {
                 capability: None,
                 command_id: None,
                 generation: None,
+                output_folder_id: None,
                 principal_id: None,
                 root_id: None,
                 running_flows: None,
@@ -1353,7 +1357,7 @@ fn a_decision_that_fails_appends_nothing_and_changes_no_row() {
         vec![Payload::ScheduleEnablement(ScheduleEnablement {
             command_id: COMMAND.to_owned(),
             enabled: false,
-            generation: 1,
+            generation: Some(1),
             running_flows: None,
             schedule_id: SCHEDULE.to_owned(),
         })],
@@ -1392,7 +1396,7 @@ fn a_carried_schedule_keeps_its_row_and_its_queued_run() {
             vec![Payload::ScheduleEnablement(ScheduleEnablement {
                 command_id: COMMAND.to_owned(),
                 enabled: true,
-                generation: 2,
+                generation: Some(2),
                 running_flows: None,
                 schedule_id: SCHEDULE.to_owned(),
             })],
@@ -1477,6 +1481,7 @@ fn an_approval_creates_a_schedule_only_at_a_position_no_live_schedule_holds() {
             command_id: COMMAND.to_owned(),
             position,
             definition: proposal(),
+            eligible_digest: None,
         },
         at,
     };
@@ -1549,4 +1554,87 @@ fn an_approval_creates_a_schedule_only_at_a_position_no_live_schedule_holds() {
         None,
         "no admission names the command"
     );
+}
+
+/// What a version that runs without approval does to a schedule it already has: a restart moves
+/// the cursor to now and cancels what was still queued as revised, a hold forgets the version and
+/// cancels it for review with the cursor where it was, and a paused schedule takes the version
+/// alone. An approval's own edit forgets the version too.
+#[test]
+fn a_restart_a_hold_and_an_edit_keep_or_forget_the_version_a_schedule_runs_on() {
+    let version = "a".repeat(64);
+    let restart = || ScheduleChange::Restart {
+        eligible_digest: version.clone(),
+    };
+    let at = |write: ScheduleWrite, at: i64| ScheduleWrite { at, ..write };
+    let facts = |store: &Store| {
+        let row = store.schedule(SCHEDULE).unwrap().unwrap();
+        (
+            row.state,
+            row.revision,
+            row.cursor_due_at,
+            row.eligible_digest,
+        )
+    };
+    let due = NOW_MS + HOUR;
+    for (change, reason, cause, cursor, kept) in [
+        (
+            restart(),
+            "revised",
+            None,
+            due + HOUR,
+            Some(version.clone()),
+        ),
+        (
+            ScheduleChange::Hold,
+            "needs_review",
+            Some("eligibility_changed"),
+            due,
+            None,
+        ),
+    ] {
+        let (temp, mut store) = enabled("version");
+        claim(&mut store, "run_01j8x3n1b3c5d7e9f1g3h5j7m1", due);
+        store
+            .change_schedule(&at(write(row_state::ENABLED, 1, change), due + HOUR))
+            .unwrap();
+        assert_eq!(facts(&store), ("enabled".to_owned(), 1, cursor, kept));
+        assert_eq!(
+            occurrences(&temp),
+            [format!("1|{due}|blocked|{:?}|{cause:?}|1", Some(reason))]
+        );
+    }
+
+    let (_temp, mut store) = enabled("version-paused");
+    let pause = ScheduleChange::Pause {
+        cause: "person".to_owned(),
+    };
+    store
+        .change_schedule(&write(row_state::ENABLED, 1, pause))
+        .unwrap();
+    let before = store.schedule(SCHEDULE).unwrap().unwrap();
+    store
+        .change_schedule(&at(write(row_state::PAUSED, 1, restart()), due))
+        .unwrap();
+    let after = store.schedule(SCHEDULE).unwrap().unwrap();
+    assert_eq!(after.pause_reason.as_deref(), Some("person"));
+    assert_eq!(after.active_from_at, before.active_from_at);
+    assert_eq!(
+        facts(&store),
+        (
+            "paused".to_owned(),
+            1,
+            before.cursor_due_at,
+            Some(version.clone())
+        )
+    );
+    let edit = ScheduleChange::Edit {
+        definition: proposal(),
+        group: None,
+        eligible_digest: None,
+    };
+    store
+        .change_schedule(&at(write(row_state::PAUSED, 1, edit), due))
+        .unwrap();
+    assert_eq!(facts(&store), ("paused".to_owned(), 2, due, None));
 }

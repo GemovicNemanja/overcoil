@@ -19,6 +19,7 @@ mod agents;
 mod cleanup;
 mod clients;
 mod confirmation;
+mod copied;
 mod decision;
 mod diff;
 mod examples;
@@ -27,6 +28,7 @@ mod flow_approval;
 mod flow_review;
 mod flow_run;
 mod login_item;
+mod low_risk;
 mod model;
 mod moving;
 mod person;
@@ -225,9 +227,12 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
             // A runtime that can't be reached says so through the read's own path.
             let _ = self.refresh();
         }
-        // The shell sends `RefreshPending` on a timer, not for the person, so it keeps the
-        // notice the person's last action left.
-        if action != Action::RefreshPending {
+        // Timer and pasteboard callbacks are not new presses, so
+        // they keep the notice the person's last action left.
+        if !matches!(
+            action,
+            Action::RefreshPending | Action::CopyFinished { .. } | Action::CopiedEnded
+        ) {
             self.model.notice = None;
         }
         let persons = action.is_persons().then(|| open_windows(&self.state));
@@ -413,6 +418,15 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
             Action::ToggleRunCode => self.toggle_run_code(),
             Action::FixSettingsWith { target } => self.fix_settings_with(target),
             Action::CopySettingsFixPrompt => self.copy_settings_fix_prompt(),
+            Action::CopySetupRaycastFolder => {
+                self.copy_raycast_folder(copied::RaycastFolderPlace::Setup);
+                Ok(())
+            }
+            Action::CopyFinished { request, written } => {
+                self.copy_finished(request, written);
+                Ok(())
+            }
+            Action::CopiedEnded => self.copied_ended(),
             Action::SettingsFixHandedOff { outcome } => self.settings_fix_handed_off(outcome),
             Action::SetupGetStarted => self.setup_get_started(),
             Action::SetupBack => self.setup_back(),
@@ -421,6 +435,7 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
             Action::ChooseSetupFolder => self.choose_setup_folder(),
             Action::ToggleSetupExample => self.toggle_setup_example(),
             Action::ToggleSetupAutoUpdate => self.toggle_setup_auto_update(),
+            Action::ToggleSetupLowRisk => self.toggle_setup_low_risk(),
             Action::UpdateStarted { started } => {
                 self.update_started(started);
                 Ok(())
@@ -511,14 +526,14 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
             // card on its own.
             Action::ConnectAgent { host } => self.connect_agent(host, true),
             Action::SetAgentRuns { on } => {
-                self.model.setup_agent_runs = on;
+                self.model.setup_agent_runs_off = !on;
                 Ok(())
             }
             Action::SetConnectAgentRuns { enrollment_id, on } => {
                 if on {
-                    self.model.connect_agent_runs.insert(enrollment_id);
+                    self.model.connect_agent_runs_off.remove(&enrollment_id);
                 } else {
-                    self.model.connect_agent_runs.remove(&enrollment_id);
+                    self.model.connect_agent_runs_off.insert(enrollment_id);
                 }
                 Ok(())
             }
@@ -1375,12 +1390,17 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
                 .cloned()
         });
         let handed_off_by = self.handed_off_by(&status.run, known.as_ref())?;
+        let failed_step = match flow.as_ref() {
+            Some(flow) if result::ended(status.run.state) => flow.failed_step(),
+            _ => None,
+        };
         Ok(RunModel {
             run: status.run,
             title,
             chunks,
             result,
             handed_off_by,
+            failed_step,
         })
     }
 
@@ -1848,6 +1868,7 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
         self.load_pending()?;
         self.read_decisions()?;
         let open = decision::waiting_rows(&self.model)
+            .rows
             .into_iter()
             .next()
             .map_or_else(

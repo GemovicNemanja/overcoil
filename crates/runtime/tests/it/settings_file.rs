@@ -199,6 +199,58 @@ async fn editing_the_cap_starts_what_waits_and_a_lower_one_stops_no_run() {
     running.stop().await;
 }
 
+/// A client's entry caps the runs that client requested below the top level's cap, and raising
+/// it starts what waits at once (`spec/policy/decisions.md`, the running cap).
+#[tokio::test]
+async fn a_clients_entry_caps_the_runs_it_requested() {
+    let (temp, release) = prepared();
+    let agent = support::enroll_agent_host(&mut temp.open_store(), false);
+    let running = start_runtime(&temp).await;
+    let (_app, mut local) = clients(&temp, &running).await;
+    let mut second = Client::connect(&running.protocol_socket()).await;
+    assert!(second.authenticate(&temp.credential()).await.ok);
+    let mut other = Client::connect(&running.protocol_socket()).await;
+    assert!(other.authenticate(&agent).await.ok);
+    let mut read = runs_settings(&mut local).await["settings"]["read"]["number"].as_u64();
+    let mut save = async |local: &mut Client, limit: u64| {
+        let after = read;
+        let status = temp
+            .saved_settings(
+                local,
+                &format!("runs:\n  at_the_same_time: 4\n\nclients:\n  local:\n    runs:\n      at_the_same_time: {limit}\n"),
+                |status| {
+                    status["settings"]["read"]["number"].as_u64() > after
+                        && status["settings"]["problems"] == json!([])
+                },
+            )
+            .await;
+        read = status["settings"]["read"]["number"].as_u64();
+        status
+    };
+    let status = save(&mut local, 1).await;
+    assert_eq!(status["runs"]["running_limit"], 4, "the top level's cap");
+    let first = requested(&mut local, "first", 1).await.remove(0);
+    wait_for_state(&mut local, &first, "running").await;
+    let next = requested(&mut second, "second", 1).await.remove(0);
+    // The later request entering running proves the dispatcher considered
+    // the earlier one. Two sessions still share one client's limit.
+    let passed = requested(&mut other, "other", 1).await.remove(0);
+    wait_for_state(&mut other, &passed, "running").await;
+    assert_eq!(state_of(&mut second, &next).await, "queued");
+
+    // Raised, the client's run that waits starts at once.
+    save(&mut local, 2).await;
+    wait_for_state(&mut second, &next, "running").await;
+    save(&mut local, 1).await;
+    assert_eq!(state_of(&mut local, &first).await, "running");
+    assert_eq!(state_of(&mut second, &next).await, "running");
+    std::fs::write(&release, b"").unwrap();
+    assert_eq!(local.wait_for_run(&first).await["state"], "succeeded");
+    assert_eq!(second.wait_for_run(&next).await["state"], "succeeded");
+    assert_eq!(other.wait_for_run(&passed).await["state"], "succeeded");
+    running.stop().await;
+}
+
 /// The file is read at start and its cap wins over the configured default, which holds while
 /// the file gives none.
 #[tokio::test]

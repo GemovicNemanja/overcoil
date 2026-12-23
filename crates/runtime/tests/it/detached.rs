@@ -1343,6 +1343,7 @@ async fn a_hand_off_after_a_stop_hands_nothing_off() {
                 capability: None,
                 command_id: Some(child_id(FIX)),
                 generation: Some(1),
+                output_folder_id: None,
                 principal_id: None,
                 root_id: None,
                 running_flows: None,

@@ -2,6 +2,28 @@
   "policy_record": 1,
   "codes": [
     {
+      "code": "signature_publication_failed",
+      "retryable": false,
+      "consumes_request_id": false,
+      "surface": ["approval"],
+      "next_step": "none",
+      "meaning": "Signing or publishing a reviewed command failed. Require a fresh review. A replacement can carry portable evidence without a local grant.",
+      "details": {
+        "type": "object",
+        "required": ["reason", "written"],
+        "properties": {
+          "reason": {"enum": ["key_unavailable", "block_unreadable", "block_full", "file_too_large", "write_failed", "source_changed", "verification_failed", "commit_failed"]},
+          "written": {
+            "type": "array",
+            "description": "Confirmed replacements in decision order. Other proofs may have escaped even when this list is empty.",
+            "items": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/command_id"},
+            "uniqueItems": true
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
       "code": "presence_required",
       "retryable": false,
       "consumes_request_id": false,
@@ -135,7 +157,7 @@
       "consumes_request_id": false,
       "surface": ["approval"],
       "next_step": "none",
-      "meaning": "The offer is no longer open: it was taken or dismissed, its lifetime passed, or its child changed (flows.md, offers). Nothing was requested.",
+      "meaning": "The offer is no longer open: it was taken or dismissed, its lifetime passed, or its child changed or was archived (flows.md, offers). Nothing was requested.",
       "details": {
         "type": "object",
         "required": ["state"],

@@ -436,6 +436,9 @@ struct SetupFolderStep: View {
             if let autoUpdate = folder.autoUpdate {
                 SetupCheckbox(check: autoUpdate, palette: palette, store: store)
             }
+            if let lowRisk = folder.lowRisk {
+                SetupCheckbox(check: lowRisk, palette: palette, store: store)
+            }
             if let message = folder.message {
                 SetupMessage(text: message, palette: palette)
             }
@@ -444,7 +447,8 @@ struct SetupFolderStep: View {
 }
 
 /// A checkbox: the 16 point box at radius 4, ticked on the action fill, or on the surface inside
-/// the control edge, 12 before its title at 13 medium over its line at 12 in the muted ink.
+/// the control edge, 12 before its title at 13 medium over its line at 12 in the muted ink, and the
+/// note a choice has 8 under that, drawn as the line is.
 struct SetupCheckbox: View {
     let check: SetupCheckView
     let palette: EnginePalette
@@ -470,6 +474,12 @@ struct SetupCheckbox: View {
                     Text(check.line)
                         .engineType(12, color: palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
+                    if let note = check.note {
+                        Text(note)
+                            .engineType(12, color: palette.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 6)
+                    }
                 }
                 Spacer(minLength: 0)
             }
@@ -484,7 +494,7 @@ struct SetupCheckbox: View {
 // MARK: Step 2: connect your tools
 
 /// A card per tool in two columns 12 apart (`SetupCardGrid`), Raycast's folder while Raycast is
-/// connected, the restart notes, "Run commands that need no approval" and "Your agent", 20 apart.
+/// connected, the restart notes, "Let agents run low-risk commands" and "Your agent", 20 apart.
 struct SetupConnectStep: View {
     let connect: SetupConnectView
     let palette: EnginePalette
@@ -498,7 +508,7 @@ struct SetupConnectStep: View {
                 }
             }
             if let folder = connect.raycastFolder {
-                RaycastFolderBox(folder: folder, palette: palette) { store.perform(effect: $0) }
+                RaycastFolderBox(folder: folder, palette: palette) { store.send($0) }
                     .engineTransition(.reveal)
             }
             ForEach(Array(connect.notes.enumerated()), id: \.offset) { _, note in
@@ -662,7 +672,28 @@ struct SetupProgressBar: View {
     }
 }
 
-/// "Run commands that need no approval" in a panel, 16 across and 14 down: its title at 13 medium,
+/// The switch that lets an agent run low-risk commands, wherever it is drawn: Graphite's switch,
+/// which sends the core's toggle, heard as its title, what it lets the agent do and whether it is
+/// on, and off its press while the core says it can't be turned.
+struct AgentRunsSwitch: View {
+    let view: AgentRunsSwitchView
+    let palette: EnginePalette
+    let send: (Action) -> Void
+
+    var body: some View {
+        Button { send(view.toggle) } label: {
+            EngineSwitchLook(on: view.on, palette: palette)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.wholeLabel)
+        .disabled(!view.enabled)
+        .accessibilityLabel(view.title)
+        .accessibilityHint(view.detail)
+        .accessibilityAddTraits(view.on ? [.isToggle, .isSelected] : .isToggle)
+    }
+}
+
+/// "Let agents run low-risk commands" in a panel, 16 across and 14 down: its title at 13 medium,
 /// what it lets the agent hosts do at 12 in the muted ink, and Graphite's switch 24 after them,
 /// which sends the core's toggle; the core says whether it is on. Setup's connect step and an
 /// agent's own Connect page show it.
@@ -681,15 +712,8 @@ struct AgentRunsRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityHidden(true)
-            Button { send(view.toggle) } label: {
-                EngineSwitchLook(on: view.on, palette: palette)
-                    .contentShape(Capsule())
-            }
-            .buttonStyle(.wholeLabel)
-            .padding(.top, 2)
-            .accessibilityLabel(view.title)
-            .accessibilityHint(view.detail)
-            .accessibilityAddTraits(view.on ? [.isToggle, .isSelected] : .isToggle)
+            AgentRunsSwitch(view: view, palette: palette, send: send)
+                .padding(.top, 2)
         }
         .padding(.horizontal, 16 + LineBox.border)
         .padding(.vertical, 14 + LineBox.border)

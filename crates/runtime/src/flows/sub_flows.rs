@@ -28,8 +28,6 @@
 
 use std::sync::{Arc, PoisonError};
 
-use serde_json::json;
-
 use overcoil_catalogue::Composition;
 use overcoil_engine::bind::BoundVersion2;
 use overcoil_engine::scratch;
@@ -123,7 +121,7 @@ pub(super) fn gates_of(
         records,
         integrity,
         profiles,
-        principal_id: "",
+        principal_id: context.requester.as_deref().unwrap_or_default(),
         schedule_id: None,
         inputs: bound,
         commitment_key: &shared.commitment_key(),
@@ -136,7 +134,8 @@ pub(super) fn gates_of(
             stopped,
         }),
         unattended,
-        unapproved,
+        basis: None,
+        unapproved: unapproved.filter(|_| context.requester.is_some()),
     })
 }
 
@@ -154,15 +153,6 @@ fn stopped_by(stopped: Option<StoppedBy>) -> StoppedBy {
 /// the step run before its boundary rather than rejecting it.
 fn cancels(error: &ProtocolError, stopped: Option<StoppedBy>) -> bool {
     gates::gate_of(&error.code).as_deref() == Some("caller") && stopped.is_some()
-}
-
-fn queue_full(shared: &Shared) -> Box<ProtocolError> {
-    error::error(
-        "queue_full",
-        "The run queue is full.",
-        None,
-        json!({"limit": shared.limits.queued}),
-    )
 }
 
 /// Forgets the inputs held for a sub-flow's run that ended before its boundary.
@@ -361,11 +351,8 @@ pub(super) async fn claim(
                     ),
                 )
                 .and_then(|prepared| {
-                    if facts.queued >= decide_with.limits.queued {
-                        Err(queue_full(&decide_with))
-                    } else {
-                        Ok(prepared)
-                    }
+                    gates::queue_room(facts.queued, decide_with.limits.queued())?;
+                    Ok(prepared)
                 });
                 let prepared = match decided {
                     Ok(prepared) => prepared,
@@ -617,9 +604,6 @@ fn decide(
     let parallel = ChainView::new(&facts.boundary.records).parallel_runs(child);
     if !facts.boundary.active_runs.is_empty() && !parallel {
         return FlowDispatchDecision::Wait;
-    }
-    if facts.boundary.queued >= shared.limits.queued {
-        return refuse(queue_full(shared), ConfirmationState::Invalidated);
     }
     FlowDispatchDecision::Dispatch(flow_dispatch(prepared, confirmation_id, clock.wall_ms))
 }

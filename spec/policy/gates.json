@@ -52,9 +52,9 @@
     },
     {
       "check": "queue",
-      "fact": "The running and queued limits leave room for this run.",
+      "fact": "The queue has room for this run. An accepted run's boundary doesn't check it again, so a lower limit or a confirmation never refuses one (decisions.md).",
       "code": "queue_full",
-      "when": "in_transaction"
+      "when": "at_request"
     },
     {
       "check": "executable",

@@ -316,15 +316,15 @@ pub(crate) mod samples {
         });
     }
 
-    /// Decision Approve Destructive Automatic: a version its file marks destructive that runs
-    /// without asking, on a schedule. The notice under its description says so, and the Risk row
-    /// leads its Details in the author's words.
+    /// Decision Approve High Risk: a version its file marks high risk that runs without asking, on
+    /// a schedule. The notice under its description says so, and the Risk row leads its Details
+    /// as the author's statement.
     #[test]
-    fn approve_destructive_automatic() {
+    fn approve_high_risk() {
         let world = shared();
         proposed_clear_caches(
             &world,
-            "risk: destructive\nrun: automatic\n",
+            "risk: high\nrun: automatic\n",
             "schedule:\n  - timing: {kind: weekly, days: [sunday], times: [\"20:00\"], time_zone: Europe/Belgrade}\n",
         );
         written_by(&world, "claude-code", decisions::AGENT);
@@ -335,56 +335,51 @@ pub(crate) mod samples {
         assert_eq!(
             review.notice.as_deref(),
             Some(
-                "Its file marks it destructive, and it runs without asking you, on its schedule too."
+                "Its file marks it high risk.\nOnce you approve it, it runs without asking you, on its schedule too."
             )
         );
         assert_eq!(review.facts[0].label, strings::FACT_RISK);
-        assert_eq!(
-            review.facts[0].values[0].text,
-            "Destructive, as its file says"
-        );
+        assert_eq!(review.facts[0].values[0].text, "High, as its file says");
         assert_eq!(review.facts[0].icon, None);
         assert_eq!(review.facts[1].icon, Some(FactIcon::Runs));
         assert_eq!(
             review.facts[1].values[0].text,
             strings::RUN_SETTING_AUTOMATIC_REVIEW
         );
-        support::record_screen("engine-approve-destructive-automatic", &app);
+        support::record_screen("engine-approve-high-risk", &app);
     }
 
-    /// A version its file marks `confirm` that runs without asking and holds no schedule: the
-    /// notice names no schedule. One that leaves `run` out asks on every run and shows neither the
-    /// notice nor the Risk row, as a low-risk command's page doesn't.
+    /// The earlier word `destructive` means high too, and with no schedule the notice names none.
+    /// One that leaves `run` out asks on every run and shows neither the notice nor the Risk row,
+    /// and neither does the earlier word `confirm`, which means low.
     #[test]
-    fn approve_confirm_automatic_and_touch_id() {
-        let world = shared();
-        proposed_clear_caches(&world, "risk: confirm\nrun: automatic\n", "");
-        let app = refreshed(&world);
-        let DecisionBody::Review { review } = body(&app) else {
-            panic!("a review page");
+    fn only_a_high_risk_version_that_runs_by_itself_says_so() {
+        let review = |head: &str| {
+            let world = shared();
+            proposed_clear_caches(&world, head, "");
+            let DecisionBody::Review { review } = body(&refreshed(&world)) else {
+                panic!("a review page");
+            };
+            review
         };
+        let earlier = review("risk: destructive\nrun: automatic\n");
         assert_eq!(
-            review.notice.as_deref(),
-            Some("Its file marks it as needing confirmation, and it runs without asking you.")
+            earlier.notice.as_deref(),
+            Some("Its file marks it high risk.\nOnce you approve it, it runs without asking you.")
         );
-        assert_eq!(review.facts[0].label, strings::FACT_RISK);
-        assert_eq!(
-            review.facts[0].values[0].text,
-            "Needs confirmation, as its file says"
-        );
-
-        let world = shared();
-        proposed_clear_caches(&world, "risk: destructive\n", "");
-        let app = refreshed(&world);
-        let DecisionBody::Review { review } = body(&app) else {
-            panic!("a review page");
-        };
-        assert_eq!(review.notice, None);
-        assert_eq!(review.facts[0].icon, Some(FactIcon::Runs));
-        assert_eq!(
-            review.facts[0].values[0].text,
-            strings::RUN_SETTING_TOUCH_ID_REVIEW
-        );
+        assert_eq!(earlier.facts[0].label, strings::FACT_RISK);
+        for (head, setting) in [
+            ("risk: high\n", strings::RUN_SETTING_TOUCH_ID_REVIEW),
+            (
+                "risk: confirm\nrun: automatic\n",
+                strings::RUN_SETTING_AUTOMATIC_REVIEW,
+            ),
+        ] {
+            let review = review(head);
+            assert_eq!(review.notice, None, "{head}");
+            assert_eq!(review.facts[0].icon, Some(FactIcon::Runs), "{head}");
+            assert_eq!(review.facts[0].values[0].text, setting, "{head}");
+        }
     }
 
     /// Decision Approve Changed Command: a changed version with its diff against the version
@@ -615,6 +610,11 @@ pub(crate) mod samples {
         let app = refreshed(&world);
         assert!(matches!(body(&app), DecisionBody::Secret { .. }));
         support::record_screen("engine-give-secret", &app);
+
+        // The same while the person asks for approval of some low-risk commands.
+        world.borrow_mut().runtime.settings.approval.other = true;
+        let app = refreshed(&world);
+        support::record_screen("engine-give-secret-chosen", &app);
     }
 
     /// Decision Scheduled Runs Access: Claude Code asks to see scheduled runs.
@@ -699,13 +699,45 @@ pub(crate) mod samples {
         let DecisionBody::Connect { connect } = body(&app) else {
             panic!("a connect page");
         };
+        assert_eq!(
+            connect.line,
+            "Once connected, it can write commands and ask to run them."
+        );
+        assert!(connect.can.contains(
+            &"Add and change command files in your folders. High-risk changes wait for your review"
+                .to_owned()
+        ));
+        assert!(connect.can.contains(
+            &"Ask to run commands. Each run passes every check, and asks you first when the command needs it"
+                .to_owned()
+        ));
+        assert_eq!(
+            connect.cannot,
+            [
+                "Can\u{2019}t approve anything: high-risk commands wait for you",
+                "Can\u{2019}t see secrets"
+            ]
+        );
         let runs = connect.agent_runs.clone().expect("an agent's switch");
-        assert!(!runs.on);
+        assert!(runs.on);
+        assert_eq!(runs.title, "Let agents run low-risk commands");
+        assert_eq!(
+            runs.detail,
+            "Lets Claude Code run your low-risk commands without asking you, including ones that \
+             use your saved secrets or protected folders. They run outside its own sandbox."
+        );
         support::record_screen("engine-connect-agent", &app);
+
+        // The same while low-risk commands ask before using secrets or protected folders.
+        world.borrow_mut().runtime.settings.approval.access = true;
+        let app = refreshed(&world);
+        support::record_screen("engine-connect-agent-asking", &app);
     }
 
-    /// The switch on an agent's own Connect page is read by its Connect: on, the challenge binds
-    /// the enrollment with `runs.without_approval` granted beside it; Raycast's page has none.
+    /// The switch on an agent's own Connect page is read by its Connect: on, as it starts, the
+    /// challenge binds the enrollment with `runs.without_approval` granted beside it, whatever
+    /// setup's was, and off it grants nothing. Raycast's page has none, nor has an agent's whose
+    /// request asks for no runs, which could hold no such grant.
     #[test]
     fn connect_agent_switch_grants_with_the_connection() {
         use overcoil_app::core::Decision;
@@ -736,17 +768,37 @@ pub(crate) mod samples {
         let DecisionBody::Connect { connect } = body(&app) else {
             panic!("a connect page");
         };
-        app.dispatch(connect.agent_runs.unwrap().toggle).unwrap();
-        let DecisionBody::Connect { connect } = body(&app) else {
-            panic!("a connect page");
-        };
-        assert!(connect.agent_runs.unwrap().on);
+        let on = connect.agent_runs.unwrap();
+        assert!(on.on);
+        app.dispatch(Action::SetAgentRuns { on: false }).unwrap();
         app.dispatch(Action::Decide).unwrap();
         assert!(matches!(
             world.borrow().challenges.last(),
             Some(Decision::EnrollClient(decision))
                 if decision.grants == [Capability::RunsWithoutApproval]
         ));
+
+        let token = support::ask(&app);
+        app.dispatch(Action::PresenceCancelled { token }).unwrap();
+        app.dispatch(on.toggle).unwrap();
+        let DecisionBody::Connect { connect } = body(&app) else {
+            panic!("a connect page");
+        };
+        assert!(!connect.agent_runs.unwrap().on);
+        app.dispatch(Action::Decide).unwrap();
+        assert!(matches!(
+            world.borrow().challenges.last(),
+            Some(Decision::EnrollClient(decision)) if decision.grants.is_empty()
+        ));
+
+        let world = shared();
+        let mut reads = enrollment("codex", "mcp", "enr_01j8x3n1b3c5d7e9f1g3h5j7m4");
+        reads.proposed_capabilities = vec![Capability::CatalogueRead];
+        world.borrow_mut().pending_enrollments = vec![reads];
+        let DecisionBody::Connect { connect } = body(&refreshed(&world)) else {
+            panic!("a connect page");
+        };
+        assert_eq!(connect.agent_runs, None);
 
         let world = shared();
         world.borrow_mut().pending_enrollments = vec![enrollment(
@@ -829,7 +881,7 @@ pub(crate) mod samples {
             [
                 "List and run the commands that have a Stream Deck button",
                 "Show each run on its key: running, done or failed",
-                "Record which commands its keys name, so each needs your approval",
+                "Record which commands its keys name",
             ]
         );
         assert_eq!(
@@ -1131,6 +1183,76 @@ pub(crate) mod samples {
         support::record_screen("engine-waiting-step", &app);
     }
 
+    /// The canvas's morning cleanup's title, summary and file, whose steps call `children`.
+    fn morning_file(world: &Rc<RefCell<World>>, children: &[crate::flow_approval::cases::Child]) {
+        titled(
+            world,
+            "Morning cleanup",
+            Some(
+                "Scans developer caches and worktrees, clears the large caches and removes clean, merged worktrees.",
+            ),
+        );
+        {
+            // The flow's own file, calling its three steps' commands, and no folder, which the
+            // canvas's flow names none of.
+            let mut held = world.borrow_mut();
+            let id = held.command_mut().1.core.id.clone().unwrap();
+            let mut lines = vec![
+                "---".to_owned(),
+                "overcoil: 2".to_owned(),
+                format!("id: \"{id}\""),
+                "name: morning-cleanup".to_owned(),
+                "title: Morning cleanup".to_owned(),
+                "description: Scans developer caches and worktrees, clears the large caches and removes clean, merged worktrees.".to_owned(),
+                "risk: low".to_owned(),
+                "timeout_seconds: 3600".to_owned(),
+                "---".to_owned(),
+                String::new(),
+                "# Morning cleanup".to_owned(),
+                String::new(),
+                "## Run".to_owned(),
+                String::new(),
+                "```flow".to_owned(),
+                "steps:".to_owned(),
+            ];
+            for child in children {
+                lines.push(format!("  - id: {}", child.step));
+                lines.push(format!(
+                    "    command: {{id: \"{}\", name: {}}}",
+                    child.id, child.name
+                ));
+            }
+            lines.push("```".to_owned());
+            let mut source = support::file_with(&held, &[]);
+            source.content = lines.join("\n") + "\n";
+            source.size = source.content.len() as u64;
+            let (_, show) = held.command_mut();
+            if let Some(authored) = show.authored.as_mut() {
+                authored.cwd = None;
+            }
+            held.sources.insert(id, source);
+        }
+    }
+
+    /// Decision Approve Flow Inner Flow: the canvas's morning cleanup, whose last step is a
+    /// low-risk sub-flow of two commands, one with a saved secret, listed under it.
+    #[test]
+    fn approve_flow_inner_flow() {
+        use crate::inner_flow::cases::{STEPS, canvas, inside, listed};
+        let world = canvas();
+        morning_file(&world, &STEPS);
+        written_by(&world, "claude-code", decisions::AGENT);
+        let app = refreshed(&world);
+        assert_eq!(
+            inside(&app)[2],
+            [
+                listed("Measure free space", None),
+                listed("Post the report to Slack", Some("uses slack_token")),
+            ]
+        );
+        support::record_screen("engine-approve-flow-inner", &app);
+    }
+
     /// Decision Approve Flow: the canvas's morning cleanup, which Claude Code proposed, with its
     /// three steps, the last one's child needing no approval and having none, so the tap approves
     /// it with the flow; then the same page with its code shown, the Run block still its last
@@ -1166,53 +1288,7 @@ pub(crate) mod samples {
             },
         ];
         let world = morning_cleanup(&CANVAS);
-        titled(
-            &world,
-            "Morning cleanup",
-            Some(
-                "Scans developer caches and worktrees, clears the large caches and removes clean, merged worktrees.",
-            ),
-        );
-        {
-            // The flow's own file, calling its three steps' commands, and no folder, which the
-            // canvas's flow names none of.
-            let mut held = world.borrow_mut();
-            let id = held.command_mut().1.core.id.clone().unwrap();
-            let mut lines = vec![
-                "---".to_owned(),
-                "overcoil: 2".to_owned(),
-                format!("id: \"{id}\""),
-                "name: morning-cleanup".to_owned(),
-                "title: Morning cleanup".to_owned(),
-                "description: Scans developer caches and worktrees, clears the large caches and removes clean, merged worktrees.".to_owned(),
-                "risk: low".to_owned(),
-                "timeout_seconds: 3600".to_owned(),
-                "---".to_owned(),
-                String::new(),
-                "# Morning cleanup".to_owned(),
-                String::new(),
-                "## Run".to_owned(),
-                String::new(),
-                "```flow".to_owned(),
-                "steps:".to_owned(),
-            ];
-            for child in &CANVAS {
-                lines.push(format!("  - id: {}", child.step));
-                lines.push(format!(
-                    "    command: {{id: \"{}\", name: {}}}",
-                    child.id, child.name
-                ));
-            }
-            lines.push("```".to_owned());
-            let mut source = support::file_with(&held, &[]);
-            source.content = lines.join("\n") + "\n";
-            source.size = source.content.len() as u64;
-            let (_, show) = held.command_mut();
-            if let Some(authored) = show.authored.as_mut() {
-                authored.cwd = None;
-            }
-            held.sources.insert(id, source);
-        }
+        morning_file(&world, &CANVAS);
         written_by(&world, "claude-code", decisions::AGENT);
         let mut app = refreshed(&world);
         assert_eq!(support::waiting(&app)[0].words, "Proposed by Claude Code");
@@ -1518,6 +1594,15 @@ pub(crate) mod samples {
         assert!(window.fix_with.is_some());
         assert!(!window.run_again.unwrap().touch_id);
         support::record_screen("engine-result-failure", &app);
+
+        // Result Copied: the moment after Copy details, its check and "Copied" in its place.
+        let mut app = app;
+        app.dispatch(window.copy_details.action).unwrap();
+        crate::copied::helpers::accepted(&mut app);
+        let window = app.state().result_window.clone().unwrap();
+        assert_eq!(window.copy_details.label, strings::COPIED);
+        assert!(window.copy_details_copied);
+        support::record_screen("engine-result-copied", &app);
     }
 
     /// Secrets Window: three saved secrets, one no command uses, under the add row; then Replace's
@@ -1808,7 +1893,7 @@ pub(crate) mod samples {
         assert_eq!(
             window.note.as_deref(),
             Some(
-                "Turning on Raycast or Deck, enabling, restoring and adding a folder ask for Touch ID."
+                "Turning on Raycast or Deck for an approved command, enabling, restoring and adding a folder ask for Touch ID."
             )
         );
         // Each header has Show in Finder before Remove, and the full paths are the help of the
@@ -1973,6 +2058,19 @@ pub(crate) mod samples {
             [("Sees every run".to_owned(), "Withdraw".to_owned(), false)]
         );
         support::record_screen("engine-connections", &app);
+
+        // Icon Button Copied: the moment after Raycast's Copy path, its check and its tooltip.
+        let copy = window.rows[2].folder.clone().unwrap().copy;
+        let mut app = app;
+        app.dispatch(copy).unwrap();
+        crate::copied::helpers::accepted(&mut app);
+        let folder = app.state().connections_window.clone().unwrap().rows[2]
+            .folder
+            .clone()
+            .unwrap();
+        assert!(folder.copied);
+        assert_eq!(folder.copy_label, strings::COPIED);
+        support::record_screen("engine-connections-copied", &app);
     }
 
     /// Connections Window Not Connected: Claude Code with its scheduled-runs grant and Codex
@@ -2059,6 +2157,18 @@ pub(crate) mod samples {
         );
         assert_eq!(window.rows[0].grants[0].label, "Sees scheduled runs");
         support::record_screen("engine-connections-not-connected", &app);
+
+        // Connections Agent Connect: Codex disconnected, with the switch its Connect reads.
+        world
+            .borrow_mut()
+            .clients
+            .get_or_insert_with(Vec::new)
+            .retain(|client| client.name != "codex");
+        app.dispatch(Action::Refresh).unwrap();
+        let window = app.state().connections_window.clone().unwrap();
+        assert_eq!(window.rows[1].name, "Codex");
+        assert!(window.rows[1].agent_runs.as_ref().unwrap().on);
+        support::record_screen("engine-connections-agent-connect", &app);
     }
 
     /// Stop Running Flows Question: disconnecting a client while a flow it started runs.

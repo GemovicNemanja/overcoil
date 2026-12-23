@@ -45,16 +45,18 @@ EOF
 ## Key and head
 
 - **The key** is 256 bits, generated on first run from a cryptographically secure source and stored in the login keychain, reachable only by Overcoil's signed executables.
-- **The head** is the sequence number and record hash of the latest record, stored in the keychain beside the key and written in the same commit as the record it describes.
+- **The head** holds the sequence number and record hash of the latest record.
+  It is stored in the keychain beside the key and written in the same commit as the record it describes.
 - **Every read of either is non-interactive** ([gates.md](gates.md#keychain-reads-on-a-dispatch-path)). A read that cannot complete without asking a person is a failure, not a wait.
 - **The key is never replaced over existing records** except through recovery, which a person authorizes with presence. Recovery's new key takes the place of the key item whether or not it reads, and the head's with it: an item the runtime can't read, such as one a build under another designated requirement created, is deleted without being read ([layout.md](../storage/layout.md#the-keychain)).
 
 ## Appending and verifying
 
-- **Appending** writes the record and updates the keychain head in one transaction. A decision that needs human presence consumes its challenge in the same transaction ([presence.md](presence.md)).
+- **Appending** writes the record and updates the keychain head in one transaction. A decision that needs human presence consumes its challenge in the same transaction.
 - **The runtime verifies the whole chain at startup**, each new record as it is written, and the records a dispatch depends on inside the dispatch transaction ([dispatch.md](dispatch.md#the-dispatch-transaction)).
 - **Verifying a chain** walks the records in sequence order and, for each one in turn, checks that it validates against the schema, that its sequence number is one more than the last (and 1 for the first), that its `previous_hash` is the previous record's record hash (64 zero digits for the first), and that its code verifies under the key. Afterwards it checks that the last record's sequence number and record hash equal the keychain head.
 - **The first check that fails decides the cause**, and the lockdown names the sequence number it failed at. Later records are not examined.
+
 
 ## Lockdown
 
@@ -88,13 +90,20 @@ The two resolutions:
 
 | Resolution | The key | What the new chain holds after record 1 | Afterwards |
 |---|---|---|---|
-| `retrust` | The current key when the keychain holds one that reads; otherwise a new one | Every record of the replaced chain that passes the schema, in order, each with its payload and `recorded_at`, signed again under the key, except the approvals: `admission`, `run_policy`, `schedule_enablement` and `file_move` records are left out, and so are `capability_grant` records, a record that fails the schema and an `integrity_recovery` record | Roots, client enrollments, profiles, disables and revocations hold again. No approval does: every command needs review, and every schedule needs review, until the person approves its version again. No capability granted apart does either: the person grants it again |
+| `retrust` | The current key when the keychain holds one that reads; otherwise a new one | Every record of the replaced chain that passes the schema, in order, each with its payload and `recorded_at`, signed again under the key, except the approvals: `admission`, `run_policy`, `schedule_enablement` and `file_move` records are left out, and so are `folder_history`, `capability_grant`, `signer_trust`, `folder_reviewer` and `script_review` records, `output_folder_registration` records and their revocations, a record that fails the schema and an `integrity_recovery` record | Roots, client enrollments, profiles, disables and other revocations hold again. No approval does: every command that needs approval, and every schedule of one, needs review until the person approves its version again. A `low` command needs none, so it runs again once the person has recovered. No capability granted apart does either: the person grants it again |
 | `reset` | A new key, generated as on first run | A `profile_deletion` for every profile the store holds, at its current revision, a deleted one's included, so no revision of a name is reused | Nothing carries over. Every command needs review, and every admission, enrollment, registration and enablement that is to hold again is appended as a new record |
 
-- **Every approval is reviewed again** after either resolution: no admission, run policy or schedule enablement survives a recovery, so nothing runs that the person has not approved since. Approving unchanged commands together is such a review: the person sees every command with the approval the replaced chain recorded, and each one approved is a new admission in the new chain.
+- **[Output folders](../storage/output-folders.md#evidence-and-recovery)** require new registration after either resolution. Resolve the affected command roots and their exclusions with the person before resuming discovery. Never derive permissions or a complete exclusion set from a damaged chain.
+
+- **Every approval is reviewed again** after either resolution: no admission, run policy or schedule enablement survives a recovery, so no command that needs approval runs until the person approves it again. Approving unchanged commands together is such a review: the person sees every command with the approval the replaced chain recorded, and each one approved is a new admission in the new chain.
 - **Re-trusting is the person's statement**, not a verification. After a `record_altered` or `chain_broken` cause, the re-trusted roots, enrollments and profiles include whatever changed them; the app shows the cause before the person decides, and presence binds the choice.
 - **The replaced chain's head** is the record hash and sequence number of its last stored record, computed from the stored value, or 64 zero digits and 0 when it held none.
 - **Refused outside lockdown.** With nothing to recover from, `decision.recover` and a challenge naming a recovery answer `not_in_lockdown` ([errors.json](errors.json)) and change nothing.
+
+### Eligibility after replacement
+
+Neither recovery mode carries signer trust, reviewer grants or script reviews into force. Retain old records as evidence only.
+A fresh grant must name the current chain and registered folder where applicable. Recompute [eligibility](eligibility.md), discarding earlier pending work. Recovery cannot clear an independent pause or revive an old request.
 
 ### Unchanged commands after a re-trust
 

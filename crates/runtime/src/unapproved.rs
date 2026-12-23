@@ -1,14 +1,19 @@
 //! Runs without approval (`spec/policy/approval.md`, commands that need no approval,
-//! `spec/decisions/0025-start-runs-without-approval-disclaimed-from-outside-the-bundle.md` and
-//! `spec/decisions/0028-give-each-command-its-own-privacy-identity.md`).
+//! `spec/decisions/0025-start-runs-without-approval-disclaimed-from-outside-the-bundle.md`,
+//! `spec/decisions/0028-give-each-command-its-own-privacy-identity.md` and
+//! `spec/decisions/0065-sign-each-commands-bundle-ad-hoc.md`).
 //!
-//! A command needs no approval for a run when it uses nothing Overcoil adds, read from its file,
-//! the runtime's records and the run's prepared invocation, and never from what a client says.
-//! [`uses_nothing_added`] reads the conditions the file and the records settle; the gates read
-//! the prepared invocation's ([`crate::gates`]). Such a run is started with its responsibility
-//! disclaimed, from a program outside every bundle Overcoil's team signed, so macOS's privacy
-//! checks judge it as itself and Overcoil's Full Disk Access reaches none of it; a Bash run starts
-//! from its command's own bundle, so a grant the person gives one command's runs reaches no other
+//! A low-risk command needs no approval unless a stricter setting in force says otherwise, and a
+//! high-risk one always does (`spec/policy/eligibility.md`), read from its file, the runtime's
+//! records and the run's prepared invocation, and never from what a client says. [`Needs`] holds
+//! the settings in force, [`command_needs_approval`] and [`fixed_by_file`] read the file, and the
+//! gates read the prepared invocation ([`crate::gates`]). Such a run gets the saved secrets, the
+//! profiles and the protected locations its file names. One whose file fixes a protected location,
+//! or whose program lies in Overcoil's bundle, starts under Overcoil's responsibility, as an
+//! approved run does. Every other one is started with its responsibility disclaimed, from a
+//! program outside every bundle Overcoil's team signed, so macOS's privacy checks judge it as
+//! itself and Overcoil's Full Disk Access reaches none of it; a Bash run then starts from its
+//! command's own bundle, so a grant the person gives one command's runs reaches no other
 //! command's.
 //!
 //! The platform calls are behind [`Platform`]: the binaries take the platform's from
@@ -20,24 +25,39 @@ use std::fs;
 use std::io::{self, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use overcoil_catalogue::{Catalogue, Composition, Entry};
+use overcoil_catalogue::{Catalogue, Entry};
 use overcoil_engine::locations::{self, Location, Placed, Protection};
 use overcoil_engine::paths;
 use overcoil_engine::process::DisclaimedSpawn;
 use overcoil_format::v2::{self, Kind};
-use overcoil_format::{ArgvElement, Command, Cwd, Document, EnvValue, Parameter, Risk, Runner};
+use overcoil_format::{ArgvElement, Command, Cwd, EnvValue, Parameter, Risk, Runner};
 use overcoil_protocol::envelope::{NextStep, ProtocolError};
 use overcoil_protocol::ops::{Capability, CatalogueState, ClientKind};
+use overcoil_store::chain::{ChainRecord, StoreError};
+use overcoil_store::invocation::Responsibility;
+use overcoil_store::open::Store;
 use serde_json::json;
 
 use crate::chain::ChainView;
 use crate::error;
 use crate::gates::NamedBy;
 use crate::runtime_log::{Failure, RuntimeLog, UnapprovedBundle};
+use crate::server::Shared;
 use crate::settings_file::resolve::Context;
-use crate::settings_file::safety::in_force_bool;
+use crate::settings_file::safety::{in_force_bool, retired_in_force};
+
+/// What a sound signature says about the code it covers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Signature {
+    pub identifier: Option<String>,
+    /// The team whose certificate signed it, none for an ad-hoc signature.
+    pub team: Option<String>,
+    /// The code directory hash, which names exactly these signed bytes.
+    pub code_directory_hash: Vec<u8>,
+}
 
 /// The platform's part of a run without approval.
 pub trait Platform: Send + Sync {
@@ -50,9 +70,15 @@ pub trait Platform: Send + Sync {
     /// signature can't be read, or a runtime that can't tell its own team, answers true, so a
     /// bundle no check could judge counts as Overcoil's.
     fn signed_by_own_team(&self, bundle: &Path) -> bool;
-    /// Makes `to`, which doesn't exist, a clone of the file `from`, with its bytes and mode: on
-    /// macOS an APFS clone, which shares its blocks and keeps its signature.
-    fn clone_file(&self, from: &Path, to: &Path) -> io::Result<()>;
+    /// The signature of the program or bundle at `path`, once it holds for everything it covers:
+    /// the program's every page and, for a bundle, its `Info.plist` and that nothing was added.
+    /// None for code that is unsigned or changed, and for a bundle whose program was signed on its
+    /// own, which macOS judges damaged (decision 0056). It starts nothing.
+    fn verified_signature(&self, path: &Path) -> Option<Signature>;
+    /// Signs the bundle at `bundle` as a whole under `identifier`, ad hoc, in place of the
+    /// signature its program carries, so the same bytes and identifier give the same code
+    /// directory hash. It uses no key and starts nothing in the bundle.
+    fn sign_bundle(&self, bundle: &Path, identifier: &str) -> Result<(), String>;
     /// Removes the privacy records macOS keeps for the bundle at `bundle`, whose identifier is
     /// `identifier`: the bundle registered with LaunchServices, every service reset for the
     /// identifier, and the bundle registered no more.
@@ -68,7 +94,7 @@ pub trait Platform: Send + Sync {
     ) -> Result<crate::privacy::Answers, String>;
 }
 
-/// The copy of the bundled Bash's executable a command's bundle clones, under the support
+/// The copy of the bundled Bash's executable a command's bundle is made from, under the support
 /// directory (`spec/storage/layout.md`).
 pub fn copy_path(support: &Path) -> PathBuf {
     support
@@ -85,6 +111,20 @@ pub fn bundles_path(support: &Path) -> PathBuf {
 /// it are removed, and stays in while they can't be.
 const REMOVING: &str = ".removing";
 
+/// The folder under [`bundles_path`] a bundle is made and signed in, before it is renamed into its
+/// place. It holds nothing between two signings.
+const SIGNING: &str = ".signing";
+
+/// The command id of the bundle signed to learn whether this Mac can sign one: the nil UUID, which
+/// names no command. It is removed once its signature is checked, and nothing starts it.
+const TRIAL_ID: &str = "00000000-0000-0000-0000-000000000000";
+
+/// What the last signing of a bundle came to: none tried yet, one whose signature held, or a
+/// failure.
+const UNTRIED: u8 = 0;
+const SIGNS: u8 = 1;
+const FAILED: u8 = 2;
+
 /// What every command bundle's identifier starts with; the command id follows.
 pub const IDENTIFIER_PREFIX: &str = "dev.overcoil.run.";
 
@@ -94,7 +134,7 @@ pub fn bundle_identifier(command_id: &str) -> String {
     format!("{IDENTIFIER_PREFIX}{command_id}")
 }
 
-/// The program inside a command's bundle, the clone of the copy.
+/// The program inside a command's bundle, the bundled Bash signed again with the bundle.
 const BUNDLE_PROGRAM: [&str; 3] = ["Contents", "MacOS", overcoil_engine::bash::EXECUTABLE_NAME];
 
 /// The `Info.plist` of the bundle of the command `command_id` whose `name` is `name`: its
@@ -146,7 +186,7 @@ pub fn plist_name(bytes: &[u8], command_id: &str) -> Option<String> {
 }
 
 /// What a runtime that can start runs without approval holds: the platform's calls, the bundled
-/// Bash, the copy of it each command's bundle clones, and the folder of those bundles.
+/// Bash, the copy of it each command's bundle is made from, and the folder of those bundles.
 pub struct Starter {
     platform: Arc<dyn Platform>,
     /// The bundled Bash's executable, none when the runtime serves without one.
@@ -160,6 +200,23 @@ pub struct Starter {
     writing: Mutex<()>,
     /// Where a copy or bundle that can't be written is logged.
     log: RuntimeLog,
+    /// What each command's bundle must be, by command id: worked out by making and signing it
+    /// afresh once in the runtime's life, and again when its name or the bundled Bash changes. A
+    /// signature on disk is never its own proof, since any process of the person's can sign ad hoc.
+    expected: Mutex<BTreeMap<String, Expected>>,
+    /// Whether the last bundle signed was one macOS can start ([`UNTRIED`], [`SIGNS`],
+    /// [`FAILED`]).
+    signing: AtomicU8,
+}
+
+/// The bundle a command starts from, as the runtime last made it.
+struct Expected {
+    /// The command's name in its `Info.plist`.
+    name: String,
+    /// The code directory hash of the bundled Bash it was made from.
+    bash: Vec<u8>,
+    /// The code directory hash of the signed bundle.
+    signed: Vec<u8>,
 }
 
 impl std::fmt::Debug for Starter {
@@ -195,6 +252,8 @@ impl Starter {
             bundles: bundles_path(support),
             writing: Mutex::new(()),
             log,
+            expected: Mutex::new(BTreeMap::new()),
+            signing: AtomicU8::new(UNTRIED),
         };
         if let Err(error) = starter.write_copy() {
             eprintln!(
@@ -213,7 +272,7 @@ impl Starter {
         self.platform.spawner()
     }
 
-    /// The copy each command's bundle clones, once its code directory hash is the bundled Bash's;
+    /// The copy each command's bundle is made from, once its code directory hash is the bundled Bash's;
     /// it is written again when it isn't, and none answers when it still isn't, or isn't a
     /// regular file of its own. Nothing starts it: a run without approval starts its command's
     /// bundle ([`Self::command_bash`]).
@@ -223,7 +282,59 @@ impl Starter {
         self.bash_copy_held(&wanted)
     }
 
-    /// The bundled Bash's code directory hash, which the copy and every clone must have.
+    /// Whether the runtime can't make a command's bundle macOS starts: the last bundle it signed
+    /// couldn't be signed, or its signature didn't hold (decision 0065). The first question signs
+    /// a trial bundle, which nothing starts, so a listing and the gate agree before any run. While
+    /// it holds, runs without approval and probes skip every command's bundle, and every `bash` run
+    /// and every `argv` one that starts the bundled Bash needs approval.
+    /// False without a bundled Bash, which starts no bundle either.
+    pub fn bundles_refused(&self) -> bool {
+        if self.bundled.is_none() {
+            return false;
+        }
+        if self.signing.load(Ordering::SeqCst) == UNTRIED {
+            let _writing = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
+            if self.signing.load(Ordering::SeqCst) == UNTRIED {
+                self.try_signing_held();
+            }
+        }
+        self.signing.load(Ordering::SeqCst) == FAILED
+    }
+
+    /// Signs a trial bundle again after a failure, so a run requested once the cause has passed is
+    /// no longer refused. A listing never does, and nothing happens unless the last one failed.
+    pub fn retry_signing(&self) {
+        if self.bundled.is_some() && self.signing.load(Ordering::SeqCst) == FAILED {
+            let _writing = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
+            self.try_signing_held();
+        }
+    }
+
+    fn try_signing_held(&self) {
+        let signed = self
+            .wanted()
+            .ok_or_else(|| io::Error::other("the bundled Bash has no readable signature"))
+            .and_then(|wanted| {
+                self.bash_copy_held(&wanted).ok_or_else(|| {
+                    io::Error::other("the copy of the bundled Bash can\u{2019}t be written")
+                })?;
+                self.sign_afresh_held(TRIAL_ID, TRIAL_ID, &wanted)
+            });
+        self.clear_signing();
+        if let Err(error) = &signed {
+            eprintln!(
+                "overcoil-runtime: a command\u{2019}s bundle can\u{2019}t be signed, so the bundled Bash runs nothing without approval: {error}"
+            );
+            self.log
+                .failed(Failure::UnapprovedBundle(UnapprovedBundle::Bundle));
+        }
+        self.signing.store(
+            if signed.is_ok() { SIGNS } else { FAILED },
+            Ordering::SeqCst,
+        );
+    }
+
+    /// The bundled Bash's code directory hash, which the copy must have.
     fn wanted(&self) -> Option<Vec<u8>> {
         self.platform.code_directory_hash(self.bundled.as_ref()?)
     }
@@ -237,15 +348,18 @@ impl Starter {
     }
 
     /// The program a run without approval of the command `command_id`, whose name is `name`,
-    /// starts in place of the bundled Bash: the clone inside the command's own bundle
-    /// (decision 0028). The bundle's `Info.plist` and its clone of the copy are each written
-    /// beside their place and renamed into it when absent or different, so the answer is a
-    /// bundle whose `Info.plist` is the one [`info_plist`] writes and whose program's code
-    /// directory hash is the bundled Bash's. None when it can't be made so, or while an earlier
-    /// bundle of the command still waits for its privacy records to be removed: such a run
-    /// needs approval.
+    /// starts in place of the bundled Bash: the one inside the command's own bundle (decisions
+    /// 0028 and 0065). The bundle is the one [`info_plist`] and the copy of the bundled Bash make,
+    /// signed ad hoc as a whole: one whose signature holds and has the hash the runtime's own
+    /// signing gave is kept, so macOS keeps its grants, and any other is replaced whole. None when
+    /// it can't be made so, or while an earlier bundle of the command still waits for its privacy
+    /// records to be removed: such a run needs approval.
     pub fn command_bash(&self, command_id: &str, name: &str) -> Option<PathBuf> {
         if !is_command_id(command_id) {
+            return None;
+        }
+        self.retry_signing();
+        if self.bundles_refused() {
             return None;
         }
         let wanted = self.wanted()?;
@@ -258,8 +372,8 @@ impl Starter {
                 .failed(Failure::UnapprovedBundle(UnapprovedBundle::EarlierRecords));
             return None;
         }
-        let copy = self.bash_copy_held(&wanted)?;
-        match self.write_bundle_held(command_id, name, &copy, &wanted) {
+        self.bash_copy_held(&wanted)?;
+        match self.write_bundle_held(command_id, name, &wanted) {
             Ok(program) => Some(program),
             Err(error) => {
                 eprintln!(
@@ -272,59 +386,142 @@ impl Starter {
         }
     }
 
-    /// Writes the bundle of `command_id` where it differs from what it should hold and answers
-    /// its program once it holds that.
+    /// Makes the bundle of `command_id` the one it should be and answers its program. The copy
+    /// holds the bundled Bash.
     fn write_bundle_held(
         &self,
         command_id: &str,
         name: &str,
-        copy: &Path,
         wanted: &[u8],
     ) -> io::Result<PathBuf> {
-        private_dir(&self.bundles)?;
         let bundle = self.bundles.join(format!("{command_id}.app"));
-        let contents = bundle.join("Contents");
-        let program_dir = contents.join("MacOS");
-        for dir in [&bundle, &contents, &program_dir] {
-            real_dir(dir)?;
+        let program = program_in(&bundle);
+        let known = self
+            .expected
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(command_id)
+            .filter(|expected| expected.name == name && expected.bash == wanted)
+            .map(|expected| expected.signed.clone());
+        if known.is_some_and(|signed| self.holds(&bundle, command_id, name, &signed)) {
+            return Ok(program);
         }
-        let plist = contents.join("Info.plist");
-        let expected = info_plist(command_id, name);
-        if !regular_with(&plist, expected.as_bytes()) {
-            replace(&plist, |temporary| {
-                let mut file = fs::OpenOptions::new()
-                    .write(true)
-                    .create_new(true)
-                    .mode(0o644)
-                    .open(temporary)?;
-                file.write_all(expected.as_bytes())?;
-                file.sync_all()
-            })?;
+        let made = self
+            .sign_afresh_held(command_id, name, wanted)
+            .and_then(|(staged, signed)| {
+                if !self.holds(&bundle, command_id, name, &signed) {
+                    // Renamed aside rather than deleted first, so the bundle is replaced at once.
+                    if fs::symlink_metadata(&bundle).is_ok() {
+                        fs::rename(&bundle, self.bundles.join(SIGNING).join("replaced"))?;
+                    }
+                    fs::rename(&staged, &bundle)?;
+                }
+                Ok(signed)
+            });
+        self.clear_signing();
+        let signed = made?;
+        if !self.holds(&bundle, command_id, name, &signed) {
+            return Err(io::Error::other("the bundle changed while it was written"));
         }
-        let program = BUNDLE_PROGRAM
-            .iter()
-            .fold(bundle.clone(), |path, part| path.join(part));
-        if !self.holds_bash(&program, wanted) {
-            replace(&program, |temporary| {
-                self.platform.clone_file(copy, temporary)?;
-                fs::set_permissions(temporary, fs::Permissions::from_mode(0o755))
-            })?;
+        self.expected
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(
+                command_id.to_owned(),
+                Expected {
+                    name: name.to_owned(),
+                    bash: wanted.to_vec(),
+                    signed,
+                },
+            );
+        Ok(program)
+    }
+
+    /// Makes the bundle of `command_id` under `.signing` and signs it, answering it and its code
+    /// directory hash. The bytes signed are ones whose own signature still holds and is the
+    /// bundled Bash's, checked on the very file that goes into the bundle, so a changed Bash is
+    /// never given a sound signature.
+    fn sign_afresh_held(
+        &self,
+        command_id: &str,
+        name: &str,
+        wanted: &[u8],
+    ) -> io::Result<(PathBuf, Vec<u8>)> {
+        private_dir(&self.bundles)?;
+        let signing = self.bundles.join(SIGNING);
+        if fs::symlink_metadata(&signing).is_ok() {
+            remove_any(&signing)?;
         }
-        if regular_with(&plist, expected.as_bytes()) && self.holds_bash(&program, wanted) {
-            Ok(program)
-        } else {
-            Err(io::Error::other("the bundle changed while it was written"))
+        private_dir(&signing)?;
+        let bundle = signing.join(format!("{command_id}.app"));
+        fs::create_dir_all(bundle.join("Contents").join("MacOS"))?;
+        write_new(
+            &bundle.join("Contents").join("Info.plist"),
+            info_plist(command_id, name).as_bytes(),
+            0o644,
+        )?;
+        // Checked before it lies in the bundle, where macOS would judge it as the bundle.
+        let bash = signing.join(overcoil_engine::bash::EXECUTABLE_NAME);
+        write_new(&bash, &fs::read(&self.copy)?, 0o755)?;
+        if self
+            .platform
+            .verified_signature(&bash)
+            .is_none_or(|signature| signature.code_directory_hash != wanted)
+        {
+            return Err(io::Error::other("the copy isn\u{2019}t the bundled Bash"));
+        }
+        fs::rename(&bash, program_in(&bundle))?;
+        let signed = self
+            .platform
+            .sign_bundle(&bundle, &bundle_identifier(command_id))
+            .and_then(|()| {
+                self.sealed(&bundle, command_id)
+                    .ok_or_else(|| "its signature doesn\u{2019}t hold".to_owned())
+            });
+        match signed {
+            Ok(hash) => Ok((bundle, hash)),
+            Err(error) => {
+                self.signing.store(FAILED, Ordering::SeqCst);
+                Err(io::Error::other(error))
+            }
         }
     }
 
-    /// Whether `path` is a regular file of its own whose code directory hash is `wanted`. A link
-    /// would start whatever it names, the bundle's own Bash included.
-    fn holds_bash(&self, path: &Path, wanted: &[u8]) -> bool {
-        fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_file())
+    /// Removes what a signing left under `.signing`. What can't be removed stays for the next
+    /// signing to remove, which fails while it can't.
+    fn clear_signing(&self) {
+        let _ = remove_any(&self.bundles.join(SIGNING));
+    }
+
+    /// The code directory hash of the bundle at `bundle` once its signature covers all of it, is
+    /// ad hoc and names the command `command_id`.
+    fn sealed(&self, bundle: &Path, command_id: &str) -> Option<Vec<u8>> {
+        let signature = self.platform.verified_signature(bundle)?;
+        (signature.team.is_none()
+            && signature.identifier.as_deref() == Some(bundle_identifier(command_id).as_str()))
+        .then_some(signature.code_directory_hash)
+    }
+
+    /// Whether the bundle at `bundle` is the one the runtime makes for `command_id` and `name`,
+    /// whose hash is `signed`. A link in place of a folder or a file would start whatever it
+    /// names, the bundled Bash included, so none is followed.
+    fn holds(&self, bundle: &Path, command_id: &str, name: &str, signed: &[u8]) -> bool {
+        let contents = bundle.join("Contents");
+        let folder =
+            |path: &Path| fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_dir());
+        folder(bundle)
+            && folder(&contents)
+            && folder(&contents.join("MacOS"))
+            && fs::symlink_metadata(program_in(bundle)).is_ok_and(|meta| {
+                meta.file_type().is_file() && meta.permissions().mode() & 0o100 != 0
+            })
+            && regular_with(
+                &contents.join("Info.plist"),
+                info_plist(command_id, name).as_bytes(),
+            )
             && self
-                .platform
-                .code_directory_hash(path)
-                .is_some_and(|hash| hash == wanted)
+                .sealed(bundle, command_id)
+                .is_some_and(|hash| hash == signed)
     }
 
     /// Removes the bundle of `command_id` and the privacy records macOS keeps for it, when the
@@ -388,12 +585,15 @@ impl Starter {
     /// The programs a run without approval starts from, as `runtime.privacy_grants` probes them:
     /// the shared copy, then each command's bundle in the order of its id. Each bundle is made
     /// the runtime's first, as before a run, under the name its `Info.plist` carries; one whose
-    /// `Info.plist` isn't the runtime's, or that can't be made so, has nothing to start.
+    /// `Info.plist` isn't the runtime's, or that can't be made so, has nothing to start. While
+    /// no bundle can be signed ([`Self::bundles_refused`]) the probe lists only the shared copy
+    /// and writes and starts no bundle.
     pub fn programs(&self) -> Vec<crate::privacy::Program> {
         let mut programs = Vec::new();
         let Some(wanted) = self.wanted() else {
             return programs;
         };
+        let refused = self.bundles_refused();
         let _writing = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(copy) = self.bash_copy_held(&wanted) else {
             return programs;
@@ -401,8 +601,11 @@ impl Starter {
         programs.push(crate::privacy::Program {
             path: copy.clone(),
             command_id: None,
-            start: Some(copy.clone()),
+            start: Some(copy),
         });
+        if refused {
+            return programs;
+        }
         let mut ids: Vec<String> = fs::read_dir(&self.bundles)
             .into_iter()
             .flatten()
@@ -419,8 +622,7 @@ impl Starter {
             let name = fs::read(bundle.join("Contents").join("Info.plist"))
                 .ok()
                 .and_then(|bytes| plist_name(&bytes, &id));
-            let start =
-                name.and_then(|name| self.write_bundle_held(&id, &name, &copy, &wanted).ok());
+            let start = name.and_then(|name| self.write_bundle_held(&id, &name, &wanted).ok());
             programs.push(crate::privacy::Program {
                 path: bundle,
                 command_id: Some(id),
@@ -441,13 +643,14 @@ impl Starter {
     }
 
     fn copy_matches(&self, wanted: &[u8]) -> bool {
-        // A link would start whatever it names, the bundle's own Bash included.
+        // A link would start whatever it names, the bundle's own Bash included, and a copy with a
+        // changed page still reads the bundled Bash's hash, so its signature must hold too.
         let regular = fs::symlink_metadata(&self.copy).is_ok_and(|meta| meta.file_type().is_file());
         regular
             && self
                 .platform
-                .code_directory_hash(&self.copy)
-                .is_some_and(|hash| hash == wanted)
+                .verified_signature(&self.copy)
+                .is_some_and(|signature| signature.code_directory_hash == wanted)
     }
 
     fn write_copy(&self) -> io::Result<()> {
@@ -510,79 +713,117 @@ impl Starter {
         })
     }
 
-    /// Whether a program started disclaimed from `executable` would be judged as itself: the
-    /// executable with its links resolved, and the interpreter its `#!` line names, lie outside
-    /// every application bundle Overcoil's team signed and outside every location `protection`
-    /// holds in force (decision 0025). macOS judges a disclaimed process by the bundle holding
-    /// the program it starts as, so one starting from inside Overcoil's would still carry its
-    /// Full Disk Access. A program that can't be placed or read answers false.
-    pub fn outside_own_bundles(
-        &self,
-        executable: &Path,
-        protection: &Protection,
-        cwd: &Path,
-    ) -> bool {
-        let Ok(resolved) = locations::place(executable, protection) else {
-            return false;
-        };
-        if resolved.location.is_some() || self.in_own_bundle(&resolved.path) {
-            return false;
-        }
-        match interpreter(&resolved.path, cwd) {
-            Ok(None) => true,
-            Ok(Some(interpreter)) => locations::place(&interpreter, protection)
-                .is_ok_and(|placed| !self.in_own_bundle(&placed.path)),
-            Err(_) => false,
-        }
-    }
-
-    /// Whether a program started from `executable`, for a run of the command `command_id`, would
-    /// start from another command's bundle: the executable with its links resolved, or the
-    /// interpreter its `#!` line names, lies inside a `<other id>.app` folder of
-    /// `<support>/bash/commands`, or inside any bundle waiting under its `.removing` folder.
-    /// macOS would name such a run by that other command's identifier and give it that command's
-    /// grants, so a run without approval starts only from its own command's bundle. A program
-    /// that can't be placed or read answers false here; [`Self::outside_own_bundles`] refuses it.
-    pub fn in_other_commands_bundle(
+    /// Where the program a run of `command_id` starts from `executable` lies: the executable with
+    /// its links resolved, and the interpreter its `#!` line names, taken against `cwd`. macOS
+    /// judges a disclaimed process by the bundle holding the program it starts as, so one inside
+    /// a bundle Overcoil's team signed would carry its Full Disk Access anyway, and one inside
+    /// another command's would run with that command's privacy grants (decisions 0025 and 0028).
+    /// Such a run starts under Overcoil's responsibility instead, and says so. An interpreter
+    /// that is the bundled Bash lies in Overcoil's bundle like any other. Nothing inside a
+    /// protected location `protection` holds in force is read, unless `may_read` says the run
+    /// starts with Overcoil's access to it.
+    pub fn program(
         &self,
         command_id: &str,
         executable: &Path,
         protection: &Protection,
         cwd: &Path,
-    ) -> bool {
-        let Ok(resolved) = locations::place(executable, protection) else {
-            return false;
+        may_read: bool,
+    ) -> Program {
+        let resolved = match locations::place(executable, protection) {
+            Err(_) => return Program::Unreadable,
+            Ok(Placed {
+                location: Some(location),
+                ..
+            }) if !may_read => return Program::Protected(location),
+            Ok(placed) if placed.location.is_some() => match fs::canonicalize(&placed.path) {
+                Ok(path) => path,
+                Err(_) => return Program::Unreadable,
+            },
+            Ok(placed) => placed.path,
         };
-        if self.in_other_bundle(command_id, &resolved.path) {
-            return true;
+        if self.is_bundled_bash(&resolved) {
+            return Program::BundledBash;
         }
-        match interpreter(&resolved.path, cwd) {
-            Ok(Some(interpreter)) => locations::place(&interpreter, protection)
-                .is_ok_and(|placed| self.in_other_bundle(command_id, &placed.path)),
-            _ => false,
+        let interpreter = match interpreter(&resolved, cwd) {
+            Err(_) => return Program::Unreadable,
+            Ok(None) => None,
+            Ok(Some(named)) => match locations::place(&named, protection) {
+                Err(_) => return Program::Unreadable,
+                Ok(Placed {
+                    location: Some(location),
+                    ..
+                }) if !may_read => return Program::Protected(location),
+                Ok(placed) => Some(fs::canonicalize(&placed.path).unwrap_or(placed.path)),
+            },
+        };
+        let any = |inside: &dyn Fn(&Path) -> bool| {
+            inside(&resolved) || interpreter.as_deref().is_some_and(inside)
+        };
+        if any(&|path| self.in_apart_bundle(path)) {
+            Program::Apart
+        } else if any(&|path| self.in_unstartable_bundle(path)) {
+            Program::Refused
+        } else if any(&|path| self.in_other_bundle(command_id, path)) {
+            Program::OtherCommand
+        } else if any(&|path| self.in_own_bundle(path)) {
+            Program::Overcoil
+        } else {
+            Program::Outside
         }
     }
 
+    /// Whether the resolved path `path` lies in a bundle waiting under `.removing`, or being made
+    /// under `.signing`, which no run starts from.
+    fn in_apart_bundle(&self, path: &Path) -> bool {
+        self.containing_bundle(path)
+            .is_some_and(|found| found.apart)
+    }
+
+    /// Whether the resolved path `path` lies inside a command's bundle macOS may refuse to
+    /// start, its own or another's: one whose ad-hoc signature doesn't cover all of it, or any
+    /// while the runtime can sign none ([`Self::bundles_refused`]). A release before decision 0065 left
+    /// bundles around the bundled Bash's own signature, and starting one raises the damaged dialog
+    /// (decision 0056).
+    fn in_unstartable_bundle(&self, path: &Path) -> bool {
+        self.containing_bundle(path).is_some_and(|found| {
+            let sealed = found
+                .name
+                .strip_suffix(".app")
+                .filter(|id| is_command_id(id))
+                .is_some_and(|id| self.sealed(found.path, id).is_some());
+            !sealed || self.bundles_refused()
+        })
+    }
+
     /// Whether the resolved path `path` lies inside a bundle of `<support>/bash/commands` other
-    /// than `command_id`'s own, or inside one waiting under its `.removing` folder.
+    /// than `command_id`'s own, or inside one under its `.removing` or `.signing` folder.
     pub fn in_other_bundle(&self, command_id: &str, path: &Path) -> bool {
-        let Ok(bundles) = fs::canonicalize(&self.bundles) else {
-            return false;
-        };
-        let removing = bundles.join(REMOVING);
-        let own = format!("{command_id}.app");
-        path.ancestors().skip(1).any(|ancestor| {
-            let Some(name) = ancestor.file_name().and_then(|name| name.to_str()) else {
-                return false;
-            };
+        self.containing_bundle(path)
+            .is_some_and(|found| found.apart || found.name != format!("{command_id}.app"))
+    }
+
+    /// The bundle of `<support>/bash/commands`, or of its `.removing` or `.signing` folder, the
+    /// resolved path `path` lies inside.
+    fn containing_bundle<'a>(&self, path: &'a Path) -> Option<Containing<'a>> {
+        let bundles = fs::canonicalize(&self.bundles).ok()?;
+        path.ancestors().skip(1).find_map(|ancestor| {
+            let name = ancestor.file_name()?.to_str()?;
             if !name.to_ascii_lowercase().ends_with(".app") {
-                return false;
+                return None;
             }
-            match ancestor.parent() {
-                Some(parent) if parent == bundles => name != own,
-                Some(parent) => parent == removing,
-                None => false,
-            }
+            let parent = ancestor.parent()?;
+            // A case-insensitive volume can resolve another spelling of the commands directory.
+            let canonical = fs::canonicalize(parent).ok();
+            let parent = canonical.as_deref().unwrap_or(parent);
+            let apart = [REMOVING, SIGNING]
+                .iter()
+                .any(|folder| parent == bundles.join(folder));
+            (apart || parent == bundles).then_some(Containing {
+                path: ancestor,
+                name,
+                apart,
+            })
         })
     }
 
@@ -602,9 +843,9 @@ impl Starter {
     }
 
     /// Whether `bundle` is a command's own bundle: `<support>/bash/commands/<command id>.app`
-    /// whose `Info.plist` is the one the runtime writes. Its program keeps the bundled Bash's
-    /// signature, but macOS names it by the command's identifier, never by Overcoil's, so it
-    /// isn't one of Overcoil's own bundles (decision 0029).
+    /// whose `Info.plist` is the one the runtime writes. macOS names it by the command's
+    /// identifier, never by Overcoil's, so it isn't one of Overcoil's own bundles (decision
+    /// 0029), even for a runtime that can't tell its own team from none.
     fn is_command_bundle(&self, bundle: &Path) -> bool {
         let Some(id) = bundle
             .file_name()
@@ -622,6 +863,34 @@ impl Starter {
             && fs::read(bundle.join("Contents").join("Info.plist"))
                 .is_ok_and(|bytes| plist_name(&bytes, id).is_some())
     }
+}
+
+/// The command's bundle a path lies in.
+struct Containing<'a> {
+    path: &'a Path,
+    /// Its folder's name, `<command id>.app` for one the runtime makes.
+    name: &'a str,
+    /// Whether it lies under `.removing` or `.signing`, where no run starts.
+    apart: bool,
+}
+
+/// The program of the command's bundle at `bundle`.
+fn program_in(bundle: &Path) -> PathBuf {
+    BUNDLE_PROGRAM
+        .iter()
+        .fold(bundle.to_path_buf(), |path, part| path.join(part))
+}
+
+/// Writes `bytes` to a new file at `path` with the mode `mode`. A fresh file carries no extended
+/// attribute of the file the bytes were read from.
+fn write_new(path: &Path, bytes: &[u8], mode: u32) -> io::Result<()> {
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(mode)
+        .open(path)?
+        .write_all(bytes)?;
+    fs::set_permissions(path, fs::Permissions::from_mode(mode))
 }
 
 /// Whether `text` is a command id: a lowercase UUID (`spec/format/frontmatter.schema.json`), so
@@ -701,32 +970,44 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
+/// The safety key that decides whether low-risk work that uses a saved secret, a profile or a
+/// protected location needs approval: the person's one choice about the rule.
+pub const NEEDED_WHEN_ACCESS: &str = "approval.needed_when.access";
 /// The safety key that decides whether a saved secret reference needs approval (condition 1).
 pub const NEEDED_WHEN_SECRET: &str = "approval.needed_when.secret";
+/// The safety key that decides whether having a schedule needs approval (condition 3).
+pub const NEEDED_WHEN_SCHEDULE: &str = "approval.needed_when.schedule";
 /// The safety key that decides whether being on a button needs approval (condition 4).
 pub const NEEDED_WHEN_BUTTON: &str = "approval.needed_when.button";
-/// The safety key that decides whether `risk: confirm` needs approval as `destructive` does.
+/// The retired safety key that decides whether the earlier word `risk: confirm` needs approval as
+/// `high` does: no longer offered, and a value signed for it stands.
 pub const NEEDED_WHEN_RISK_CONFIRM: &str = "approval.needed_when.risk_confirm";
 /// The safety key that makes every command need approval.
 pub const NEEDED_WHEN_ALWAYS: &str = "approval.needed_when.always";
+/// How the name of every key above starts, and of any other that makes low-risk work need approval.
+pub const NEEDED_WHEN: &str = "approval.needed_when.";
 /// The safety key that decides whether a declined version is refused where it would otherwise
 /// need no approval.
 pub const DECLINE_BLOCKS: &str = "approval.decline_blocks_runs_without_approval";
 
 /// What the approval keys in force decide of the conditions for one command and one requester
-/// (`spec/policy/approval.md`, the approval settings; `spec/storage/settings.json`): each read
-/// from the chain records the deciding transaction verified, as their latest `setting_change`
-/// records or their defaults, never from the settings file. The defaults are the rules as they
-/// stand without a setting.
+/// (`spec/policy/approval.md`, the approval settings): each read from the chain records the
+/// deciding transaction verified, as their latest `setting_change` records or their defaults,
+/// never from the settings file. The defaults are the rule as it stands without a setting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Needs {
+    /// A saved secret, a profile and a fixed protected location need approval (conditions 1, 2
+    /// and 6).
+    pub access: bool,
     /// A saved secret reference needs approval (condition 1).
     pub secret: bool,
+    /// Having a schedule needs approval (condition 3).
+    pub schedule: bool,
     /// A button the command is on, and a request from a button, needs approval (condition 4).
     pub button: bool,
-    /// `risk: confirm` needs approval, as `risk: destructive` always does (condition 7).
+    /// The earlier word `risk: confirm` needs approval, as `high` always does (condition 7).
     pub risk_confirm: bool,
-    /// Every command needs approval, whatever it uses.
+    /// Every command needs approval, whatever its risk and whatever it uses.
     pub always: bool,
     /// A version the person declined never runs without approval.
     pub decline_blocks: bool,
@@ -736,12 +1017,14 @@ impl Needs {
     /// The values in force for `command_id` in the folder named `folder`, for a run `principal`
     /// requests: a principal with an enrollment is the client scope named by its enrollment's
     /// name, and none, or one without an enrollment, as the app's, is no client's. A key the chain
-    /// can't answer reads as its strictest value, so nothing it holds loosens by default.
+    /// can't answer reads as its strictest value, so nothing it holds loosens by default. While
+    /// the settings file isn't `settled` the rules an earlier release enforced hold as well.
     pub fn in_force(
         chain: &ChainView<'_>,
         command_id: &str,
         folder: Option<&str>,
         principal: Option<&str>,
+        settled: bool,
     ) -> Self {
         let client = principal
             .and_then(|principal| chain.enrollment(principal))
@@ -754,21 +1037,29 @@ impl Needs {
         };
         let read = |key: &str| in_force_bool(chain.records(), key, &context).unwrap_or(true);
         Self {
-            secret: read(NEEDED_WHEN_SECRET),
-            button: read(NEEDED_WHEN_BUTTON),
-            risk_confirm: read(NEEDED_WHEN_RISK_CONFIRM),
+            access: !settled || read(NEEDED_WHEN_ACCESS),
+            secret: !settled || read(NEEDED_WHEN_SECRET),
+            schedule: !settled || read(NEEDED_WHEN_SCHEDULE),
+            button: !settled || read(NEEDED_WHEN_BUTTON),
+            risk_confirm: retired_in_force(chain.records(), NEEDED_WHEN_RISK_CONFIRM, &context),
             always: read(NEEDED_WHEN_ALWAYS),
             decline_blocks: read(DECLINE_BLOCKS),
         }
     }
 
     /// [`Needs::in_force`] for a catalogue entry's command, in its own folder.
-    pub fn of_entry(chain: &ChainView<'_>, entry: &Entry, principal: Option<&str>) -> Self {
+    pub fn of_entry(
+        chain: &ChainView<'_>,
+        entry: &Entry,
+        principal: Option<&str>,
+        unapproved: &Unapproved<'_>,
+    ) -> Self {
         Self::in_force(
             chain,
             entry.id.as_deref().unwrap_or_default(),
             Some(&entry.root.name),
             principal,
+            unapproved.settled,
         )
     }
 }
@@ -781,33 +1072,195 @@ pub struct Unapproved<'a> {
     pub exported: &'a BTreeSet<String>,
     /// Every command a Stream Deck key record names, read with the chain.
     pub keyed: &'a BTreeSet<String>,
-    /// Every command and full-file revision a rejection note is on: the versions the person
-    /// declined, which never run without approval.
+    /// Every command and version a rejection note is on, by full-file and by content revision:
+    /// the versions the person declined, which never run without approval.
     pub declined: &'a BTreeSet<(String, String)>,
+    /// Whether every stricter value the settings file states is on the chain
+    /// (`crate::settings_file::upgrade`). While it isn't, the earlier rules hold.
+    pub settled: bool,
 }
 
-/// Whether the command uses nothing Overcoil adds, as far as its file and the runtime's records
-/// say (`spec/policy/approval.md`, conditions 1 to 4 and 7): its `env` references no secret, it names
-/// no profile, its file has no `schedule`, and it is on no button: its file has no `buttons`,
-/// the export manifest has no row for it, no key record names it, and the run's requester is no
-/// button's principal, of kind `raycast` or `stream_deck`, and its `risk` isn't `destructive`,
-/// each as the approval keys in force, `needs`, keep it. The run's invocation, condition 6, is
-/// the gates' to read once it is prepared.
-pub(crate) fn uses_nothing_added(
-    command: &Command,
-    command_id: &str,
+/// A borrowed [`Read`]: what the gates read of a run without approval besides the chain, and the
+/// protected locations in force, where the paths a file fixes are placed.
+#[derive(Clone, Copy)]
+pub(crate) struct WithoutApproval<'a> {
+    pub unapproved: Unapproved<'a>,
+    pub protection: &'a Protection,
+}
+
+/// Whether the version a catalogue entry holds runs without approval, for a requester that is no
+/// client's and no button's: it needs none, the person withdrew no approval of it, and its root
+/// is registered.
+pub(crate) fn runs_without_approval(
+    entry: &Entry,
     chain: &ChainView<'_>,
-    principal_id: &str,
-    unapproved: &Unapproved<'_>,
-    needs: &Needs,
+    facts: &WithoutApproval<'_>,
 ) -> bool {
-    file_uses_nothing_added(command, command_id, unapproved, needs)
-        && !button_requester(chain, principal_id, needs)
+    chain.root(&entry.root.root_id).is_some()
+        && !withdrawn(
+            chain,
+            entry.id.as_deref().unwrap_or_default(),
+            entry.executable_digest.as_deref(),
+        )
+        && needs_approval(entry, chain, Some((&facts.unapproved, facts.protection))) == Some(false)
+}
+
+/// [`runs_without_approval`] for a child of a flow without approval: the buttons a sub-flow is on
+/// aren't read, since a button names the flow above it (`spec/policy/flows.md`, a flow without
+/// approval).
+pub(crate) fn child_runs_without_approval(
+    entry: &Entry,
+    chain: &ChainView<'_>,
+    facts: &WithoutApproval<'_>,
+) -> bool {
+    if entry.flow().is_none() {
+        return runs_without_approval(entry, chain, facts);
+    }
+    let none = BTreeSet::new();
+    let mut entry = entry.clone();
+    if let Some(flow) = entry.version_2.as_mut() {
+        flow.frontmatter.buttons = None;
+    }
+    let facts = WithoutApproval {
+        unapproved: Unapproved {
+            exported: &none,
+            keyed: &none,
+            ..facts.unapproved
+        },
+        ..*facts
+    };
+    runs_without_approval(&entry, chain, &facts)
+}
+
+/// What the conditions of a run without approval read, taken from the store in one hold, for a
+/// reading that evaluates no run: a listing, a schedule's standing, a flow's verdict.
+pub(crate) struct Read {
+    starter: Arc<Starter>,
+    exported: BTreeSet<String>,
+    keyed: BTreeSet<String>,
+    declined: BTreeSet<(String, String)>,
+    settled: bool,
+    protection: Protection,
+}
+
+impl Read {
+    /// The facts now, with the records already read; none for a runtime that can't start a run
+    /// disclaimed, where every command needs approval.
+    pub fn of(
+        shared: &Shared,
+        store: &Store,
+        records: &[ChainRecord],
+    ) -> Result<Option<Self>, StoreError> {
+        let Some(starter) = shared.unapproved.clone() else {
+            return Ok(None);
+        };
+        Ok(Some(Self {
+            starter,
+            exported: store.exported_commands()?,
+            keyed: store.keyed_commands()?,
+            declined: store.declined_revisions()?,
+            settled: shared.settings.settled(),
+            protection: crate::access::protection(records, store.integrity(), &shared.user.home),
+        }))
+    }
+
+    pub fn view(&self) -> WithoutApproval<'_> {
+        WithoutApproval {
+            unapproved: Unapproved {
+                starter: &self.starter,
+                exported: &self.exported,
+                keyed: &self.keyed,
+                declined: &self.declined,
+                settled: self.settled,
+            },
+            protection: &self.protection,
+        }
+    }
+}
+
+/// Stores each shipped preset the entry's command names that no profile of its name holds, when
+/// the command runs without approval, and for a flow each one its children name that do, at any
+/// depth (`spec/environment/profiles.md`, presets): the runtime's own `profile_definition`
+/// records with no decision, before the run that needs them is prepared. Nothing is stored for a
+/// command that needs approval, whose first grant stores them, nor in lockdown.
+pub(crate) fn store_presets(
+    shared: &Shared,
+    store: &mut Store,
+    catalogue: &Catalogue,
+    entry: &Entry,
+    now: i64,
+) -> Result<(), StoreError> {
+    if store.integrity().lockdown().is_some() {
+        return Ok(());
+    }
+    let mut waiting = vec![entry];
+    let mut seen = BTreeSet::new();
+    let mut named: Vec<(&Entry, &str)> = Vec::new();
+    while let Some(entry) = waiting.pop() {
+        if !entry.id.as_deref().is_some_and(|id| seen.insert(id)) {
+            continue;
+        }
+        let profiles = match (&entry.command, entry.version_2.as_deref()) {
+            (_, Some(command)) => command.frontmatter.profiles.as_ref(),
+            (Some(command), None) => command.frontmatter.profiles.as_ref(),
+            (None, None) => None,
+        };
+        named.extend(
+            profiles
+                .into_iter()
+                .flatten()
+                .map(|name| (entry, name.as_str())),
+        );
+        if let Some(flow) = entry.version_2.as_deref() {
+            for child in overcoil_catalogue::compose::named_children(flow) {
+                waiting.extend(
+                    catalogue
+                        .by_id(&child)
+                        .into_iter()
+                        .filter(|entry| entry.is_present()),
+                );
+            }
+        }
+    }
+    if named.is_empty() {
+        return Ok(());
+    }
+    let rows = store.profiles()?;
+    named.retain(|(_, name)| !rows.iter().any(|row| row.name == *name));
+    if named.is_empty() {
+        return Ok(());
+    }
+    let records = store.records()?;
+    let chain = ChainView::new(&records);
+    let Some(read) = Read::of(shared, store, &records)? else {
+        return Ok(());
+    };
+    let view = read.view();
+    let mut payloads = Vec::new();
+    let mut writes = Vec::new();
+    let mut stored = BTreeSet::new();
+    for (entry, name) in named {
+        if stored.contains(name) || !runs_without_approval(entry, &chain, &view) {
+            continue;
+        }
+        // A name that resolves to nothing is refused at the run's own gate.
+        if let Ok(Some(resolved)) = crate::profiles::resolve(name, &rows, &chain)
+            && let Some((payload, write)) = resolved.first_grant()
+        {
+            stored.insert(name);
+            payloads.push(payload);
+            writes.push(write);
+        }
+    }
+    if !payloads.is_empty() {
+        store.append_answering(payloads, &writes, None, None, now)?;
+    }
+    Ok(())
 }
 
 /// Whether the run's requester is a button's principal, of kind `raycast` or `stream_deck`, while
 /// a button needs approval (condition 4).
-fn button_requester(chain: &ChainView<'_>, principal_id: &str, needs: &Needs) -> bool {
+pub(crate) fn button_requester(chain: &ChainView<'_>, principal_id: &str, needs: &Needs) -> bool {
     needs.button
         && chain.enrollment(principal_id).is_some_and(|enrollment| {
             crate::gates::button_of(enrollment.payload.client_kind).is_some()
@@ -817,7 +1270,7 @@ fn button_requester(chain: &ChainView<'_>, principal_id: &str, needs: &Needs) ->
 /// Condition 8, the requester's: a run an agent's principal, of kind `mcp`, requests runs
 /// without approval only while the person's grant of `runs.without_approval` to it is in force
 /// (`spec/policy/approval.md`, commands that need no approval). The app, the command-line tool
-/// and every other kind need none; a button's kind never gets this far (condition 4).
+/// and every other kind need none.
 pub(crate) fn requester_allowed(chain: &ChainView<'_>, principal_id: &str) -> bool {
     chain
         .enrollment(principal_id)
@@ -853,44 +1306,22 @@ pub(crate) fn client_not_allowed(command: &str) -> Box<ProtocolError> {
 pub(crate) const CLIENT_NOT_ALLOWED_NEXT_STEP: &str =
     "Allow this agent to run commands without approval in Overcoil\u{2019}s Connections window.";
 
-/// Conditions 1 to 4 as the file and the records settle them, leaving out the run's requester:
-/// no secret reference, no profile, no `schedule`, no `buttons`, no export manifest row and no
-/// key record.
-fn file_uses_nothing_added(
-    command: &Command,
-    command_id: &str,
-    unapproved: &Unapproved<'_>,
-    needs: &Needs,
-) -> bool {
-    let frontmatter = &command.frontmatter;
-    members_use_nothing_added(
-        Members {
-            env: frontmatter.env.as_ref(),
-            profiles: frontmatter.profiles.as_deref(),
-            scheduled: frontmatter.schedule.is_some(),
-            buttons: frontmatter.buttons.is_some(),
-            risk: frontmatter.risk,
-        },
-        command_id,
-        unapproved,
-        needs,
-    )
-}
-
-/// The members of a file conditions 1 to 4 and 7 read.
+/// The members of a command's file conditions 1 to 4 and 7 read (`spec/policy/approval.md`,
+/// commands that need no approval).
 struct Members<'a> {
-    env: Option<&'a std::collections::BTreeMap<String, EnvValue>>,
+    id: &'a str,
+    env: Option<&'a BTreeMap<String, EnvValue>>,
     profiles: Option<&'a [String]>,
     scheduled: bool,
     buttons: bool,
-    /// Its `risk`: `destructive` always needs approval (condition 7), and `confirm` does while
-    /// `approval.needed_when.risk_confirm` is true.
     risk: Risk,
 }
 
 impl<'a> Members<'a> {
-    fn of_v2(frontmatter: &'a v2::Frontmatter) -> Self {
+    fn of(command: &'a Command) -> Self {
+        let frontmatter = &command.frontmatter;
         Self {
+            id: &frontmatter.id,
             env: frontmatter.env.as_ref(),
             profiles: frontmatter.profiles.as_deref(),
             scheduled: frontmatter.schedule.is_some(),
@@ -899,254 +1330,158 @@ impl<'a> Members<'a> {
         }
     }
 
-    /// Conditions 1, 2 and 7, as the approval keys in force keep them: no secret reference while
-    /// one needs approval, no profile, no `risk: destructive`, no `risk: confirm` while that needs
-    /// approval, and not every command needing approval.
-    fn add_nothing(&self, needs: &Needs) -> bool {
-        let secret = needs.secret
-            && self
-                .env
-                .into_iter()
-                .flatten()
-                .any(|(_, value)| matches!(value, EnvValue::Secret(_)));
-        let profile = self.profiles.is_some_and(|profiles| !profiles.is_empty());
+    fn of_v2(frontmatter: &'a v2::Frontmatter) -> Self {
+        Self {
+            id: &frontmatter.id,
+            env: frontmatter.env.as_ref(),
+            profiles: frontmatter.profiles.as_deref(),
+            scheduled: frontmatter.schedule.is_some(),
+            buttons: frontmatter.buttons.is_some(),
+            risk: frontmatter.risk,
+        }
+    }
+
+    /// Whether the version needs approval, whoever requests a run of it. The risk comes first:
+    /// `high`, which the canonical word `destructive` stands for, always does. A `low` one, which
+    /// the earlier word `confirm` is, does only where a stricter value in force says so.
+    fn need_approval(&self, unapproved: &Unapproved<'_>, needs: &Needs) -> bool {
         let risky = match self.risk {
             Risk::Destructive => true,
             Risk::Confirm => needs.risk_confirm,
             Risk::Low => false,
         };
-        !needs.always && !secret && !profile && !risky
+        let secret = || {
+            self.env
+                .into_iter()
+                .flatten()
+                .any(|(_, value)| matches!(value, EnvValue::Secret(_)))
+        };
+        let profile = || self.profiles.is_some_and(|profiles| !profiles.is_empty());
+        let on_button = || {
+            self.buttons
+                || unapproved.exported.contains(self.id)
+                || unapproved.keyed.contains(self.id)
+        };
+        risky
+            || needs.always
+            || ((needs.secret || needs.access) && secret())
+            || (needs.access && profile())
+            || (needs.schedule && self.scheduled)
+            || (needs.button && on_button())
     }
 }
 
-fn members_use_nothing_added(
-    members: Members<'_>,
-    command_id: &str,
+/// Whether a command's version needs approval as its file, the records and the settings in force
+/// say, whoever requests it: conditions 1 to 4 and 7.
+pub(crate) fn command_needs_approval(
+    command: &Command,
     unapproved: &Unapproved<'_>,
     needs: &Needs,
 ) -> bool {
-    let on_button = needs.button
-        && (members.buttons
-            || unapproved.exported.contains(command_id)
-            || unapproved.keyed.contains(command_id));
-    members.add_nothing(needs) && !members.scheduled && !on_button
+    Members::of(command).need_approval(unapproved, needs)
 }
 
-/// Whether a flow's own file and its run's requester meet conditions 1 to 4 and 7, as
-/// [`uses_nothing_added`] reads a command's (`spec/policy/flows.md`, a flow without approval).
-pub(crate) fn flow_uses_nothing_added(
-    flow: &v2::Command,
-    chain: &ChainView<'_>,
-    principal_id: &str,
+/// [`command_needs_approval`] for a version 2 file, a flow's included. A flow's condition 7 reads
+/// its own `risk`, never a child's (`spec/policy/flows.md`, a flow without approval).
+pub(crate) fn frontmatter_needs_approval(
+    frontmatter: &v2::Frontmatter,
     unapproved: &Unapproved<'_>,
     needs: &Needs,
 ) -> bool {
-    members_use_nothing_added(
-        Members::of_v2(&flow.frontmatter),
-        &flow.frontmatter.id,
-        unapproved,
-        needs,
-    ) && !button_requester(chain, principal_id, needs)
+    Members::of_v2(frontmatter).need_approval(unapproved, needs)
 }
 
-/// Conditions 1, 2 and 7 for a child of a flow, read from its file: its `env` references no secret,
-/// it names no profile and its `risk` isn't `destructive`. A sub-flow's own children are read apart from it.
-pub(crate) fn child_adds_nothing(document: &Document, needs: &Needs) -> bool {
-    match document {
-        Document::V1(command) => command_adds_nothing(command, needs),
-        Document::V2(command) => frontmatter_adds_nothing(&command.frontmatter, needs),
-    }
-}
-
-/// Conditions 1, 2 and 7 for a version 2 file, read from its frontmatter.
-pub(crate) fn frontmatter_adds_nothing(frontmatter: &v2::Frontmatter, needs: &Needs) -> bool {
-    Members::of_v2(frontmatter).add_nothing(needs)
-}
-
-/// Conditions 1, 2 and 7 for a version 1 command, or a version 2 work command or service as version
-/// 1 reads it.
-pub(crate) fn command_adds_nothing(command: &Command, needs: &Needs) -> bool {
-    Members {
-        env: command.frontmatter.env.as_ref(),
-        profiles: command.frontmatter.profiles.as_deref(),
-        scheduled: false,
-        buttons: false,
-        risk: command.frontmatter.risk,
-    }
-    .add_nothing(needs)
-}
-
-/// Whether the version of `command_id` at `revision` is one the person declined, while a decline
-/// blocks runs without approval.
+/// Whether the person declined one of `revisions` of `command_id`, its full-file and its content
+/// revision, while a decline blocks runs without approval.
 pub(crate) fn declined(
     unapproved: &Unapproved<'_>,
     command_id: &str,
-    revision: Option<&str>,
+    revisions: &[&str],
     needs: &Needs,
 ) -> bool {
     needs.decline_blocks
-        && revision.is_some_and(|revision| {
+        && revisions.iter().any(|revision| {
             unapproved
                 .declined
-                .contains(&(command_id.to_owned(), revision.to_owned()))
+                .contains(&(command_id.to_owned(), (*revision).to_owned()))
         })
 }
 
-/// Condition 5 for the children `flow` names, read from the files the catalogue holds, at most
-/// `depth` flows below it (`spec/policy/flows.md`, a flow without approval): each resolves, meets
-/// conditions 1 and 2 and condition 6 as far as its file fixes it among the locations
-/// `protection` holds in force ([`child_fixes`]), and isn't a version the person declined, and
-/// each sub-flow among them
-/// names no step that can make an offer and meets the same for its own children. A flow whose
-/// block the coordinator can't plan, a child that doesn't resolve and a depth beyond the bound
-/// all need approval. Each child's conditions read the approval keys in force for it, in its own
-/// folder, for the run's requester `principal`.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "each is a separate fact of the flow's world the conditions read"
-)]
-pub(crate) fn children_need_nothing(
-    flow: &v2::Command,
-    composition: &Composition,
-    catalogue: &Catalogue,
-    unapproved: &Unapproved<'_>,
-    chain: &ChainView<'_>,
-    principal: Option<&str>,
-    protection: &Protection,
-    depth: usize,
-) -> bool {
-    let Ok(plan) = crate::flows::plan::plan(flow) else {
-        return false;
-    };
-    plan.children().iter().all(|child| {
-        let Some(member) = composition.resolve(child) else {
-            return false;
-        };
-        let present = catalogue
-            .by_id(child)
-            .into_iter()
-            .find(|entry| entry.is_present());
-        let revision = present.and_then(|entry| entry.full_file_revision.clone());
-        let needs = Needs::in_force(
-            chain,
-            child,
-            present.map(|entry| entry.root.name.as_str()),
-            principal,
-        );
-        if !child_adds_nothing(&member.document, &needs)
-            || declined(unapproved, child, revision.as_deref(), &needs)
-            || child_fixes(&member.document, protection, unapproved.starter)
-        {
-            return false;
-        }
-        match &member.document {
-            Document::V2(command) if command.kind == Kind::Flow => {
-                depth > 0
-                    && !makes_offers(command)
-                    && children_need_nothing(
-                        command,
-                        composition,
-                        catalogue,
-                        unapproved,
-                        chain,
-                        principal,
-                        protection,
-                        depth - 1,
-                    )
-            }
-            _ => true,
-        }
-    })
+/// The admission gate's refusal of a version the person declined.
+pub(crate) fn rejected(name: &str) -> Box<ProtocolError> {
+    error::error(
+        "not_approved",
+        format!("The person declined this version of {name}."),
+        None,
+        json!({"reason": "rejected"}),
+    )
 }
 
-/// Whether a flow names a step that can make an offer, `person: offer` or `detach`: an offer
-/// holds the generation its flow pinned, so a flow without approval, which pins none, names no
-/// such step (`spec/policy/flows.md`, a flow without approval).
-pub(crate) fn makes_offers(flow: &v2::Command) -> bool {
-    crate::flows::plan::plan(flow).map_or(true, |plan| {
-        plan.steps
-            .iter()
-            .any(|step| step.detach.is_some() || step.person == Some(v2::Person::Offer))
+/// Whether the person withdrew the approval of this very version: the command's current
+/// generation is revoked and names this executable digest. A withdrawn version never runs without
+/// approval; a changed one is another version (`spec/policy/eligibility.md`, the rule).
+pub(crate) fn withdrawn(
+    chain: &ChainView<'_>,
+    command_id: &str,
+    executable_digest: Option<&str>,
+) -> bool {
+    chain.admission(command_id).is_some_and(|current| {
+        chain.admission_revoked(command_id, current.payload.generation)
+            && executable_digest == Some(current.payload.executable_digest.as_str())
     })
 }
 
 /// Whether a catalogue entry's command needs approval, as `command.list` and `command.show`
 /// report it in `needs_approval` (`spec/protocol/operations.md`, approval and provenance): none
 /// for a file that isn't present and valid, so a broken file is never said to need nothing;
-/// otherwise false exactly when its current file meets conditions 1 to 4 and 7 as the gates read them
-/// for a requester that is no button's, the version isn't one the person declined, and this
-/// runtime can start a run without approval at all (`unapproved` is some). A flow needs none when
-/// it meets the same and condition 5 holds as its children's files in `world`, the composition and
-/// the catalogue, settle it; a service always needs approval, since it runs only in a flow's
-/// scope. Condition 6 counts as far as the file fixes it among the locations `protection` holds in
-/// force ([`fixed_by_file`]); the rest of it belongs to a run's prepared invocation, so the gate still
-/// decides each run. Every condition reads the approval keys in force on `chain` for the command
-/// in its folder, for no client ([`Needs`]).
+/// otherwise false exactly when its current file meets conditions 1 to 5 and 7 as the gates read
+/// them for a requester that is no button's, meets condition 6 as far as the file fixes it among
+/// the protected locations in force ([`fixed_by_file`]), the version isn't one the person
+/// declined, and this runtime can start such a run at all. A flow needs none whatever its
+/// children do, since each step is decided for its child. The gate still decides each run. Every
+/// condition reads the approval keys in force on `chain` for the command in its folder, for no
+/// client ([`Needs`]).
 pub fn needs_approval(
     entry: &Entry,
     chain: &ChainView<'_>,
-    unapproved: Option<&Unapproved<'_>>,
-    world: Option<(&Composition, &Catalogue)>,
-    protection: &Protection,
+    unapproved: Option<(&Unapproved<'_>, &Protection)>,
 ) -> Option<bool> {
     if !entry.is_present() || entry.state != CatalogueState::Valid {
         return None;
     }
     let id = entry.id.as_deref()?;
-    let needs = Needs::of_entry(chain, entry, None);
     let view;
     let command = match (&entry.command, &entry.version_2) {
-        (Some(command), _) => command,
-        (None, Some(command)) if command.kind == Kind::Work => {
+        (Some(command), _) => Some(command),
+        (None, Some(command)) if command.kind != Kind::Flow => {
             view = command.version_1()?;
-            &view
+            Some(&view)
         }
-        (None, Some(flow)) if flow.kind == Kind::Flow => {
-            let Some((unapproved, (composition, catalogue))) = unapproved.zip(world) else {
-                return Some(true);
-            };
-            let needs_nothing =
-                !declined(unapproved, id, entry.full_file_revision.as_deref(), &needs)
-                    && members_use_nothing_added(
-                        Members::of_v2(&flow.frontmatter),
-                        id,
-                        unapproved,
-                        &needs,
-                    )
-                    && !makes_offers(flow)
-                    && children_need_nothing(
-                        flow,
-                        composition,
-                        catalogue,
-                        unapproved,
-                        chain,
-                        None,
-                        protection,
-                        overcoil_catalogue::MAX_FLOW_DEPTH as usize,
-                    );
-            return Some(!needs_nothing);
-        }
-        (None, Some(_)) => return Some(true),
+        (None, Some(_)) => None,
         (None, None) => return None,
     };
-    let Some(unapproved) = unapproved else {
+    let Some((unapproved, protection)) = unapproved else {
         return Some(true);
     };
-    let version_2 = entry
-        .version_2
-        .as_ref()
-        .and_then(|command| command.frontmatter.params.as_deref());
-    Some(
-        declined(unapproved, id, entry.full_file_revision.as_deref(), &needs)
-            || !file_uses_nothing_added(command, id, unapproved, &needs)
-            || fixed_by_file(command, version_2, protection, unapproved.starter).is_some(),
-    )
+    let needs = Needs::of_entry(chain, entry, None, unapproved);
+    let content = overcoil_format::content_revision(&entry.bytes);
+    let mut revisions = vec![content.as_str()];
+    revisions.extend(entry.full_file_revision.as_deref());
+    let version_2 = entry.version_2.as_deref();
+    let by_file = match (command, version_2) {
+        (Some(command), _) => {
+            let params = version_2.and_then(|command| command.frontmatter.params.as_deref());
+            command_needs_approval(command, unapproved, &needs)
+                || fixed_by_file(command, params, protection, unapproved.starter)
+                    .need_approval(&needs, unapproved.starter)
+        }
+        (None, Some(flow)) => frontmatter_needs_approval(&flow.frontmatter, unapproved, &needs),
+        (None, None) => return None,
+    };
+    Some(by_file || declined(unapproved, id, &revisions, &needs))
 }
 
-/// What a command's file alone settles of condition 6 (`spec/policy/approval.md`, what the file
-/// fixes): the first path its file fixes for every run that lies in a protected location, or an
-/// executable it names by an absolute path that lies in an application bundle Overcoil's team
-/// signed and isn't the bundled Bash, or in another command's bundle.
+/// What a file fixes that starts its runs under Overcoil's responsibility.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Fixed {
     /// A path the file fixes lies in this protected location.
@@ -1154,139 +1489,205 @@ pub enum Fixed {
     /// The executable the file names by an absolute path lies in a bundle Overcoil's team signed.
     Bundle,
     /// The executable the file names by an absolute path lies in another command's bundle, which
-    /// only that command's runs start from.
-    OtherCommand,
-    /// The protected-location registry didn't parse, or the folders added to it can't be known,
-    /// so no path the file fixes can be placed.
-    Unplaced,
+    /// only that command's runs start from as themselves.
+    OtherCommand(PathBuf),
 }
 
-/// What `command`'s file fixes of condition 6, its version 2 declarations `version_2` included
-/// when it has them, among the locations `protection` holds in force for the login user: in
-/// order, the working
+/// What a command's file alone settles of condition 6 and of how its runs start
+/// (`spec/policy/approval.md`, what the file fixes).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FileFixes {
+    /// Everything it fixes that starts its runs under Overcoil's responsibility, in order.
+    pub overcoil: Vec<Fixed>,
+    /// It runs the bundled Bash, as a `bash` block or an `argv` program that names it.
+    pub bundled_bash: bool,
+    /// It names an executable, by an absolute path, inside a command's bundle macOS may refuse to
+    /// start or one waiting to be removed: such a run is refused however it would start.
+    pub refused_program: bool,
+    /// The protected-location registry didn't parse, or the folders added to it can't be known,
+    /// so no path the file fixes can be placed.
+    pub unplaced: bool,
+}
+
+impl FileFixes {
+    /// How a run without approval of the file starts, as far as the file says: under Overcoil's
+    /// responsibility when it fixes anything that calls for it, and as its own process otherwise.
+    pub fn responsibility(&self) -> Responsibility {
+        if self.overcoil.is_empty() {
+            Responsibility::Disclaimed
+        } else {
+            Responsibility::Overcoil
+        }
+    }
+
+    /// Whether the file fixes a path in `location`.
+    pub fn holds(&self, location: &Location) -> bool {
+        self.overcoil.iter().any(
+            |fixed| matches!(fixed, Fixed::Location { location: held, .. } if held == location),
+        )
+    }
+
+    /// Whether what the file fixes makes it need approval: anything that starts its runs under
+    /// Overcoil's responsibility while the one choice asks for that, a program or path no run
+    /// could start from or be placed, and the bundled Bash where a run would start its command's
+    /// bundle and this runtime can sign none.
+    pub fn need_approval(&self, needs: &Needs, starter: &Starter) -> bool {
+        self.unplaced
+            || self.refused_program
+            || (needs.access && !self.overcoil.is_empty())
+            || (self.overcoil.is_empty() && self.bundled_bash && starter.bundles_refused())
+    }
+}
+
+/// What `command`'s file fixes, its version 2 declarations `version_2` included when it has them,
+/// among the locations `protection` holds in force for the login user: in order, the working
 /// directory its `cwd` names, an `argv` executable written as an absolute path, then each `path`
 /// parameter's default, resolved against that working directory, and each version 2 `path`
 /// parameter whose every `within` root lies in a protected location, since every value it binds
 /// does. Each path is placed as `spec/environment/baseline.md` places one, so nothing inside a
-/// protected location is read. None when the file fixes nothing there; a path bound at run time,
-/// the `PATH` search and a `#!` line are the gate's to read.
+/// protected location is read. A path bound at run time, the rest of the `PATH` search and a `#!`
+/// line are the gate's to read.
 pub fn fixed_by_file(
     command: &Command,
     version_2: Option<&[v2::Parameter]>,
     protection: &Protection,
     starter: &Starter,
-) -> Option<Fixed> {
+) -> FileFixes {
     let home = protection.home();
-    let at = |by: NamedBy, path: &Path| match locations::place(path, protection) {
-        Err(_) => Err(Fixed::Unplaced),
+    let mut fixes = FileFixes {
+        bundled_bash: command.run.runner == Runner::Bash,
+        ..FileFixes::default()
+    };
+    // The path with its links resolved, when it lies outside every protected location.
+    let at = |fixes: &mut FileFixes, by: NamedBy, path: &Path| match locations::place(
+        path, protection,
+    ) {
+        Err(_) => {
+            fixes.unplaced = true;
+            None
+        }
         Ok(Placed {
             location: Some(location),
             ..
-        }) => Err(Fixed::Location { location, by }),
-        Ok(placed) => Ok(placed.path),
+        }) => {
+            fixes.overcoil.push(Fixed::Location { location, by });
+            None
+        }
+        Ok(placed) => Some(placed.path),
     };
-    let fixed = (|| {
-        let cwd = match workspace_path(&command.frontmatter.cwd, home) {
-            Some(cwd) => at(NamedBy::WorkingDirectory, &cwd)?,
-            // A workspace this Mac hasn't configured leaves every run unprepared.
-            None => return Ok(()),
+    let Some(cwd) = workspace_path(&command.frontmatter.cwd, home) else {
+        // A workspace this Mac hasn't configured leaves every run unprepared.
+        return fixes;
+    };
+    at(&mut fixes, NamedBy::WorkingDirectory, &cwd);
+    if command.run.runner == Runner::Argv
+        && let Some(ArgvElement::Literal(program)) = command.run.argv.first()
+    {
+        // The bundled directory always comes first on PATH, even with profiles. A literal `bash`
+        // names the bundled executable whenever that first candidate is usable.
+        let named = if program.starts_with('/') {
+            Some(PathBuf::from(program))
+        } else {
+            starter
+                .bundled
+                .clone()
+                .filter(|_| program == overcoil_engine::bash::EXECUTABLE_NAME)
+                .filter(|bundled| overcoil_engine::bash::executable(bundled.parent()).is_ok())
         };
-        if command.run.runner == Runner::Argv
-            && let Some(ArgvElement::Literal(program)) = command.run.argv.first()
-            && program.starts_with('/')
+        if let Some(placed) =
+            named.and_then(|program| at(&mut fixes, NamedBy::Executable, &program))
         {
-            let placed = at(NamedBy::Executable, Path::new(program))?;
-            if starter.in_other_bundle(&command.frontmatter.id, &placed) {
-                return Err(Fixed::OtherCommand);
-            }
-            if !starter.is_bundled_bash(&placed) && starter.in_own_bundle(&placed) {
-                return Err(Fixed::Bundle);
-            }
-        }
-        for param in command.frontmatter.params.iter().flatten() {
-            if let Parameter::Path {
-                name,
-                default: Some(default),
-                ..
-            } = param
-            {
-                at(
-                    NamedBy::Input(name.clone()),
-                    &paths::resolve_input(&cwd, default),
-                )?;
+            if starter.is_bundled_bash(&placed) {
+                fixes.bundled_bash = true;
+            } else if starter.in_unstartable_bundle(&placed) || starter.in_apart_bundle(&placed) {
+                fixes.refused_program = true;
+            } else if starter.in_other_bundle(&command.frontmatter.id, &placed) {
+                fixes.overcoil.push(Fixed::OtherCommand(placed));
+            } else if starter.in_own_bundle(&placed) {
+                fixes.overcoil.push(Fixed::Bundle);
             }
         }
-        for param in version_2.into_iter().flatten() {
-            let v2::Parameter::Path {
-                name,
-                within: Some(roots),
-                ..
-            } = param
-            else {
-                continue;
-            };
-            let mut placed = roots.iter().map(|root| {
-                workspace_path(root, home).map(|root| locations::place(&root, protection))
-            });
-            let first = match placed.next() {
-                Some(Some(Ok(Placed {
+    }
+    for param in command.frontmatter.params.iter().flatten() {
+        if let Parameter::Path {
+            name,
+            default: Some(default),
+            ..
+        } = param
+        {
+            at(
+                &mut fixes,
+                NamedBy::Input(name.clone()),
+                &paths::resolve_input(&cwd, default),
+            );
+        }
+    }
+    for param in version_2.into_iter().flatten() {
+        let v2::Parameter::Path {
+            name,
+            within: Some(roots),
+            ..
+        } = param
+        else {
+            continue;
+        };
+        // Every value lies in a protected location only when every root does.
+        let mut held = Vec::new();
+        for root in roots {
+            match workspace_path(root, home).map(|root| locations::place(&root, protection)) {
+                Some(Ok(Placed {
                     location: Some(location),
                     ..
-                }))) => location,
-                Some(Some(Err(_))) => return Err(Fixed::Unplaced),
-                _ => continue,
-            };
-            let every = placed.all(|root| {
-                matches!(
-                    root,
-                    Some(Ok(Placed {
-                        location: Some(_),
-                        ..
-                    }))
-                )
-            });
-            if every {
-                return Err(Fixed::Location {
-                    location: first,
-                    by: NamedBy::Input(name.clone()),
-                });
+                })) => held.push(location),
+                Some(Err(_)) => fixes.unplaced = true,
+                _ => {
+                    held.clear();
+                    break;
+                }
             }
         }
-        Ok(())
-    })();
-    fixed.err()
+        fixes
+            .overcoil
+            .extend(held.into_iter().map(|location| Fixed::Location {
+                location,
+                by: NamedBy::Input(name.clone()),
+            }));
+    }
+    fixes
+}
+
+/// Where the program a run starts lies, the interpreter its `#!` line names included, once its
+/// links are resolved.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Program {
+    /// The bundled Bash itself.
+    BundledBash,
+    /// Outside every bundle of Overcoil's and of another command, so macOS judges a disclaimed
+    /// run of it as itself.
+    Outside,
+    /// In a bundle signed by Overcoil's team: such a run starts under Overcoil's responsibility.
+    Overcoil,
+    /// In another command's bundle: such a run starts under Overcoil's responsibility too, never
+    /// as that command.
+    OtherCommand,
+    /// In a command's bundle macOS may refuse to start.
+    Refused,
+    /// In a bundle waiting to be removed or being signed, which nothing starts from.
+    Apart,
+    /// In this protected location.
+    Protected(Location),
+    /// It can't be placed or read.
+    Unreadable,
 }
 
 /// The folder a `cwd`, or a `within` root written as one, names for the login user whose home
 /// folder is `home`, as written and before any link is resolved; none for a workspace this Mac
 /// hasn't configured.
-fn workspace_path(cwd: &Cwd, home: &Path) -> Option<PathBuf> {
+pub(crate) fn workspace_path(cwd: &Cwd, home: &Path) -> Option<PathBuf> {
     match cwd {
         Cwd::Absolute(path) => Some(PathBuf::from(path)),
         Cwd::Workspace { workspace, path } if workspace == "home" => Some(home.join(path)),
         Cwd::Workspace { .. } => None,
-    }
-}
-
-/// Whether a child's file fixes a protected location or Overcoil's bundle into its runs, whatever
-/// its step binds (`spec/policy/flows.md`, a flow without approval): [`fixed_by_file`] of a version
-/// 1 command or a version 2 work command, and nothing of a sub-flow, whose own children are read
-/// apart from it.
-pub(crate) fn child_fixes(document: &Document, protection: &Protection, starter: &Starter) -> bool {
-    match document {
-        Document::V1(command) => fixed_by_file(command, None, protection, starter).is_some(),
-        Document::V2(command) if command.kind != Kind::Flow => {
-            command.version_1().is_some_and(|view| {
-                fixed_by_file(
-                    &view,
-                    command.frontmatter.params.as_deref(),
-                    protection,
-                    starter,
-                )
-                .is_some()
-            })
-        }
-        Document::V2(_) => false,
     }
 }
 
@@ -1334,11 +1735,13 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// Hashes a file's bytes, and calls a bundle Overcoil's when its name says so or it is a
-    /// command's; counts its clones and records the bundles it forgets.
+    /// command's; counts the bundles it signs and records the ones it forgets.
     #[derive(Default)]
     struct Hashing {
         hashes: AtomicUsize,
-        clones: AtomicUsize,
+        signed: AtomicUsize,
+        signing_fails: std::sync::atomic::AtomicBool,
+        seal_breaks: std::sync::atomic::AtomicBool,
         forget_fails: std::sync::atomic::AtomicBool,
         forgotten: Mutex<Vec<(PathBuf, String)>>,
     }
@@ -1356,7 +1759,7 @@ mod tests {
         }
 
         fn signed_by_own_team(&self, bundle: &Path) -> bool {
-            // A command's bundle keeps the bundled Bash's signature, as on macOS.
+            // As a runtime that can't tell its own team answers for every bundle.
             bundle
                 .file_name()
                 .is_some_and(|name| name.to_string_lossy().starts_with("Overcoil"))
@@ -1364,12 +1767,26 @@ mod tests {
                     .is_ok_and(|plist| plist.contains(IDENTIFIER_PREFIX))
         }
 
-        fn clone_file(&self, from: &Path, to: &Path) -> io::Result<()> {
-            self.clones.fetch_add(1, Ordering::SeqCst);
-            if to.exists() {
-                return Err(io::ErrorKind::AlreadyExists.into());
+        fn verified_signature(&self, path: &Path) -> Option<Signature> {
+            let (identifier, code_directory_hash) = overcoil_fixtures::signing::verified(path)?;
+            Some(Signature {
+                identifier,
+                team: None,
+                code_directory_hash,
+            })
+        }
+
+        fn sign_bundle(&self, bundle: &Path, identifier: &str) -> Result<(), String> {
+            self.signed.fetch_add(1, Ordering::SeqCst);
+            if self.signing_fails.load(Ordering::SeqCst) {
+                return Err("codesign failed".to_owned());
             }
-            fs::copy(from, to).map(|_| ())
+            overcoil_fixtures::signing::sign(bundle, identifier)
+                .map_err(|error| error.to_string())?;
+            if self.seal_breaks.load(Ordering::SeqCst) {
+                fs::write(bundle.join("Contents/Info.plist"), b"changed").unwrap();
+            }
+            Ok(())
         }
 
         fn forget(&self, bundle: &Path, identifier: &str) -> Result<(), String> {
@@ -1472,83 +1889,143 @@ mod tests {
         fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// The bundles a platform signed so far, the one that shows it can sign any left out.
+    fn signed(platform: &Hashing) -> usize {
+        platform.signed.load(Ordering::SeqCst).saturating_sub(1)
+    }
+
+    /// The names in `dir`, none when it doesn't exist.
+    fn names(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+
+    fn inode(path: &Path) -> u64 {
+        std::os::unix::fs::MetadataExt::ino(&fs::metadata(path).unwrap())
+    }
+
     #[test]
-    fn a_bundle_is_kept_across_revisions_and_written_again_only_where_it_differs() {
+    fn a_bundle_is_kept_across_revisions_and_made_again_when_it_differs() {
         let dir = scratch("bundle-reuse");
         let (starter, platform) = starter_and_platform(&dir);
-        let program = starter.command_bash(FIRST, "tidy-downloads").unwrap();
-        let plist = program
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .join("Info.plist");
-        assert_eq!(platform.clones.load(Ordering::SeqCst), 1);
-        // A later revision runs from the same bundle, cloned once.
-        assert_eq!(
-            starter.command_bash(FIRST, "tidy-downloads"),
-            Some(program.clone())
-        );
-        assert_eq!(platform.clones.load(Ordering::SeqCst), 1);
-        // A renamed command keeps its identifier; its bundle's name follows the file.
-        assert_eq!(
-            starter.command_bash(FIRST, "tidy-everything"),
-            Some(program.clone())
-        );
+        let run = |name: &str| starter.command_bash(FIRST, name).unwrap();
+        let bundle = dir.join(format!("support/bash/commands/{FIRST}.app"));
+        let plist = bundle.join("Contents/Info.plist");
+        let program = run("tidy-downloads");
+        assert_eq!(signed(&platform), 1);
+        // A later revision runs from the same bundle, signed once.
+        let kept = inode(&program);
+        assert_eq!(run("tidy-downloads"), program);
+        assert_eq!((signed(&platform), inode(&program)), (1, kept));
+        // A renamed command keeps its identifier; its bundle's name follows the file, so it is
+        // signed again.
+        run("tidy-everything");
         assert_eq!(
             fs::read_to_string(&plist).unwrap(),
             info_plist(FIRST, "tidy-everything")
         );
-        assert_eq!(platform.clones.load(Ordering::SeqCst), 1);
-        // A clone that no longer holds the bundled Bash is cloned again, and so is a link in
-        // its place, which would start whatever it names.
-        fs::write(&program, b"something else").unwrap();
-        assert_eq!(
-            starter.command_bash(FIRST, "tidy-everything"),
-            Some(program.clone())
-        );
-        assert_eq!(fs::read(&program).unwrap(), b"the bundled bash");
-        fs::remove_file(&program).unwrap();
-        std::os::unix::fs::symlink(
-            dir.join("Overcoil.app/Contents/Resources/bash/bash"),
-            &program,
-        )
-        .unwrap();
-        assert_eq!(
-            starter.command_bash(FIRST, "tidy-everything"),
-            Some(program.clone())
-        );
-        assert!(
-            fs::symlink_metadata(&program)
-                .unwrap()
-                .file_type()
-                .is_file()
-        );
-        assert_eq!(platform.clones.load(Ordering::SeqCst), 3);
-        // An Info.plist that names another identifier is written again.
-        fs::write(&plist, info_plist(SECOND, "tidy-everything")).unwrap();
-        assert_eq!(
-            starter.command_bash(FIRST, "tidy-everything"),
-            Some(program.clone())
-        );
-        assert_eq!(
-            fs::read_to_string(&plist).unwrap(),
-            info_plist(FIRST, "tidy-everything")
-        );
+        assert_eq!(signed(&platform), 2);
+
+        // Whatever changed in the bundle, the whole of it is made again.
+        let bundled = dir.join("Overcoil.app/Contents/Resources/bash/bash");
+        let changes: [(&str, &dyn Fn()); 6] = [
+            ("the program", &|| {
+                fs::write(&program, b"something else").unwrap()
+            }),
+            ("a link for the program", &|| {
+                fs::remove_file(&program).unwrap();
+                std::os::unix::fs::symlink(&bundled, &program).unwrap();
+            }),
+            ("the Info.plist", &|| {
+                fs::write(&plist, info_plist(SECOND, "tidy-everything")).unwrap();
+            }),
+            // Signed soundly again by another process of the person's, as anyone can ad hoc.
+            ("a program signed again", &|| {
+                fs::write(&program, b"something else").unwrap();
+                overcoil_fixtures::signing::sign(&bundle, &bundle_identifier(FIRST)).unwrap();
+            }),
+            ("another identifier", &|| {
+                overcoil_fixtures::signing::sign(&bundle, &bundle_identifier(SECOND)).unwrap();
+            }),
+            ("no signature", &|| {
+                fs::remove_dir_all(bundle.join("Contents/_CodeSignature")).unwrap();
+            }),
+        ];
+        for (times, (how, change)) in changes.iter().enumerate() {
+            change();
+            assert_eq!(run("tidy-everything"), program, "{how}");
+            assert_eq!(signed(&platform), 3 + times, "{how}");
+            assert_eq!(fs::read(&program).unwrap(), b"the bundled bash", "{how}");
+            assert!(fs::symlink_metadata(&program).unwrap().is_file(), "{how}");
+            assert_eq!(
+                fs::read_to_string(&plist).unwrap(),
+                info_plist(FIRST, "tidy-everything"),
+                "{how}"
+            );
+        }
+
         // A bundle folder that is a link is replaced by a folder of its own.
-        let bundle = dir.join(format!("support/bash/commands/{SECOND}.app"));
+        let second_bundle = dir.join(format!("support/bash/commands/{SECOND}.app"));
         let elsewhere = dir.join("elsewhere.app");
         fs::create_dir_all(&elsewhere).unwrap();
-        std::os::unix::fs::symlink(&elsewhere, &bundle).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, &second_bundle).unwrap();
         let second = starter.command_bash(SECOND, "print-message").unwrap();
-        assert!(fs::symlink_metadata(&bundle).unwrap().is_dir());
-        assert!(second.starts_with(&bundle));
-        assert!(fs::read_dir(&elsewhere).unwrap().next().is_none());
+        assert!(fs::symlink_metadata(&second_bundle).unwrap().is_dir());
+        assert!(second.starts_with(&second_bundle));
+        assert_eq!(names(&elsewhere), [] as [&str; 0]);
+        // Nothing a signing made is left beside the bundles.
+        assert_eq!(
+            names(&dir.join("support/bash/commands")),
+            [format!("{FIRST}.app"), format!("{SECOND}.app")]
+        );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The hash a bundle must have isn't stored: a new runtime signs one of its own to learn it,
+    /// and keeps the bundle that has it, so macOS keeps the grants it holds.
+    #[test]
+    fn a_new_runtime_keeps_a_bundle_it_would_sign_the_same_and_replaces_any_other() {
+        let dir = scratch("bundle-restart");
+        let program = starter(&dir).command_bash(FIRST, "tidy-downloads").unwrap();
+        let kept = inode(&program);
+        let (again, platform) = starter_and_platform(&dir);
+        assert_eq!(
+            again.command_bash(FIRST, "tidy-downloads"),
+            Some(program.clone())
+        );
+        assert_eq!((signed(&platform), inode(&program)), (1, kept));
+        // One an earlier release left around the bundled Bash's own signature, or one signed
+        // around another program, is replaced before anything starts from it.
+        let bundle = dir.join(format!("support/bash/commands/{FIRST}.app"));
+        for resigned in [false, true] {
+            fs::write(&program, b"an earlier release's bash").unwrap();
+            if resigned {
+                overcoil_fixtures::signing::sign(&bundle, &bundle_identifier(FIRST)).unwrap();
+            } else {
+                fs::remove_dir_all(bundle.join("Contents/_CodeSignature")).unwrap();
+            }
+            starter(&dir).command_bash(FIRST, "tidy-downloads").unwrap();
+            assert_eq!(fs::read(&program).unwrap(), b"the bundled bash");
+        }
+        // A signing the last runtime never finished is no obstacle.
+        fs::create_dir_all(dir.join("support/bash/commands/.signing/left.app/Contents")).unwrap();
+        assert!(
+            starter(&dir)
+                .command_bash(SECOND, "print-message")
+                .is_some()
+        );
+        assert!(!dir.join("support/bash/commands/.signing").exists());
         fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
-    fn a_bundle_is_cloned_again_when_the_bundled_bash_changes() {
+    fn a_bundle_is_made_again_when_the_bundled_bash_changes() {
         let dir = scratch("bundle-source");
         let (starter, platform) = starter_and_platform(&dir);
         let program = starter.command_bash(FIRST, "tidy-downloads").unwrap();
@@ -1565,17 +2042,18 @@ mod tests {
         assert_eq!(
             fs::read(dir.join("support/bash/bash")).unwrap(),
             b"an updated bundled bash",
-            "the copy it clones is written first"
+            "the copy it is made from is written first"
         );
-        assert_eq!(platform.clones.load(Ordering::SeqCst), 2);
-        // A bundle that can't be written leaves the run needing approval.
+        assert_eq!(signed(&platform), 2);
+        // A bundle that can't be written leaves the run needing approval, and other commands'
+        // bundles startable.
         let commands = dir.join("support/bash/commands");
         fs::write(&program, b"something else").unwrap();
-        fs::set_permissions(program.parent().unwrap(), fs::Permissions::from_mode(0o500)).unwrap();
+        fs::set_permissions(&commands, fs::Permissions::from_mode(0o500)).unwrap();
         assert_eq!(starter.command_bash(FIRST, "tidy-downloads"), None);
-        fs::set_permissions(program.parent().unwrap(), fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(!starter.bundles_refused());
+        fs::set_permissions(&commands, fs::Permissions::from_mode(0o700)).unwrap();
         assert_eq!(starter.command_bash(FIRST, "tidy-downloads"), Some(program));
-        assert!(commands.is_dir());
         fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -1646,6 +2124,15 @@ mod tests {
         fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// Whether a disclaimed run of `program` would be judged as itself or its command, outside
+    /// every bundle of Overcoil's.
+    fn outside_overcoils(starter: &Starter, program: &Path, protection: &Protection) -> bool {
+        !matches!(
+            starter.program(FIRST, program, protection, Path::new("/"), false),
+            Program::Overcoil | Program::BundledBash | Program::Protected(_) | Program::Unreadable
+        )
+    }
+
     #[test]
     fn a_commands_bundle_isnt_one_of_overcoils_own_while_its_info_plist_is_the_runtimes() {
         let dir = scratch("bundle-own");
@@ -1653,12 +2140,20 @@ mod tests {
         let program = starter.command_bash(FIRST, "tidy-downloads").unwrap();
         let home = dir.join("home");
         assert!(!starter.in_own_bundle(&program));
-        assert!(starter.outside_own_bundles(&program, &Protection::builtin(&home), Path::new("/")));
+        assert!(outside_overcoils(
+            &starter,
+            &program,
+            &Protection::builtin(&home)
+        ));
         let script = dir.join("script");
         fs::write(&script, format!("#!{}\n", program.display())).unwrap();
-        assert!(starter.outside_own_bundles(&script, &Protection::builtin(&home), Path::new("/")));
-        // One whose Info.plist names anything else is judged by its signature, which is the
-        // bundled Bash's, and so counts as Overcoil's.
+        assert!(outside_overcoils(
+            &starter,
+            &script,
+            &Protection::builtin(&home)
+        ));
+        // One whose Info.plist names anything else is judged by its signature, which this
+        // platform can't tell from Overcoil's.
         let plist = program
             .parent()
             .unwrap()
@@ -1671,11 +2166,12 @@ mod tests {
         )
         .unwrap();
         assert!(starter.in_own_bundle(&program));
-        assert!(!starter.outside_own_bundles(
-            &program,
-            &Protection::builtin(&home),
-            Path::new("/")
-        ));
+        // Its signature no longer covers it, so no run starts it whatever it is judged as.
+        let protection = Protection::builtin(&home);
+        assert_eq!(
+            starter.program(FIRST, &program, &protection, Path::new("/"), false),
+            Program::Refused
+        );
         // And so does one outside the folder of command bundles.
         let moved = dir.join(format!("{FIRST}.app"));
         fs::write(&plist, info_plist(FIRST, "tidy-downloads")).unwrap();
@@ -1702,52 +2198,41 @@ mod tests {
         let cwd = Path::new("/");
         let first = starter.command_bash(FIRST, "tidy-downloads").unwrap();
         let second = starter.command_bash(SECOND, "print-message").unwrap();
+        let protection = Protection::builtin(&home);
+        let judged =
+            |id: &str, program: &Path| starter.program(id, program, &protection, cwd, false);
         // Its own bundle's program is its own; the other command's isn't, nor is a link to it,
         // nor a script whose `#!` line names it.
-        assert!(!starter.in_other_commands_bundle(FIRST, &first, &Protection::builtin(&home), cwd));
-        assert!(starter.in_other_commands_bundle(FIRST, &second, &Protection::builtin(&home), cwd));
-        assert!(starter.in_other_commands_bundle(SECOND, &first, &Protection::builtin(&home), cwd));
+        assert_eq!(judged(FIRST, &first), Program::Outside);
+        assert_eq!(judged(FIRST, &second), Program::OtherCommand);
+        assert_eq!(judged(SECOND, &first), Program::OtherCommand);
         let link = dir.join("linked");
         std::os::unix::fs::symlink(&second, &link).unwrap();
-        assert!(starter.in_other_commands_bundle(FIRST, &link, &Protection::builtin(&home), cwd));
+        assert_eq!(judged(FIRST, &link), Program::OtherCommand);
         let script = dir.join("script");
         fs::write(&script, format!("#!{} -e\n", second.display())).unwrap();
-        assert!(starter.in_other_commands_bundle(FIRST, &script, &Protection::builtin(&home), cwd));
+        assert_eq!(judged(FIRST, &script), Program::OtherCommand);
         let own_script = dir.join("own-script");
         fs::write(&own_script, format!("#!{}\n", first.display())).unwrap();
-        assert!(!starter.in_other_commands_bundle(
-            FIRST,
-            &own_script,
-            &Protection::builtin(&home),
-            cwd
-        ));
-        // Any other folder named like a bundle in the folder counts, and so does a bundle
-        // waiting for its records to be removed, its own included.
+        assert_eq!(judged(FIRST, &own_script), Program::Outside);
+        // Any other folder named like a bundle in the folder starts nothing, and neither does a
+        // bundle waiting for its records to be removed, its own included.
         let stray = dir.join("support/bash/commands/Stray.app/Contents/MacOS/tool");
         fs::create_dir_all(stray.parent().unwrap()).unwrap();
         fs::write(&stray, b"#!/bin/sh\n").unwrap();
-        assert!(starter.in_other_commands_bundle(FIRST, &stray, &Protection::builtin(&home), cwd));
+        assert_eq!(judged(FIRST, &stray), Program::Refused);
+        assert!(starter.in_other_bundle(FIRST, &fs::canonicalize(&stray).unwrap()));
         let waiting = dir.join(format!(
             "support/bash/commands/.removing/{FIRST}.app/Contents/MacOS/bash"
         ));
         fs::create_dir_all(waiting.parent().unwrap()).unwrap();
         fs::write(&waiting, b"the bundled bash").unwrap();
-        assert!(starter.in_other_commands_bundle(
-            FIRST,
-            &waiting,
-            &Protection::builtin(&home),
-            cwd
-        ));
+        assert_eq!(judged(FIRST, &waiting), Program::Apart);
         // Outside the folder, nothing is another command's.
         let plain = dir.join("plain");
         fs::write(&plain, b"#!/bin/sh\n").unwrap();
-        assert!(!starter.in_other_commands_bundle(FIRST, &plain, &Protection::builtin(&home), cwd));
-        assert!(!starter.in_other_commands_bundle(
-            FIRST,
-            &dir.join("missing"),
-            &Protection::builtin(&home),
-            cwd
-        ));
+        assert_eq!(judged(FIRST, &plain), Program::Outside);
+        assert_eq!(judged(FIRST, &dir.join("missing")), Program::Unreadable);
         fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -1792,12 +2277,193 @@ mod tests {
         fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// A bundle that can't be signed, or whose signature doesn't hold, is never put in place and
+    /// nothing starts from one already there; the probe asks only from the shared copy (decision
+    /// 0065). A listing asks once, and the next run tries again.
+    #[test]
+    fn a_bundle_that_cant_be_signed_is_never_put_in_place_or_started() {
+        for breaks in [false, true] {
+            let dir = scratch(&format!("bundle-unsigned-{breaks}"));
+            let commands = dir.join("support/bash/commands");
+            let earlier = starter(&dir).command_bash(FIRST, "tidy-downloads").unwrap();
+            fs::write(&earlier, b"an earlier release's bash").unwrap();
+            let (starter, platform) = starter_and_platform(&dir);
+            let fails = if breaks {
+                &platform.seal_breaks
+            } else {
+                &platform.signing_fails
+            };
+            fails.store(true, Ordering::SeqCst);
+            assert!(starter.bundles_refused());
+            assert!(starter.bundles_refused());
+            assert_eq!(platform.signed.load(Ordering::SeqCst), 1, "asked once");
+            assert_eq!(starter.command_bash(FIRST, "tidy-downloads"), None);
+            assert_eq!(starter.command_bash(SECOND, "print-message"), None);
+            let copy = dir.join("support/bash/bash");
+            assert_eq!(
+                starter.programs(),
+                [crate::privacy::Program {
+                    path: copy.clone(),
+                    command_id: None,
+                    start: Some(copy),
+                }]
+            );
+            assert_eq!(fs::read(&earlier).unwrap(), b"an earlier release's bash");
+            assert_eq!(names(&commands), [format!("{FIRST}.app")]);
+
+            fails.store(false, Ordering::SeqCst);
+            assert!(starter.bundles_refused(), "a listing doesn't try again");
+            assert!(starter.command_bash(FIRST, "tidy-downloads").is_some());
+            assert!(!starter.bundles_refused());
+            assert_eq!(fs::read(&earlier).unwrap(), b"the bundled bash");
+
+            // One that fails later holds the bundled Bash's runs too, and keeps nothing it made.
+            fails.store(true, Ordering::SeqCst);
+            assert_eq!(starter.command_bash(SECOND, "print-message"), None);
+            assert!(starter.bundles_refused());
+            assert_eq!(names(&commands), [format!("{FIRST}.app")]);
+            starter.retry_signing();
+            assert!(starter.bundles_refused());
+            fails.store(false, Ordering::SeqCst);
+            starter.retry_signing();
+            assert!(!starter.bundles_refused());
+            fs::remove_dir_all(&dir).unwrap();
+        }
+    }
+
+    /// The runtime never signs bytes that aren't the bundled Bash's, which its signature would
+    /// make sound, and signs nothing without a bundled Bash.
+    #[test]
+    fn only_the_bundled_bash_is_signed() {
+        /// A platform that reads the bundled Bash's hash from any file, as a changed page leaves
+        /// it, while the file's signature no longer holds.
+        struct Changed(Hashing);
+        impl Platform for Changed {
+            fn spawner(&self) -> Arc<dyn DisclaimedSpawn> {
+                self.0.spawner()
+            }
+            fn code_directory_hash(&self, _path: &Path) -> Option<Vec<u8>> {
+                Some(b"the bundled bash's".to_vec())
+            }
+            fn signed_by_own_team(&self, bundle: &Path) -> bool {
+                self.0.signed_by_own_team(bundle)
+            }
+            fn verified_signature(&self, _path: &Path) -> Option<Signature> {
+                None
+            }
+            fn sign_bundle(&self, bundle: &Path, identifier: &str) -> Result<(), String> {
+                self.0.sign_bundle(bundle, identifier)
+            }
+            fn forget(&self, bundle: &Path, identifier: &str) -> Result<(), String> {
+                self.0.forget(bundle, identifier)
+            }
+            fn preflight(
+                &self,
+                program: &Path,
+                env: &BTreeMap<String, String>,
+            ) -> Result<crate::privacy::Answers, String> {
+                self.0.preflight(program, env)
+            }
+        }
+        let dir = scratch("only-bundled");
+        drop(starter(&dir));
+        let platform = Arc::new(Changed(Hashing::default()));
+        let changed = Starter::new(
+            Arc::clone(&platform) as Arc<dyn Platform>,
+            &dir.join("support"),
+            Some(&dir.join("Overcoil.app/Contents/Resources/bash")),
+        );
+        assert_eq!(changed.command_bash(FIRST, "tidy-downloads"), None);
+        assert!(changed.bundles_refused());
+        assert_eq!(platform.0.signed.load(Ordering::SeqCst), 0);
+
+        let platform = Arc::new(Hashing::default());
+        let without = Starter::new(
+            Arc::clone(&platform) as Arc<dyn Platform>,
+            &dir.join("other-support"),
+            None,
+        );
+        assert!(!without.bundles_refused());
+        assert_eq!(without.command_bash(FIRST, "tidy-downloads"), None);
+        assert_eq!(platform.signed.load(Ordering::SeqCst), 0);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A program or `#!` interpreter inside a command's bundle, the command's own and one waiting
+    /// under `.removing` included, counts as one macOS may refuse to start unless the bundle's
+    /// signature covers it, and always while none can be signed (decision 0065).
+    #[test]
+    fn a_program_inside_a_commands_bundle_is_refused_unless_its_signature_covers_it() {
+        let dir = scratch("in-refused-bundle");
+        let home = dir.join("home");
+        let cwd = Path::new("/");
+        let protection = Protection::builtin(&home);
+        let (starter, platform) = starter_and_platform(&dir);
+        let own = starter.command_bash(FIRST, "tidy-downloads").unwrap();
+        let waiting = dir.join(format!(
+            "support/bash/commands/.removing/{SECOND}.app/Contents/MacOS/bash"
+        ));
+        let stray = dir.join("support/bash/commands/Stray.app/Contents/MacOS/bash");
+        for left in [&waiting, &stray] {
+            fs::create_dir_all(left.parent().unwrap()).unwrap();
+            fs::write(left, b"an archived bash").unwrap();
+        }
+        let script = dir.join("bin/by-own-bundle");
+        fs::create_dir_all(script.parent().unwrap()).unwrap();
+        fs::write(&script, format!("#!{}\necho\n", own.display())).unwrap();
+        let plain = dir.join("bin/plain");
+        fs::write(&plain, b"#!/bin/sh\necho\n").unwrap();
+        let refused = |program: &Path| {
+            matches!(
+                starter.program(FIRST, program, &protection, cwd, false),
+                Program::Refused | Program::Apart
+            )
+        };
+        assert!(!refused(&own) && !refused(&script) && !refused(&plain));
+        assert!(refused(&waiting) && refused(&stray));
+
+        // As an earlier release left one: the bundle's program carries only its own signature.
+        let bundle = dir.join(format!("support/bash/commands/{FIRST}.app"));
+        let seal = bundle.join("Contents/_CodeSignature");
+        fs::rename(&seal, dir.join("seal")).unwrap();
+        assert!(refused(&own) && refused(&script) && !refused(&plain));
+        let mixed = dir.join(format!(
+            "support/bash/COMMANDS/{FIRST}.app/Contents/MacOS/bash"
+        ));
+        assert_eq!(refused(&mixed), mixed.exists());
+        fs::rename(dir.join("seal"), &seal).unwrap();
+        assert!(!refused(&own));
+
+        // While none can be signed, a sound one is refused too.
+        platform.signing_fails.store(true, Ordering::SeqCst);
+        assert_eq!(starter.command_bash(FIRST, "tidy-everything"), None);
+        assert!(refused(&own) && refused(&script) && !refused(&plain));
+
+        let protected = home.join("Documents/link");
+        fs::create_dir_all(protected.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&script, &protected).unwrap();
+        assert!(!refused(&protected));
+        assert!(matches!(
+            starter.program(SECOND, &protected, &protection, cwd, false),
+            Program::Protected(_)
+        ));
+        // With Overcoil's access the link is read, and where it leads is judged.
+        assert_eq!(
+            starter.program(SECOND, &protected, &protection, cwd, true),
+            Program::Refused
+        );
+        assert!(!outside_overcoils(&starter, &protected, &protection));
+        let by_protected = dir.join("bin/by-protected");
+        fs::write(&by_protected, format!("#!{}\necho\n", protected.display())).unwrap();
+        assert!(!outside_overcoils(&starter, &by_protected, &protection));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn a_program_starts_outside_overcoils_bundles_only_when_it_and_its_interpreter_do() {
         let dir = scratch("outside");
         let starter = starter(&dir);
         let home = dir.join("home");
-        let cwd = Path::new("/");
         let inside = dir.join("Overcoil.app/Contents/MacOS/tool");
         fs::create_dir_all(inside.parent().unwrap()).unwrap();
         fs::write(&inside, b"#!/bin/sh\n").unwrap();
@@ -1835,7 +2501,7 @@ mod tests {
             (&dir.join("missing"), false),
         ] {
             assert_eq!(
-                starter.outside_own_bundles(program, &Protection::builtin(&home), cwd),
+                outside_overcoils(&starter, program, &Protection::builtin(&home)),
                 outside,
                 "{}",
                 program.display()

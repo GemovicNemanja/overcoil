@@ -248,6 +248,7 @@ async fn an_entry_reports_the_approval_in_force_and_where_its_revision_came_from
                     capability: None,
                     command_id: Some(REVOKED.to_owned()),
                     generation: Some(1),
+                    output_folder_id: None,
                     principal_id: None,
                     root_id: None,
                     running_flows: None,

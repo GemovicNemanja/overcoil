@@ -335,18 +335,12 @@ pub fn run_setting_review_words(setting: overcoil_format::RunSetting) -> &'stati
     }
 }
 
-/// A `risk` above `low` as a review page's Risk row says it, and as its notice says the file
-/// marks it (`spec/design/core-screens.md`, review); none for `low`, which shows neither.
-pub fn risk_review_words(risk: overcoil_format::Risk) -> Option<(&'static str, &'static str)> {
+/// Whether a file's `risk` means `high`, whichever word it uses (`spec/format/parsing.md`, the
+/// risk): the earlier `confirm` means `low`.
+pub fn high_risk(risk: overcoil_format::Risk) -> bool {
     match risk {
-        overcoil_format::Risk::Low => None,
-        overcoil_format::Risk::Confirm => {
-            Some((strings::RISK_CONFIRM_REVIEW, strings::RISK_CONFIRM_MARKS))
-        }
-        overcoil_format::Risk::Destructive => Some((
-            strings::RISK_DESTRUCTIVE_REVIEW,
-            strings::RISK_DESTRUCTIVE_MARKS,
-        )),
+        overcoil_format::Risk::Low | overcoil_format::Risk::Confirm => false,
+        overcoil_format::Risk::Destructive => true,
     }
 }
 

@@ -36,6 +36,8 @@ serde.workspace = true
 serde_json.workspace = true
 # The session proof is HMAC-SHA256 under the credential's key.
 sha2.workspace = true
+# Codex's configuration file is TOML, which taking Overcoil's server out of it parses whole.
+toml.workspace = true
 # The view models, the actions, the document model and the shell object carry the derives that
 # make them the bindings the native shells are generated from.
 uniffi.workspace = true

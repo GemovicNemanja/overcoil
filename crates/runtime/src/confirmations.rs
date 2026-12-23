@@ -257,6 +257,7 @@ fn prepare_again(
     }
     match executor::evaluate_run(
         shared,
+        &shared.catalogue(),
         run,
         &RunFacts {
             records: &facts.records,

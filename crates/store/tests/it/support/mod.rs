@@ -40,6 +40,65 @@ pub fn pause_after_interrupted(store: &mut overcoil_store::open::Store, runs: u6
         .unwrap();
 }
 
+/// The registration of an existing folder: the ID ends in `id`, and the folder's identity is
+/// `identity` repeated.
+#[cfg(test)]
+pub fn output_folder(
+    name: &str,
+    path: &str,
+    id: char,
+    identity: char,
+) -> overcoil_store::policy::OutputFolderRegistration {
+    let identity = identity.to_string().repeat(64);
+    overcoil_store::policy::OutputFolderRegistration {
+        identity: identity.clone(),
+        review: overcoil_store::policy::OutputFolderReview {
+            anchor: identity,
+            decision: overcoil_protocol::decisions::RootDecision {
+                name: name.to_owned(),
+                path: path.to_owned(),
+                create: false,
+            },
+            missing: 0,
+            output_folder_id: format!("out_{}{id}", "0".repeat(25)),
+            request_id: None,
+        },
+    }
+}
+
+/// Issues `challenge` as the runtime does before the person authenticates for a decision.
+#[cfg(test)]
+pub fn issue(store: &mut overcoil_store::open::Store, challenge: &str) {
+    store
+        .issue_challenge(&overcoil_store::chain::ChallengeRow {
+            challenge: challenge.to_owned(),
+            decision_fingerprint: "0".repeat(64),
+            issued_at: NOW_MS,
+            expires_at: NOW_MS + 120_000,
+            consumed: false,
+            run_id: None,
+        })
+        .unwrap();
+}
+
+/// Registers an output folder with a challenge of its own.
+#[cfg(test)]
+pub fn register_output(
+    store: &mut overcoil_store::open::Store,
+    challenge: &str,
+    registration: overcoil_store::policy::OutputFolderRegistration,
+) {
+    use overcoil_store::policy::Payload;
+    issue(store, challenge);
+    store
+        .append_consuming(
+            Payload::OutputFolderRegistration(registration),
+            Some(challenge),
+            NOW_MS,
+        )
+        .unwrap();
+}
+
 /// A support directory, with the in-memory keychain its store's key and head live in.
 pub struct TempSupport {
     pub path: PathBuf,

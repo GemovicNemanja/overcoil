@@ -1751,7 +1751,8 @@ impl FakePower {
 /// what it started, a code directory hash that is the file's bytes' SHA-256, and a bundle that
 /// counts as Overcoil's when its name starts with `Overcoil`. Nothing here disclaims anything;
 /// the macOS spawn is `macos::` tests' to judge.
-/// Its clone is a copy of the bytes; forgetting a bundle's privacy records records the bundle and
+/// It signs a bundle with `overcoil_fixtures::signing`, and fails to while `signing_fails` holds;
+/// forgetting a bundle's privacy records records the bundle and
 /// identifier, and fails while `forget_fails` holds; and a preflight answers what `answers` holds
 /// for the program, every service undecided when it holds nothing, and can't tell for a program
 /// it maps to none.
@@ -1764,6 +1765,8 @@ pub struct FakeUnapproved {
         Mutex<BTreeMap<PathBuf, Option<BTreeMap<&'static str, overcoil_runtime::privacy::Answer>>>>,
     /// Every program a preflight was asked of, with the environment it got.
     pub preflighted: Mutex<Vec<(PathBuf, BTreeMap<String, String>)>>,
+    /// Whether signing a command's bundle fails.
+    pub signing_fails: std::sync::atomic::AtomicBool,
 }
 
 struct CountingSpawn(Arc<Mutex<Vec<PathBuf>>>);
@@ -1813,11 +1816,20 @@ impl overcoil_runtime::unapproved::Platform for FakeUnapproved {
                 .is_ok_and(|plist| plist.contains("dev.overcoil.run."))
     }
 
-    fn clone_file(&self, from: &Path, to: &Path) -> std::io::Result<()> {
-        if to.exists() {
-            return Err(std::io::ErrorKind::AlreadyExists.into());
+    fn verified_signature(&self, path: &Path) -> Option<overcoil_runtime::unapproved::Signature> {
+        let (identifier, code_directory_hash) = overcoil_fixtures::signing::verified(path)?;
+        Some(overcoil_runtime::unapproved::Signature {
+            identifier,
+            team: None,
+            code_directory_hash,
+        })
+    }
+
+    fn sign_bundle(&self, bundle: &Path, identifier: &str) -> Result<(), String> {
+        if self.signing_fails.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err("codesign failed".to_owned());
         }
-        fs::copy(from, to).map(|_| ())
+        overcoil_fixtures::signing::sign(bundle, identifier).map_err(|error| error.to_string())
     }
 
     fn forget(&self, bundle: &Path, identifier: &str) -> Result<(), String> {

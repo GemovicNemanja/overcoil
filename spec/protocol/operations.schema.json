@@ -60,6 +60,7 @@
       "oneOf": [{"$ref": "#/$defs/client_kind"}, {"type": "null"}]
     },
     "root_name": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[^/]+$"},
+    "folder_state": {"enum": ["available", "unavailable"]},
     "root_entry": {
       "type": "object",
       "required": ["root_id", "name", "path", "state", "registered_at", "writable"],
@@ -67,9 +68,20 @@
         "root_id": {"$ref": "#/$defs/root_id"},
         "name": {"$ref": "#/$defs/root_name"},
         "path": {"$ref": "#/$defs/absolute_path"},
-        "state": {"enum": ["available", "unavailable"]},
+        "state": {"$ref": "#/$defs/folder_state"},
         "registered_at": {"$ref": "#/$defs/time"},
-        "writable": {"type": "boolean"}
+        "writable": {"type": "boolean"},
+        "morning_sync": {
+          "description": "Effective preferences for this registration and the settings read they came from. Omitted without a valid resolution. Neither a schedule nor a permission.",
+          "type": "object",
+          "required": ["enabled", "time", "read"],
+          "properties": {
+            "enabled": {"$ref": "urn:overcoil:spec:storage:settings-file:1#/$defs/git.morning_sync.enabled"},
+            "time": {"$ref": "urn:overcoil:spec:storage:settings-file:1#/$defs/git.morning_sync.time"},
+            "read": {"$ref": "#/$defs/settings_read"}
+          },
+          "additionalProperties": false
+        }
       },
       "additionalProperties": false
     },
@@ -91,7 +103,7 @@
     "settings_status": {
       "description": "The settings file as the runtime holds it (spec/storage/settings-file.md): each member runtime.status reports nowhere else, as the value in force, the file's problems, and which reads these are. The running cap is runs.running_limit and keeping the Mac awake is keep_awake.on.",
       "type": "object",
-      "required": ["notifications", "menu_bar", "app", "appearance", "agent", "fix_failed_runs", "connections", "problems", "read", "in_force", "presence"],
+      "required": ["notifications", "menu_bar", "app", "appearance", "agent", "fix_failed_runs", "connections", "problems", "read", "in_force", "presence", "approval"],
       "properties": {
         "notifications": {
           "type": "object",
@@ -171,6 +183,18 @@
           "properties": {
             "asks_for": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/presence_decision"}},
             "allow_password": {"type": "boolean"}
+          },
+          "additionalProperties": false
+        },
+        "approval": {
+          "description": "The approval settings in force everywhere, the signed chain's (spec/policy/approval.md, the approval settings), which decide the words on low-risk commands and what setup's box shows (spec/design/core-screens.md, low-risk commands): always, access and secret are approval.needed_when.always, .access and .secret, each as the gates apply it, so access and secret are true until the settings file has been judged once since the runtime started, and each is true whenever the chain can't be read or is in lockdown. other is true while some low-risk work those three don't cover needs approval, by a value for one folder or client or by another of the approval settings, and, like them, until the first judgment and in lockdown.",
+          "type": "object",
+          "required": ["always", "access", "secret", "other"],
+          "properties": {
+            "always": {"type": "boolean"},
+            "access": {"type": "boolean"},
+            "secret": {"type": "boolean"},
+            "other": {"type": "boolean"}
           },
           "additionalProperties": false
         }
@@ -270,7 +294,10 @@
         "keys.record"
       ]
     },
-    "risk": {"enum": ["low", "confirm", "destructive"]},
+    "risk": {
+      "description": "A command's risk: low or high, as format/parsing.md (the risk) reads the file. confirm and destructive are the earlier words, kept for what was recorded with them.",
+      "enum": ["low", "high", "confirm", "destructive"]
+    },
     "catalogue_state": {
       "enum": ["valid", "invalid", "missing", "unavailable", "unsupported_version", "identity_conflict"]
     },
@@ -399,7 +426,7 @@
         "items": {"$ref": "#/$defs/items_path"},
         "item_label": {
           "description": "The label of the item the last index of items counts, read from the item's value when the row is read; null when there is none (operations.md, step rows).",
-          "oneOf": [{"type": "string", "minLength": 1, "maxLength": 80}, {"type": "null"}]
+          "oneOf": [{"$ref": "#/$defs/item_label"}, {"type": "null"}]
         },
         "fans_out": {
           "description": "Whether this is the row of a step with for_each as a whole, whose items have rows of their own.",
@@ -558,10 +585,16 @@
       },
       "additionalProperties": false
     },
+    "item_label": {
+      "description": "A fan-out item's label (operations.md, step rows).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
     "pending_person": {
       "description": "An open offer, or a waiting step parked on the person, as offer.list lists it.",
       "type": "object",
-      "required": ["kind", "offer_id", "run_id", "flow", "step", "items", "child", "inputs", "reason", "made_at", "expires_at"],
+      "required": ["kind", "offer_id", "run_id", "flow", "step", "items", "item_label", "child", "inputs", "reason", "made_at", "expires_at"],
       "properties": {
         "kind": {"enum": ["offer", "waiting_step"]},
         "offer_id": {"oneOf": [{"$ref": "#/$defs/offer_id"}, {"type": "null"}]},
@@ -569,6 +602,10 @@
         "flow": {"$ref": "#/$defs/command_summary"},
         "step": {"$ref": "urn:overcoil:spec:format:flow:2#/$defs/step_id"},
         "items": {"$ref": "#/$defs/items_path"},
+        "item_label": {
+          "description": "The label of the fan-out item an offer was made for, from what its inputs hold of that item; null when they hold none, and for a waiting step (operations.md, offer.list).",
+          "oneOf": [{"$ref": "#/$defs/item_label"}, {"type": "null"}]
+        },
         "child": {"$ref": "#/$defs/command_summary"},
         "inputs": {"oneOf": [{"$ref": "#/$defs/bound_inputs"}, {"type": "null"}]},
         "reason": {"oneOf": [{"$ref": "#/$defs/offer_reason"}, {"type": "null"}]},
@@ -578,7 +615,7 @@
       "additionalProperties": false,
       "if": {"properties": {"kind": {"const": "offer"}}},
       "then": {"properties": {"offer_id": {"type": "string"}, "inputs": {"type": "object"}, "reason": {"type": "string"}}},
-      "else": {"properties": {"offer_id": {"type": "null"}, "inputs": {"type": "null"}, "reason": {"type": "null"}}}
+      "else": {"properties": {"offer_id": {"type": "null"}, "inputs": {"type": "null"}, "reason": {"type": "null"}, "item_label": {"type": "null"}}}
     },
     "file_entry": {
       "type": "object",
@@ -662,7 +699,7 @@
         "disabled": {"type": "boolean"},
         "allow_parallel_runs": {"type": "boolean"},
         "notify_when_finished": {
-          "description": "What the command's latest finish_notification record, which an earlier release appended, says; false when none was recorded. Nothing posts because of it.",
+          "description": "Deprecated. What the command's latest finish_notification record, which an earlier release appended, says; false when none was recorded. Nothing posts because of it.",
           "type": "boolean"
         },
         "state": {"$ref": "#/$defs/routine_state"},
@@ -734,8 +771,19 @@
             {"type": "null"}
           ]
         },
+        "eligibility": {
+          "type": "object",
+          "required": ["basis", "script_review", "signer", "access"],
+          "properties": {
+            "access": {"$ref": "#/$defs/run_access"},
+            "basis": {"enum": ["ordinary", "admitted", "review", "held", "blocked"]},
+            "script_review": {"enum": ["not_needed", "off", "pending", "unavailable", "withdrawn", "unresolved", "current"]},
+            "signer": {"oneOf": [{"$ref": "urn:overcoil:spec:policy:record:1#/$defs/hash"}, {"type": "null"}]}
+          },
+          "additionalProperties": false
+        },
         "needs_approval": {
-          "description": "Whether the command needs approval: false exactly when its current file meets conditions 1 to 4 and 7 of the no-approval rule as the runtime's records read them, for a requester that is no button's, condition 6 as far as the file fixes it, and for a flow condition 5 as its children's files settle it (spec/policy/approval.md, commands that need no approval); null for a file that isn't present and valid. The gate still decides each run.",
+          "description": "Whether the command needs approval: false exactly when its current file meets conditions 1 to 5 and 7 of the no-approval rule for its effective risk as the runtime's records read them, for a requester that is no button's, and condition 6 as far as the file fixes it (spec/policy/approval.md, commands that need no approval); null for a file that isn’t present and valid or a pending script review. The gate still decides each run.",
           "type": ["boolean", "null"]
         },
         "retention": {
@@ -743,6 +791,17 @@
           "oneOf": [{"$ref": "urn:overcoil:spec:policy:decisions:1#/$defs/retention_choice"}, {"type": "null"}]
         }
       }
+    },
+    "run_access": {
+      "description": "What a run is given beyond the person's own session: whether it starts under Overcoil's responsibility and so with its Full Disk Access, the saved secrets injected by slot name, and the profiles by name in the file's order (spec/policy/eligibility.md, what a run without approval gets). Never a secret's value.",
+      "type": "object",
+      "required": ["full_disk_access", "secrets", "profiles"],
+      "properties": {
+        "full_disk_access": {"type": "boolean"},
+        "secrets": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/slot_name"}},
+        "profiles": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/profile_name"}}
+      },
+      "additionalProperties": false
     },
     "prior_approval": {
       "description": "After a re-trust, what the replaced chain recorded for a command whose file is unchanged since (spec/policy/chain.md, unchanged commands after a re-trust). Reported to the app principal alone, and absent for every command without one. An offer for the person to approve again, never a grant.",
@@ -1147,6 +1206,7 @@
             {"type": "null"}
           ]
         },
+        "access": {"oneOf": [{"$ref": "#/$defs/run_access"}, {"type": "null"}]},
         "scope_kind": {
           "description": "The kind of the scope, as invocation.schema.json names scopes, that let the run through its dispatch boundary without a confirmation, any_valid for a run without approval whose run setting is automatic; null when a confirmation did, and before the boundary.",
           "oneOf": [{"enum": ["exact", "any_valid", "mixed"]}, {"type": "null"}]

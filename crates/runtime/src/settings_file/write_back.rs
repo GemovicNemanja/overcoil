@@ -90,7 +90,7 @@ pub fn changed(before: &Recorded, after: &Recorded) -> Moved {
 }
 
 /// The mapping keys from the file's top level to `key`'s line at `target`.
-fn path_of(key: &Key, target: &Target) -> Vec<String> {
+pub(super) fn path_of(key: &Key, target: &Target) -> Vec<String> {
     let mut path = match target {
         Target::Global => Vec::new(),
         Target::Command(name)
@@ -106,7 +106,7 @@ fn path_of(key: &Key, target: &Target) -> Vec<String> {
 }
 
 /// Where a path of mapping keys stands in a file: its entry, or how far it reaches.
-enum Located<'a> {
+pub(super) enum Located<'a> {
     /// The entry the whole path names.
     Found(&'a Entry),
     /// The path's first `depth` keys are there, the last of them `parent` (none at the top
@@ -120,7 +120,7 @@ enum Located<'a> {
     Blocked,
 }
 
-fn entries(node: &Node) -> Option<&[Entry]> {
+pub(super) fn entries(node: &Node) -> Option<&[Entry]> {
     match &node.value {
         Value::Null => Some(&[]),
         Value::Mapping(entries) => Some(entries),
@@ -128,7 +128,7 @@ fn entries(node: &Node) -> Option<&[Entry]> {
     }
 }
 
-fn locate<'a>(root: &'a Node, path: &[String]) -> Located<'a> {
+pub(super) fn locate<'a>(root: &'a Node, path: &[String]) -> Located<'a> {
     let Some(mut level) = entries(root) else {
         return Located::Blocked;
     };
@@ -150,7 +150,7 @@ fn locate<'a>(root: &'a Node, path: &[String]) -> Located<'a> {
 }
 
 /// A node as the JSON value its key's type reads.
-fn line_value(key: &Key, entry: &Entry) -> Option<SettingValue> {
+pub(super) fn line_value(key: &Key, entry: &Entry) -> Option<SettingValue> {
     key.kind.parse(&super::resolve::to_json(&entry.value.value))
 }
 
@@ -475,7 +475,7 @@ fn entry_end(bytes: &[u8], entry: &Entry) -> usize {
 }
 
 /// Where the line holding `offset` starts.
-fn line_start(bytes: &[u8], offset: usize) -> usize {
+pub(super) fn line_start(bytes: &[u8], offset: usize) -> usize {
     offset - column(bytes, offset)
 }
 
@@ -500,7 +500,7 @@ fn section_order(name: &str) -> Option<usize> {
 }
 
 /// Where the comment lines directly above the line starting at `start` begin.
-fn comments_above(bytes: &[u8], start: usize) -> usize {
+pub(super) fn comments_above(bytes: &[u8], start: usize) -> usize {
     let mut at = start;
     while at > 0 {
         let before = line_start(bytes, at - 1);
@@ -1006,10 +1006,21 @@ fn write_file(
 
 /// The header the runtime writes at the top of the file (`settings-file.md`, an example).
 pub const HEADER: &str = "# Overcoil settings. You or your agent can edit this file.\n\
+# Preferences apply when you save. A looser safety setting waits for\n\
+# Touch ID in Overcoil, as does deleting kept data or cutting off access.\n\
+# Other changes that make Overcoil stricter apply when you save.\n";
+
+/// Historical bytes used only to recognize the exact generated header.
+const REFERENCE_HEADER: &str = "# Overcoil settings. You or your agent can edit this file.\n\
 # Preferences apply when you save. A safety setting that makes Overcoil\n\
 # stricter applies when you save; one that makes it looser waits in Overcoil\n\
 # for your Touch ID. `overcoil settings show` lists every value in force and\n\
 # where it comes from; `overcoil settings reference` lists what can\u{2019}t change.\n";
+
+/// The compact setup file gets its full header and comment blocks together.
+pub(super) const SETUP_HEADER: &str = "# Overcoil settings. You or your agent can edit this file.\n\
+# Preferences apply on save. Changes that loosen safety, delete kept\n\
+# data or cut off access require Touch ID in Overcoil.\n";
 
 /// The header of the file an earlier release's setup wrote (`settings-file.md`, the file an
 /// earlier release wrote), which an update replaces byte for byte.
@@ -1019,13 +1030,23 @@ pub const EARLIER_HEADER: &str = "# Overcoil settings. You or your agent can edi
 
 /// The file an earlier release wrote, brought up to date: its header replaced with [`HEADER`],
 /// and the block of each top-level key it holds added above the key's line where no comment is.
-/// None for a file that doesn't start with [`EARLIER_HEADER`] or isn't YAML in the subset.
+/// A file with [`REFERENCE_HEADER`] already has blocks. Replace only its header and
+/// keep the rest byte for byte, including edited blocks and values.
 pub fn migrated(bytes: &[u8]) -> Option<Vec<u8>> {
-    let rest = bytes.strip_prefix(EARLIER_HEADER.as_bytes())?;
-    let mut edited = HEADER.as_bytes().to_vec();
+    let eol = terminator(bytes);
+    if let Some(rest) = bytes.strip_prefix(REFERENCE_HEADER.replace('\n', eol).as_bytes()) {
+        entries(&subset::parse(bytes).ok()?)?;
+        let mut edited = HEADER.replace('\n', eol).into_bytes();
+        edited.extend_from_slice(rest);
+        return Some(edited);
+    }
+    let rest = [EARLIER_HEADER, SETUP_HEADER]
+        .iter()
+        .find_map(|header| bytes.strip_prefix(header.replace('\n', eol).as_bytes()))?;
+    let mut edited = HEADER.replace('\n', eol).into_bytes();
     edited.extend_from_slice(rest);
     let root = subset::parse(&edited).ok()?;
-    let eol = terminator(&edited);
+    entries(&root)?;
     let mut blocks: Vec<(usize, String)> = catalogue()
         .keys
         .iter()
@@ -1056,8 +1077,8 @@ pub fn migrated(bytes: &[u8]) -> Option<Vec<u8>> {
 /// The edits that add each top-level key `bytes` lacks (`settings-file.md`, writes, an update):
 /// a safety key at its value in force in `recorded`, so the read that follows asks nothing, and
 /// a preference at its default; none for a key with no default, such as `agent.use`, one whose
-/// default the runtime doesn't use yet (`default_today`), which a line would misstate, one whose
-/// place holds something other than a mapping, or a file that isn't YAML in the subset.
+/// default the runtime doesn't use yet (`default_today`), which a line would misstate, one
+/// nothing reads (`unread`), whose line would promise what doesn't happen, one whose place holds something other than a mapping, or a file that isn't YAML in the subset.
 pub fn missing(bytes: &[u8], recorded: &Recorded) -> Vec<Edit> {
     let Ok(root) = subset::parse(bytes) else {
         return Vec::new();
@@ -1066,7 +1087,10 @@ pub fn missing(bytes: &[u8], recorded: &Recorded) -> Vec<Edit> {
         .keys
         .iter()
         .filter(|key| {
-            key.takes(Scope::Global) && !decided_by_records(key) && key.default_today.is_none()
+            key.takes(Scope::Global)
+                && !decided_by_records(key)
+                && key.default_today.is_none()
+                && !key.unread
         })
         .filter(|key| {
             matches!(
@@ -1136,21 +1160,34 @@ pub async fn update(shared: &Arc<Shared>) {
     }
 }
 
-/// Reads the file, brings it up to date and replaces it while it still holds what was read: a
-/// file changed meanwhile is read again, three times at most. True when it wrote.
+/// Reads the file, brings it up to date and replaces it ([`replace_file`]). True when it wrote.
 fn update_file(
     path: &Path,
     uid: u32,
     recorded: &Recorded,
     context: &Context,
 ) -> Result<bool, Unwritable> {
+    replace_file(path, uid, |bytes| updated(bytes, recorded, context))
+}
+
+/// Replaces the file with what `edit` makes of it, while it still holds what was read: a file
+/// changed meanwhile is read again, three times at most. True when it wrote; false when no file
+/// is there or `edit` changes nothing.
+pub(super) fn replace_file(
+    path: &Path,
+    uid: u32,
+    edit: impl Fn(&[u8]) -> Option<Vec<u8>>,
+) -> Result<bool, Unwritable> {
     for _ in 0..3 {
         let Some((bytes, mode)) = read_for_edit(path, uid)? else {
             return Ok(false);
         };
-        let Some(edited) = updated(&bytes, recorded, context) else {
+        let Some(edited) = edit(&bytes) else {
             return Ok(false);
         };
+        if edited.len() as u64 > MAX_BYTES {
+            return Err(Unwritable::Unreadable);
+        }
         match read_for_edit(path, uid)? {
             Some((now, _)) if now == bytes => {}
             _ => continue,
@@ -1451,7 +1488,7 @@ mod tests {
             .iter()
             .filter(|key| key.takes(Scope::Global))
         {
-            let added = !key.default.is_null() && key.default_today.is_none();
+            let added = !key.default.is_null() && key.default_today.is_none() && !key.unread;
             if added {
                 assert!(
                     read.line(&key.key, &Target::Global).is_some(),
@@ -1480,7 +1517,48 @@ mod tests {
             .map(|line| format!("{line}\n"))
             .collect();
         assert_eq!(HEADER, header);
-        assert!(super::super::template(None).starts_with(EARLIER_HEADER));
+        assert!(super::super::template(None).starts_with(SETUP_HEADER));
+        assert!(!HEADER.contains("overcoil settings"));
+        assert!(!SETUP_HEADER.contains("overcoil settings"));
+        for header in [REFERENCE_HEADER, EARLIER_HEADER, SETUP_HEADER] {
+            let invalid = format!("{header}- 1\n");
+            assert_eq!(migrated(invalid.as_bytes()), None);
+            let crlf =
+                format!("{header}\nruns:\n  queue_limit: 42  # custom\n").replace('\n', "\r\n");
+            let upgraded = String::from_utf8(migrated(crlf.as_bytes()).unwrap()).unwrap();
+            assert!(upgraded.starts_with(&HEADER.replace('\n', "\r\n")));
+            assert!(upgraded.ends_with("  queue_limit: 42  # custom\r\n"));
+            assert!(!upgraded.replace("\r\n", "").contains('\n'));
+        }
+    }
+
+    #[test]
+    fn the_reference_header_is_replaced_only_while_intact() {
+        let body = "# A note I wrote.\nruns:\n  # Keep my limit.\n  queue_limit: 42  # work\n";
+        for eol in ["\n", "\r\n"] {
+            let earlier = format!("{REFERENCE_HEADER}{body}").replace('\n', eol);
+            let expected = format!("{HEADER}{body}").replace('\n', eol);
+            let migrated_file = migrated(earlier.as_bytes()).unwrap();
+            assert_eq!(migrated_file, expected.as_bytes());
+            assert_eq!(migrated(&migrated_file), None);
+            let custom = earlier.replacen("You or your agent", "Only my editor", 1);
+            assert_eq!(migrated(custom.as_bytes()), None);
+            let broken = format!("{earlier}commands: [");
+            assert_eq!(migrated(broken.as_bytes()), None);
+        }
+        let custom = REFERENCE_HEADER.replacen("You or your agent", "Only my editor", 1);
+        // A blank line separates the generated header from comments belonging to a
+        // section. Without it the whole block belongs to that section and travels with it.
+        let together = update(&format!("{custom}{body}"), &Recorded::new());
+        assert!(together.contains(&format!("{custom}{body}")));
+        let full = update(&format!("{custom}\n{body}"), &Recorded::new());
+        assert!(full.starts_with(&custom));
+        assert!(full.contains("  # Keep my limit.\n  queue_limit: 42  # work\n"));
+        assert!(full.contains("# A note I wrote.\n"));
+        assert_eq!(
+            updated(full.as_bytes(), &Recorded::new(), &Context::default()),
+            None
+        );
     }
 
     /// The file an earlier release wrote gets the current header, the block of each key it
@@ -1488,7 +1566,8 @@ mod tests {
     /// trailing comments stay, and bringing it up to date again changes nothing.
     #[test]
     fn the_file_an_earlier_release_wrote_is_brought_up_to_date() {
-        let earlier = super::super::template(Some(overcoil_protocol::ops::AgentName::ClaudeCode));
+        let earlier = super::super::template(Some(overcoil_protocol::ops::AgentName::ClaudeCode))
+            .replacen(SETUP_HEADER, EARLIER_HEADER, 1);
         let text = update(&earlier, &Recorded::new());
         assert!(text.starts_with(HEADER), "{text}");
         let read = every_key_has_a_line(&text);
@@ -1518,6 +1597,47 @@ mod tests {
         assert!(text.ends_with(&lacked), "{text}");
         let context = Context::default();
         assert_eq!(updated(text.as_bytes(), &Recorded::new(), &context), None);
+    }
+
+    /// Neither a fresh file nor one brought up to date gains a line for a key nothing reads. A
+    /// line the person wrote for one stays, reads with no problem and gains no sibling.
+    #[test]
+    fn a_key_nothing_reads_gets_no_line() {
+        let unread: Vec<&str> = catalogue()
+            .keys
+            .iter()
+            .filter(|key| key.unread)
+            .map(|key| key.key.as_str())
+            .collect();
+        assert_eq!(
+            unread,
+            ["git.morning_sync.enabled", "git.morning_sync.time"]
+        );
+        let fresh = super::super::template(None);
+        let earlier = fresh.replacen(SETUP_HEADER, EARLIER_HEADER, 1);
+        for before in [fresh.as_str(), &earlier, "runs:\n  at_the_same_time: 2\n"] {
+            assert!(!before.contains("git:"), "{before}");
+            let text = update(before, &Recorded::new());
+            let read = every_key_has_a_line(&text);
+            assert!(!text.contains("git:"), "{text}");
+            for name in &unread {
+                assert!(read.line(name, &Target::Global).is_none(), "{name}");
+            }
+        }
+
+        let mine = "git:\n  morning_sync:\n    enabled: false\n";
+        let text = update(mine, &Recorded::new());
+        assert!(text.contains(mine), "{text}");
+        let read = every_key_has_a_line(&text);
+        assert_eq!(
+            read.line("git.morning_sync.enabled", &Target::Global)
+                .map(|line| &line.value),
+            Some(&SettingValue::Bool(false))
+        );
+        assert!(
+            read.line("git.morning_sync.time", &Target::Global)
+                .is_none()
+        );
     }
 
     /// The person's own file keeps every byte it had, in its order, and the keys it lacks are
@@ -1566,8 +1686,15 @@ mod tests {
                     .map(|line| &line.value),
                 Some(&SettingValue::Integer(kept_days.unwrap_or(30)))
             );
-            let judgement =
-                super::super::safety::judge(&read, 1, 0, &[], &recorded, &mut || "page".to_owned());
+            let judgement = super::super::safety::judge(
+                &read,
+                &Default::default(),
+                1,
+                0,
+                &[],
+                &recorded,
+                &mut || "page".to_owned(),
+            );
             assert_eq!(judgement.records, vec![]);
             assert!(
                 judgement.rows.iter().all(|row| row.proposal.is_none()),

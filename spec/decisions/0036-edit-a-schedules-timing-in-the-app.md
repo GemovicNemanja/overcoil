@@ -3,7 +3,7 @@
 **Status:** Proposed
 **Date:** 2026-12-09
 **Supersedes:** 0024 in part: that there is no decision of the person's own to edit a schedule, and that only an agent writes a schedule's entry
-**Superseded by:** —
+**Superseded by:** 0062 in part, ordinary timing edits
 
 ## Context
 

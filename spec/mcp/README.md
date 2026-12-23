@@ -4,6 +4,7 @@ This area specifies `overcoil mcp`, the stdio MCP server an agent talks to. It f
 
 Everything here sits on the local protocol. The adapter is a client like any other ([`spec/protocol/`](../protocol/README.md)): it opens one session, sends requests and returns what the runtime answered. It executes nothing, holds no durable state and reaches no human decision.
 
+
 ## Versioned formats
 
 | Format | Current version | Where the data records it |

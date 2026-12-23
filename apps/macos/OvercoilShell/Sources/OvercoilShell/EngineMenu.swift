@@ -451,6 +451,14 @@ public struct EngineMenuScreen: View {
     @Environment(\.colorScheme) private var scheme
     /// The row keyboard focus is on, by its key.
     @FocusState private var focused: String?
+    /// Whether the menu's panel shows, so its motion runs: false until the panel is on the screen
+    /// and again once it closes, when a new snapshot's changes are made at once
+    /// (`EngineMenuOpenings`).
+    @SwiftUI.State private var showing = false
+    /// How many times the panel has left the screen. The menu is built anew each time, so a
+    /// motion that was under way as the panel closed, of which SwiftUI runs no further frame, is
+    /// dropped and its rows stand where a menu laid out fresh puts them.
+    @SwiftUI.State private var closings = 0
 
     public init(menu: MenuView, store: ShellStore) {
         self.init(menu: menu, store: store, screens: nil)
@@ -473,15 +481,24 @@ public struct EngineMenuScreen: View {
             }
             footer
         }
+        .id(closings)
         .engineCanvas(width: EngineMetrics.menuWidth)
         .environment(\.engineTallest, tallest)
+        .environment(\.engineShowing, showing)
         .engineGlassMenu(palette)
         // A running row's Stop shows its help inside the menu, as a window's controls do.
         .engineTooltipHost()
         .onKeyPress(.downArrow) { move(by: 1) }
         .onKeyPress(.upArrow) { move(by: -1) }
         .onKeyPress(.return) { pressFocused() }
-        .background(EngineMenuOpenings { focused = nil })
+        .background(EngineMenuOpenings(ended: { focused = nil }, showing: shows))
+    }
+
+    /// Takes the panel's word on whether it shows, building the menu anew as it leaves the
+    /// screen.
+    func shows(_ now: Bool) {
+        if showing, !now { closings += 1 }
+        showing = now
     }
 
     // MARK: Keyboard
@@ -789,33 +806,74 @@ struct EngineMenuStack: Layout {
 /// and with it the row a click or an arrow key focused, which AppKit makes first responder again
 /// when the panel becomes key; without this the menu would open with a row drawn selected long
 /// after it was pressed.
+///
+/// It also says whether the panel shows, each time that changes. The panel keeps its content
+/// while it is closed and the store's timer still publishes snapshots to it, but SwiftUI runs no
+/// frame of a motion in a panel that isn't on the screen: a second change of the menu's rows met
+/// the first one's motion unstarted and left the sections where the first found them, Recent
+/// drawn under the Needs you rows that came in and a gap above the foot rows. A motion under way
+/// as the panel closes freezes the same way. So the menu moves only while its panel shows, takes
+/// what changes while it is closed at once, and is built anew as the panel leaves the screen,
+/// which drops a motion it froze.
 struct EngineMenuOpenings: NSViewRepresentable {
     let ended: () -> Void
+    let showing: (Bool) -> Void
 
     func makeNSView(context: Context) -> EngineMenuOpeningsView {
-        EngineMenuOpeningsView(ended: ended)
+        EngineMenuOpeningsView(ended: ended, showing: showing)
     }
 
     func updateNSView(_ view: EngineMenuOpeningsView, context: Context) {
         view.ended = ended
+        view.showing = showing
     }
 }
+
+/// What the menu's panel says about itself: whether it is on the screen. `NSWindow` is one; a
+/// test gives a stand-in.
+@MainActor
+protocol EngineMenuPanelShowing: AnyObject {
+    var isVisible: Bool { get }
+}
+
+extension NSWindow: EngineMenuPanelShowing {}
 
 /// The view that watches the panel it is in. `watched` is the panel, which the view takes when it
 /// moves into one; a test sets it to any object to post the panel's notifications with no window.
 final class EngineMenuOpeningsView: NSView {
     /// The panel's notifications that end the keyboard's place.
     static let names: [Notification.Name] = [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification]
+    /// The panel's notifications after which it may have come on the screen or left it: ordering
+    /// in and out changes its occlusion, and it becomes key as it opens and resigns as it closes.
+    static let showingNames: [Notification.Name] = names + [NSWindow.didChangeOcclusionStateNotification]
 
     var ended: () -> Void
+    var showing: (Bool) -> Void
     weak var watched: AnyObject? {
         didSet { if watched !== oldValue { observe() } }
     }
     private var observers: [NSObjectProtocol] = []
+    /// What `showing` was last told, none before the first time.
+    private(set) var told: Bool?
 
-    init(ended: @escaping () -> Void) {
+    init(ended: @escaping () -> Void, showing: @escaping (Bool) -> Void = { _ in }) {
         self.ended = ended
+        self.showing = showing
         super.init(frame: .zero)
+    }
+
+    /// Whether `panel` is on the screen: it is, and it is visible. No panel, as before the view
+    /// is in one, is not.
+    static func onScreen(_ panel: AnyObject?) -> Bool {
+        (panel as? EngineMenuPanelShowing)?.isVisible == true
+    }
+
+    /// Tells `showing` whether the watched panel is on the screen, when that changed.
+    func tellShowing() {
+        let now = Self.onScreen(watched)
+        guard now != told else { return }
+        told = now
+        showing(now)
     }
 
     @available(*, unavailable)
@@ -838,12 +896,18 @@ final class EngineMenuOpeningsView: NSView {
     private func observe() {
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
+        // On the next turn, outside the update that moved the view into its panel.
+        DispatchQueue.main.async { [weak self] in self?.tellShowing() }
         guard let watched else { return }
-        observers = Self.names.map { name in
-            NotificationCenter.default.addObserver(forName: name, object: watched, queue: nil) { [weak self] _ in
-                // On the next turn, after AppKit and SwiftUI have restored the panel's first
-                // responder, so the focus they gave back is the one that ends.
-                DispatchQueue.main.async { self?.ended() }
+        observers = Self.showingNames.map { name in
+            let endsFocus = Self.names.contains(name)
+            return NotificationCenter.default.addObserver(forName: name, object: watched, queue: nil) { [weak self] _ in
+                // On the next turn the panel has settled and AppKit has restored its first
+                // responder. An occlusion change alone must leave keyboard focus intact.
+                DispatchQueue.main.async {
+                    if endsFocus { self?.ended() }
+                    self?.tellShowing()
+                }
             }
         }
     }
@@ -1142,6 +1206,7 @@ struct EngineWaitingTile: View {
         case .changed: return (.pencil, palette.raised, palette.body)
         case .new: return (.file, palette.raised, palette.body)
         case .run: return (.touchID, palette.warnBg, palette.warn)
+        case .offer: return (.play, palette.raised, palette.body)
         case .connect: return (.link, palette.raised, palette.body)
         case .request: return (.circleCheck, palette.warnBg, palette.warn)
         case .warning: return (.warning, palette.warnBg, palette.warn)

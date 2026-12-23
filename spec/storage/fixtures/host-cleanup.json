@@ -1,0 +1,226 @@
+{
+  "cases": [
+    {
+      "name": "only-the-user-server",
+      "covers": "A disconnect takes out the server under the user's own servers, and no project's, other server or other member",
+      "input": {"json": {"host": "claude-code", "action": "disconnect", "source": "{\"theme\":\"dark\", \"mcpServers\":{\"other\":{},\"overcoil\":{\"args\":[\"mcp\",\"--client\",\"claude-code\"],\"command\":\"/Applications/Overcoil.app/Contents/Helpers/overcoil\",\"env\":{},\"type\":\"stdio\"}},\"projects\":{\"test\":{\"mcpServers\":{\"overcoil\":{}}}}}\n"}},
+      "expected": {"outcome": "removed", "latest": "source", "file": "{\"theme\":\"dark\", \"mcpServers\":{\"other\":{}},\"projects\":{\"test\":{\"mcpServers\":{\"overcoil\":{}}}}}\n"}
+    },
+    {
+      "name": "settings-accepted",
+      "covers": "An approved settings disconnect takes out the table and keeps comments, blank lines and other tables",
+      "input": {"json": {"host": "codex", "action": "settings", "source": "model = \"test\"\n# keep this\n[mcp_servers.overcoil]\ncommand = \"/Applications/Overcoil.app/Contents/Helpers/overcoil\"\nargs = [\"mcp\", \"--client\", \"codex\"]\n# second server\n[mcp_servers.other]\ncommand = \"x\"\n"}},
+      "expected": {"outcome": "removed", "latest": "source", "file": "model = \"test\"\n# keep this\n# second server\n[mcp_servers.other]\ncommand = \"x\"\n"}
+    },
+    {
+      "name": "unapproved-settings",
+      "covers": "A pending or declined line authorizes nothing",
+      "input": {"json": {"host": "codex", "action": "settings", "events": ["decline"]}},
+      "expected": {"outcome": "skipped", "latest": "unchanged", "file": "unchanged"}
+    },
+    {
+      "name": "decision-failed",
+      "covers": "A failed revocation performs no edit",
+      "input": {"json": {"host": "claude-code", "action": "disconnect", "events": ["refuse-revocation"]}},
+      "expected": {"outcome": "skipped", "latest": "unchanged", "file": "unchanged"}
+    },
+    {
+      "name": "new-enrollment",
+      "covers": "A retry for an old revocation leaves a newer connection's server",
+      "input": {"json": {"host": "codex", "action": "retry", "events": ["reconnect"]}},
+      "expected": {"outcome": "skipped", "latest": "unchanged", "file": "unchanged"}
+    },
+    {
+      "name": "saved-by-the-host",
+      "covers": "A server another program wrote again, in its own layout and member order, is still Overcoil's",
+      "input": {"json": {"host": "claude-code", "action": "disconnect", "source": "{\n  \"mcpServers\": {\n    \"\\u006fvercoil\": {\n      \"type\": \"stdio\",\n      \"command\": \"\\/Applications\\/Overcoil.app\\/Contents\\/Helpers\\/overcoil\",\n      \"args\": [\n        \"mcp\",\n        \"--client\",\n        \"claude-code\"\n      ],\n      \"env\": {}\n    },\n    \"other\": {}\n  }\n}\n"}},
+      "expected": {"outcome": "removed", "latest": "source", "file": "{\n  \"mcpServers\": {\n    \n    \"other\": {}\n  }\n}\n"}
+    },
+    {
+      "name": "written-another-way",
+      "covers": "Order, spacing, quoting and comments of the table don't matter, and every comment stays",
+      "input": {"json": {"host": "codex", "action": "disconnect", "source": "  [ mcp_servers . 'overcoil' ] # mine\n# a note\nargs = [\n  'mcp', '--client',\n  'codex',\n] # why\n\ncommand='/Applications/Overcoil.app/Contents/Helpers/overcoil'\r\n[other]\nx = 1\n"}},
+      "expected": {"outcome": "removed", "latest": "source", "file": "# mine\n# a note\n# why\n\n[other]\nx = 1\n"}
+    },
+    {
+      "name": "inline-table",
+      "covers": "The server as an inline table goes the same way",
+      "input": {"json": {"host": "codex", "action": "disconnect", "source": "[mcp_servers]\nother = { command = \"x\" }\novercoil = { command = \"/Applications/Overcoil.app/Contents/Helpers/overcoil\", args = [\"mcp\", \"--client\", \"codex\"] }\n"}},
+      "expected": {"outcome": "removed", "latest": "source", "file": "[mcp_servers]\nother = { command = \"x\" }\n"}
+    },
+    {
+      "name": "earlier-release",
+      "covers": "A server an earlier release wrote for the copy in the person's own Applications folder goes, whichever copy is there now",
+      "input": {"json": {"host": "claude-code", "action": "disconnect", "source": "{\"mcpServers\":{\"overcoil\": {\"args\":[\"mcp\",\"--client\",\"claude-code\"],\"command\":\"{home}/Applications/Overcoil.app/Contents/Helpers/overcoil\",\"env\":{},\"type\":\"stdio\"}}}"}},
+      "expected": {"outcome": "removed", "latest": "source", "file": "{\"mcpServers\":{}}"}
+    },
+    {
+      "name": "typed-by-hand",
+      "covers": "A server the person wrote with the same values, which Connect found there, counts as Overcoil's",
+      "input": {"json": {"host": "codex", "action": "disconnect", "events": ["already-present"]}},
+      "expected": {"outcome": "removed", "latest": "source", "file": "without-entry"}
+    },
+    {
+      "name": "other-host-arguments",
+      "covers": "Another client's name in the arguments makes the server the person's",
+      "input": {"json": {"host": "codex", "action": "disconnect", "events": ["change-client"]}},
+      "expected": {"outcome": "different", "latest": "unchanged", "file": "unchanged"}
+    },
+    {
+      "name": "different-executable",
+      "covers": "A program of the same name anywhere else isn't an installed Overcoil's",
+      "input": {"json": {"host": "claude-code", "action": "settings", "events": ["change-path"]}},
+      "expected": {"outcome": "different", "latest": "unchanged", "file": "unchanged"}
+    },
+    {
+      "name": "copy-never-installed",
+      "covers": "A copy run from the folder it was downloaded to is no installed one",
+      "input": {"json": {"host": "codex", "action": "disconnect", "source": "[mcp_servers.overcoil]\ncommand = \"{home}/Downloads/Overcoil.app/Contents/Helpers/overcoil\"\nargs = [\"mcp\", \"--client\", \"codex\"]\n"}},
+      "expected": {"outcome": "different", "latest": "unchanged", "file": "unchanged"}
+    },
+    {
+      "name": "extra-field",
+      "covers": "A member Overcoil doesn't write makes the server the person's",
+      "input": {"json": {"host": "codex", "action": "disconnect", "events": ["add-field"]}},
+      "expected": {"outcome": "different", "latest": "unchanged", "file": "unchanged"}
+    },
+    {
+      "name": "changed-environment",
+      "covers": "So does a value in one it writes",
+      "input": {"json": {"host": "claude-code", "action": "disconnect", "source": "{\"mcpServers\":{\"overcoil\":{\"args\":[\"mcp\",\"--client\",\"claude-code\"],\"command\":\"/Applications/Overcoil.app/Contents/Helpers/overcoil\",\"env\":{\"A\":\"1\"},\"type\":\"stdio\"}}}"}},
+      "expected": {"outcome": "different", "latest": "unchanged", "file": "unchanged"}
+    },
+    {
+      "name": "duplicate-key",
+      "covers": "Two spellings of one JSON key leave no way to choose",
+      "input": {"json": {"host": "claude-code", "action": "disconnect", "source": "{\"mcpServers\":{\"overcoil\":{\"args\":[\"mcp\",\"--client\",\"claude-code\"],\"command\":\"/Applications/Overcoil.app/Contents/Helpers/overcoil\",\"env\":{},\"type\":\"stdio\"},\"over\\u0063oil\":{}}}"}},
+      "expected": {"outcome": "unclear", "latest": "unchanged", "file": "unchanged"}
+    },
+    {
+      "name": "broken-file",
+      "covers": "A file that doesn't parse is not edited",
+      "input": {"json": {"host": "codex", "action": "settings", "source": "[mcp_servers.overcoil]\ncommand = \"/Applications/Overcoil.app/Contents/Helpers/overcoil\"\nargs = [\"mcp\", \"--client\", \"codex\"]\nbroken = ["}},
+      "expected": {"outcome": "unclear", "latest": "unchanged", "file": "unchanged"}
+    },
+    {
+      "name": "comment-inside-a-value",
+      "covers": "A comment nothing would be left to hold keeps the server",
+      "input": {"json": {"host": "codex", "action": "disconnect", "source": "[mcp_servers.overcoil]\ncommand = \"/Applications/Overcoil.app/Contents/Helpers/overcoil\"\nargs = [\n  # mine\n  \"mcp\", \"--client\", \"codex\"]\n"}},
+      "expected": {"outcome": "unclear", "latest": "unchanged", "file": "unchanged"}
+    },
+    {
+      "name": "missing",
+      "covers": "No file means no work, no copy and no folder",
+      "input": {"json": {"host": "claude-code", "action": "disconnect", "events": ["delete-file"]}},
+      "expected": {"outcome": "absent", "latest": "unchanged", "file": "absent"}
+    },
+    {
+      "name": "no-server",
+      "covers": "A file without the server is left as it is, a project's server of the name included",
+      "input": {"json": {"host": "claude-code", "action": "disconnect", "source": "{\"projects\":{\"a\":{\"mcpServers\":{\"overcoil\":{\"args\":[\"mcp\",\"--client\",\"claude-code\"],\"command\":\"/Applications/Overcoil.app/Contents/Helpers/overcoil\",\"env\":{},\"type\":\"stdio\"}}}}}"}},
+      "expected": {"outcome": "absent", "latest": "unchanged", "file": "unchanged"}
+    },
+    {
+      "name": "linked-file",
+      "covers": "The file a link leads to is edited, the link stays, and the copy is beside the link",
+      "input": {"json": {"host": "codex", "action": "disconnect", "events": ["link-file"]}},
+      "expected": {"outcome": "removed", "latest": "source", "file": "without-entry"}
+    },
+    {
+      "name": "copy-replaced",
+      "covers": "Whatever file has the removal copy's name is replaced",
+      "input": {"json": {"host": "claude-code", "action": "disconnect", "events": ["other-latest"]}},
+      "expected": {"outcome": "removed", "latest": "source", "file": "without-entry"}
+    },
+    {
+      "name": "copy-refused",
+      "covers": "Without its copy the file is not edited",
+      "input": {"json": {"host": "codex", "action": "disconnect", "events": ["block-latest"]}},
+      "expected": {"outcome": "backup", "latest": "unchanged", "file": "unchanged"}
+    },
+    {
+      "name": "saved-meanwhile",
+      "covers": "Another program's save during the removal stays, and the server goes from that version",
+      "input": {"json": {"host": "codex", "action": "disconnect", "events": ["save-during-edit"]}},
+      "expected": {"outcome": "removed", "latest": "saved", "file": "saved-without-entry"}
+    },
+    {
+      "name": "repeat",
+      "covers": "Several removals keep the first copy and only the latest removal's",
+      "input": {"json": {"host": "codex", "action": "disconnect", "events": ["two-prior-cycles"]}},
+      "expected": {"outcome": "removed", "latest": "source", "file": "without-entry", "backups": 2}
+    },
+    {
+      "name": "repeat-after-interruption",
+      "covers": "A retry after a removal nobody heard of finds nothing and leaves the copy",
+      "input": {"json": {"host": "claude-code", "action": "retry", "events": ["already-removed"]}},
+      "expected": {"outcome": "absent", "latest": "unchanged", "file": "unchanged"}
+    },
+    {
+      "name": "retry-after-failure",
+      "covers": "A retry goes through once the copy can be made",
+      "input": {"json": {"host": "codex", "action": "retry", "events": ["failed-copy-before"]}},
+      "expected": {"outcome": "removed", "latest": "source", "file": "without-entry"}
+    },
+    {
+      "name": "cancelled-setup",
+      "covers": "A server of a connection never approved goes with an uninstall",
+      "input": {"json": {"host": "claude-code", "action": "uninstall", "events": ["cancel-after-insertion"]}},
+      "expected": {"outcome": "removed", "data": "kept", "latest": "source", "file": "without-entry"}
+    },
+    {
+      "name": "uninstall-keep",
+      "covers": "A default uninstall takes out the server and keeps the file and Overcoil's data",
+      "input": {"json": {"host": "codex", "action": "uninstall"}},
+      "expected": {"outcome": "removed", "data": "kept", "latest": "source", "file": "without-entry"}
+    },
+    {
+      "name": "uninstall-remove",
+      "covers": "A full uninstall leaves both copies",
+      "input": {"json": {"host": "claude-code", "action": "remove-data"}},
+      "expected": {"outcome": "removed", "data": "removed", "latest": "source", "file": "without-entry", "backups": 2}
+    },
+    {
+      "name": "uninstall-backup-failure",
+      "covers": "A server that couldn't be taken out doesn't stop a full uninstall",
+      "input": {"json": {"host": "claude-code", "action": "remove-data", "events": ["block-latest"]}},
+      "expected": {"outcome": "backup", "data": "removed", "latest": "unchanged", "file": "unchanged"}
+    },
+    {
+      "name": "uninstall-refused",
+      "covers": "A refused drain touches no host's file",
+      "input": {"json": {"host": "codex", "action": "remove-data", "events": ["refuse-drain"]}},
+      "expected": {"outcome": "skipped", "data": "kept", "latest": "unchanged", "file": "unchanged"}
+    },
+    {
+      "name": "second-copy",
+      "covers": "Discarding an extra copy of the app touches no host's file",
+      "input": {"json": {"host": "claude-code", "action": "uninstall", "events": ["other-installed-copy"]}},
+      "expected": {"outcome": "skipped", "data": "kept", "latest": "unchanged", "file": "unchanged"}
+    },
+    {
+      "name": "app-already-gone",
+      "covers": "The script that removes kept data edits no host's file",
+      "input": {"json": {"host": "codex", "action": "remove-data", "events": ["no-app"]}},
+      "expected": {"outcome": "manual", "data": "removed", "latest": "unchanged", "file": "unchanged"}
+    },
+    {
+      "name": "connect-with-copies-there",
+      "covers": "Connect goes on with files at both copies' names and leaves them",
+      "input": {"json": {"host": "claude-code", "action": "connect", "events": ["old-copies"]}},
+      "expected": {"outcome": "added", "latest": "unchanged", "file": "with-entry", "backups": 2}
+    },
+    {
+      "name": "connect-linked-file",
+      "covers": "Connect adds the server to the file a link leads to, and the link stays",
+      "input": {"json": {"host": "codex", "action": "connect", "events": ["link-file"]}},
+      "expected": {"outcome": "added", "latest": "unchanged", "file": "with-entry"}
+    },
+    {
+      "name": "connect-saved-meanwhile",
+      "covers": "Another program's save during Connect stays, and gains the server",
+      "input": {"json": {"host": "claude-code", "action": "connect", "events": ["save-during-edit"]}},
+      "expected": {"outcome": "added", "latest": "unchanged", "file": "saved-with-entry"}
+    }
+  ]
+}

@@ -1,0 +1,220 @@
+{
+  "cases": [
+    {
+      "name": "parent-and-child",
+      "covers": "bind review before creation and final identity after creation",
+      "input": {
+        "json": {
+          "steps": [
+            "approve a request to create Reports under /outside",
+            "remove Reports with stricter presence"
+          ],
+          "anchor": [
+            "d10f6ce5-fd75-4149-8b4e-478b7e0b88ab",
+            "827",
+            "1767225600",
+            1102
+          ],
+          "folder": [
+            "d10f6ce5-fd75-4149-8b4e-478b7e0b88ab",
+            "991",
+            "1767225601",
+            1103
+          ]
+        }
+      },
+      "expected": {
+        "registration": {
+          "kind": "output_folder_registration",
+          "review": {
+            "output_folder_id": "out_01j8x3p0a2b4c6d8e0f2g4h6j8",
+            "decision": {
+              "name": "Reports",
+              "path": "/outside/Reports",
+              "create": true
+            },
+            "anchor": "97b0a8ab6b580ed3607e02da532d0aed66b8caa4cbd5d0ff551803d848d91fa8",
+            "missing": 1,
+            "request_id": "req_01j8x7r0a2b4c6d8e0f2g4h6j8"
+          },
+          "identity": "30fcb2a866cc7ffa7f40d558c52fc6fe6bd8d1f855c429df87dc648b7093be5f"
+        },
+        "removal": {
+          "kind": "revocation",
+          "subject": "output_folder_registration",
+          "output_folder_id": "out_01j8x3p0a2b4c6d8e0f2g4h6j8"
+        },
+        "add_fingerprint": "2233e6f0b8b87762fe95dab53b3d3a558c1b37dbe2ffd5609640465dabbc0f35",
+        "remove_fingerprint": "f3fe892e6ea4b655d2f4636297ab762b0d710243daadf8d5149f67d78b58095c"
+      }
+    },
+    {
+      "name": "setup-selected",
+      "covers": "one assertion with two missing components",
+      "input": {"json": {"steps": ["setup at the default location with both directories missing", "accept the preselected output and one connection"]}},
+      "expected": {"assertions": 1, "created": ["~/Overcoil", "~/Overcoil/Output"], "ordered_records": ["root_registration", "output_folder_registration", "client_enrollment"], "missing": 2}
+    },
+    {
+      "name": "setup-omitted",
+      "covers": "opt-out survives restart",
+      "input": {"json": {"steps": ["setup with the output unchecked", "restart"]}},
+      "expected": {"output_created": false, "output_records": 0}
+    },
+    {
+      "name": "setup-interrupted",
+      "covers": "filesystem effects do not authorize",
+      "input": {"json": {"steps": ["setup with the output selected", "fail the transaction after creation", "restart"]}},
+      "expected": {"output_exists": true, "registrations": 0, "connected": 0}
+    },
+    {
+      "name": "declined",
+      "covers": "no creation on cancellation",
+      "input": {"json": {"steps": ["challenge addition of /outside/New", "cancel before answering"]}},
+      "expected": {"created": [], "added": 0}
+    },
+    {
+      "name": "client-request",
+      "covers": "non-interactive requests",
+      "input": {"json": {"steps": ["request /outside/New with creation", "send the same envelope again", "advance seven days", "attempt acceptance"]}},
+      "expected": {"requests": 1, "state": "expired", "created": [], "added": 0}
+    },
+    {
+      "name": "request-substitution",
+      "covers": "presence binds the requester and choice",
+      "input": {"json": {"steps": ["two pending requests for /outside", "challenge one", "answer the other with that assertion"]}},
+      "expected": {"error": "presence_required", "pending": 2, "added": 0}
+    },
+    {
+      "name": "client-remove",
+      "covers": "no client decision",
+      "input": {"json": {"steps": ["request removal with proposals.write"]}},
+      "expected": {"error": "invalid_params", "removed": 0}
+    },
+    {
+      "name": "add-with-relaxed-root",
+      "covers": "mandatory presence",
+      "input": {"json": {"steps": ["turn off presence.add_folder with approval", "accept a request to register /outside"]}},
+      "expected": {"output_assertions": 1, "state": "decided", "added": 1}
+    },
+    {
+      "name": "settings-remove",
+      "covers": "file removal takes presence",
+      "input": {"json": {"steps": ["write output_folders.Output.registered as false", "approve the page"]}},
+      "expected": {"assertions": 1, "records": ["revocation"], "files_preserved": true}
+    },
+    {
+      "name": "settings-superseded",
+      "covers": "missing lines never withdraw access",
+      "input": {"json": {"steps": ["write output_folders.Output.registered as false", "delete the line", "approve the old page"]}},
+      "expected": {"removed": 0}
+    },
+    {
+      "name": "settings-conflict",
+      "covers": "concurrent edit",
+      "input": {"json": {"steps": ["accept /outside in app", "replace settings before write-back", "restart"]}},
+      "expected": {"added": 1, "edit_preserved": true, "write_problem": true}
+    },
+    {
+      "name": "stale-parent",
+      "covers": "identity of parent before creating",
+      "input": {"json": {"steps": ["challenge /outside/New", "replace parent", "accept"]}},
+      "expected": {"created": [], "added": 0}
+    },
+    {
+      "name": "competing-creator",
+      "covers": "no unintended adoption",
+      "input": {"json": {"steps": ["challenge /outside/New", "another writer creates New", "accept"]}},
+      "expected": {"added": 0, "other_directory_preserved": true}
+    },
+    {
+      "name": "stale-target",
+      "covers": "identity of existing directory",
+      "input": {"json": {"steps": ["challenge /outside", "replace it at same path", "accept"]}},
+      "expected": {"added": 0}
+    },
+    {
+      "name": "alias",
+      "covers": "canonical overlap",
+      "input": {"json": {"steps": ["make /outside/alias point to /work/Output", "attempt registration there"]}},
+      "expected": {"added": 0}
+    },
+    {
+      "name": "descendant",
+      "covers": "nested registrations forbidden",
+      "input": {"json": {"steps": ["try to create /work/Output/Sub as another output"]}},
+      "expected": {"created": [], "added": 0}
+    },
+    {
+      "name": "inside-command-root",
+      "covers": "sibling prefix is distinct",
+      "input": {"json": {"steps": ["register /work/Output2 under the command root"]}},
+      "expected": {"added": 1}
+    },
+    {
+      "name": "reverse-overlap",
+      "covers": "root below an output",
+      "input": {"json": {"steps": ["register /outside", "try adding /outside/Commands as a command root"]}},
+      "expected": {"roots_added": 0}
+    },
+    {
+      "name": "equal-root",
+      "covers": "cannot register a command root as an output",
+      "input": {"json": {"steps": ["attempt registration of /work"]}},
+      "expected": {"added": 0}
+    },
+    {
+      "name": "watcher",
+      "covers": "late discovery and managed writes",
+      "input": {"json": {"steps": ["start a scan of /work/Next with commands and examples", "register Next", "finish old scan", "send watcher event", "try creation and restore into Next"]}},
+      "expected": {"published": 0, "managed_writes": 0, "dispatches": 0}
+    },
+    {
+      "name": "lost-set",
+      "covers": "unbounded exclusions",
+      "input": {"json": {"steps": ["fail the signed set read", "scan every root", "try to move a command", "try to run a cached entry"]}},
+      "expected": {"published": 0, "managed_writes": 0, "dispatches": 0}
+    },
+    {
+      "name": "replacement",
+      "covers": "reserved path and identity",
+      "input": {"json": {"steps": ["move Output under another name", "create a replacement at Output", "scan both", "list"]}},
+      "expected": {"published": 0, "state": "unavailable"}
+    },
+    {
+      "name": "removed-while-running",
+      "covers": "new links need current authorization",
+      "input": {"json": {"steps": ["begin a run", "remove Output with a click", "finish with /work/Output/report"]}},
+      "expected": {"assertions": 0, "diagnostic": "deliverable_outside_run"}
+    },
+    {
+      "name": "removed-after-admission",
+      "covers": "preserve prior result",
+      "input": {"json": {"steps": ["admit /work/Output/report", "confirm removal with remove_folder in presence.also_ask_for", "open from history"]}},
+      "expected": {"assertions": 1, "visible": true, "opened": true}
+    },
+    {
+      "name": "replaced-after-admission",
+      "covers": "new grant cannot recover a link",
+      "input": {"json": {"steps": ["admit /work/Output/report", "remove Output", "replace directory and report", "register replacement", "open old link"]}},
+      "expected": {"visible": true, "opened": false}
+    },
+    {
+      "name": "escape",
+      "covers": "verification and child runs check physical containment",
+      "input": {"json": {"steps": ["link report under Output to /outside/report", "return link in verification and child result"]}},
+      "expected": {"diagnostic": "deliverable_outside_run", "opened": false}
+    },
+    {
+      "name": "protected",
+      "covers": "no protected read",
+      "input": {"json": {"steps": ["deny Full Disk Access", "follow a deliverable link into a protected location"]}},
+      "expected": {"diagnostic": "deliverable_protected", "protected_reads": 0}
+    },
+    {
+      "name": "recovery",
+      "covers": "re-trusting does not sign an old grant",
+      "input": {"json": {"steps": ["alter a record", "perform retrust", "attempt to resolve a new link"]}},
+      "expected": {"output_registrations": 0, "linked": false}
+    }
+  ]
+}

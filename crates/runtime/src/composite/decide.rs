@@ -15,10 +15,10 @@ use overcoil_protocol::envelope::ProtocolError;
 use overcoil_store::chain::ChainRecord;
 use overcoil_store::instant::to_time;
 use overcoil_store::open::Store;
-use overcoil_store::policy::{Admission, FlowAdmission, Payload, UnattendedVerdict};
+use overcoil_store::policy::{Admission, ChildPin, FlowAdmission, Payload, UnattendedVerdict};
 use overcoil_store::profiles::ProfileRow;
 
-use super::approve::{self, Approved, ChildFacts, FlowDecision};
+use super::approve::{self, Approved, ChildFacts, FlowDecision, WithFlow};
 use super::carry::{self, Appended};
 use super::facts::{self, World};
 use super::rules::{self, Fact};
@@ -157,6 +157,7 @@ pub(crate) fn judge(
         records,
         profiles: ctx.rows,
         key: &ctx.key,
+        without_approval: None,
     };
     let chain = world.chain();
     let current = chain.admission(flow_id);
@@ -431,41 +432,22 @@ pub(crate) struct FlowPlan {
 }
 
 /// Reads which of a flow's children its tap would approve with it (`spec/policy/flows.md`,
-/// children approved with the flow): each command with no approval in force that admits its
-/// file and that needs no approval, as `needs_approval` reads it for the catalogue's entry,
-/// gets the admission the tap would append. A runtime that can't start a run without approval
-/// at all reads every command as needing approval, so it approves none with a flow.
+/// children approved with the flow): each command and sub-flow with no approval in force that
+/// admits its file and that needs no approval, as `needs_approval` reads it for the catalogue's
+/// entry, gets the admission the tap would append, a sub-flow only once everything below it is
+/// approved or would be too. A runtime that can't start a run without approval at all reads
+/// every command as needing approval, so it approves none with a flow.
 pub(crate) fn offer_with_flow(
     ctx: &Deciding<'_>,
     children: &mut BTreeMap<String, ChildFacts>,
 ) -> Result<(), Box<ProtocolError>> {
-    let Some(starter) = ctx.shared.unapproved.as_deref() else {
-        return Ok(());
-    };
-    let unapproved_child = |child: &ChildFacts| {
-        !child.is_flow
-            && child
-                .approval
-                .as_ref()
-                .is_err_and(|refusal| refusal.code == "not_approved")
-    };
     if !children.values().any(unapproved_child) {
         return Ok(());
     }
-    let exported = ctx
-        .store
-        .exported_commands()
-        .map_err(decisions::store_error)?;
-    let keyed = ctx.store.keyed_commands().map_err(decisions::store_error)?;
-    let declined = ctx
-        .store
-        .declined_revisions()
-        .map_err(decisions::store_error)?;
-    let unapproved = crate::unapproved::Unapproved {
-        starter,
-        exported: &exported,
-        keyed: &keyed,
-        declined: &declined,
+    let Some(read) = crate::unapproved::Read::of(ctx.shared, ctx.store, ctx.records)
+        .map_err(decisions::store_error)?
+    else {
+        return Ok(());
     };
     let world = World {
         catalogue: ctx.catalogue,
@@ -473,9 +455,26 @@ pub(crate) fn offer_with_flow(
         records: ctx.records,
         profiles: ctx.rows,
         key: &ctx.key,
+        without_approval: None,
     };
-    let protection =
-        crate::access::protection(ctx.records, ctx.store.integrity(), &ctx.shared.user.home);
+    offer(ctx, &world, &read, children, 1)
+}
+
+fn unapproved_child(child: &ChildFacts) -> bool {
+    child
+        .approval
+        .as_ref()
+        .is_err_and(|refusal| refusal.code == "not_approved")
+}
+
+/// [`offer_with_flow`] for the children of a flow `depth` levels down, 1 for the flow decided.
+fn offer(
+    ctx: &Deciding<'_>,
+    world: &World<'_>,
+    read: &crate::unapproved::Read,
+    children: &mut BTreeMap<String, ChildFacts>,
+    depth: u32,
+) -> Result<(), Box<ProtocolError>> {
     for (id, child) in children.iter_mut() {
         if !unapproved_child(child) {
             continue;
@@ -489,13 +488,8 @@ pub(crate) fn offer_with_flow(
         let [entry] = entries.as_slice() else {
             continue;
         };
-        let needs_none = crate::unapproved::needs_approval(
-            entry,
-            &ChainView::new(ctx.records),
-            Some(&unapproved),
-            Some((ctx.composition, ctx.catalogue)),
-            &protection,
-        ) == Some(false);
+        let needs_none =
+            crate::unapproved::runs_without_approval(entry, &world.chain(), &read.view());
         if !needs_none {
             continue;
         }
@@ -505,18 +499,94 @@ pub(crate) fn offer_with_flow(
         else {
             continue;
         };
+        let mut below = Vec::new();
+        let mut runs_unattended = false;
+        if child.is_flow {
+            let Some(derived) = offer_sub_flow(ctx, world, read, id, depth)? else {
+                continue;
+            };
+            runs_unattended = derived.0.unattended.eligible;
+            admission.flow = Some(Box::new(derived.0));
+            below = derived.1;
+        }
         // The status its saved examples hold on its file, failed included, which the forecast
-        // reports and the decision's rule 6 refuses.
+        // reports and the decision's rule 5 refuses.
         let seen = ExamplesSeen::read(ctx.store, id, ctx.examples.get(id).cloned().flatten())?;
         admission.examples =
             decisions::examples_held(ctx.catalogue, &admission.executable_digest, &seen)
                 .map(Box::new);
-        child.with_flow = Some(Approved {
-            policy: world.policy_in_force(id, &admission),
-            admission,
+        child.with_flow = Some(WithFlow {
+            approved: Approved {
+                policy: world.policy_in_force(id, &admission),
+                admission,
+            },
+            below,
+            runs_unattended,
         });
     }
     Ok(())
+}
+
+/// What a sub-flow's admission would hold were it approved with the flow above it, as its own
+/// page's tap would derive it, and the admissions it needs beside it: the pins and the grants of
+/// its steps, with every child of its own that needs no approval approved with it. None while one
+/// of its children needs an approval of its own, or a grant doesn't lie within its child, so the
+/// sub-flow can't be approved yet.
+fn offer_sub_flow(
+    ctx: &Deciding<'_>,
+    world: &World<'_>,
+    read: &crate::unapproved::Read,
+    id: &str,
+    depth: u32,
+) -> Result<Option<(FlowAdmission, Vec<Admission>)>, Box<ProtocolError>> {
+    if depth > overcoil_catalogue::MAX_FLOW_DEPTH {
+        return Ok(None);
+    }
+    let Some((flow, _)) = world.flow(id) else {
+        return Ok(None);
+    };
+    let facts = world.flow_facts(flow);
+    if facts.composition_error {
+        return Ok(None);
+    }
+    let mut children = world.children_facts(&facts, depth + 1);
+    offer(ctx, world, read, &mut children, depth + 1)?;
+    let (children, below) = approve::with_flow_applied(&children);
+    let mut pins = Vec::new();
+    for named in rules::children_of(&facts.steps) {
+        let Some((child, generation)) = children
+            .get(&named)
+            .filter(|child| child.approved().is_some())
+            .and_then(|child| Some((child, child.generation?)))
+        else {
+            return Ok(None);
+        };
+        pins.push(ChildPin {
+            command_id: named,
+            executable_digest: child.executable_digest.clone(),
+            generation,
+        });
+    }
+    let mut step_grants = Vec::new();
+    for step in facts.steps.iter().filter(|step| step.takes_a_grant()) {
+        let Some(child) = children.get(&step.child) else {
+            return Ok(None);
+        };
+        match approve::derived(step, child, &ctx.key) {
+            Ok(Some((grant, None))) => step_grants.push(grant),
+            _ => return Ok(None),
+        }
+    }
+    let (effective_risk, unattended) = approve::verdict_with(&facts, &children, &step_grants);
+    Ok(Some((
+        FlowAdmission {
+            children: pins,
+            effective_risk,
+            step_grants,
+            unattended,
+        },
+        below,
+    )))
 }
 
 /// The `examples` the admission of a child approved with a flow records: the status the runtime
@@ -560,6 +630,7 @@ pub(crate) fn plan_flow(
         records: ctx.records,
         profiles: ctx.rows,
         key: &ctx.key,
+        without_approval: None,
     };
     let flow_facts = world.flow_facts(flow);
     let mut children: BTreeMap<String, ChildFacts> = world.children_facts(&flow_facts, 1);
@@ -576,7 +647,7 @@ pub(crate) fn plan_flow(
         },
         &ctx.key,
     )?;
-    // Rule 6: each child approved with the flow records its examples, and none failed.
+    // Rule 5: each child approved with the flow records its examples, and none failed.
     let mut approved = Vec::with_capacity(checked.approved_with.len());
     for (index, admission) in checked.approved_with.into_iter().enumerate() {
         let examples = child_examples(ctx, &format!("{at}/approve_children/{index}"), &admission)?;

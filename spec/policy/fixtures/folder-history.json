@@ -1,0 +1,127 @@
+{
+  "policy_record": 1,
+  "binding": {
+    "kind": "folder_history",
+    "root_id": "root_01j8x3m0a2b4c6d8e0f2g4h6j8",
+    "registration_seq": 1,
+    "root_identity": "292aa1cb3edac2c6ec62aafa9c76eb7d3f3290ddc17bdaff4a5fd8eb244229ad"
+  },
+  "cases": [
+    {
+      "name": "attempt-before-creation",
+      "covers": "One opportunity is consumed before the first write.",
+      "input": {
+        "json": {
+          "transition": "attempt"
+        }
+      },
+      "expected": {
+        "sha256": "3258ca2f7f29d2840de81cbedb078da88188143445ecd5b69f1b831bf717a6bc"
+      }
+    },
+    {
+      "name": "empty-creation",
+      "covers": "An empty selection carries an explicit null.",
+      "input": {
+        "json": {
+          "transition": {
+            "created": "e52aa834f5243a683d704083f960031861a85b6bb4d48551589e83b44792a285",
+            "baseline": "0429de7867706750f37c73aea19e76026058a55168e98d09d3ccb18853f52854",
+            "initial_selection": null
+          }
+        }
+      },
+      "expected": {
+        "sha256": "7d1e2e9770b66ff3c5222429c336d1afaf3997ad24c6cd68086f3f594a678bb1"
+      }
+    },
+    {
+      "name": "nonempty-creation",
+      "covers": "The witnessed initial selection binds exact bytes.",
+      "input": {
+        "json": {
+          "transition": {
+            "created": "e52aa834f5243a683d704083f960031861a85b6bb4d48551589e83b44792a285",
+            "baseline": "0429de7867706750f37c73aea19e76026058a55168e98d09d3ccb18853f52854",
+            "initial_selection": "deaeb1aca7310642f0811d0ac684a7724873ffc9db252a996b2ed3f9c7dab8f8"
+          }
+        }
+      },
+      "expected": {
+        "sha256": "f499cb8c08dfb8c7df3feb1a32024a1f4a7225afc6c8e8d14013b47036d35c5c"
+      }
+    },
+    {
+      "name": "prepare-initial",
+      "covers": "Only the first selection may omit an admission.",
+      "input": {
+        "json": {
+          "transition": {
+            "prepared": "fd008f0df76627b7376b11d2d2feb7a8ea9e0449af65a49e2a82c96a3eaba9ba",
+            "admission_seq": null
+          }
+        }
+      },
+      "expected": {
+        "sha256": "d48daeb1e1d16c2f632b17b98203ae7ffeaea25848d9eabdde4f2adbae031f65"
+      }
+    },
+    {
+      "name": "prepare-approved",
+      "covers": "A later prepare binds the exact local admission.",
+      "input": {
+        "json": {
+          "transition": {
+            "prepared": "603b6c60a3cb7aaf20ce46a2a6e8a62367002c9e87194a52720aaa4894cdcc28",
+            "admission_seq": 8
+          }
+        }
+      },
+      "expected": {
+        "sha256": "2d39559b3145348f60467b90e196674be5e43fd9bcecebc02138745357995700"
+      }
+    },
+    {
+      "name": "settle-success",
+      "covers": "A completed publication advances the baseline.",
+      "input": {
+        "json": {
+          "transition": {
+            "settled": 9,
+            "published": true
+          }
+        }
+      },
+      "expected": {
+        "sha256": "bad7becf0a2561c86e802385208cc2ec0ea57e301109b549f6c41c8cf24987d4"
+      }
+    },
+    {
+      "name": "abandon-prepared",
+      "covers": "An unchanged baseline can settle an interrupted prepare.",
+      "input": {
+        "json": {
+          "transition": {
+            "settled": 9,
+            "published": false
+          }
+        }
+      },
+      "expected": {
+        "sha256": "31fe05f9e7a7ec554d970b17834a86bfbf982d7fda49564a96e86a5b57e8ca78"
+      }
+    },
+    {
+      "name": "relinquish",
+      "covers": "An ownership loss has no replacement baseline.",
+      "input": {
+        "json": {
+          "transition": "relinquish"
+        }
+      },
+      "expected": {
+        "sha256": "b9ba62ca99390e50a77b8a4f5e4a76118f676f6a4e5b3124ee20c69a30c5f22f"
+      }
+    }
+  ]
+}

@@ -79,7 +79,7 @@ mod helpers {
                 vec![Payload::ScheduleEnablement(ScheduleEnablement {
                     command_id: BASE.to_owned(),
                     enabled: true,
-                    generation: 1,
+                    generation: Some(1),
                     running_flows: None,
                     schedule_id: schedule_id.to_owned(),
                 })],

@@ -187,6 +187,17 @@ mod helpers {
         shown["notify_when_finished"].clone()
     }
 
+    /// Wait for a read after the actual save baseline, including the startup read.
+    pub async fn save(temp: &Temp, client: &mut Client, text: String) {
+        let previous = ok(client.call("runtime.status", json!({}), None).await);
+        let after = previous["settings"]["read"]["number"].as_u64().unwrap();
+        temp.saved_settings(client, &text, |status| {
+            status["settings"]["read"]["number"].as_u64() > Some(after)
+                && status["settings"]["problems"] == json!([])
+        })
+        .await;
+    }
+
     pub async fn attention_items(client: &mut Client) -> u64 {
         let status = ok(client.call("runtime.status", json!({}), None).await);
         status["attention_items"].as_u64().unwrap()
@@ -346,6 +357,118 @@ async fn a_finish_notification_posts_as_the_settings_file_says() {
         assert_eq!(refused.error.unwrap().code, "unknown_operation");
     }
     running.stop().await;
+}
+
+/// A command's, folder's or client's entry in the settings file decides its runs' finish
+/// notification over the top level's, the command's first (`spec/storage/settings-file.md`,
+/// precedence).
+#[tokio::test]
+async fn a_commands_folders_and_clients_entry_decide_its_finish_notification() {
+    let temp = world();
+    let notifier = FakeNotifier::with(NotificationState::Authorized);
+    let running = serve(&temp, &notifier).await;
+    let mut client = local(&temp, &running).await;
+    let finished = format!("finished.{FINDER}");
+    let posted = |notifier: &FakeNotifier| {
+        notifier
+            .items()
+            .iter()
+            .filter(|item| **item == finished)
+            .count()
+    };
+
+    // The command's entry asks for every run while the top level asks for none.
+    save(
+        &temp,
+        &mut client,
+        format!(
+            "notifications:\n  when_a_run_finishes: none\n\ncommands:\n  \"{FINDER}\":\n    \
+             notifications:\n      when_a_run_finishes: all\n"
+        ),
+    )
+    .await;
+    find(&mut client, "null", "s-1").await;
+    assert_eq!(posted(&notifier), 1, "the command's entry");
+
+    // The folder's entry silences what the top level asks for.
+    save(
+        &temp,
+        &mut client,
+        "notifications:\n  when_a_run_finishes: all\n\nfolders:\n  fixtures:\n    \
+         notifications:\n      when_a_run_finishes: none\n"
+            .to_owned(),
+    )
+    .await;
+    find(&mut client, "null", "s-2").await;
+    assert_eq!(posted(&notifier), 1, "the folder's entry");
+
+    // The entry of the client that requested the run.
+    save(
+        &temp,
+        &mut client,
+        "notifications:\n  when_a_run_finishes: none\n\nclients:\n  local:\n    \
+         notifications:\n      when_a_run_finishes: all\n"
+            .to_owned(),
+    )
+    .await;
+    find(&mut client, "null", "s-3").await;
+    assert_eq!(posted(&notifier), 2, "the client's entry");
+
+    // The command's entry comes before the folder's.
+    save(
+        &temp,
+        &mut client,
+        format!(
+            "folders:\n  fixtures:\n    notifications:\n      when_a_run_finishes: all\n\n\
+             commands:\n  \"{FINDER}\":\n    notifications:\n      when_a_run_finishes: none\n"
+        ),
+    )
+    .await;
+    find(&mut client, "null", "s-4").await;
+    assert_eq!(posted(&notifier), 2, "the command's entry first");
+    running.stop().await;
+}
+
+/// A replacement enrollment under the same name cannot supply a run's
+/// client context. Historical notification records have no effect on posting.
+#[tokio::test]
+async fn notifications_follow_the_requesting_principal_and_never_an_old_switch() {
+    use overcoil_runtime::settings_file::RunScope;
+    let temp = world();
+    temp.open_store()
+        .append(
+            Payload::FinishNotification(overcoil_store::policy::FinishNotification {
+                command_id: FINDER.to_owned(),
+                notify: true,
+            }),
+            NOW_MS,
+        )
+        .unwrap();
+    temp.write_settings("notifications:\n  when_a_run_finishes: none\nclients:\n  observer:\n    notifications:\n      when_a_run_finishes: all\n");
+    let notifier = FakeNotifier::with(NotificationState::Authorized);
+    let running = serve(&temp, &notifier).await;
+    let mut client = local(&temp, &running).await;
+    let (id, _) = request(&mut client, "finder", "null", "prior").await;
+    assert_eq!(client.wait_for_run(&id).await["state"], "succeeded");
+    assert!(notifier.items().is_empty());
+    running.stop().await;
+
+    let store = temp.open_store();
+    let run = store.run(&id).unwrap().unwrap();
+    let mut records = store.records().unwrap();
+    assert_eq!(
+        RunScope::of(&run, &[], &records).client.as_deref(),
+        Some("local")
+    );
+    // Model a different chain with no enrollment for this principal.
+    for record in &mut records {
+        if let Payload::ClientEnrollment(enrollment) = &mut record.payload
+            && enrollment.name == "local"
+        {
+            enrollment.principal_id = OBSERVER.to_owned();
+        }
+    }
+    assert_eq!(RunScope::of(&run, &[], &records).client, None);
 }
 
 /// A notice about one run, posted under its command's item so each replaces the last, opens that

@@ -80,7 +80,7 @@ pub(crate) fn decision(
     } else {
         Vec::new()
     };
-    let grants = if allows_runs(model, request) && capabilities.contains(&Capability::RunsRequest) {
+    let grants = if allows_runs(model, request) {
         vec![Capability::RunsWithoutApproval]
     } else {
         Vec::new()
@@ -95,10 +95,22 @@ pub(crate) fn decision(
 }
 
 /// Whether the Connect page of an agent's own request has its switch on, which lets that agent
-/// run commands without approval once connected (`spec/policy/approval.md`, agents the person
-/// allows); off until the person turns it on, and never for another kind.
+/// run low-risk commands without approval once connected (`spec/policy/approval.md`, agents the
+/// person allows); on until the person turns it off, and never where there is no switch.
 pub(crate) fn allows_runs(model: &Model, request: &PendingEnrollment) -> bool {
-    request.kind == ClientKind::Mcp && model.connect_agent_runs.contains(&request.enrollment_id)
+    may_allow_runs(request)
+        && !model
+            .connect_agent_runs_off
+            .contains(&request.enrollment_id)
+}
+
+/// Whether that page has the switch: only an agent's, whose request asks to run commands, can
+/// hold the grant.
+pub(crate) fn may_allow_runs(request: &PendingEnrollment) -> bool {
+    request.kind == ClientKind::Mcp
+        && request
+            .proposed_capabilities
+            .contains(&Capability::RunsRequest)
 }
 
 impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {

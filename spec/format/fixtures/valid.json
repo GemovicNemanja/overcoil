@@ -131,6 +131,52 @@
       "diagnostics": []
     },
     {
+      "name": "field-ignored-note-editor-properties",
+      "covers": "field_ignored: the properties note editors write are ignored with a note each, none is a near miss of a member, a plain scalar in their values that would be ambiguous reads as a string, and the digest is unchanged",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\ncreated: 2026-12-17T10:00\nupdated: 2026-12-17 10:15\nmodified: [2026-12-16, 2026-12-17]\ndate: 2026-12-17\ntags: [tools]\naliases: [Hello]\ncssclasses: [wide]\npublish: true\npermalink: commands/hello\nauthor: Example Author\nsource: {url: https://example.com/notes, seen: 2026-12-17}\nstatus: draft\ntype: command\ncategory: tools\n"}]},
+      "revision": "f8c48c0f952248f71385524a6128d746a4436d1a739a407e6597a57dd1a7a2b3",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{},\"format\":1,\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\",\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"argv\",\"source\":\"[\\\"/usr/bin/printf\\\", \\\"%s\\\", {\\\"param\\\": \\\"word\\\"}]\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "f37b13115397c1b616b666e7e574696d7f60596418bf8d31130dfda21594e101",
+      "schema_digest": "335068c7135ee44903d6b1feb42a53d8626ee2d67888a29a3a97aa90b9a35f84",
+      "diagnostics": [
+        {"code": "field_ignored", "severity": "note", "field": "/created", "span": {"start": 138, "end": 145}},
+        {"code": "field_ignored", "severity": "note", "field": "/updated", "span": {"start": 164, "end": 171}},
+        {"code": "field_ignored", "severity": "note", "field": "/modified", "span": {"start": 190, "end": 198}},
+        {"code": "field_ignored", "severity": "note", "field": "/date", "span": {"start": 225, "end": 229}},
+        {"code": "field_ignored", "severity": "note", "field": "/publish", "span": {"start": 292, "end": 299}},
+        {"code": "field_ignored", "severity": "note", "field": "/permalink", "span": {"start": 306, "end": 315}},
+        {"code": "field_ignored", "severity": "note", "field": "/author", "span": {"start": 332, "end": 338}},
+        {"code": "field_ignored", "severity": "note", "field": "/source", "span": {"start": 355, "end": 361}},
+        {"code": "field_ignored", "severity": "note", "field": "/status", "span": {"start": 414, "end": 420}},
+        {"code": "field_ignored", "severity": "note", "field": "/type", "span": {"start": 428, "end": 432}},
+        {"code": "field_ignored", "severity": "note", "field": "/category", "span": {"start": 442, "end": 450}}
+      ]
+    },
+    {
+      "name": "field-ignored-short-key-two-edits-away",
+      "covers": "field_ignored: a key under 5 characters two edits from a member is no near miss",
+      "input": {"base": "files/base.md", "edits": [{"replace": "timeout_seconds: 10\n", "with": "timeout_seconds: 10\ntilt: 3\n"}]},
+      "revision": "8d653abd56504af387e19b06392ad8dc0b01c500324b10d05d881b8c43e99bf2",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{},\"format\":1,\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\",\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"argv\",\"source\":\"[\\\"/usr/bin/printf\\\", \\\"%s\\\", {\\\"param\\\": \\\"word\\\"}]\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "f37b13115397c1b616b666e7e574696d7f60596418bf8d31130dfda21594e101",
+      "schema_digest": "335068c7135ee44903d6b1feb42a53d8626ee2d67888a29a3a97aa90b9a35f84",
+      "diagnostics": [
+        {"code": "field_ignored", "severity": "note", "field": "/tilt", "span": {"start": 138, "end": 142}}
+      ]
+    },
+    {
+      "name": "field-ignored-crlf-offsets",
+      "covers": "field_ignored: spans count CR bytes",
+      "input": {"file": "files/crlf-unknown-field.md"},
+      "revision": "9f9d0b59ba29159988fd0d2d5873cc1fe7de3a562b67175d6ff213599cbab8bc",
+      "canonical": "{\"canonicalization\":1,\"cwd\":{\"path\":\"/tmp\",\"workspace\":null},\"env\":{},\"format\":1,\"id\":\"4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d\",\"params\":[{\"default\":\"hello\",\"max_length\":4096,\"min_length\":0,\"multiline\":false,\"name\":\"word\",\"pattern\":null,\"sensitive\":false,\"type\":\"text\"}],\"profiles\":[],\"risk\":\"low\",\"run\":{\"runner\":\"argv\",\"source\":\"[\\\"/usr/bin/printf\\\", \\\"%s\\\", {\\\"param\\\": \\\"word\\\"}]\\n\"},\"success_exit_codes\":[0],\"timeout_seconds\":10}",
+      "executable_digest": "f37b13115397c1b616b666e7e574696d7f60596418bf8d31130dfda21594e101",
+      "schema_digest": "335068c7135ee44903d6b1feb42a53d8626ee2d67888a29a3a97aa90b9a35f84",
+      "diagnostics": [
+        {"code": "field_ignored", "severity": "note", "field": "/timeout", "span": {"start": 146, "end": 153}}
+      ]
+    },
+    {
       "name": "run-block-long-backtick-fence",
       "covers": "a longer fence may contain shorter fence lines",
       "input": {"base": "files/base.md", "edits": [{"replace": "```argv\n[\"/usr/bin/printf\", \"%s\", {\"param\": \"word\"}]\n```\n", "with": "````bash\ncat <<'EOF'\n```\nnot a fence\n```\nEOF\n````\n"}]},

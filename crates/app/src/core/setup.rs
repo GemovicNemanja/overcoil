@@ -67,6 +67,7 @@ pub(crate) fn new_model(home: Option<&std::path::Path>) -> SetupModel {
         example_message: None,
         chosen: std::collections::BTreeSet::new(),
         auto_update: None,
+        low_risk: None,
         agent_pick: None,
         apply: None,
     }
@@ -107,7 +108,7 @@ pub(crate) fn set_up_asks(model: &Model, setup: &SetupModel) -> bool {
     let tools = tools_to_connect(model, setup);
     model.presence.asks(PresenceDecision::AddFolder)
         || (!tools.is_empty() && model.presence.asks(PresenceDecision::ConnectClient))
-        || (model.setup_agent_runs && tools.iter().any(|tool| tool.host().is_some()))
+        || (!model.setup_agent_runs_off && tools.iter().any(|tool| tool.host().is_some()))
 }
 
 /// The enrollments Set up began and may still decide, which no request pane lists and no card
@@ -176,6 +177,7 @@ fn folder_page(model: &Model, setup: &SetupModel) -> (SetupFolderView, SetupButt
             change: None,
             example: None,
             auto_update: super::updates::setup_switch(model),
+            low_risk: super::low_risk::setup_box(model, setup),
             stage: setup.stage,
             message: setup.message.clone(),
         };
@@ -198,10 +200,12 @@ fn folder_page(model: &Model, setup: &SetupModel) -> (SetupFolderView, SetupButt
         example: Some(SetupCheckView {
             title: strings::ONBOARD_EXAMPLE_TITLE.to_owned(),
             line: strings::ONBOARD_EXAMPLE_LINE.to_owned(),
+            note: None,
             checked: setup.example,
             toggle: Action::ToggleSetupExample,
         }),
         auto_update: auto_update_switch(model, setup),
+        low_risk: super::low_risk::setup_box(model, setup),
         stage: setup.stage,
         message: setup.message.clone(),
     };
@@ -241,8 +245,9 @@ pub(crate) fn enrolled_by_name(model: &Model, name: &str) -> bool {
 }
 
 /// An agent host's card: connected, waiting, installing or failed as its press left it, a
-/// request begun elsewhere, not on this Mac, or not connected.
-pub(crate) fn host_card(model: &Model, host: AgentHost) -> SetupToolCardView {
+/// request begun elsewhere, not on this Mac, or not connected. `runs` says whether the switch
+/// that lets it run low-risk commands is on where the card shows.
+pub(crate) fn host_card(model: &Model, host: AgentHost, runs: bool) -> SetupToolCardView {
     let name = strings::agent_host_label(host);
     if enrolled(model, host) {
         let status = match host {
@@ -292,11 +297,10 @@ pub(crate) fn host_card(model: &Model, host: AgentHost) -> SetupToolCardView {
         progress: card.progress,
         detail: card.detail,
         button: card.button.map(|offered| {
-            // Setup's switch grants runs without approval with the connection, which always
-            // takes presence.
+            // The switch grants runs without approval with the connection, which always takes
+            // presence.
             let touch_id = matches!(offered.action, Action::ConnectAgent { .. })
-                && (model.presence.asks(PresenceDecision::ConnectClient)
-                    || (model.setup.is_some() && model.setup_agent_runs));
+                && (model.presence.asks(PresenceDecision::ConnectClient) || runs);
             button(&offered.label, touch_id, true, offered.action)
         }),
         unchoose: None,
@@ -519,7 +523,10 @@ fn connect_page(model: &Model, setup: &SetupModel) -> SetupConnectView {
     // (`spec/design/core-screens.md`, step 2 of 4).
     let mut cards: Vec<(SetupTool, SetupToolCardView)> = AgentHost::ALL
         .into_iter()
-        .map(|host| (SetupTool::of_host(host), host_card(model, host)))
+        .map(|host| {
+            let card = host_card(model, host, !model.setup_agent_runs_off);
+            (SetupTool::of_host(host), card)
+        })
         .collect();
     cards.push((SetupTool::Raycast, raycast_card(model)));
     cards.extend(super::stream_deck::card(model).map(|card| (SetupTool::StreamDeck, card)));
@@ -558,17 +565,18 @@ fn connect_page(model: &Model, setup: &SetupModel) -> SetupConnectView {
             .collect(),
         agent_runs: AgentRunsSwitchView {
             title: strings::AGENT_RUNS_TITLE.to_owned(),
-            detail: strings::AGENT_RUNS_DETAIL.to_owned(),
-            on: model.setup_agent_runs,
+            detail: super::low_risk::setup_runs_detail(model, setup).to_owned(),
+            on: !model.setup_agent_runs_off,
+            enabled: true,
             toggle: Action::SetAgentRuns {
-                on: !model.setup_agent_runs,
+                on: model.setup_agent_runs_off,
             },
         },
         agent: agent_choice(model, setup),
         // Raycast reads only the folders added in its own settings, so once it is connected the
         // step names the folder to add there.
         raycast_folder: enrolled_by_name(model, super::raycast::RAYCAST_NAME)
-            .then(|| super::raycast::folder_view(model)),
+            .then(|| super::raycast::folder_view(model, super::copied::RaycastFolderPlace::Setup)),
     }
 }
 
@@ -601,15 +609,23 @@ fn review_page(model: &Model, setup: &SetupModel) -> SetupReviewView {
         let names: Vec<&str> = tools.iter().map(|tool| tool_label(*tool)).collect();
         rows.push(text(strings::ONBOARD_REVIEW_CONNECT, &names.join(", ")));
     }
-    // Runs without approval reach only the agent hosts Set up connects, so the row shows only
-    // while one is chosen.
+    rows.push(text(
+        strings::ONBOARD_REVIEW_LOW_RISK,
+        if super::low_risk::access_asks(model, setup) {
+            strings::ONBOARD_REVIEW_LOW_RISK_ASK
+        } else {
+            strings::ONBOARD_REVIEW_LOW_RISK_RUN
+        },
+    ));
+    // The grant reaches only the agent hosts Set up connects, so the row shows only while one
+    // is chosen.
     if tools.iter().any(|tool| tool.host().is_some()) {
         rows.push(text(
-            strings::ONBOARD_REVIEW_RUNS,
-            if model.setup_agent_runs {
-                strings::ONBOARD_REVIEW_ON
+            strings::ONBOARD_REVIEW_AGENTS,
+            if model.setup_agent_runs_off {
+                strings::ONBOARD_REVIEW_NO
             } else {
-                strings::ONBOARD_REVIEW_OFF
+                strings::ONBOARD_REVIEW_YES
             },
         ));
     }
@@ -651,13 +667,18 @@ fn permission_row(
     }
 }
 
-fn permissions_page(model: &Model) -> SetupPermissionsView {
+fn permissions_page(model: &Model, setup: &SetupModel) -> SetupPermissionsView {
+    let disk_line = if super::low_risk::access_asks(model, setup) {
+        strings::ONBOARD_FDA_LINE_ASKING
+    } else {
+        strings::ONBOARD_FDA_LINE
+    };
     let runtime = model.runtime.as_ref();
     let disk = runtime.map(|runtime| runtime.full_disk_access);
     let full_disk_access = if disk == Some(FullDiskAccess::Granted) {
         permission_row(
             strings::ONBOARD_FDA_TITLE,
-            strings::ONBOARD_FDA_LINE,
+            disk_line,
             Some((strings::PERMISSION_ON, Tone::Success)),
             None,
         )
@@ -665,7 +686,7 @@ fn permissions_page(model: &Model) -> SetupPermissionsView {
         // Opening the pane brings the panel to drag Overcoil into its list.
         permission_row(
             strings::ONBOARD_FDA_TITLE,
-            strings::ONBOARD_FDA_LINE,
+            disk_line,
             None,
             Some(button(
                 strings::OPEN_SYSTEM_SETTINGS,
@@ -764,6 +785,17 @@ fn ready_page(model: &Model, setup: &SetupModel) -> SetupReadyView {
     }
 }
 
+/// The welcome's steps, the second in the words that are true while every command needs approval.
+fn welcome_steps(model: &Model) -> [&'static str; 4] {
+    let [first, save, run, schedule] = strings::ONBOARD_WELCOME_STEPS;
+    let save = if super::low_risk::all_ask(model) {
+        strings::ONBOARD_WELCOME_SAVE_ASKING
+    } else {
+        save
+    };
+    [first, save, run, schedule]
+}
+
 pub(crate) fn derive(model: &Model, setup: &SetupModel) -> SetupWindowView {
     let page = setup.page;
     let back = |forward: SetupButtonView| {
@@ -783,7 +815,7 @@ pub(crate) fn derive(model: &Model, setup: &SetupModel) -> SetupWindowView {
                     wordmark: super::windows::wordmark(),
                     line: strings::ONBOARD_WELCOME_LINE.to_owned(),
                     steps: (1..)
-                        .zip(strings::ONBOARD_WELCOME_STEPS)
+                        .zip(welcome_steps(model))
                         .map(|(number, text): (u32, &str)| SetupWelcomeStepView {
                             number: number.to_string(),
                             text: text.to_owned(),
@@ -807,7 +839,7 @@ pub(crate) fn derive(model: &Model, setup: &SetupModel) -> SetupWindowView {
         ),
         SetupPage::Permissions => (
             SetupBody::Permissions {
-                permissions: permissions_page(model),
+                permissions: permissions_page(model, setup),
             },
             back(next()),
         ),
@@ -1215,7 +1247,7 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
             } else {
                 Vec::new()
             };
-            let grants = if tool.host().is_some() && self.model.setup_agent_runs {
+            let grants = if tool.host().is_some() && !self.model.setup_agent_runs_off {
                 vec![Capability::RunsWithoutApproval]
             } else {
                 Vec::new()
@@ -1247,6 +1279,11 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
         }
         self.model.enrollment_requests = Some(pending);
         let decision = overcoil_protocol::decisions::SetupDecision {
+            ask_for_access: self
+                .model
+                .setup
+                .as_ref()
+                .is_some_and(|setup| super::low_risk::set_up_records(&self.model, setup)),
             root_id,
             register_root: root,
             enrollments,
@@ -1308,15 +1345,26 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
         let example = self.setup_mut()?.example;
         match self.channel.setup(decision, example, assertion) {
             Ok(_) => {
-                let (chosen, auto_update, pick) = {
+                let (chosen, auto_update, low_risk, pick) = {
                     let setup = self.setup_mut()?;
                     let apply = setup.apply.take().unwrap_or_default();
-                    (apply.begun, setup.auto_update, setup.agent_pick)
+                    (
+                        apply.begun,
+                        setup.auto_update,
+                        setup.low_risk,
+                        setup.agent_pick,
+                    )
                 };
                 self.after_set_up(&chosen, auto_update, pick);
+                let loosens = super::low_risk::set_up_loosens(&self.model, low_risk);
                 self.refresh()?;
                 if self.model.setup.is_some() {
                     self.show_setup_page(SetupPage::Ready)?;
+                }
+                // Ticked over a value in force that asks, which only Touch ID on its own page
+                // loosens; what is set up stands whatever comes of it.
+                if loosens && let Err(error) = self.write_low_risk(true) {
+                    self.notice_for(&error);
                 }
                 Ok(())
             }
@@ -1580,6 +1628,8 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
                 SettingChange::AskEachTime(value) => settings.fix_failed_runs.ask_each_time = value,
                 // The updater's switch reads `update.status`, which the next read brings.
                 SettingChange::AutoUpdate(_) => {}
+                // Its value in force is the signed chain's, which `runtime.status` reports.
+                SettingChange::AskForAccess(_) => {}
             }
         }
         Ok(())

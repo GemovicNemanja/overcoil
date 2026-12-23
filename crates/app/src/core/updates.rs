@@ -110,6 +110,7 @@ pub(crate) fn setup_switch(model: &Model) -> Option<SetupCheckView> {
     Some(SetupCheckView {
         title: strings::SETUP_AUTO_UPDATE_TITLE.to_owned(),
         line: strings::SETUP_AUTO_UPDATE_LINE.to_owned(),
+        note: None,
         checked: update.auto_update,
         toggle: Action::ToggleSetupAutoUpdate,
     })

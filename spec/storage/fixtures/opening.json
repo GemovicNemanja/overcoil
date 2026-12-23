@@ -1,5 +1,5 @@
 {
-  "user_version": 27,
+  "user_version": 29,
   "application_id": 1331053906,
   "cases": [
     {
@@ -8,10 +8,10 @@
       "input": {
         "json": {
           "store": "absent",
-          "runtime": {"schema_version": 27, "migration_fails": false}
+          "runtime": {"schema_version": 29, "migration_fails": false}
         }
       },
-      "expected": {"opened": true, "reason": null, "user_version_after": 27, "backup_made": false, "unchanged": false}
+      "expected": {"opened": true, "reason": null, "user_version_after": 29, "backup_made": false, "unchanged": false}
     },
     {
       "name": "empty-file-is-treated-as-absent",
@@ -19,21 +19,21 @@
       "input": {
         "json": {
           "store": "empty",
-          "runtime": {"schema_version": 27, "migration_fails": false}
+          "runtime": {"schema_version": 29, "migration_fails": false}
         }
       },
-      "expected": {"opened": true, "reason": null, "user_version_after": 27, "backup_made": false, "unchanged": false}
+      "expected": {"opened": true, "reason": null, "user_version_after": 29, "backup_made": false, "unchanged": false}
     },
     {
       "name": "current-version-opens-without-a-backup",
       "covers": "a store at the runtime's version is opened as it is",
       "input": {
         "json": {
-          "store": {"apply_through": 27, "user_version": 27, "application_id": 1331053906, "drop_tables": [], "mode": "0600", "symlink": false},
-          "runtime": {"schema_version": 27, "migration_fails": false}
+          "store": {"apply_through": 29, "user_version": 29, "application_id": 1331053906, "drop_tables": [], "mode": "0600", "symlink": false},
+          "runtime": {"schema_version": 29, "migration_fails": false}
         }
       },
-      "expected": {"opened": true, "reason": null, "user_version_after": 27, "backup_made": false, "unchanged": true}
+      "expected": {"opened": true, "reason": null, "user_version_after": 29, "backup_made": false, "unchanged": true}
     },
     {
       "name": "older-version-is-migrated-after-a-backup",
@@ -41,10 +41,10 @@
       "input": {
         "json": {
           "store": {"apply_through": 1, "user_version": 1, "application_id": 1331053906, "drop_tables": [], "mode": "0600", "symlink": false},
-          "runtime": {"schema_version": 27, "migration_fails": false}
+          "runtime": {"schema_version": 29, "migration_fails": false}
         }
       },
-      "expected": {"opened": true, "reason": null, "user_version_after": 27, "backup_made": true, "unchanged": false}
+      "expected": {"opened": true, "reason": null, "user_version_after": 29, "backup_made": true, "unchanged": false}
     },
     {
       "name": "failed-migration-keeps-the-backup-and-the-old-version",
@@ -52,7 +52,7 @@
       "input": {
         "json": {
           "store": {"apply_through": 1, "user_version": 1, "application_id": 1331053906, "drop_tables": [], "mode": "0600", "symlink": false},
-          "runtime": {"schema_version": 28, "migration_fails": true}
+          "runtime": {"schema_version": 30, "migration_fails": true}
         }
       },
       "expected": {"opened": false, "reason": "store_migration_failed", "user_version_after": 1, "backup_made": true, "unchanged": true}
@@ -62,22 +62,22 @@
       "covers": "store_version_unsupported: no downgrade, nothing written",
       "input": {
         "json": {
-          "store": {"apply_through": 27, "user_version": 28, "application_id": 1331053906, "drop_tables": [], "mode": "0600", "symlink": false},
-          "runtime": {"schema_version": 27, "migration_fails": false}
+          "store": {"apply_through": 29, "user_version": 30, "application_id": 1331053906, "drop_tables": [], "mode": "0600", "symlink": false},
+          "runtime": {"schema_version": 29, "migration_fails": false}
         }
       },
-      "expected": {"opened": false, "reason": "store_version_unsupported", "user_version_after": 28, "backup_made": false, "unchanged": true}
+      "expected": {"opened": false, "reason": "store_version_unsupported", "user_version_after": 30, "backup_made": false, "unchanged": true}
     },
     {
       "name": "another-programs-database-is-refused",
       "covers": "store_foreign: a database with tables and another application_id is never written over",
       "input": {
         "json": {
-          "store": {"apply_through": 27, "user_version": 27, "application_id": 0, "drop_tables": [], "mode": "0600", "symlink": false},
-          "runtime": {"schema_version": 27, "migration_fails": false}
+          "store": {"apply_through": 29, "user_version": 29, "application_id": 0, "drop_tables": [], "mode": "0600", "symlink": false},
+          "runtime": {"schema_version": 29, "migration_fails": false}
         }
       },
-      "expected": {"opened": false, "reason": "store_foreign", "user_version_after": 27, "backup_made": false, "unchanged": true}
+      "expected": {"opened": false, "reason": "store_foreign", "user_version_after": 29, "backup_made": false, "unchanged": true}
     },
     {
       "name": "not-a-database-is-refused",
@@ -86,7 +86,7 @@
         "json": {
           "store": "bytes",
           "content": "not a database",
-          "runtime": {"schema_version": 27, "migration_fails": false}
+          "runtime": {"schema_version": 29, "migration_fails": false}
         }
       },
       "expected": {"opened": false, "reason": "store_corrupt", "user_version_after": null, "backup_made": false, "unchanged": true}
@@ -96,33 +96,33 @@
       "covers": "store_corrupt: the shape check finds a table the DDL states is gone",
       "input": {
         "json": {
-          "store": {"apply_through": 27, "user_version": 27, "application_id": 1331053906, "drop_tables": ["policy_records"], "mode": "0600", "symlink": false},
-          "runtime": {"schema_version": 27, "migration_fails": false}
+          "store": {"apply_through": 29, "user_version": 29, "application_id": 1331053906, "drop_tables": ["policy_records"], "mode": "0600", "symlink": false},
+          "runtime": {"schema_version": 29, "migration_fails": false}
         }
       },
-      "expected": {"opened": false, "reason": "store_corrupt", "user_version_after": 27, "backup_made": false, "unchanged": true}
+      "expected": {"opened": false, "reason": "store_corrupt", "user_version_after": 29, "backup_made": false, "unchanged": true}
     },
     {
       "name": "symbolic-link-is-refused",
       "covers": "store_untrusted: the database path is a symbolic link",
       "input": {
         "json": {
-          "store": {"apply_through": 27, "user_version": 27, "application_id": 1331053906, "drop_tables": [], "mode": "0600", "symlink": true},
-          "runtime": {"schema_version": 27, "migration_fails": false}
+          "store": {"apply_through": 29, "user_version": 29, "application_id": 1331053906, "drop_tables": [], "mode": "0600", "symlink": true},
+          "runtime": {"schema_version": 29, "migration_fails": false}
         }
       },
-      "expected": {"opened": false, "reason": "store_untrusted", "user_version_after": 27, "backup_made": false, "unchanged": true}
+      "expected": {"opened": false, "reason": "store_untrusted", "user_version_after": 29, "backup_made": false, "unchanged": true}
     },
     {
       "name": "group-readable-store-is-refused",
       "covers": "store_untrusted: a permission granted to group or others is refused, not repaired",
       "input": {
         "json": {
-          "store": {"apply_through": 27, "user_version": 27, "application_id": 1331053906, "drop_tables": [], "mode": "0640", "symlink": false},
-          "runtime": {"schema_version": 27, "migration_fails": false}
+          "store": {"apply_through": 29, "user_version": 29, "application_id": 1331053906, "drop_tables": [], "mode": "0640", "symlink": false},
+          "runtime": {"schema_version": 29, "migration_fails": false}
         }
       },
-      "expected": {"opened": false, "reason": "store_untrusted", "user_version_after": 27, "backup_made": false, "unchanged": true}
+      "expected": {"opened": false, "reason": "store_untrusted", "user_version_after": 29, "backup_made": false, "unchanged": true}
     }
   ]
 }

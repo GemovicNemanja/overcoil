@@ -534,6 +534,7 @@ mod tests {
             capability: None,
             command_id: None,
             generation: None,
+            output_folder_id: None,
             principal_id: None,
             root_id: None,
             running_flows: None,
@@ -658,7 +659,7 @@ mod tests {
             Payload::ScheduleEnablement(ScheduleEnablement {
                 command_id: FLOW.to_owned(),
                 enabled,
-                generation: 1,
+                generation: Some(1),
                 running_flows: finish.then_some(RunningFlowsFinish::Finish),
                 schedule_id: SCHEDULE.to_owned(),
             })
@@ -708,7 +709,7 @@ mod tests {
             Payload::ScheduleEnablement(ScheduleEnablement {
                 command_id: FLOW.to_owned(),
                 enabled,
-                generation,
+                generation: Some(generation),
                 running_flows: None,
                 schedule_id: SCHEDULE.to_owned(),
             })
@@ -796,7 +797,7 @@ mod tests {
         let another = Payload::ScheduleEnablement(ScheduleEnablement {
             command_id: CHILD.to_owned(),
             enabled: true,
-            generation: 1,
+            generation: Some(1),
             running_flows: None,
             schedule_id: SCHEDULE.to_owned(),
         });
@@ -1254,7 +1255,7 @@ mod tests {
             Payload::ScheduleEnablement(ScheduleEnablement {
                 command_id: FLOW.to_owned(),
                 enabled,
-                generation: 1,
+                generation: Some(1),
                 running_flows: finish.then_some(RunningFlowsFinish::Finish),
                 schedule_id: SCHEDULE.to_owned(),
             })

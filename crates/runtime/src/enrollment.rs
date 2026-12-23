@@ -917,6 +917,7 @@ pub async fn revoke(
                 capability: None,
                 command_id: None,
                 generation: None,
+                output_folder_id: None,
                 principal_id: Some(principal_id.clone()),
                 root_id: None,
                 running_flows,

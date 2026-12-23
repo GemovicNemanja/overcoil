@@ -882,11 +882,12 @@ async fn run_steps_inner(
     let catalogue = shared.catalogue();
     let clock = shared.clock.flow_clock();
     let labels = super::item_labels(shared, run.run_id.as_str()).await;
+    let held = Arc::clone(shared);
     let facts = shared
         .with_store(move |store| {
             // An offer that ended shows how it closed (`spec/storage/transactions.md`,
             // offer.close).
-            super::person::close_offers(store, &clock)?;
+            super::person::close_offers(&held, store, &clock)?;
             Facts::read(store, &catalogue, run)
         })
         .await

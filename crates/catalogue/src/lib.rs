@@ -36,5 +36,5 @@ pub use reconcile::{Change, EntryChange, Known, NewRevision, Reconciled, Retired
 pub use root::{Availability, Root, RootStatus, UnavailableReason, availability};
 pub use scan::{
     DEFAULT_SKIPPED_DIRECTORIES, DRIFTED_DIRECTORIES, MAX_DEPTH, MAX_FILES, SETTLE_MS, Scan,
-    ScanOptions, directories, drifted, is_scanned, is_walked, rescan, scan,
+    ScanOptions, TRASH_DIRECTORIES, directories, drifted, is_scanned, is_walked, rescan, scan,
 };

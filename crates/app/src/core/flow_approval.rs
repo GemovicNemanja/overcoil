@@ -292,33 +292,82 @@ pub(crate) fn approved_with_flow(review: &ReviewModel) -> &[ChildApprovalForecas
     flow_forecast(review).map_or(&[], |forecast| forecast.approve_children.as_slice())
 }
 
-/// Whether the flow's tap approves `command_id` with it: the forecast lists it, and its saved
-/// examples didn't fail, which the flow's decision never overrides.
+/// Whether the flow's tap approves `command_id` with it: the forecast lists it, and neither its
+/// saved examples nor those of anything below it failed, which the flow's decision never
+/// overrides.
 pub(crate) fn is_approved_with_flow(review: &ReviewModel, command_id: &str) -> bool {
+    lists(review, command_id) && first_failing(review, command_id).is_none()
+}
+
+fn lists(review: &ReviewModel, command_id: &str) -> bool {
     approved_with_flow(review)
         .iter()
-        .any(|child| child.command_id == command_id && !examples_failed(child))
+        .any(|child| child.command_id == command_id)
+}
+
+/// What is below a sub-flow, in written order; nothing for any other child.
+fn below<'r>(review: &'r ReviewModel, command_id: &str) -> Vec<&'r str> {
+    review
+        .flow
+        .as_ref()
+        .map(|flow| flow.below(command_id))
+        .unwrap_or_default()
+}
+
+/// The commands and flows inside the sub-flow `command_id` that the flow's tap approves with it,
+/// at any depth, each once in written order; none for any other child.
+pub(crate) fn approved_inside<'r>(review: &'r ReviewModel, command_id: &str) -> Vec<&'r str> {
+    below(review, command_id)
+        .into_iter()
+        .filter(|id| is_approved_with_flow(review, id))
+        .collect()
+}
+
+/// How many commands the flow's tap approves with it, once a sub-flow is one of them; none
+/// otherwise, when the steps the page marks say it all.
+pub(crate) fn commands_with_sub_flows(review: &ReviewModel) -> Option<usize> {
+    let flow = review.flow.as_ref()?;
+    let listed: Vec<&str> = approved_with_flow(review)
+        .iter()
+        .map(|child| child.command_id.as_str())
+        .filter(|id| is_approved_with_flow(review, id))
+        .collect();
+    listed
+        .iter()
+        .any(|id| {
+            flow.children
+                .get(*id)
+                .is_some_and(|facts| flow_review::is_flow(&facts.show))
+        })
+        .then_some(listed.len())
 }
 
 fn examples_failed(child: &ChildApprovalForecast) -> bool {
     child.examples == Some(ExamplesStatus::Failed)
 }
 
-/// The child of the first step, in written order, that the forecast lists with the flow but
-/// whose saved examples failed on its file: the one the page names as the reason the flow can't
-/// be approved, before the person presses Approve.
+/// `command_id`, or the first command below it, that the forecast lists with the flow but whose
+/// saved examples failed on its file.
+fn first_failing<'r>(review: &'r ReviewModel, command_id: &str) -> Option<&'r str> {
+    let failing = |id: &str| {
+        approved_with_flow(review)
+            .iter()
+            .find(|child| child.command_id == id && examples_failed(child))
+            .map(|child| child.command_id.as_str())
+    };
+    failing(command_id).or_else(|| below(review, command_id).into_iter().find_map(failing))
+}
+
+/// The first command, in the written order of the steps and through each sub-flow, that the
+/// forecast lists with the flow but whose saved examples failed on its file: the one the page
+/// names as the reason the flow can't be approved, before the person presses Approve.
 pub(crate) fn first_child_failing_examples(review: &ReviewModel) -> Option<String> {
-    let failing: Vec<&str> = approved_with_flow(review)
-        .iter()
-        .filter(|child| examples_failed(child))
-        .map(|child| child.command_id.as_str())
-        .collect();
     let graph = flow_review::graph_of(&review.flow.as_ref()?.graph)?;
     graph
         .steps
         .iter()
         .filter_map(|step| step.child.as_deref())
-        .find(|id| failing.contains(id))
+        .find_map(|id| first_failing(review, id))
         .map(str::to_owned)
 }
 
@@ -336,7 +385,8 @@ fn approved_pin(flow: &flow_review::FlowReviewModel, command_id: &str) -> Option
 }
 
 /// The child of the first step, in written order, that is neither approved nor approved with
-/// the flow: the one the page names as the reason the flow can't be approved yet.
+/// the flow, or, when it is a sub-flow that needs no approval of its own, the first command below
+/// it that does: the one the page names as the reason the flow can't be approved yet.
 pub(crate) fn first_unapproved_child(review: &ReviewModel) -> Option<String> {
     let flow = review.flow.as_ref()?;
     let graph = flow_review::graph_of(&flow.graph)?;
@@ -346,10 +396,22 @@ pub(crate) fn first_unapproved_child(review: &ReviewModel) -> Option<String> {
         .filter_map(|step| step.child.as_deref())
         .collect();
     named.extend(graph.children.iter().map(|child| child.command_id.as_str()));
-    named
+    let blocking = named
         .into_iter()
-        .find(|id| approved_pin(flow, id).is_none() && !is_approved_with_flow(review, id))
-        .map(str::to_owned)
+        .find(|id| approved_pin(flow, id).is_none() && !is_approved_with_flow(review, id))?;
+    let needs_its_own = |id: &str| {
+        flow.children
+            .get(id)
+            .is_some_and(|facts| facts.show.core.needs_approval == Some(true))
+    };
+    let inside = (!needs_its_own(blocking))
+        .then(|| {
+            flow.below(blocking)
+                .into_iter()
+                .find(|id| needs_its_own(id) && approved_pin(flow, id).is_none())
+        })
+        .flatten();
+    Some(inside.unwrap_or(blocking).to_owned())
 }
 
 /// What a flow's approval adds to the admission, or why it can't be sent yet: a child neither

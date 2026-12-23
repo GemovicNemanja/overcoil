@@ -385,6 +385,9 @@ pub enum StoreError {
     SettingsPageNotPending {
         page_id: String,
     },
+    /// The chain's output folder history establishes no set, or a decision about an output
+    /// folder can't stand on it, so nothing is appended.
+    OutputFolder(crate::output_folders::OutputFolderError),
     /// The store is in lockdown, so nothing is appended (`spec/policy/chain.md`).
     Lockdown(Lockdown),
     /// The store has observed no lockdown, so there is nothing to recover from.
@@ -463,6 +466,7 @@ impl std::fmt::Display for StoreError {
                 f,
                 "settings page {page_id} no longer waits for the person, so it can\u{2019}t be approved"
             ),
+            Self::OutputFolder(source) => write!(f, "{source}"),
             Self::Lockdown(lockdown) => write!(f, "the policy chain is in lockdown: {lockdown}"),
             Self::NotInLockdown => f.write_str("the policy chain is not in lockdown"),
             Self::KeyStore(source) => write!(f, "{source}"),
@@ -504,6 +508,12 @@ impl std::error::Error for StoreError {}
 impl From<rusqlite::Error> for StoreError {
     fn from(source: rusqlite::Error) -> Self {
         Self::Sqlite(source)
+    }
+}
+
+impl From<crate::output_folders::OutputFolderError> for StoreError {
+    fn from(source: crate::output_folders::OutputFolderError) -> Self {
+        Self::OutputFolder(source)
     }
 }
 
@@ -757,8 +767,10 @@ impl Store {
     /// included. Each `profile_deletion` record marks the stored profile it names deleted, and
     /// must name its current revision. Each `client_enrollment` record whose enrollment the
     /// store holds a request for moves that request to `approved`, which must still await the
-    /// person and not be past its expiry ([`StoreError::EnrollmentNotPending`] otherwise). A presence challenge is consumed by the last record,
-    /// which is the one the decision's fingerprint covers. The chain is verified first; each
+    /// person and not be past its expiry ([`StoreError::EnrollmentNotPending`] otherwise). An
+    /// `output_folder_registration` or the revocation of one must stand on the chain's own
+    /// ([`StoreError::OutputFolder`] otherwise). A presence challenge is consumed by the last
+    /// record, which is the one the decision's fingerprint covers. The chain is verified first; each
     /// record is signed and walked as it is written, and the keychain head is written before
     /// the commit. Any refusal writes nothing.
     pub fn append_decision(
@@ -906,6 +918,11 @@ impl Store {
                 None => return Err(StoreError::ChallengeUnavailable { used: false }),
             }
         }
+        let answered = match &local {
+            Local::Answer(request_id) => Some(*request_id),
+            _ => None,
+        };
+        crate::output_folders::check_decision(&read.records, &payloads, challenge, answered)?;
         for write in profiles {
             let named = payloads.iter().any(|payload| {
                 matches!(payload, Payload::ProfileDefinition(definition)

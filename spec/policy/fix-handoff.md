@@ -80,3 +80,4 @@ The page of the settings file's problems ([core-screens.md](../design/core-scree
 - **Whatever the agent proposes comes back as an ordinary proposal** through its own connection, and the changed command needs its one tap before it runs again ([approval.md](approval.md#what-an-approval-covers)).
 - **It is the person's explicit share.** Handing the package to an agent is the person's own action (`ARCHITECTURE.md` §4.5), made by pressing the button or a menu item, never on a notification's arrival or a run's end.
 - **No claim of a fix.** The result view says the agent was asked; it never says the command was fixed, and a later run's outcome is the only evidence.
+

@@ -5,7 +5,6 @@
 use std::fs;
 use std::io;
 use std::os::unix::fs::DirBuilderExt;
-use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, PoisonError};
 use std::time::Duration;
@@ -15,6 +14,7 @@ use tokio::sync::{mpsc, watch};
 
 use std::collections::{BTreeSet, HashMap};
 
+use overcoil_catalogue::Catalogue;
 use overcoil_engine::artifacts::Entry;
 use overcoil_engine::bash;
 use overcoil_engine::bind::{Bound, Value as InputValue};
@@ -32,7 +32,7 @@ use overcoil_protocol::envelope::ProtocolError;
 use overcoil_protocol::ops::WhenARunFinishes;
 use overcoil_store::chain::{ChainRecord, Integrity};
 use overcoil_store::flows::StoppedBy;
-use overcoil_store::invocation::ConfirmationState;
+use overcoil_store::invocation::{ConfirmationState, EligibilityBasis, Responsibility};
 use overcoil_store::open::Store;
 use overcoil_store::profiles::ProfileRow;
 use overcoil_store::runs::{
@@ -149,10 +149,16 @@ async fn attempt_queued(shared: &Arc<Shared>) {
             continue;
         }
         match dispatch(shared, run_id.clone()).await {
-            Ok((DispatchOutcome::Dispatched, _, Some((prepared, bound)))) => {
-                tokio::spawn(execute(Arc::clone(shared), run_id, prepared, bound));
+            Ok((DispatchOutcome::Dispatched, _, Some((stop_grace, prepared, bound)))) => {
+                tokio::spawn(execute(
+                    Arc::clone(shared),
+                    run_id,
+                    prepared,
+                    bound,
+                    stop_grace,
+                ));
             }
-            Ok((DispatchOutcome::Waiting, Some(Waited::ForPlace), _)) => places.waits(&run_id),
+            Ok((DispatchOutcome::Waiting, Some(Waited::GlobalSlot), _)) => places.waits(&run_id),
             _ => {}
         }
     }
@@ -216,9 +222,10 @@ impl Places {
 /// its command's blocked item. Any later run of the command that succeeded with its task neither
 /// failed nor unfinished clears the failure item, whoever started it, but a verification's run,
 /// which only the examples sheet reports; a scheduled run that reached its boundary clears the
-/// blocked item. Last, a run of a command whose person
-/// turned on its finish notification posts it when the run passed its boundary and reached an
-/// end, unless this end posted the findings or failure notice, which says more. A run cancelled
+/// blocked item. Last, a run posts the finish notification when it passed its boundary and
+/// reached an end that `notifications.when_a_run_finishes`, in force for its command, folder,
+/// client and schedule, asks to hear about, unless this end posted the findings or failure
+/// notice, which says more. A run cancelled
 /// before it started, an occurrence blocked at its boundary included, posts no finish
 /// notification, as a rejected run doesn't, and neither does a verification's run, whose verdict
 /// the examples sheet reports (`spec/design/core-screens.md`, Notifications). Nothing else posts.
@@ -238,7 +245,14 @@ pub(crate) fn notify_ended(shared: &Shared, store: &Store, run_id: &str) {
     let Ok(Some((run, stored, step))) = read() else {
         return;
     };
-    let finishes = shared.settings.when_a_run_finishes();
+    // The client's name comes from the chain, read only when a client requested the run.
+    let records = if run.principal_id.is_some() {
+        store.records().unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let scope = crate::settings_file::RunScope::of(&run, &shared.roots(), &records);
+    let finishes = shared.settings.when_a_run_finishes_for(&scope);
     let catalogue = shared.catalogue();
     let title = catalogue
         .by_id(&run.command_id)
@@ -393,22 +407,45 @@ fn notify_scheduled(
     }
 }
 
+/// Both limits are read under the same store hold as a settings reload. The
+/// outer request's identity only affects queueing. No step acquires its grants.
+pub(crate) fn client_places(shared: &Shared, facts: &DispatchFacts) -> Option<(u64, u64)> {
+    let (principal, count) = facts.client_slots.as_ref()?;
+    let enrollment = crate::chain::ChainView::new(&facts.records).enrollment(principal)?;
+    let limit = shared
+        .settings
+        .client_running_limit(&enrollment.payload.name)?;
+    Some((*count, limit))
+}
+
 /// What a run that stays `queued` waits for: an `exclusive` name another run ahead of it holds,
-/// whether or not a place is free, or else a place under the running limit.
+/// whether or not a place is free, or else a place under the running limit, or else a place
+/// under its client's own limit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Waited {
-    ForPlace,
-    ForName,
+    GlobalSlot,
+    Exclusive,
+    ClientSlot,
 }
 
 /// What a run that passed every gate waits for, if anything: an `exclusive` name another run
 /// ahead of it holds comes first, as a step run's wait does (`flows::decide_step`), so a run that
-/// waits for one holds up no run recorded after it; then a place under the running limit.
-fn wait_of(name_held: bool, running: u64, limit: u64) -> Option<Waited> {
+/// waits for one holds up no run recorded after it; then a place under the running limit; then,
+/// for a run a client requested whose entry in the settings file sets its own
+/// `runs.at_the_same_time`, a place under that limit, as `(running, limit)` of the client's runs.
+/// A run that waits for its client's place holds up no run of another client.
+fn wait_of(
+    name_held: bool,
+    running: u64,
+    limit: u64,
+    client: Option<(u64, u64)>,
+) -> Option<Waited> {
     if name_held {
-        Some(Waited::ForName)
+        Some(Waited::Exclusive)
     } else if running >= limit {
-        Some(Waited::ForPlace)
+        Some(Waited::GlobalSlot)
+    } else if client.is_some_and(|(running, limit)| running >= limit) {
+        Some(Waited::ClientSlot)
     } else {
         None
     }
@@ -422,9 +459,13 @@ enum Decided {
     Nothing,
 }
 
-/// The transaction's outcome, what a waiting run waits for, and the preparation a dispatched
-/// run spawns with.
-type Dispatched = (DispatchOutcome, Option<Waited>, Option<(Prepared, Bound)>);
+/// The transaction's outcome, what a waiting run waits for, and the stop grace and preparation a
+/// dispatched run spawns with.
+type Dispatched = (
+    DispatchOutcome,
+    Option<Waited>,
+    Option<(Duration, Prepared, Bound)>,
+);
 
 /// The dispatch transaction with the runtime's decision inside it.
 async fn dispatch(shared: &Arc<Shared>, run_id: String) -> Result<Dispatched, String> {
@@ -466,11 +507,28 @@ async fn dispatch(shared: &Arc<Shared>, run_id: String) -> Result<Dispatched, St
                     .unwrap_or_else(PoisonError::into_inner)
                     .insert(id.clone(), watch::channel(false).0);
             }
+            let prepared = prepared
+                .map(|(prepared, bound)| (stop_grace(&decide_with, &prepared), prepared, bound));
             outcome
                 .map(|outcome| (outcome, waited, prepared))
                 .map_err(|e| e.to_string())
         })
         .await?
+}
+
+/// How long a run prepared as `prepared` has between the request to end and the forced end: a
+/// service's own `stop_grace_seconds`, and `runs.stop_grace_seconds` in force for its command for
+/// every other run (`spec/environment/baseline.md`, Stopping a run). Read in the hold on the store
+/// its dispatch commits in, so a later edit of the settings file changes only later runs.
+pub(crate) fn stop_grace(shared: &Shared, prepared: &Prepared) -> Duration {
+    prepared
+        .version_2
+        .as_ref()
+        .and_then(|version_2| version_2.service.as_ref())
+        .map_or_else(
+            || shared.settings.stop_grace(&prepared.command.frontmatter.id),
+            |service| Duration::from_secs(u64::from(service.stop_grace_seconds)),
+        )
 }
 
 pub(crate) fn held_bound(shared: &Shared, run_id: &str) -> Option<Bound> {
@@ -480,6 +538,47 @@ pub(crate) fn held_bound(shared: &Shared, run_id: &str) -> Option<Bound> {
         .unwrap_or_else(PoisonError::into_inner)
         .get(run_id)
         .cloned()
+}
+
+/// Records what a run just decided was requested on, for its boundary: nothing between the two
+/// moves it from its approval to running without one, or back. What is held for a run whose
+/// inputs are gone goes with this.
+pub(crate) fn hold_basis(shared: &Shared, run_id: &str, without_approval: bool) {
+    let waits = |run_id: &String| {
+        shared
+            .preparations
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains_key(run_id)
+            || shared
+                .flow_inputs
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .contains_key(run_id)
+    };
+    let mut held = shared
+        .queued_on
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    held.retain(|run_id, _| waits(run_id));
+    held.insert(
+        run_id.to_owned(),
+        if without_approval {
+            EligibilityBasis::Ordinary
+        } else {
+            EligibilityBasis::Admitted
+        },
+    );
+}
+
+/// What a run was requested on ([`hold_basis`]); none for one no request decided.
+pub(crate) fn held_basis(shared: &Shared, run_id: &str) -> Option<EligibilityBasis> {
+    shared
+        .queued_on
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(run_id)
+        .copied()
 }
 
 /// Why the boundary did not authorize the run: a refusal with the state the run's pending
@@ -513,6 +612,7 @@ pub(crate) struct RunFacts<'a> {
 /// refusal by the caller gate for an enrollment that is no longer current is a cancellation.
 pub(crate) fn evaluate_run(
     shared: &Shared,
+    catalogue: &Catalogue,
     run: &RunRow,
     facts: &RunFacts<'_>,
     then: impl FnOnce(&Facts<'_>, &Prepared) -> Result<(), Refused>,
@@ -523,7 +623,6 @@ pub(crate) fn evaluate_run(
             "The preparation did not survive; request the run again.",
         ))
     })?;
-    let catalogue = shared.catalogue();
     let entries = catalogue.by_id(&run.command_id);
     let Some(entry) = entries.first() else {
         return Err(reject(error::error(
@@ -555,7 +654,8 @@ pub(crate) fn evaluate_run(
         // Checked inside the transaction whose facts these are, so a grant switched off since
         // the request refuses the run here, before anything is read or spawned.
         full_disk_access: shared.access.check(),
-        queue_limit: shared.limits.queued,
+        queue_limit: shared.limits.queued(),
+        basis: held_basis(shared, &run.run_id),
         proposal: run.verification_proposal,
         step: None,
         run_dir: Some(&run_dir),
@@ -587,14 +687,21 @@ pub(crate) fn unapproved<'a>(
             exported,
             keyed,
             declined,
+            settled: shared.settings.settled(),
         })
 }
 
 /// Every gate in the registry's order and then the boundary checks, from the transaction's facts.
-fn prepare(shared: &Shared, facts: &DispatchFacts, now: i64) -> Result<(Prepared, Bound), Refused> {
+fn prepare(
+    shared: &Shared,
+    catalogue: &Catalogue,
+    facts: &DispatchFacts,
+    now: i64,
+) -> Result<(Prepared, Bound), Refused> {
     let run = &facts.run;
     evaluate_run(
         shared,
+        catalogue,
         run,
         &RunFacts {
             records: &facts.records,
@@ -632,13 +739,15 @@ fn decide(shared: &Shared, facts: &DispatchFacts, now: i64) -> (DispatchDecision
     if shared.is_draining() || shared.shutting_down.load(Ordering::SeqCst) {
         return (DispatchDecision::Wait, Decided::Nothing);
     }
+    // Read before the scheduled run's own facts, which read it again: an edit served between the
+    // two blocks the occurrence for review there, and never leaves the gates to refuse the run.
+    let catalogue = shared.catalogue();
     // A scheduled run's own facts come before every gate (`spec/scheduling/occurrences.md`).
     if let Some(occurrence) = &facts.occurrence
         && let Some((reason, cause)) = scheduler::boundary_block(
             shared,
             occurrence,
-            &facts.records,
-            &facts.profiles,
+            facts,
             !facts.active_runs.is_empty()
                 && !crate::chain::ChainView::new(&facts.records)
                     .parallel_runs(&facts.run.command_id),
@@ -647,7 +756,7 @@ fn decide(shared: &Shared, facts: &DispatchFacts, now: i64) -> (DispatchDecision
     {
         return (DispatchDecision::Block { reason, cause }, Decided::Nothing);
     }
-    let (prepared, bound) = match prepare(shared, facts, now) {
+    let (prepared, bound) = match prepare(shared, &catalogue, facts, now) {
         Ok(prepared) => prepared,
         // The caller gate cancels a scheduled run whose enablement no longer names the current
         // generation, and its occurrence needs review.
@@ -662,6 +771,12 @@ fn decide(shared: &Shared, facts: &DispatchFacts, now: i64) -> (DispatchDecision
         }
         Err(Refused::Cancel) => return (DispatchDecision::Cancel, Decided::Nothing),
         Err(Refused::Reject(error, confirmation)) => {
+            if facts.occurrence.is_some()
+                && let Some((reason, cause)) =
+                    scheduler::changed_file_block(shared, &facts.run.run_id, &error)
+            {
+                return (DispatchDecision::Block { reason, cause }, Decided::Nothing);
+            }
             return (
                 DispatchDecision::Refuse {
                     error_json: serde_json::to_string(&error).unwrap_or_default(),
@@ -680,7 +795,8 @@ fn decide(shared: &Shared, facts: &DispatchFacts, now: i64) -> (DispatchDecision
         .map(|version_2| version_2.exclusive.clone())
         .unwrap_or_default();
     let name_held = !crate::flows::exclusive::holders(&exclusive, &facts.others_ahead).is_empty();
-    if let Some(wait) = wait_of(name_held, facts.running, shared.run_places()) {
+    let client = client_places(shared, facts);
+    if let Some(wait) = wait_of(name_held, facts.running, shared.run_places(), client) {
         return (DispatchDecision::Wait, Decided::Waits(wait));
     }
     let confirmation_id = if prepared.covered {
@@ -724,8 +840,15 @@ fn capture(summary: overcoil_engine::capture::Summary) -> StreamCapture {
     }
 }
 
-/// After the boundary: the run directory, the environment, the spawn, the output, the finish.
-pub(crate) async fn execute(shared: Arc<Shared>, run_id: String, prepared: Prepared, bound: Bound) {
+/// After the boundary: the run directory, the environment, the spawn, the output, the finish. Its
+/// process group has `stop_grace`, captured at the dispatch, to end once asked.
+pub(crate) async fn execute(
+    shared: Arc<Shared>,
+    run_id: String,
+    prepared: Prepared,
+    bound: Bound,
+    stop_grace: Duration,
+) {
     // Whether the command keeps metadata only is read once, as the run starts, so its output and
     // its finish follow the same setting (`spec/storage/retention.md`).
     let command_id = prepared.command.frontmatter.id.clone();
@@ -738,7 +861,15 @@ pub(crate) async fn execute(shared: Arc<Shared>, run_id: String, prepared: Prepa
         // Unreadable settings keep nothing rather than more than the person allowed.
         _ => true,
     };
-    let outcome = execute_inner(&shared, &run_id, &prepared, &bound, metadata_only).await;
+    let outcome = execute_inner(
+        &shared,
+        &run_id,
+        &prepared,
+        &bound,
+        metadata_only,
+        stop_grace,
+    )
+    .await;
     // A run the stopping runtime stopped records nothing more: it stays as the store last
     // recorded it, and the next start settles it as `interrupted_unknown`, as it settles a run
     // whose runtime was killed (`spec/environment/baseline.md`, Stopping a run). A process that
@@ -1014,6 +1145,54 @@ fn ended_from_outside(outcome: &process::Outcome) -> bool {
             .is_some_and(|signal| STOP_SIGNALS.contains(&signal))
 }
 
+/// What a cancellation did, by the transaction that decided it.
+pub(crate) enum Cancelled {
+    /// A flow's run past its boundary or a step run, through its flow.
+    Routed(Box<flows::RoutedCancel>),
+    /// Any other run.
+    Run(runs::CancelOutcome),
+}
+
+/// Cancels a run as `run.cancel` does, with the store held, so no dispatch moves it past the
+/// boundary in between: a flow's run past its boundary and a step run through their flow, which
+/// stops what of it is in flight in the same commit, and any other run by its own transaction. A
+/// run past its boundary is then asked to stop, and one before it frees what the runtime held.
+pub(crate) fn cancel(
+    shared: &Shared,
+    store: &mut Store,
+    run_id: &str,
+    principal_id: &str,
+    at: i64,
+) -> Result<Cancelled, overcoil_store::chain::StoreError> {
+    if let Some(routed) = flows::cancel(shared, store, run_id, principal_id, at)? {
+        return Ok(Cancelled::Routed(Box::new(routed)));
+    }
+    let outcome = store.cancel_run(run_id, Some(principal_id), at, &mut runs::never)?;
+    match &outcome {
+        runs::CancelOutcome::Cancelled(row) => {
+            shared
+                .preparations
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(&row.run_id);
+            shared
+                .flow_inputs
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(&row.run_id);
+            // The command's active slot is free again.
+            shared.executor.notify_one();
+        }
+        // The dispatch registered the run's request inside its own commit; a job that has
+        // already ended has none left, and its finish settled the run.
+        runs::CancelOutcome::Recorded(row) => {
+            flows::stop_runs(shared, std::slice::from_ref(&row.run_id));
+        }
+        _ => {}
+    }
+    Ok(Cancelled::Run(outcome))
+}
+
 /// Drops the preparation and the stop request the runtime held for a run whose process ended.
 fn forget(shared: &Shared, run_id: &str) {
     shared
@@ -1067,8 +1246,8 @@ fn finish_step(
     }
 }
 
-/// Reads the run's result file against its artifact directory and the registered output
-/// folders, redacting it of the values its output was redacted of.
+/// Reads the run's result file against its artifact directory, redacting it of the values its
+/// output was redacted of.
 async fn read_result(
     shared: &Arc<Shared>,
     run_id: &str,
@@ -1076,12 +1255,6 @@ async fn read_result(
     redaction: &Redaction,
 ) -> Reading {
     let run_dir = shared.paths.run_dir_of(run_id);
-    let folders = match shared.with_store(|store| store.output_folders()).await {
-        Ok(Ok(folders)) => folders.into_iter().map(PathBuf::from).collect(),
-        // Without the registered folders an absolute deliverable resolves nowhere, which the
-        // reading reports; the result itself is still read.
-        _ => Vec::new(),
-    };
     let requirement = results::requirement(
         shared,
         &prepared.command.frontmatter.id,
@@ -1092,7 +1265,9 @@ async fn read_result(
         requirement,
         redaction,
         &run_dir.join("artifacts"),
-        &folders,
+        // An absolute deliverable needs a registered folder whose identity this reading has
+        // checked. It checks none, so it names none, and the diagnostic says so.
+        &[],
         // Checked when the result is read: a deliverable in a protected location is not looked
         // at without the grant.
         &shared.reach(),
@@ -1119,21 +1294,20 @@ async fn held_run(shared: &Arc<Shared>, run_id: &str) -> Option<RunRow> {
     }
 }
 
-/// The values a run's output is redacted of before it is stored or sent
-/// (`spec/protocol/envelopes.md`): the string form of every sensitive input, whatever its type,
-/// and every secret value the run received.
 /// Who answers for a `bash` run's version probe: the run's own Bash, asked under the
-/// responsibility the run gets. A run without approval starts the copy of the bundled Bash, which
-/// any process of the person's can replace between its check and the probe, so its probe is
-/// disclaimed as the run is; an approved run's is the bundle's own Bash, under the runtime's.
-fn version_probe_responsibility(without_approval: bool) -> platform::Responsibility {
-    if without_approval {
-        platform::Responsibility::Disclaimed
-    } else {
-        platform::Responsibility::Runtime
+/// responsibility the run gets. A run that starts disclaimed starts the copy of the bundled Bash,
+/// which any process of the person's can replace between its check and the probe, so its probe is
+/// disclaimed as the run is; any other's is the bundle's own Bash, under the runtime's.
+fn version_probe_responsibility(run: Responsibility) -> platform::Responsibility {
+    match run {
+        Responsibility::Disclaimed => platform::Responsibility::Disclaimed,
+        Responsibility::Overcoil => platform::Responsibility::Runtime,
     }
 }
 
+/// The values a run's output is redacted of before it is stored or sent
+/// (`spec/protocol/envelopes.md`): the string form of every sensitive input, whatever its type,
+/// and every secret value the run received.
 fn known_values(bound: &Bound, secrets: &secrets::Resolved) -> Redaction {
     Redaction::new(
         bound
@@ -1178,6 +1352,7 @@ async fn execute_inner(
     prepared: &Prepared,
     bound: &Bound,
     metadata_only: bool,
+    stop_grace: Duration,
 ) -> Result<Executed, NoProcess> {
     // Resolved once, after the dispatch commit and before anything else, only into the granted
     // variables; a slot that doesn't resolve ends the run without a process.
@@ -1251,7 +1426,7 @@ async fn execute_inner(
         Runner::Bash => {
             let version = bash::version(
                 &prepared.executable,
-                platform::groups(version_probe_responsibility(prepared.without_approval)),
+                platform::groups(version_probe_responsibility(prepared.responsibility)),
             )
             .await
             .map_err(|e| NoProcess::Failed(e.to_string()))?;
@@ -1284,27 +1459,20 @@ async fn execute_inner(
     let supervision = Supervision {
         groups: Arc::new(platform::ProcessGroups),
         timeout: Duration::from_secs(u64::from(prepared.invocation.timeout_seconds)),
-        // A service's run has its own stop grace (`spec/environment/baseline.md`, Stopping a run).
-        kill_after: prepared
-            .version_2
-            .as_ref()
-            .and_then(|version_2| version_2.service.as_ref())
-            .map_or(process::STOP_GRACE, |service| {
-                Duration::from_secs(u64::from(service.stop_grace_seconds))
-            }),
+        kill_after: stop_grace,
         grace: process::STOP_GRACE,
         cancel,
         shutdown: shared.shutdown.subscribe(),
-        // A run without approval is started disclaimed, so Overcoil's Full Disk Access reaches
-        // none of it (decision 0025).
-        disclaimed: match (&shared.unapproved, prepared.without_approval) {
-            (Some(starter), true) => Some(starter.spawner()),
-            (None, true) => {
+        // A run whose file calls for none of Overcoil's Full Disk Access is started disclaimed,
+        // so it reaches none of it (decision 0025).
+        disclaimed: match (&shared.unapproved, prepared.responsibility) {
+            (Some(starter), Responsibility::Disclaimed) => Some(starter.spawner()),
+            (None, Responsibility::Disclaimed) => {
                 return Err(NoProcess::Failed(
                     "this runtime can\u{2019}t start a run without approval".to_owned(),
                 ));
             }
-            (_, false) => None,
+            (_, Responsibility::Overcoil) => None,
         },
     };
     let (events, mut receiver) = mpsc::channel::<Event>(16);
@@ -1622,11 +1790,11 @@ mod tests {
     #[test]
     fn only_a_run_without_approval_has_its_bash_version_asked_disclaimed() {
         assert_eq!(
-            version_probe_responsibility(true),
+            version_probe_responsibility(Responsibility::Disclaimed),
             platform::Responsibility::Disclaimed
         );
         assert_eq!(
-            version_probe_responsibility(false),
+            version_probe_responsibility(Responsibility::Overcoil),
             platform::Responsibility::Runtime
         );
     }
@@ -1660,11 +1828,21 @@ mod tests {
     #[test]
     fn a_run_waits_for_a_name_held_ahead_of_it_before_a_place() {
         // Only a run that waits for a place holds back the runs recorded after it.
-        assert_eq!(wait_of(true, 1, 1), Some(Waited::ForName));
-        assert_eq!(wait_of(true, 0, 1), Some(Waited::ForName));
-        assert_eq!(wait_of(false, 1, 1), Some(Waited::ForPlace));
-        assert_eq!(wait_of(false, 2, 1), Some(Waited::ForPlace));
-        assert_eq!(wait_of(false, 0, 1), None);
+        assert_eq!(wait_of(true, 1, 1, None), Some(Waited::Exclusive));
+        assert_eq!(wait_of(true, 0, 1, None), Some(Waited::Exclusive));
+        assert_eq!(wait_of(false, 1, 1, None), Some(Waited::GlobalSlot));
+        assert_eq!(wait_of(false, 2, 1, None), Some(Waited::GlobalSlot));
+        assert_eq!(wait_of(false, 0, 1, None), None);
+    }
+
+    #[test]
+    fn a_run_waits_for_its_clients_place_after_the_running_limit() {
+        // The client's limit applies only while the running limit leaves a place.
+        assert_eq!(wait_of(false, 1, 4, Some((1, 1))), Some(Waited::ClientSlot));
+        assert_eq!(wait_of(false, 4, 4, Some((1, 1))), Some(Waited::GlobalSlot));
+        assert_eq!(wait_of(true, 1, 4, Some((1, 1))), Some(Waited::Exclusive));
+        assert_eq!(wait_of(false, 1, 4, Some((0, 1))), None);
+        assert_eq!(wait_of(false, 1, 4, Some((1, 2))), None);
     }
 
     #[test]

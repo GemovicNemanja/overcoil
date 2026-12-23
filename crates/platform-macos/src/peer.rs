@@ -218,6 +218,23 @@ pub fn file_code(path: &Path) -> Result<FileCode, i32> {
 /// `errSecParam`: a path that makes no URL.
 const ERR_SEC_PARAM: i32 = -50;
 
+/// The signature of the code at `path`, a program or a bundle, once it holds for everything it
+/// covers: every page of the program in every architecture and, for a bundle, its `Info.plist`,
+/// its resources and that nothing else lies in it. Whoever signed it, and whether macOS would start
+/// it, is not judged. Nothing is started. Code that is unsigned, changed since it was signed or a
+/// bundle its program's signature doesn't seal is the framework's status.
+pub fn verified_code(path: &Path) -> Result<FileCode, i32> {
+    let any = "always".parse::<SecRequirement>().map_err(|e| e.code())?;
+    let url = CFURL::from_path(path, path.is_dir()).ok_or(ERR_SEC_PARAM)?;
+    let code = SecStaticCode::from_path(&url, Flags::NONE).map_err(|e| e.code())?;
+    code.check_validity(
+        Flags::STRICT_VALIDATE | Flags::CHECK_ALL_ARCHITECTURES | Flags::NO_NETWORK_ACCESS,
+        &any,
+    )
+    .map_err(|e| e.code())?;
+    file_code(path)
+}
+
 /// The calling process's own signing identifier and team, read on a thread of its own while the
 /// caller waits. Reading them from a certificate signature evaluates the certificate chain
 /// (`SecTrustEvaluateIfNecessary`), and in a process that links AppKit, as the runtime helper
@@ -511,6 +528,31 @@ mod tests {
         if let Ok(code) = file_code(&unsigned) {
             assert_eq!(code.code_directory_hash, None);
         }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn only_code_its_signature_still_covers_is_verified() {
+        let own = std::env::current_exe().unwrap();
+        assert_eq!(verified_code(&own), file_code(&own));
+        let dir =
+            std::env::temp_dir().join(format!("overcoil-peer-verified-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // A changed page leaves the code directory, and so its hash, as it was.
+        let changed = dir.join("changed");
+        let mut bytes = std::fs::read("/bin/bash").unwrap();
+        std::fs::write(&changed, &bytes).unwrap();
+        let signed = verified_code(&changed).unwrap();
+        for at in (0..bytes.len() / 2).step_by(64 * 1024).skip(1) {
+            bytes[at] ^= 0xff;
+        }
+        std::fs::write(&changed, &bytes).unwrap();
+        assert_eq!(file_code(&changed).unwrap(), signed);
+        assert!(verified_code(&changed).is_err());
+        let unsigned = dir.join("unsigned");
+        std::fs::write(&unsigned, b"not code").unwrap();
+        assert!(verified_code(&unsigned).is_err());
+        assert!(verified_code(&dir.join("missing")).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

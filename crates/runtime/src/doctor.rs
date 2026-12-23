@@ -35,6 +35,7 @@ use crate::ops::{Answer, Caller, answer, internal, parse_params, to_map};
 use crate::platform;
 use crate::profiles;
 use crate::server::Shared;
+use crate::unapproved::Program;
 
 /// The runtime checks `operations.md` names that the runtime evaluates, in its order. The
 /// connection and the credential are the client's to evaluate.
@@ -353,8 +354,8 @@ async fn queue(shared: &Arc<Shared>) -> Result<Finding, Box<ProtocolError>> {
         .map_err(internal)?
         .map_err(|e| internal(e.to_string()))?;
     let limits = &shared.limits;
-    let running_limit = limits.running();
-    let full = queued >= limits.queued;
+    let (running_limit, queue_limit) = (limits.running(), limits.queued());
+    let full = queued >= queue_limit;
     Ok(finding(
         "runtime.queue",
         if full {
@@ -362,22 +363,21 @@ async fn queue(shared: &Arc<Shared>) -> Result<Finding, Box<ProtocolError>> {
         } else {
             FindingSeverity::Ok
         },
-        format!(
-            "{running} of {} running, {queued} of {} queued.",
-            running_limit, limits.queued
-        ),
+        format!("{running} of {running_limit} running, {queued} of {queue_limit} queued."),
         json!({
             "running": running,
             "queued": queued,
             "running_limit": running_limit,
-            "queue_limit": limits.queued,
+            "queue_limit": queue_limit,
         }),
         None,
     ))
 }
 
 /// Whether the runtime keeps the Mac out of idle sleep while something runs, as `runtime.status`
-/// reports it: a warning only while the setting wants the assertion and it could not be taken.
+/// reports it: a warning only while a run's setting wants the assertion and it could not be
+/// taken. `on` is the top level's setting; a command's or schedule's entry may keep the Mac awake
+/// for its own runs while it is off.
 fn keep_awake(shared: &Arc<Shared>) -> Finding {
     let status = shared.keep_awake.status();
     let details = json!({"on": status.on, "holding": status.holding});
@@ -391,10 +391,13 @@ fn keep_awake(shared: &Arc<Shared>) -> Finding {
         );
     }
     let message = match (status.on, status.holding) {
-        (false, _) => "Overcoil lets this Mac sleep when it is idle, even while something runs.",
+        (false, false) => {
+            "Overcoil lets this Mac sleep when it is idle unless a command or schedule asks to keep it awake."
+        }
+        (false, true) => "A command or schedule is keeping this Mac out of idle sleep.",
         (true, true) => "Overcoil is keeping this Mac out of idle sleep while something runs.",
         (true, false) => {
-            "Overcoil keeps this Mac out of idle sleep while something runs; nothing holds it now."
+            "Overcoil keeps this Mac awake by default during runs. No run is keeping it awake now."
         }
     };
     finding(
@@ -1092,21 +1095,28 @@ async fn probe_one(
     // approved command uses the profile, so it never runs under the helper's Full Disk Access: it
     // starts disclaimed, and never from inside Overcoil's bundle, where macOS would judge it as
     // Overcoil all the same (decision 0025).
-    let inside = shared.unapproved.as_ref().is_some_and(|starter| {
-        !starter.outside_own_bundles(
-            &executable,
-            &overcoil_engine::locations::Protection::builtin(Path::new(&home(shared))),
-            &cwd,
-        )
-    });
-    let (probed, disclosure) = if inside {
-        (
-            Err(ProbeError::Spawn(format!(
+    // Nor does it start from inside a command's bundle no signature seals, which macOS would
+    // refuse with the damaged dialog (decisions 0056 and 0065).
+    let protection = overcoil_engine::locations::Protection::builtin(Path::new(&home(shared)));
+    let refused = shared.unapproved.as_ref().and_then(|starter| {
+        match starter.program("", &executable, &protection, &cwd, false) {
+            Program::Outside | Program::OtherCommand => None,
+            Program::Refused => Some(format!(
+                "{} starts from inside a command\u{2019}s own bundle, whose signature Overcoil can\u{2019}t verify",
+                executable.display()
+            )),
+            Program::BundledBash
+            | Program::Overcoil
+            | Program::Apart
+            | Program::Protected(_)
+            | Program::Unreadable => Some(format!(
                 "{} starts from inside Overcoil, whose Full Disk Access a probe never gets",
                 executable.display()
-            ))),
-            None,
-        )
+            )),
+        }
+    });
+    let (probed, disclosure) = if let Some(refused) = refused {
+        (Err(ProbeError::Spawn(refused)), None)
     } else {
         let disclosure = format!(
             "Ran {} {} once, as the login user in /, with the {} profile\u{2019}s environment.",

@@ -121,9 +121,10 @@ fn a_results_links_are_buttons_that_name_where_they_go() {
             url: url.to_owned(),
         },
         copy_label: strings::COPY_LINK.to_owned(),
-        copy: Effect::CopyText {
-            text: url.to_owned(),
-        },
+        copy: Action::from(WindowAction::CopyResultLink {
+            url: url.to_owned(),
+        }),
+        copied: false,
     };
     // A label that reads as one site still shows the host the address opens; an address
     // outside the form isn't shown at all.
@@ -160,6 +161,25 @@ fn a_results_links_are_buttons_that_name_where_they_go() {
         [Effect::OpenUrl {
             url: "https://code.example.com/acme/app/pull/4821".to_owned()
         }]
+    );
+
+    // Copy link puts the whole address on the pasteboard, and that link alone says "Copied".
+    app.dispatch(links[1].copy.clone()).unwrap();
+    assert_eq!(
+        app.state().effects[0],
+        Effect::CopyText {
+            text: "https://evil.example.net/Path?q=a#f".to_owned(),
+            request: Some(crate::copied::helpers::request(&app)),
+        }
+    );
+    crate::copied::helpers::accepted(&mut app);
+    let after = app.state().result_window.clone().unwrap().links;
+    assert_eq!(
+        after
+            .iter()
+            .map(|link| (link.copy_label.as_str(), link.copied))
+            .collect::<Vec<_>>(),
+        [(strings::COPY_LINK, false), (strings::COPIED, true)]
     );
     assert!(
         world.borrow().decisions.is_empty(),

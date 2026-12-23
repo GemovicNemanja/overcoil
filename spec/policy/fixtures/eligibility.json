@@ -1,0 +1,466 @@
+{
+  "cases": [
+    {
+      "name": "new-schedule",
+      "covers": "A low-risk command starts after first eligibility without a prompt",
+      "input": {"json": {"schedule": true}},
+      "expected": {"basis": "ordinary", "script_review": "not_needed", "spawn": "disclaimed", "backfill": false}
+    },
+    {
+      "name": "two-buttons",
+      "covers": "Adding buttons outside prior coverage permits only a fresh disclaimed request",
+      "input": {"json": {"buttons": ["raycast", "stream_deck"], "edit": "add", "admission": "prior"}},
+      "expected": {"basis": "ordinary", "script_review": "not_needed", "spawn": "disclaimed"}
+    },
+    {
+      "name": "old-export",
+      "covers": "File membership is mandatory even for installed shims",
+      "input": {"json": {"caller": "raycast", "stale_export": true}},
+      "expected": {"basis": "blocked", "script_review": "not_needed"}
+    },
+    {
+      "name": "old-key",
+      "covers": "A retained key alone confers nothing",
+      "input": {"json": {"caller": "stream_deck", "stale_export": true}},
+      "expected": {"basis": "blocked", "script_review": "not_needed"}
+    },
+    {
+      "name": "missing-grant",
+      "covers": "The original agent caller must have its own grant",
+      "input": {"json": {"caller": "mcp", "without_approval": false}},
+      "expected": {"basis": "blocked", "script_review": "not_needed"}
+    },
+    {
+      "name": "per-run",
+      "covers": "A command that asks on each run cannot run on a schedule",
+      "input": {"json": {"run": "touch_id", "schedule": true}},
+      "expected": {"basis": "blocked", "script_review": "not_needed"}
+    },
+    {
+      "name": "own-touch-id",
+      "covers": "A low-risk file that asks on each run still needs no approval of its version",
+      "input": {"json": {"run": "touch_id"}},
+      "expected": {"basis": "ordinary", "script_review": "not_needed", "spawn": "disclaimed"}
+    },
+    {
+      "name": "automatic",
+      "covers": "No proof in the file stands in for approval of a high-risk version",
+      "input": {"json": {"risk": "high", "schedule": true, "proof": "automatic"}},
+      "expected": {"basis": "review", "script_review": "not_needed"}
+    },
+    {
+      "name": "relabeled",
+      "covers": "No proof in the file stands in for approval of a high-risk version",
+      "input": {"json": {"risk": "high", "schedule": true, "proof": "relabeled"}},
+      "expected": {"basis": "review", "script_review": "not_needed"}
+    },
+    {
+      "name": "wrong-key",
+      "covers": "No proof in the file stands in for approval of a high-risk version",
+      "input": {"json": {"risk": "high", "schedule": true, "proof": "wrong_key"}},
+      "expected": {"basis": "review", "script_review": "not_needed"}
+    },
+    {
+      "name": "withdrawn",
+      "covers": "No proof in the file stands in for approval of a high-risk version",
+      "input": {"json": {"risk": "high", "schedule": true, "proof": "withdrawn"}},
+      "expected": {"basis": "review", "script_review": "not_needed"}
+    },
+    {
+      "name": "partial-local",
+      "covers": "No proof in the file stands in for approval of a high-risk version",
+      "input": {"json": {"risk": "high", "schedule": true, "proof": "partial_local"}},
+      "expected": {"basis": "review", "script_review": "not_needed"}
+    },
+    {
+      "name": "edited",
+      "covers": "No proof in the file stands in for approval of a high-risk version",
+      "input": {"json": {"risk": "high", "schedule": true, "proof": "edited"}},
+      "expected": {"basis": "review", "script_review": "not_needed"}
+    },
+    {
+      "name": "bad-block",
+      "covers": "No proof in the file stands in for approval of a high-risk version",
+      "input": {"json": {"risk": "high", "schedule": true, "proof": "bad_block"}},
+      "expected": {"basis": "review", "script_review": "not_needed"}
+    },
+    {
+      "name": "high-trusted",
+      "covers": "A trusted signature says who signed and approves nothing",
+      "input": {"json": {"risk": "high", "schedule": true, "proof": "trusted"}},
+      "expected": {"basis": "review", "script_review": "not_needed"}
+    },
+    {
+      "name": "high",
+      "covers": "High-risk work needs approval even when it uses nothing Overcoil adds",
+      "input": {"json": {"risk": "high"}},
+      "expected": {"basis": "review", "script_review": "not_needed"}
+    },
+    {
+      "name": "false-low",
+      "covers": "A reviewer’s high finding overrides a low label",
+      "input": {"json": {"external": "high"}},
+      "expected": {"basis": "review", "script_review": "current"}
+    },
+    {
+      "name": "false-low-inline",
+      "covers": "A deletion written in the Run block of a low-risk file is not detected",
+      "input": {"json": {"inline": "deletes_files"}},
+      "expected": {"basis": "ordinary", "script_review": "not_needed", "spawn": "disclaimed"}
+    },
+    {
+      "name": "low-secret",
+      "covers": "A low-risk command receives the saved secrets its file names without asking",
+      "input": {"json": {"secret": true}},
+      "expected": {"basis": "ordinary", "script_review": "not_needed", "spawn": "disclaimed"}
+    },
+    {
+      "name": "low-profile",
+      "covers": "A low-risk command runs with the current revision of the profile it names",
+      "input": {"json": {"profile": true}},
+      "expected": {"basis": "ordinary", "script_review": "not_needed", "spawn": "disclaimed"}
+    },
+    {
+      "name": "low-everything",
+      "covers": "A low-risk edit using all of them at once still never asks",
+      "input": {"json": {"secret": true, "profile": true, "protected": "file", "schedule": true, "buttons": ["raycast", "stream_deck"], "edit": "content", "admission": "prior"}},
+      "expected": {"basis": "ordinary", "script_review": "not_needed", "spawn": "overcoil", "backfill": false}
+    },
+    {
+      "name": "secret-strict",
+      "covers": "The person can require approval for secrets alone",
+      "input": {"json": {"secret": true, "strict": "secret"}},
+      "expected": {"basis": "review", "script_review": "not_needed"}
+    },
+    {
+      "name": "access-secret",
+      "covers": "The one setting asks before low-risk work uses a saved secret",
+      "input": {"json": {"secret": true, "strict": "access"}},
+      "expected": {"basis": "review", "script_review": "not_needed"}
+    },
+    {
+      "name": "access-profile",
+      "covers": "The one setting asks before low-risk work uses a profile",
+      "input": {"json": {"profile": true, "strict": "access"}},
+      "expected": {"basis": "review", "script_review": "not_needed"}
+    },
+    {
+      "name": "access-protected",
+      "covers": "The one setting asks before low-risk work gets Full Disk Access",
+      "input": {"json": {"protected": "file", "strict": "access"}},
+      "expected": {"basis": "review", "script_review": "not_needed"}
+    },
+    {
+      "name": "access-trusted",
+      "covers": "A trusted signature does not satisfy the setting",
+      "input": {"json": {"secret": true, "proof": "trusted", "strict": "access"}},
+      "expected": {"basis": "review", "script_review": "not_needed"}
+    },
+    {
+      "name": "access-shared-folder",
+      "covers": "The setting can be on for one shared folder",
+      "input": {"json": {"secret": true, "strict": "access", "scope": "folder"}},
+      "expected": {"basis": "review", "script_review": "not_needed"}
+    },
+    {
+      "name": "access-plain",
+      "covers": "With the setting on, low-risk work that uses no such access still never asks",
+      "input": {"json": {"strict": "access", "schedule": true, "buttons": ["raycast"]}},
+      "expected": {"basis": "ordinary", "script_review": "not_needed", "spawn": "disclaimed", "backfill": false}
+    },
+    {
+      "name": "setup-off",
+      "covers": "Turned off in setup, a pulled schedule using a secret waits from its first evaluation",
+      "input": {"json": {"secret": true, "schedule": true, "strict": "access", "setup": "off"}},
+      "expected": {"basis": "review", "script_review": "not_needed"}
+    },
+    {
+      "name": "old-confirm",
+      "covers": "The earlier word confirm reads as low and asks on each run",
+      "input": {"json": {"risk": "confirm", "run": "default", "secret": true}},
+      "expected": {"basis": "ordinary", "script_review": "not_needed", "spawn": "disclaimed"}
+    },
+    {
+      "name": "old-confirm-automatic",
+      "covers": "An explicit run setting wins over what confirm would default to",
+      "input": {"json": {"risk": "confirm", "run": "automatic", "schedule": true}},
+      "expected": {"basis": "ordinary", "script_review": "not_needed", "spawn": "disclaimed", "backfill": false}
+    },
+    {
+      "name": "old-confirm-scheduled",
+      "covers": "A file that writes confirm and leaves run out cannot run on a schedule",
+      "input": {"json": {"risk": "confirm", "run": "default", "schedule": true}},
+      "expected": {"basis": "blocked", "script_review": "not_needed"}
+    },
+    {
+      "name": "old-confirm-strict",
+      "covers": "A stricter value signed for the earlier word stays",
+      "input": {"json": {"risk": "confirm", "run": "default", "strict": "risk_confirm"}},
+      "expected": {"basis": "review", "script_review": "not_needed"}
+    },
+    {
+      "name": "old-destructive",
+      "covers": "The earlier word destructive reads as high",
+      "input": {"json": {"risk": "destructive"}},
+      "expected": {"basis": "review", "script_review": "not_needed"}
+    },
+    {
+      "name": "always-strict",
+      "covers": "The person can require approval for everything in a folder",
+      "input": {"json": {"strict": "always", "scope": "folder"}},
+      "expected": {"basis": "review", "script_review": "not_needed"}
+    },
+    {
+      "name": "protected",
+      "covers": "A protected location the file fixes changes how low-risk work starts and asks for nothing",
+      "input": {"json": {"protected": "file"}},
+      "expected": {"basis": "ordinary", "script_review": "not_needed", "spawn": "overcoil"}
+    },
+    {
+      "name": "protected-input",
+      "covers": "An input cannot add access the file does not name",
+      "input": {"json": {"protected": "input"}},
+      "expected": {"basis": "blocked", "script_review": "not_needed"}
+    },
+    {
+      "name": "overcoil-program",
+      "covers": "A program in an Overcoil bundle never starts disclaimed",
+      "input": {"json": {"program": "overcoil_bundle"}},
+      "expected": {"basis": "ordinary", "script_review": "not_needed", "spawn": "overcoil"}
+    },
+    {
+      "name": "bundled-bash",
+      "covers": "A disallowed command bundle cannot run disclaimed",
+      "input": {"json": {"proof": "automatic", "bundles": "ruled_out", "program": "bundled_bash"}},
+      "expected": {"basis": "blocked", "script_review": "not_needed"}
+    },
+    {
+      "name": "bundled-bash-protected",
+      "covers": "A run that needs Full Disk Access starts the bundled Bash directly, with no command bundle",
+      "input": {"json": {"bundles": "ruled_out", "program": "bundled_bash", "protected": "file"}},
+      "expected": {"basis": "ordinary", "script_review": "not_needed", "spawn": "overcoil"}
+    },
+    {
+      "name": "declined",
+      "covers": "Signature-only churn cannot clear a decline",
+      "input": {"json": {"edit": "signature", "declined": true}},
+      "expected": {"basis": "blocked", "script_review": "not_needed"}
+    },
+    {
+      "name": "stricter-upgrade",
+      "covers": "An explicit stricter decision survives an upgrade at the same scope",
+      "input": {"json": {"buttons": ["raycast"], "upgrade": "signed_true", "scope": "folder"}},
+      "expected": {"basis": "review", "script_review": "not_needed"}
+    },
+    {
+      "name": "file-upgrade",
+      "covers": "An active explicit schedule restriction must apply before evaluation",
+      "input": {"json": {"schedule": true, "upgrade": "edited_true"}},
+      "expected": {"basis": "review", "script_review": "not_needed"}
+    },
+    {
+      "name": "ambiguous-upgrade",
+      "covers": "An active button value with no reliable provenance stays explicit",
+      "input": {"json": {"buttons": ["stream_deck"], "upgrade": "ambiguous_true"}},
+      "expected": {"basis": "review", "script_review": "not_needed"}
+    },
+    {
+      "name": "generated-upgrade",
+      "covers": "An update replaces intact generated defaults exactly once, asks nothing and never backfills",
+      "input": {"json": {"schedule": true, "buttons": ["raycast"], "upgrade": "untouched_twice", "secret": true}},
+      "expected": {"basis": "ordinary", "script_review": "not_needed", "spawn": "disclaimed", "backfill": false}
+    },
+    {
+      "name": "paused",
+      "covers": "An independent pause remains through an otherwise qualifying edit",
+      "input": {"json": {"schedule": true, "paused": true, "edit": "timing"}},
+      "expected": {"basis": "blocked", "script_review": "not_needed"}
+    },
+    {
+      "name": "changed-timing",
+      "covers": "Retire a queued occurrence on a timing edit",
+      "input": {"json": {"schedule": true, "queued": "timing_change"}},
+      "expected": {"basis": "blocked", "script_review": "not_needed"}
+    },
+    {
+      "name": "new-flow",
+      "covers": "Unattended independently eligible children run disclaimed",
+      "input": {"json": {"schedule": true, "child": "ordinary"}},
+      "expected": {"basis": "ordinary", "script_review": "not_needed", "spawn": "disclaimed", "backfill": false, "step": "ordinary"}
+    },
+    {
+      "name": "child-caller",
+      "covers": "A flow cannot remove a stricter originating client restriction",
+      "input": {"json": {"caller": "mcp", "child": "stricter_client"}},
+      "expected": {"basis": "review", "script_review": "not_needed"}
+    },
+    {
+      "name": "child-pinned",
+      "covers": "A changed child never sends a low-risk flow back to review",
+      "input": {"json": {"child": "pin_changed", "admission": "current"}},
+      "expected": {"basis": "ordinary", "script_review": "not_needed", "spawn": "disclaimed", "step": "ordinary"}
+    },
+    {
+      "name": "child-pinned-high",
+      "covers": "A broken pin sends an approved high-risk flow back to review",
+      "input": {"json": {"risk": "high", "child": "pin_changed", "admission": "current"}},
+      "expected": {"basis": "review", "script_review": "not_needed"}
+    },
+    {
+      "name": "child-held",
+      "covers": "A parent waits for the child’s own dependency",
+      "input": {"json": {"child": "pending"}},
+      "expected": {"basis": "held", "script_review": "pending"}
+    },
+    {
+      "name": "child-offer",
+      "covers": "A low-risk flow can make an offer, which authorizes nothing",
+      "input": {"json": {"child": "offer"}},
+      "expected": {"basis": "ordinary", "script_review": "not_needed", "spawn": "disclaimed", "step": "review"}
+    },
+    {
+      "name": "child-detach",
+      "covers": "A low-risk flow can hand work off",
+      "input": {"json": {"child": "detach"}},
+      "expected": {"basis": "ordinary", "script_review": "not_needed", "spawn": "disclaimed", "step": "ordinary"}
+    },
+    {
+      "name": "child-high",
+      "covers": "A flow asks only at its high-risk step",
+      "input": {"json": {"child": "high", "person": "wait", "approval": false}},
+      "expected": {"basis": "ordinary", "script_review": "not_needed", "spawn": "disclaimed", "step": "review"}
+    },
+    {
+      "name": "child-high-approved",
+      "covers": "A high-risk step runs under its own approval, never the flow’s",
+      "input": {"json": {"child": "high", "person": "wait", "approval": true}},
+      "expected": {"basis": "ordinary", "script_review": "not_needed", "spawn": "disclaimed", "step": "admitted"}
+    },
+    {
+      "name": "child-high-alone",
+      "covers": "A flow whose unattended step lacks its approval starts nothing",
+      "input": {"json": {"child": "high", "schedule": true, "approval": false}},
+      "expected": {"basis": "blocked", "script_review": "not_needed", "step": "review"}
+    },
+    {
+      "name": "review-off",
+      "covers": "With no reviewer nothing is sent and nothing waits",
+      "input": {"json": {"external": "new", "grant": "none"}},
+      "expected": {"basis": "ordinary", "script_review": "off", "spawn": "disclaimed", "send": 0}
+    },
+    {
+      "name": "wrong-registration",
+      "covers": "A grant for another folder sends nothing from this one and holds nothing in it",
+      "input": {"json": {"external": "new", "grant": "elsewhere"}},
+      "expected": {"basis": "ordinary", "script_review": "off", "spawn": "disclaimed", "send": 0}
+    },
+    {
+      "name": "review-change",
+      "covers": "A grant whose reviewer or provider changed has lapsed and holds nothing",
+      "input": {"json": {"external": "new", "grant": "stale"}},
+      "expected": {"basis": "ordinary", "script_review": "withdrawn", "spawn": "disclaimed", "send": 0}
+    },
+    {
+      "name": "self-review",
+      "covers": "A reviewer that would review itself reads nothing and holds nothing",
+      "input": {"json": {"external": "recursive"}},
+      "expected": {"basis": "ordinary", "script_review": "unresolved", "spawn": "disclaimed", "send": 0}
+    },
+    {
+      "name": "dynamic-script",
+      "covers": "A target nobody can classify is reported and holds nothing",
+      "input": {"json": {"external": "dynamic"}},
+      "expected": {"basis": "ordinary", "script_review": "unresolved", "spawn": "disclaimed", "send": 0}
+    },
+    {
+      "name": "installed-program",
+      "covers": "A program outside the registered folder is not a script to review",
+      "input": {"json": {"external": "installed_program"}},
+      "expected": {"basis": "ordinary", "script_review": "not_needed", "spawn": "disclaimed", "send": 0}
+    },
+    {
+      "name": "review-tamper",
+      "covers": "A forged record fails chain verification before any review",
+      "input": {"json": {"external": "tamper"}},
+      "expected": {"basis": "blocked", "script_review": "unavailable", "send": 0}
+    },
+    {
+      "name": "review-changing",
+      "covers": "Discard a late answer after a source edit and coalesce further notices",
+      "input": {"json": {"external": "mid_review_edit"}},
+      "expected": {"basis": "held", "script_review": "pending", "accepted": 0, "retry": "latest"}
+    },
+    {
+      "name": "review-withdrawn",
+      "covers": "Withdrawing the reviewer discards its answer and ends the hold",
+      "input": {"json": {"external": "withdraw"}},
+      "expected": {"basis": "ordinary", "script_review": "withdrawn", "spawn": "disclaimed", "accepted": 0, "retry": "never"}
+    },
+    {
+      "name": "review-withdrawn-finding",
+      "covers": "Withdrawing the reviewer keeps its high finding",
+      "input": {"json": {"external": "high_then_withdraw"}},
+      "expected": {"basis": "review", "script_review": "withdrawn"}
+    },
+    {
+      "name": "review-outage",
+      "covers": "Only affected work waits while the reviewer is unavailable",
+      "input": {"json": {"external": "outage"}},
+      "expected": {"basis": "held", "script_review": "unavailable", "accepted": 0, "retry": "backoff"}
+    },
+    {
+      "name": "review-signed-out",
+      "covers": "A reviewer only the person can put right holds nothing",
+      "input": {"json": {"external": "signed_out"}},
+      "expected": {"basis": "ordinary", "script_review": "unavailable", "spawn": "disclaimed", "accepted": 0, "retry": "never"}
+    },
+    {
+      "name": "review-forgery",
+      "covers": "A different invocation cannot answer a challenge",
+      "input": {"json": {"external": "forged_answer"}},
+      "expected": {"basis": "held", "script_review": "pending", "accepted": 0}
+    },
+    {
+      "name": "review-restart",
+      "covers": "Restart discards incomplete work and old replies",
+      "input": {"json": {"external": "restart"}},
+      "expected": {"basis": "held", "script_review": "pending", "accepted": 0, "retry": "latest"}
+    },
+    {
+      "name": "review-queued",
+      "covers": "A changed nested target stops queued work before launch",
+      "input": {"json": {"external": "nested_retarget", "queued": "script_change"}},
+      "expected": {"basis": "held", "script_review": "pending"}
+    },
+    {
+      "name": "review-return",
+      "covers": "Rechecking exact low-risk bytes restores only future eligibility",
+      "input": {"json": {"external": "recovered", "schedule": true}},
+      "expected": {"basis": "ordinary", "script_review": "current", "spawn": "disclaimed", "backfill": false, "accepted": 1}
+    },
+    {
+      "name": "review-pause",
+      "covers": "A positive answer cannot resume a paused schedule",
+      "input": {"json": {"external": "recovered", "schedule": true, "paused": true}},
+      "expected": {"basis": "blocked", "script_review": "current"}
+    },
+    {
+      "name": "review-higher",
+      "covers": "A higher classification invalidates earlier local coverage",
+      "input": {"json": {"external": "high", "admission": "current"}},
+      "expected": {"basis": "review", "script_review": "current"}
+    },
+    {
+      "name": "review-lower",
+      "covers": "A reviewer cannot downgrade the author’s risk",
+      "input": {"json": {"external": "low", "risk": "high"}},
+      "expected": {"basis": "review", "script_review": "current"}
+    },
+    {
+      "name": "review-approved",
+      "covers": "A current approval with matching reviewed effects retains its basis",
+      "input": {"json": {"admission": "current", "external": "low"}},
+      "expected": {"basis": "admitted", "script_review": "current", "spawn": "overcoil"}
+    }
+  ]
+}

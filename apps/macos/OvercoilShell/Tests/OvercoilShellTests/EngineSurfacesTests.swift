@@ -930,10 +930,10 @@ final class EngineSurfacesTests: ShellTestCase {
     /// effect before them in the core's order, the settings file's `openPath` included.
     func testTheMenuClosesAfterTheWindowsAndEveryOtherEffectBeforeThem() {
         let effects: [Effect] = [
-            .closeMenu, .raiseWindow(window: .commands), .copyText(text: "details"), .openPath(path: "/tmp/overcoil.yaml"),
+            .closeMenu, .raiseWindow(window: .commands), .copyText(text: "details", request: nil), .openPath(path: "/tmp/overcoil.yaml"),
         ]
         let split = ShellStore.aroundWindows(effects)
-        XCTAssertEqual(split.before, [.raiseWindow(window: .commands), .copyText(text: "details"), .openPath(path: "/tmp/overcoil.yaml")])
+        XCTAssertEqual(split.before, [.raiseWindow(window: .commands), .copyText(text: "details", request: nil), .openPath(path: "/tmp/overcoil.yaml")])
         XCTAssertEqual(split.after, [.closeMenu])
         let inPlace: [Effect] = [.findFixTargets, .raiseWindow(window: .result)]
         XCTAssertEqual(ShellStore.aroundWindows(inPlace).before, inPlace)
@@ -1381,6 +1381,7 @@ final class EngineSurfacesTests: ShellTestCase {
                 change: nil,
                 example: nil,
                 autoUpdate: nil,
+                lowRisk: nil,
                 stage: .editing,
                 message: nil
             )),

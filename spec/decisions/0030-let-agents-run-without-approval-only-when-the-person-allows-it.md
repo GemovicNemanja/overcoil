@@ -3,7 +3,7 @@
 **Status:** Proposed
 **Date:** 2026-12-04
 **Supersedes:** 0024 and 0025 in part: that every client starts runs without approval
-**Superseded by:** —
+**Superseded by:** 0067 in part: that the switch is off until the person turns it on, and that connecting in the Connections window grants nothing
 
 ## Context
 

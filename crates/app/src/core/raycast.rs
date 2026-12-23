@@ -23,9 +23,12 @@ use crate::client::session::CLIENT_VERSION;
 use crate::client::{ClientKey, remove_credential, write_credential};
 
 use super::channel::RejectClient;
+use super::copied::{self, CopiedControl, RaycastFolderPlace};
 use super::model::{BegunEnrollment, Model};
 use super::state::RaycastFolderView;
-use super::{ActionError, AppCore, ApprovalChannel, Decision, ProtocolClient, strings};
+use super::{
+    Action, ActionError, AppCore, ApprovalChannel, Decision, ProtocolClient, WindowAction, strings,
+};
 
 /// The name the app begins Raycast's enrollment under, which the exported shims select.
 pub const RAYCAST_NAME: &str = "raycast";
@@ -48,14 +51,22 @@ pub(crate) struct ButtonClient {
 
 /// Raycast's folder and the one step that adds it in Raycast's settings, which no other app
 /// can do for the person (`spec/export/raycast.md`, where Raycast finds the shims): the path
-/// with `~` for the login home, and the whole path a copy control puts on the pasteboard.
-pub(crate) fn folder_view(model: &Model) -> RaycastFolderView {
+/// with `~` for the login home, and Copy path at `place`, which puts the whole path on the
+/// pasteboard.
+pub(crate) fn folder_view(model: &Model, place: RaycastFolderPlace) -> RaycastFolderView {
+    let control = CopiedControl::RaycastFolder(place);
     RaycastFolderView {
         step: strings::RAYCAST_FOLDER_STEP.to_owned(),
         hint: strings::RAYCAST_FOLDER_HINT.to_owned(),
         path: super::windows::home_relative(model, &model.raycast_folder()),
-        copy_label: strings::RAYCAST_FOLDER_COPY.to_owned(),
-        copy_text: model.raycast_folder(),
+        copy_label: copied::label(model, &control, strings::RAYCAST_FOLDER_COPY),
+        copy: match place {
+            RaycastFolderPlace::Connections => {
+                Action::from(WindowAction::ConnectionsCopyRaycastFolder)
+            }
+            RaycastFolderPlace::Setup => Action::CopySetupRaycastFolder,
+        },
+        copied: copied::shows(model, &control),
     }
 }
 

@@ -1,6 +1,7 @@
-//! The settings catalogue of `spec/storage/settings.json`: every key of the settings file with
-//! its class, how values from several scopes combine, its type, default and scopes, and the
-//! values a key's type allows (`spec/storage/settings-file.md`).
+//! The settings catalogue of `spec/storage/settings.json` with the changes of
+//! `spec/storage/eligibility-settings.json`: every key of the settings file with its class, how
+//! values from several scopes combine, its type, default and scopes, and the values a key's type
+//! allows (`spec/storage/settings-file.md`).
 //!
 //! The catalogue is embedded and read where it applies, never copied into constants. Nothing here
 //! reads the file or decides what a value means for a run; [`Kind::parse`] only says whether a
@@ -15,6 +16,10 @@ use serde_json::Value as Json;
 use crate::string_enum;
 
 const CATALOGUE_JSON: &str = include_str!("../../../spec/storage/settings.json");
+
+/// Version 2 of the catalogue, as the changes it makes to version 1 (`settings-file.md`,
+/// eligibility upgrade).
+const CHANGES_JSON: &str = include_str!("../../../spec/storage/eligibility-settings.json");
 
 /// The largest settings file the runtime reads (`settings-file.md`, where it is).
 pub const MAX_FILE_BYTES: u64 = 256 * 1024;
@@ -120,6 +125,8 @@ pub enum Kind {
     Text {
         max_bytes: usize,
     },
+    /// One local time on the same clock as a range.
+    ClockTime,
     /// `HH:MM-HH:MM` on a 24-hour clock, which may cross midnight.
     TimeRange {
         #[serde(default)]
@@ -400,6 +407,10 @@ impl Kind {
                 .as_str()
                 .filter(|text| text.len() <= *max_bytes)
                 .map(|text| SettingValue::Text(text.to_owned())),
+            Self::ClockTime => value
+                .as_str()
+                .filter(|written| is_clock(written))
+                .map(|written| SettingValue::Text(written.to_owned())),
             Self::TimeRange { none: allows_none } => {
                 if none(*allows_none) {
                     return Some(SettingValue::None);
@@ -485,6 +496,10 @@ pub struct Key {
     pub scopes: Vec<Scope>,
     /// Whether the runtime reads the key but doesn't yet honour it as the catalogue says.
     pub needs_code: bool,
+    /// Whether nothing reads the key, so the runtime adds no line for it. A line the person
+    /// writes is still valid.
+    #[serde(default)]
+    pub unread: bool,
     pub comment: Comment,
     #[serde(default)]
     pub source: Vec<String>,
@@ -533,12 +548,34 @@ pub struct Catalogue {
     pub sections: Vec<Section>,
     pub keys: Vec<Key>,
     pub fixed: Vec<Fixed>,
+    /// Each key an earlier version of the catalogue defined otherwise, as it defined it: the
+    /// comment and default an earlier release wrote, which the upgrade recognizes.
+    #[serde(default)]
+    pub earlier: Vec<Key>,
+    /// The names of the earlier keys no longer offered. A value signed for one keeps the meaning
+    /// `retired` gives it.
+    #[serde(default)]
+    pub retired: Vec<String>,
 }
 
 impl Catalogue {
     /// The key named `name`.
     pub fn key(&self, name: &str) -> Option<&Key> {
         self.keys.iter().find(|key| key.key == name)
+    }
+
+    /// The key `name` as the catalogue's earlier version defined it, for a key that changed since.
+    pub fn earlier(&self, name: &str) -> Option<&Key> {
+        self.earlier.iter().find(|key| key.key == name)
+    }
+
+    /// The key `name` as its earlier version defined it, when it is no longer offered.
+    pub fn retired(&self, name: &str) -> Option<&Key> {
+        self.retired
+            .iter()
+            .any(|retired| retired == name)
+            .then(|| self.earlier(name))
+            .flatten()
     }
 
     /// Whether `path` names a section or a group of keys: a proper prefix of some key's dotted
@@ -562,7 +599,64 @@ pub fn catalogue() -> &'static Catalogue {
 
 /// The embedded catalogue, or why it doesn't parse.
 pub fn parse_catalogue() -> Result<Catalogue, String> {
-    serde_json::from_str(CATALOGUE_JSON).map_err(|e| format!("settings.json: {e}"))
+    serde_json::from_value(catalogue_document()?).map_err(|e| format!("settings.json: {e}"))
+}
+
+/// The catalogue in force as one document: version 1 with version 2's changes made
+/// (`settings-file.md`, eligibility upgrade). Each key the changes list takes the place of its
+/// earlier definition, the keys version 1 lacks stand with them, the retired keys and the rules
+/// `fixed_removed` names are left out, and `earlier` and `retired` hold what was replaced.
+pub fn catalogue_document() -> Result<Json, String> {
+    let read = |name: &str, text: &str| {
+        serde_json::from_str::<Json>(text).map_err(|e| format!("{name}: {e}"))
+    };
+    let mut catalogue = read("settings.json", CATALOGUE_JSON)?;
+    let changes = read("eligibility-settings.json", CHANGES_JSON)?;
+    let list = |value: &Json, member: &str| -> Result<Vec<Json>, String> {
+        value
+            .get(member)
+            .and_then(Json::as_array)
+            .cloned()
+            .ok_or_else(|| format!("{member} is no list"))
+    };
+    let named = |entry: &Json, member: &str| -> Option<String> {
+        entry.get(member).and_then(Json::as_str).map(str::to_owned)
+    };
+    let changed = list(&changes, "keys")?;
+    let retired: Vec<String> = list(&changes, "retired")?
+        .iter()
+        .filter_map(|entry| named(entry, "key"))
+        .collect();
+    let replaced: Vec<String> = changed
+        .iter()
+        .filter_map(|entry| named(entry, "key"))
+        .chain(retired.iter().cloned())
+        .collect();
+    let (earlier, mut keys): (Vec<Json>, Vec<Json>) = list(&catalogue, "keys")?
+        .into_iter()
+        .partition(|entry| named(entry, "key").is_some_and(|name| replaced.contains(&name)));
+    let place = list(&catalogue, "keys")?
+        .iter()
+        .position(|entry| named(entry, "key").is_some_and(|name| replaced.contains(&name)))
+        .unwrap_or(keys.len());
+    keys.splice(place..place, changed);
+    let removed = list(&changes, "fixed_removed")?;
+    let mut fixed: Vec<Json> = list(&catalogue, "fixed")?
+        .into_iter()
+        .filter(|entry| entry.get("name").is_none_or(|name| !removed.contains(name)))
+        .collect();
+    fixed.extend(list(&changes, "fixed")?);
+    let document = catalogue
+        .as_object_mut()
+        .ok_or("settings.json is no object")?;
+    document.insert("keys".to_owned(), Json::Array(keys));
+    document.insert("fixed".to_owned(), Json::Array(fixed));
+    document.insert("earlier".to_owned(), Json::Array(earlier));
+    document.insert("retired".to_owned(), Json::from(retired));
+    if let Some(version) = changes.get("settings_catalogue") {
+        document.insert("settings_catalogue".to_owned(), version.clone());
+    }
+    Ok(catalogue)
 }
 
 #[cfg(test)]
@@ -579,6 +673,20 @@ mod tests {
         assert!(catalogue.is_group("runs"));
         assert!(!catalogue.is_group("runs.at_the_same_time"));
         assert!(!catalogue.is_group("run"));
+        // Version 2's changes are made: the one choice is a key, the earlier defaults are kept to
+        // recognize what an earlier release wrote, and the retired key is no key.
+        for name in ["access", "secret", "schedule", "button", "always"] {
+            let key = catalogue
+                .key(&format!("approval.needed_when.{name}"))
+                .unwrap();
+            assert_eq!(key.default, json!(false), "{name}");
+        }
+        let secret = catalogue.earlier("approval.needed_when.secret").unwrap();
+        assert_eq!(secret.default, json!(true));
+        let retired = "approval.needed_when.risk_confirm";
+        assert!(catalogue.key(retired).is_none());
+        assert_eq!(catalogue.retired(retired).unwrap().default, json!(false));
+        assert!(catalogue.retired("approval.needed_when.secret").is_none());
         for key in &catalogue.keys {
             assert_eq!(
                 key.strict.is_some(),
@@ -686,6 +794,16 @@ mod tests {
         // Bytes, not characters: two of these are four bytes and three are six.
         assert!(text.parse(&json!("\u{e9}\u{e9}")).is_some());
         assert_eq!(text.parse(&json!("\u{e9}\u{e9}\u{e9}")), None);
+        for time in ["00:00", "08:00", "23:59"] {
+            assert_eq!(
+                Kind::ClockTime.parse(&json!(time)),
+                Some(SettingValue::Text(time.to_owned()))
+            );
+        }
+        for refused in ["24:00", "09:60", "9:00", "+1:00", "09:00-10:00", "none"] {
+            assert_eq!(Kind::ClockTime.parse(&json!(refused)), None, "{refused}");
+        }
+        assert_eq!(Kind::ClockTime.parse(&json!(800)), None);
         let range = Kind::TimeRange { none: true };
         assert!(range.parse(&json!("22:00-07:00")).is_some());
         assert_eq!(range.parse(&json!("none")), Some(SettingValue::None));

@@ -73,21 +73,13 @@ fn diagnostics_match_schema(diagnostics: &[Diagnostic], len: usize) -> Result<()
         let code = diagnostic.code.as_str();
         let severity = diagnostic.severity.as_str();
         let expected = if listed(&one["properties"]["code"]["enum"], code) {
-            if one["if"]["properties"]["code"]["const"].as_str() == Some(code) {
-                &one["then"]["properties"]["severity"]["const"]
-            } else {
-                &one["else"]["properties"]["severity"]["const"]
-            }
+            crate::parsing::severity_for(&one, code)
         } else if listed(&added["properties"]["code"]["enum"], code) {
-            if listed(&added["if"]["properties"]["code"]["enum"], code) {
-                &added["then"]["properties"]["severity"]["const"]
-            } else {
-                &added["else"]["properties"]["severity"]["const"]
-            }
+            crate::parsing::severity_for(added, code)
         } else {
             return Err(format!("{code} isn't in either schema"));
         };
-        if expected.as_str() != Some(severity) {
+        if expected.and_then(Value::as_str) != Some(severity) {
             return Err(format!("{code} carries severity {severity}"));
         }
         let (start, end) = (diagnostic.span.start, diagnostic.span.end);

@@ -257,6 +257,7 @@ struct Requested {
 }
 
 fn decision(
+    shared: &Shared,
     facts: &Facts<'_>,
     run_id: &str,
     verification_id: &str,
@@ -265,10 +266,15 @@ fn decision(
     lifetime: i64,
 ) -> (RequestDecision, Option<Box<ProtocolError>>) {
     let decided = gates::evaluate(facts).and_then(|prepared| {
-        gates::boundary(facts, &prepared.command.frontmatter.name)?;
+        gates::at_request(facts, &prepared.command.frontmatter.name)?;
         gates::full_disk_access(&prepared)?;
         Ok(prepared)
     });
+    if let Ok(prepared) = &decided
+        && !facts.proposal
+    {
+        crate::executor::hold_basis(shared, run_id, prepared.without_approval);
+    }
     match decided {
         Err(mut refusal) => {
             refusal
@@ -305,6 +311,7 @@ fn decision(
 /// covers it, waiting for the person's confirmation otherwise, or rejected naming the run and
 /// the verification.
 fn flow_decision(
+    shared: &Shared,
     decided: Result<crate::flows::boundary::FlowPrepared, Box<ProtocolError>>,
     run_id: &str,
     verification_id: &str,
@@ -312,6 +319,9 @@ fn flow_decision(
     now: i64,
     lifetime: i64,
 ) -> RequestDecision {
+    if let Ok(prepared) = &decided {
+        crate::executor::hold_basis(shared, run_id, prepared.without_approval);
+    }
     match decided {
         Err(mut refusal) => {
             refusal
@@ -739,6 +749,9 @@ async fn request_inner(
             confirmations::settle(&decide_with, store, now)?;
             let shared = &decide_with;
             let entry = &decide_catalogue.entries[index];
+            if !proposal {
+                crate::unapproved::store_presets(shared, store, &decide_catalogue, entry, now)?;
+            }
             store
                 .request_verification(&submission, &new, &run_list, |facts, run| {
                     let confirmation_id = new_id(shared, "cfm_").unwrap_or_default();
@@ -757,6 +770,7 @@ async fn request_inner(
                                 &run.command_id,
                             );
                             return flow_decision(
+                                shared,
                                 decided,
                                 &run.run_id,
                                 &id,
@@ -789,7 +803,8 @@ async fn request_inner(
                         session: &shared.session,
                         captured_digest: None,
                         full_disk_access: shared.access.check(),
-                        queue_limit: shared.limits.queued,
+                        queue_limit: shared.limits.queued(),
+                        basis: None,
                         proposal,
                         step: None,
                         run_dir: Some(&run_dir),
@@ -804,6 +819,7 @@ async fn request_inner(
                         ),
                     };
                     decision(
+                        shared,
                         &gate_facts,
                         &run.run_id,
                         &id,
@@ -1275,13 +1291,15 @@ async fn request_verifier(
                     session: &shared.session,
                     captured_digest: None,
                     full_disk_access: shared.access.check(),
-                    queue_limit: shared.limits.queued,
+                    queue_limit: shared.limits.queued(),
+                    basis: None,
                     proposal: false,
                     step: None,
                     run_dir: Some(&run_dir),
                     unapproved: None,
                 };
                 decision(
+                    shared,
                     &gate_facts,
                     &run.run_id,
                     &verification_id,

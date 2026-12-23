@@ -44,7 +44,7 @@ impl fmt::Display for MigrationsError {
 impl std::error::Error for MigrationsError {}
 
 impl Migrations {
-    /// The steps this crate ships: `spec/storage/migrations/0001.sql` through `0027.sql`.
+    /// The steps this crate ships: `spec/storage/migrations/0001.sql` through `0029.sql`.
     pub fn builtin() -> Self {
         Self {
             steps: vec![
@@ -155,6 +155,14 @@ impl Migrations {
                 Migration {
                     version: 27,
                     sql: Cow::Borrowed(include_str!("../../../spec/storage/migrations/0027.sql")),
+                },
+                Migration {
+                    version: 28,
+                    sql: Cow::Borrowed(include_str!("../../../spec/storage/migrations/0028.sql")),
+                },
+                Migration {
+                    version: 29,
+                    sql: Cow::Borrowed(include_str!("../../../spec/storage/migrations/0029.sql")),
                 },
             ],
         }

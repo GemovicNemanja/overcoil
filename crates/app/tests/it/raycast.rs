@@ -309,10 +309,7 @@ fn setups_connect_step_shows_raycasts_folder_once_connected() {
         folder.path,
         "~/Library/Application Support/Overcoil/exports/raycast"
     );
-    assert_eq!(
-        folder.copy_text,
-        "/Users/example/Library/Application Support/Overcoil/exports/raycast"
-    );
+    assert_eq!(folder.copy, Action::CopySetupRaycastFolder);
     // One sentence per line, as the canvas sets them.
     assert_eq!(
         folder.step,
@@ -343,12 +340,9 @@ fn every_capability_reads_in_the_one_sentence_the_design_gives_it() {
             .find(|capability| capability.as_str() == identifier)
             .unwrap_or_else(|| panic!("{identifier} is a capability"));
         // The design writes a straight apostrophe where the app sets a curly one.
-        assert_eq!(
-            capability_sentence(*capability),
-            cells[2].replace('\'', "\u{2019}"),
-            "{identifier}"
-        );
+        let sentence = cells[2].replace('\'', "\u{2019}");
         listed += 1;
+        assert_eq!(capability_sentence(*capability), sentence, "{identifier}");
     }
     assert_eq!(listed, Capability::ALL.len());
     // Raycast and Stream Deck read `runs.request` in the sentence the section gives buttons.

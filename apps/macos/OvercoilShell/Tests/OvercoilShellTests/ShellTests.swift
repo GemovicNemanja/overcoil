@@ -222,29 +222,35 @@ final class FormattingTests: ShellTestCase {
     /// with the year when it isn't this year's, as the canvas's "Fri · Claude Code" reads. A result's
     /// head keeps the day and time, "Friday at 9:00".
     func testRecentWritesAnEarlierDayAsItsShortWeekday() throws {
-        let zone = NSTimeZone.default
-        NSTimeZone.default = try XCTUnwrap(TimeZone(identifier: "Europe/Belgrade"))
-        defer { NSTimeZone.default = zone }
         let locale = Formatting.locale
         Formatting.locale = Locale(identifier: "en_US@rg=jpzzzz")
         defer { Formatting.locale = locale }
-        // Tuesday, Sep 15, 10:01 in Belgrade.
-        let now = try XCTUnwrap(Formatting.date(from: "2026-09-15T08:01:00Z"))
+
+        // Changing NSTimeZone.default leaves TimeZone.current, which formats the clock, alone.
+        // Build the same local September mornings in the formatter's own zone on every Mac.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let wire = ISO8601DateFormatter()
+        func stamp(_ day: Int, year: Int = 2026, hour: Int = 8, minute: Int = 30) throws -> String {
+            let local = DateComponents(year: year, month: 9, day: day, hour: hour, minute: minute)
+            return wire.string(from: try XCTUnwrap(calendar.date(from: local)))
+        }
+        let now = try XCTUnwrap(Formatting.date(from: stamp(15, hour: 10, minute: 1)))
         let recent = { (stamp: String) in Formatting.clockOrShortDay(stamp, now: now) }
-        XCTAssertEqual(recent("2026-09-15T07:00:00Z"), "9:00")
-        XCTAssertEqual(recent("2026-09-14T07:00:00Z"), "Mon", "yesterday")
-        XCTAssertEqual(recent("2026-09-11T06:30:00Z"), "Fri")
-        XCTAssertEqual(recent("2026-09-09T06:30:00Z"), "Wed", "six days before today")
-        XCTAssertEqual(recent("2026-09-08T06:30:00Z"), "Sep 8", "a week before today")
-        XCTAssertEqual(recent("2025-09-08T06:30:00Z"), "Sep 8, 2025", "an earlier year")
+        XCTAssertEqual(try recent(stamp(15, hour: 9, minute: 0)), "9:00")
+        XCTAssertEqual(try recent(stamp(14, hour: 9, minute: 0)), "Mon", "yesterday")
+        XCTAssertEqual(try recent(stamp(11)), "Fri")
+        XCTAssertEqual(try recent(stamp(9)), "Wed", "six days before today")
+        XCTAssertEqual(try recent(stamp(8)), "Sep 8", "a week before today")
+        XCTAssertEqual(try recent(stamp(8, year: 2025)), "Sep 8, 2025", "an earlier year")
         XCTAssertEqual(recent("yesterday"), "yesterday", "unreadable text is shown as it is")
 
         let line: [StatusPart] = [
-            .time(at: "2026-09-11T06:30:00Z", style: .clockOrShortDay, tone: nil, onDate: nil),
+            .time(at: try stamp(11), style: .clockOrShortDay, tone: nil, onDate: nil),
             .words(text: " \u{b7} Claude Code", tone: nil),
         ]
         XCTAssertEqual(StatusLine.plain(line, now: now), "Fri \u{b7} Claude Code")
-        XCTAssertEqual(Formatting.clock("2026-09-11T07:00:00Z", now: now, startsSentence: true), "Friday at 9:00")
+        XCTAssertEqual(try Formatting.clock(stamp(11, hour: 9, minute: 0), now: now, startsSentence: true), "Friday at 9:00")
     }
 
     /// A review's schedule reads its next run on a line of its own, "next" and the instant in the

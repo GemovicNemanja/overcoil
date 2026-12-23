@@ -128,7 +128,7 @@ mod helpers {
                 Payload::ScheduleEnablement(ScheduleEnablement {
                     command_id: command_id.to_owned(),
                     enabled,
-                    generation: 1,
+                    generation: Some(1),
                     running_flows: None,
                     schedule_id: schedule_id.to_owned(),
                 }),

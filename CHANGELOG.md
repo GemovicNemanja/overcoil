@@ -2,6 +2,38 @@
 
 The notes of each published version of Overcoil, newest first. Each version's section says what changed since the published version before it: what you can do now and what was fixed. Its GitHub release page shows the same notes.
 
+## 0.11.0 - 2026-12-23
+
+**Low-risk commands run without asking**
+
+- A command whose file says `risk: low` runs without your approval, on demand, on a schedule or from a button, also when it uses a saved secret, a profile or a protected folder. Creating and changing one doesn't ask either. A file can still ask for Touch ID on each run with `run: touch_id`.
+- A command whose file says `risk: high` still waits for one Touch ID for each exact version. These are the two labels now. Files with the old words keep working: `destructive` means high, and `confirm` means low but still asks for Touch ID on each run, unless the file says otherwise.
+- Whoever writes a command sets its risk, and Overcoil doesn't check it. If other people can edit your command folder, they could add a command that uses your secrets, and Overcoil wouldn't ask you.
+- This applies to the commands you already have, from this update on. To be asked again before low-risk commands use secrets, profiles or protected folders, set `access: true` under `approval`, `needed_when` in `overcoil.yaml`. To approve every command, set `always: true` there.
+- Setup asks which you want, and connecting an agent has a switch for letting it run low-risk commands. An agent you connected before keeps the access it has.
+- One Touch ID on a flow also covers the low-risk flows inside it, and its page lists every command it approves.
+
+**Settings**
+
+- You can set notifications about finished runs for one command, folder, agent or schedule, keep the Mac awake for one command or schedule, and limit how many runs one agent has at a time.
+- New in `overcoil.yaml`: how many runs may wait, how long a stopped run gets to finish, and whether turning off a command also stops its runs.
+
+**Commands and results**
+
+- A command file can carry properties of your own, such as the dates a note editor adds. Overcoil ignores them, and changing them never asks for approval.
+- Command files in `.trash` and `.Trash` folders are ignored.
+- A flow's result shows its summary and links, and names the step that failed and why.
+- Offers a flow leaves in Needs you say what each one is for, and go away while their command's file is gone.
+- Copy buttons show a check when the text was copied.
+
+**Fixes**
+
+- A `bash` command that runs without approval starts again. macOS had reported its copy of Bash as damaged.
+- The menu no longer shows its sections on top of each other after closing during an animation.
+- Windows whose content fits no longer show a scroll bar.
+
+Install it with `brew install --cask gemovicnemanja/tap/overcoil`, or download Overcoil-0.11.0.zip from this release. It needs a Mac with Apple silicon and macOS 15 or later.
+
 ## 0.10.3 - 2026-12-18
 
 **Motion**

@@ -14,7 +14,7 @@ document, so the numbering skips them.
 
 ### 1.1 What Overcoil is
 
-Overcoil is the engine that lets a person's agents create and run commands on their Mac, and lets the person run them from Raycast, a Stream Deck or by asking their agent. A person's coding agent captures a useful procedure as a command file that holds every setting of the command, including how it runs; one Touch ID approves each version of it, and a command that uses nothing Overcoil adds needs no approval at all; Overcoil runs it on demand or on a local schedule, keeps the results, and turns corrections into re-checked revisions.
+Overcoil is the engine that lets a person's agents create and run commands on their Mac, and lets the person run them from Raycast, a Stream Deck or by asking their agent. A person's coding agent captures a useful procedure as a command file that holds every setting of the command, including how it runs; a low-risk command never asks, and one Touch ID approves each version of a high-risk one; Overcoil runs it on demand or on a local schedule, keeps the results, and turns corrections into re-checked revisions.
 
 A **command** is one Markdown file with typed inputs and one executable block: a script, or a **flow** whose steps run other approved commands (§3.10). "Routine" is the user-facing word for a command someone keeps using; it is not a second format.
 
@@ -22,9 +22,9 @@ Every surface — the app, the CLI, connected agents, Raycast, the Stream Deck p
 
 ### 1.2 The loop
 
-1. **Capture.** The person asks their agent to save a repeated task. The agent writes a proposed command through Overcoil's MCP server or into a registered folder, including inputs, dependencies and an observable success condition.
+1. **Capture.** The person asks their agent to save a repeated task. The agent writes a proposed command through Overcoil's MCP server or into a registered folder, including inputs, dependencies and an observable success condition. It reads each invoked script and records the highest risk its effects require.
 2. **Validate.** Overcoil checks the file. Invalid managed writes are rejected with diagnostics; invalid files written by other tools stay visible and can't run.
-3. **Approve.** The decision window shows the file, what changed, what it can reach (saved secrets, folders, schedules, buttons) and its run setting, and one Touch ID approves that exact version (§4.3). A command that uses no secret, profile, schedule or button needs no approval and runs without Overcoil's Full Disk Access.
+3. **Check eligibility.** The runtime applies §4.3 to each version. Where approval is required, the decision window shows the file, changes, settings and access and one Touch ID approves the exact version. A low-risk command needs none, on any edit, and its runs get what its file names.
 4. **Run.** From an agent, the CLI, Raycast, a Stream Deck key, the menu bar or a schedule. Every run passes the same gates, and a command whose file says `run: touch_id` asks for Touch ID on every run.
 5. **Inspect.** Results lead with the routine's reported outcome (deliverables, checks, completeness), then raw output and artifacts.
 6. **Correct.** When something breaks or needs to change, Overcoil packages the evidence for the person's agent, and Fix with hands it to the agent in one press (§7.3). The agent proposes a revision and updates saved examples; Overcoil re-checks the examples; the person approves; later runs use the new revision.
@@ -59,12 +59,13 @@ Overcoil provides:
 - Routine readiness: the Profiles tab, result links, an opt-in finish notification, the menu bar extra with its opt-in login item, the `runs.observe_scheduled` grant, and a running cap the person sets from 1 to 8 (§5.3, §5.6, §7.1, §9.1, §9.3, §9.5, §9.7).
 - A write-capable agent recipe for a repository's own slash commands, pinned to a tested version (§5.4).
 
-- The run setting `run` and the schedules `schedule` in the command file, one Touch ID per version, saved secrets reusable by any command, and commands that need no approval, run with their responsibility disclaimed (§4.3, §8.4).
+- The run setting `run` and the schedules `schedule` in the command file, one Touch ID per version, saved secrets reusable by any command, and low-risk commands that need no approval (§4.3, §8.4).
 - The settings file `~/Overcoil/overcoil.yaml` for the person's preferences (§8.6).
 - The app as the menu bar, one decision window, a result view with Fix with, the Secrets window and first-run setup (§9.1).
 - An Overcoil Stream Deck plugin (§9.8).
 
-Out of scope (§12): other runners (URL, HTTP, Shortcuts, AppleScript, keystrokes, MCP tool calls), event triggers, remote execution, a global search bar, editor plugins, command packs, sync, teams, and Windows or Linux execution.
+
+Out of scope (§12): other runners (URL, HTTP, Shortcuts, AppleScript, keystrokes, MCP tool calls), event triggers, remote execution, a global search bar, editor plugins, command packs, general sync, teams, and Windows or Linux execution.
 
 Overcoil is under the Apache License 2.0 (`LICENSE.md`) from release 0.10.2 (decision 0053). Releases up to 0.10.1 stay under the Functional Source License, FSL-1.1-ALv2, under which each of them becomes Apache 2.0 two years after it was released.
 
@@ -134,7 +135,7 @@ The app, runtime helper, CLI and bundled Bash are all signed with one identity, 
 - Because the helper is an app bundle, it can post macOS notifications. It is the notification client the person sees under Notifications in System Settings, so its display name is one the person recognizes (decision 0009). The helper stays background-only and shows no menu bar icon; the menu bar extra belongs to the app (§9.7).
 - The app itself starts at login, windowless, to host the menu bar icon. That second login item is registered through `SMAppService` while the settings file's `menu_bar.open_at_login` is true, its default (§8.6, §9.7).
 - One runtime per user: singleton startup, stale-socket recovery and client version negotiation are part of the local protocol (`spec/protocol/transport.md`).
-- Uninstalling drains the runtime and unregisters the background item, and the app's own login item when the person turned it on, before anything is removed. It keeps the person's command files and agent configuration files always, and keeps Overcoil's own data (the support directory and its keychain items) unless the person asks to remove it, in which case both go together (`spec/storage/layout.md`).
+- Uninstalling drains the runtime and unregisters the background item, and the app's own login item when the person turned it on, before anything is removed. It keeps the person's command files, agent configuration files and their backups. Both modes attempt cleanup of the app's own MCP entries (§9.3). An uninstall keeps Overcoil's own data (the support directory and its keychain items) unless the person asks to remove it, in which case both go together (`spec/storage/layout.md`).
 - Updates drain running jobs or ask the person to cancel them. The runtime is never replaced mid-run. An installer copies the new bundle beside the installed one and swaps them by rename; it never writes into the installed bundle and never re-signs in place, because macOS kills a running executable whose signature no longer matches its file (decision 0004). The updater's release waits until nothing is running and no Overcoil window is open; then the app starts the release's own `update.sh` and quits, and the script opens the app again (decision 0046).
 
 ### 2.5 macOS privacy permissions
@@ -145,9 +146,10 @@ Overcoil asks for **Full Disk Access** once, during first run, so scheduled runs
 - Full Disk Access can't be requested programmatically. First run opens System Settings at Privacy & Security, Full Disk Access (the `Privacy_AllFiles` anchor), where the app is listed once the helper's first probe has run, beside a floating Overcoil panel whose icon, the outer `Overcoil.app` bundle, the person drags into the list; the panel closes by itself once the grant shows (`spec/design/core-screens.md`, the drag-in panel). The helper learns that the grant changed from the `com.apple.tcc.access.changed` notification, and checks again when the app reads its status and the latest check is at least 5 seconds old, so a grant the notification never announces still shows; the app shows the helper's latest check (decision 0008).
 - The helper checks the grant by reading one byte of the system privacy database, which only Full Disk Access permits and which never prompts, at startup, whenever it evaluates a run's gates, scheduled or not, and on those status reads, so nothing is spawned and no protected path is touched without the grant. When the grant is missing or revoked, runs whose working directory, executable or path inputs are in protected locations fail with `full_disk_access_missing` in milliseconds, and the app shows how to fix it (decision 0008).
 - Some managed Macs block Full Disk Access. Overcoil still works for commands outside protected locations and says so.
-- **A run without approval never gets the grant.** A command that needs no approval (§4.3) is started with its responsibility disclaimed, as its own responsible process, so the privacy daemon judges the program itself and Overcoil's Full Disk Access doesn't reach it; and a run whose invocation names a protected location needs approval. The daemon judges a disclaimed process by the bundle that holds the program it starts as, so such a run never starts from inside `Overcoil.app`: the bundled Bash runs it from a copy in the support directory, and a run whose executable sits in an Overcoil bundle needs approval (decision 0025).
-- **One command's privacy grant never reaches another's runs.** macOS names a program outside a bundle by its path and a bundle's program by the bundle's identifier, so a grant to one shared copy of Bash would reach every run without approval of every command. Each command therefore runs without approval from its own bundle in the support directory, named after it, around a clone of the copy: a grant the person gives one command's runs, by a dialog or a switch, stays with that command and its revisions, and archiving the command removes the bundle and its grants. The doctor's `runtime.privacy_grants` probe asks macOS, without a dialog, which grants the copy and each command's bundle hold, and names them. A run whose `argv` executable is the person's own program keeps that program's identity and grants (decision 0028).
-- **Nothing else Overcoil starts gets the grant either.** Only an approved run, and the bundled Bash asked its version for one, start under Overcoil's responsibility. Every other program the app or the runtime starts runs code the person's own files, another app or a server choose, and starts with its responsibility disclaimed: Fix with's login shell and version probe, `open` for a press, Connect's downloader and vendor installer, doctor probes and a run without approval's Bash version probe. Where the disclaim call is missing, none of them starts (decision 0029).
+- **A run without approval gets the grant only when its file calls for it.** A low-risk command whose file names a protected location starts under Overcoil's responsibility, as an approved one does, so its runs reach every location the grant covers and not only that one (§4.3, decision 0062). Every other run without approval is started with its responsibility disclaimed, as its own responsible process, so the privacy daemon judges the program itself and Overcoil's Full Disk Access doesn't reach it. A protected location only a run's input names is refused. The daemon judges a disclaimed process by the bundle that holds the program it starts as, so a disclaimed run never starts from inside `Overcoil.app`: the bundled Bash runs it from a copy in the support directory, and a low-risk run whose executable sits in an Overcoil bundle starts under Overcoil's responsibility and is recorded so (decisions 0025, 0062).
+- **One command's privacy grant never reaches another's runs.** macOS names a program outside a bundle by its path and a bundle's program by the bundle's identifier, so a grant to one shared copy of Bash would reach every run without approval of every command. When the runtime can start a command's bundle, each run of the bundled Bash without approval therefore starts from that command's own bundle in the support directory, named after it, around the bundled Bash: a grant the person gives one command's runs, by a dialog or a switch, stays with that command and its revisions, and archiving the command removes the bundle and its grants. The doctor's `runtime.privacy_grants` probe asks macOS, without a dialog, which grants the copy and each command's bundle hold, and names them. A run whose `argv` executable is the person's own program keeps that program's identity and grants (decision 0028).
+- **Each command's bundle is signed on the person's Mac.** Gatekeeper kills a command's bundle whose program keeps the bundled Bash's Developer ID signature and offers to trash it. The runtime therefore signs each bundle ad hoc as a whole, with no key, and verifies the signature before every run. When it can't, disclaimed runs and doctor probes skip command bundles, a run of the bundled Bash that would start disclaimed needs approval, and `runtime.privacy_grants` checks only the shared copy. A bundle no signature seals, such as one an earlier build left, is never started without approval (decisions 0056 and 0065).
+- **Nothing else Overcoil starts gets the grant either.** Only an approved run, a low-risk run whose file calls for it, and the bundled Bash asked its version for either, start under Overcoil's responsibility. Every other program the app or the runtime starts runs code the person's own files, another app or a server choose, and starts with its responsibility disclaimed: Fix with's login shell and version probe, `open` for a press, Connect's downloader and vendor installer, doctor probes and a run without approval's Bash version probe. Where the disclaim call is missing, none of them starts (decision 0029).
 - Full Disk Access makes Overcoil's approvals more valuable to an attacker. That is why policy records are signed and high-impact decisions need Touch ID (§4.6–§4.7).
 - Accessibility, Automation, Screen Recording and other permissions are not requested.
 
@@ -159,8 +161,8 @@ Overcoil asks for **Full Disk Access** once, during first run, so scheduled runs
 - Files declaring another `overcoil` version stay visible as unsupported and never run; the engine never guesses.
 - `id` is a required lowercase UUID, generated on creation or explicit adoption. It survives renames and moves. Exports and durable references always use the ID.
 - `name` is a lowercase slug, unique within its registered root. Lookup accepts an ID, `root/name`, an unambiguous `name`, or `root/path.md`, which also names a file that declares no ID so it can be shown.
-- Two discovered files with the same ID are a conflict; neither runs until the person resolves it. Duplicating a command generates a new ID and needs approval. Reusing a deleted command's name never inherits its approval or exports.
-- Discovery never edits a file to insert an ID. Copying a file to another Mac copies the definition, not approvals, grants or credentials.
+- Two discovered files with the same ID are a conflict; neither runs until the person resolves it. Duplicating a command generates a new ID, which no approval covers. Reusing a deleted command's name never inherits its approval or exports.
+- Discovery never edits a file to insert an ID. Copying a file to another Mac carries its definition and any public signature evidence (§3.8). Approvals, trust, grants and credentials stay local.
 - Saved examples for a command live in a sibling folder named after the file without `.md`, plus `.examples` (for `log-report.md`: `log-report.examples/`) (§7.4).
 
 ### 3.2 Example
@@ -214,11 +216,11 @@ printf '%s\n' "$OC_MESSAGE"
 | `name` | Yes | Lowercase slug, unique within the root. |
 | `title` | Yes | 1–80 Unicode scalar values. |
 | `description` | No | Author's summary; never presented as verified behavior. |
-| `tags` | No | Strings for grouping and search. |
-| `risk` | Yes | `low`, `confirm` or `destructive`. The author's statement of what a run can change; sets the run setting's default, `touch_id` for `confirm` and `destructive` (§4.3); never grants permission. |
+| `tags` | No | Strings for grouping and search. The internal tag may also filter the default app list (§6). |
+| `risk` | Yes | `low` or `high`. The author's statement of whether a person should decide on the command: `high` for anything destructive or that can't be taken back. A `low` version needs no approval (§4.3). Sets the run setting's default, `touch_id` for `high`. The earlier words still read, with the same digests: `destructive` as `high`, `confirm` as `low` that asks for Touch ID on each run (decision 0062). |
 | `run` | No | `automatic` or `touch_id` (Touch ID on every run). Absent, `automatic` when `risk` is `low` and `touch_id` otherwise. Behavior: inside the executable digest (§3.8, §4.3). |
-| `schedule` | No | When the command runs on its own: one to 16 schedules, each with a schedule proposal's `timing`, `inputs`, `missed` and `overlap` (§6). Behavior: inside the executable digest, so the version's one Touch ID approves them (§4.3). |
-| `buttons` | No | The buttons the command is on: `raycast`, `stream_deck` or both (§9.4, §9.8). Outside the executable digest; the admission records it, so adding a button needs the version's one Touch ID and taking one away doesn't (§4.3). |
+| `schedule` | No | When the command runs on its own: one to 16 schedules, with literal or referenced timing, saved inputs, missed policy and overlap (§6). Behavior: inside the executable digest, so an admission covers only its reviewed schedule (§4.3). |
+| `buttons` | No | The buttons the command is on: `raycast`, `stream_deck` or both (§9.4, §9.8). Outside the executable digest; check button coverage separately for an admission (§4.3). |
 | `params` | No | Ordered input declarations (§3.7). Absent means no inputs. |
 | `cwd` | Yes, except on a flow (§3.10) | Absolute path, or `{workspace: <name>, path: <relative path>}`. |
 | `env` | No | Map of variable names to literal strings or `{secret: <slot>}` references (§8.4). |
@@ -231,12 +233,12 @@ printf '%s\n' "$OC_MESSAGE"
 
 Version 2 adds `outputs`, `lifetime`, `ready`, `ready_timeout_seconds`, `stop_grace_seconds`, `exclusive` and `effects` to commands that run a process, and `max_parallel` to a flow, which declares its outputs in its flow block (§3.10).
 
-The file holds how and when the command runs, its `run` setting and its `schedule`, and the buttons it is on. Hotkeys, approvals, workspace paths, profile definitions and secret values live in local state, never in the file. Unknown fields fail validation with a suggested fix; custom properties belong in `metadata`. The format spec (`spec/format/`) lists every nested key and bound.
+The file holds how and when the command runs, its `run` setting and its `schedule`, and the buttons it is on. Hotkeys, approvals, workspace paths, profile definitions and secret values live in local state, never in the file. A top-level property the format doesn't define, such as the `created` or `updated` a note editor writes, is ignored with a note and stays outside the executable digest, while a near miss of a field (within two edits, one for a key under five characters, ignoring case) fails validation with the field it means; unknown keys inside a field's value always fail. Custom properties belong in `metadata`. The format spec (`spec/format/`) lists every nested key and bound.
 
 ### 3.4 Parsing rules
 
 - Use a CommonMark-based structural parser with source spans.
-- Frontmatter is one YAML mapping with unique string keys and JSON-compatible values. Reject duplicate keys, multiple documents, anchors and aliases, merge keys, custom tags, and unquoted scalars with ambiguous types (such as `yes`, `no`, `on`, `off`, or octal-looking numbers).
+- Frontmatter is one YAML mapping with unique string keys and JSON-compatible values. Reject duplicate keys, multiple documents, anchors and aliases, merge keys, custom tags, and unquoted scalars with ambiguous types (such as `yes`, `no`, `on`, `off`, or octal-looking numbers), except inside the value of a property the format ignores, where such a scalar is a string.
 - There is exactly one `## Run` section: a flush-left level-2 heading, ending at the next level-1 or level-2 heading. It contains only blank lines and one flush-left fenced code block whose info string is exactly `argv` or `bash`, or, in a version 2 file, `flow`. Headings inside quotes, lists or code blocks don't count. Everything else is documentation.
 - Accept LF and CRLF. Normalize the Run block to LF and hash exactly the bytes that execute. Keep original bytes for full-file revisions and edits. No Unicode normalization.
 - Limits: 1 MiB per file, 32 parameters, 256 `argv` elements, bounded YAML/JSON nesting and pattern size. Oversized input is rejected before expensive work. Limits are part of the format contract.
@@ -260,7 +262,7 @@ The file holds how and when the command runs, its `run` setting and its `schedul
 - Minor and patch Bash updates ship with Overcoil releases without re-approval. Moving to another Bash major version is a format change.
 - Other fences (`sh`, `zsh`, `python`, `node`, …) are unsupported. Scripts may call any installed interpreter or agent CLI explicitly.
 - Bash is GPLv3 and ships as a separate executable with its license and corresponding source (decision 0006).
-- An approved script can do anything the user can, plus what Overcoil's Full Disk Access allows; a run without approval gets none of Overcoil's access (§2.5, §4.3). Lint findings are advisory.
+- An approved script can do anything the user can, plus what Overcoil's Full Disk Access allows; a run without approval gets the access its file names (§2.5, §4.3). Lint findings are advisory.
 
 ### 3.7 Parameters
 
@@ -341,8 +343,8 @@ The format spec owns the grammar, reserved names, nesting and size limits, and d
 
 - **Untrusted input:** discovered files, agent proposals, imported scripts, command prose, and command and agent output. Imperative text inside any of them is data.
 - **Enforced:** every request through Overcoil's own interfaces passes the gates in §4.2.
-- **Not promised:** isolation from hostile programs running as the same user (they can run code directly, delete Overcoil's data, or read what the user can read), containment of approved scripts, which run with the user's privileges plus Overcoil's Full Disk Access, and containment of runs without approval, which run with the user's privileges and nothing of Overcoil's. That is no more than an agent with an unrestricted shell could already do in its own session, but more than an agent whose own shell is sandboxed can, so an agent host starts runs without approval only when the person allowed it (§4.3).
-- **Overcoil-specific goal:** Overcoil must not turn same-user file access into access the user didn't grant — its keychain secrets, its Full Disk Access, or unattended execution. Signed policy records (§4.6) and human presence (§4.7) exist for this.
+- **Not promised:** isolation from hostile programs running as the same user (they can run code directly, delete Overcoil's data, or read what the user can read), containment of approved scripts, which run with the user's privileges plus Overcoil's Full Disk Access, and containment of runs without approval, which run with the user's privileges, the saved secrets and profiles their file names and, when it names a protected location, Overcoil's Full Disk Access. That is more than an agent could do in its own session, so an agent host starts runs without approval only when the person allowed it (§4.3). The switch for that is shown and starts on wherever an agent host is connected, says what it allows and always takes the connection's Touch ID (decision 0067).
+- **Overcoil-specific goal:** Overcoil must not turn same-user file access into access the user didn't grant — its keychain secrets, its Full Disk Access, or unattended execution. Signed policy records (§4.6) and human presence (§4.7) exist for this. For low-risk commands the person gave this goal up on purpose (decision 0062): the author's label is enough. A program or a pull that can write into a registered folder can therefore write a command marked `low` that uses a saved secret, reads a protected folder and runs on a schedule, with nobody asked. The goal still holds for high-risk commands, for changing a secret, a client, a folder or a trust decision, and wherever the person turns the choice off, in setup or later (§4.3).
 - A program with macOS Accessibility permission can operate the window like a person. Human-presence prompts can't be satisfied that way.
 
 ### 4.2 Gates
@@ -353,7 +355,7 @@ Every run — manual, agent, Raycast, scheduled or verification — must pass al
 |---|---|
 | Valid definition | Current source passes checks and its identity is unambiguous. |
 | Integrity | The policy records involved verify against the signed chain (§4.6). |
-| Admission | A person approved this executable digest together with its profiles, grants and configuration revisions, or the command needs no approval (§4.3). A flow's step needs the admission the flow pinned (§4.9). |
+| Admission | A person approved this executable digest together with its profiles, grants and configuration revisions, or the command needs no approval (§4.3). A step of an approved flow needs the admission the flow pinned (§4.9). |
 | Enabled | No human disable and no `enabled: false`. |
 | Caller | The caller's enrolled principal, or for a flow's step the runtime's own flow-run caller, may run this command; nested runs are rejected (§4.5). |
 | Invocation | The run setting in force is `automatic` (or an `allow_scoped` scope recorded earlier covers the inputs), or a fresh single-use confirmation exists, with Touch ID for `touch_id`. |
@@ -362,6 +364,8 @@ Missing, corrupt or unverifiable policy fails closed. Each command has one curre
 
 ### 4.3 Approval and the run setting
 
+
+
 Every new or behaviorally changed command starts as a proposal, unless it needs no approval (below). One Touch ID approves it: the admission binds the command ID, executable digest, its run setting and its schedules, the saved secrets it uses, and the profile and configuration revisions it relies on, and it is never asked about again until it changes. Rejection stores a note the agent can read. A flow's approval also pins each child and derives each step's grant from the child (§4.9). Approval doesn't mean the code is correct or sandboxed. `spec/policy/approval.md` is the contract.
 
 | Run setting | Behavior |
@@ -369,12 +373,15 @@ Every new or behaviorally changed command starts as a proposal, unless it needs 
 | `automatic` | An approved run proceeds with no prompt, with any inputs the file accepts, whatever the file's `risk`. |
 | `touch_id` | Every run waits in the decision window for the person's Touch ID on its prepared invocation. |
 
-- **The file says how it runs.** `run` is in the file and the digest; the agent suggests it, and a missing `run` is `touch_id` for `confirm` and `destructive`. A command of any `risk` may say `run: automatic` and keep its honest `risk`: nothing checks a risk label against the script, so a rule tying the two only pushed authors to mislabel. The decision window then says before the tap that its file marks it destructive and that it runs without asking, on its schedule too. Changing it needs a new approval. The person picks no policy.
+- **The file says how it runs.** `run` is in the digest. It defaults to `touch_id` for `high`. A command of either risk may explicitly request `automatic`. Warn before approving high-risk work that can run unattended. The author's `risk: low` is what lets a version run without approval, so a wrong label matters. The person picks no policy.
 - **Run policies carried over.** Admissions recorded under the earlier policies keep running: `allow_scoped` as `automatic` (inside its scope when it has one, `touch_id` outside it), `confirm` and `confirm_target` as `touch_id`, until the file changes. The typed target challenge is not asked for.
-- **Commands that need no approval.** A command runs without approval when the engine finds, from the file and its own records and never from what a client says, that it references no secret, names no profile, has no `schedule` in its file, is on no button (no `buttons` in its file, no Raycast export, no Stream Deck key, not requested by a Raycast or Stream Deck client), and, for a flow, every child meets the same and no step can make an offer; and the run's invocation names no protected location. Such a run is started with its responsibility disclaimed, so it gets none of Overcoil's Full Disk Access (§2.5): it can do no more than a program the person started in their own session. An agent host connected over MCP starts one only when the person allowed it, with a switch on its Connect page, off by default and decided with the same Touch ID, or later in the Connections window with Touch ID, because an agent whose own shell is sandboxed would otherwise reach outside its sandbox through Overcoil; without it the run is refused with `not_approved` and the reason `client_not_allowed`, and an agent never asks for it. The app, the CLI, Raycast and the Stream Deck plugin read no such grant. It still passes every other gate, and a `touch_id` one still asks. It is not contained or sandboxed, and Overcoil never says so. Adding a secret, a profile, a schedule or a button makes the command need approval from then on.
-- **A changed command runs nothing until its new version is approved.** Every run of it, manual, agent, button or scheduled, is refused with `not_approved`; Overcoil never runs the version approved before in its place (§8.2). Decline in the decision window rejects the new version with an optional note for the agent.
-- New approval is required when executable content changes, a schedule is added, changed or removed, a secret reference or a button is added, or workspace or profile mappings change. Taking a button away keeps the approval (decision 0027).
-- Approval doesn't freeze external files, installed tools, agent CLIs or remote services.
+- **A low-risk command never asks.** Apply [one eligibility check](spec/policy/eligibility.md) regardless of source, including to hand edits, connected agents and new arrivals. A version whose effective risk is `low` needs no approval, confirmation, Touch ID or signing notice, on creation or on any edit, on demand, on a schedule or on a button, also when it uses a saved secret, names a profile or works in a protected location. A `high` version always needs approval. A stricter approval setting the person chose, a decline, a revocation, a disable, a pause, a per-run `touch_id` and the requesting agent's `runs.without_approval` grant all hold. §2.5’s bundled Bash limits hold too.
+- **One setting, shown in setup.** `approval.needed_when.access`, off by default for everyone, brings approval back for low-risk commands that use a secret, a profile or a protected location. First-run setup shows the choice with why a person might make it: someone they share a repository with, or any program that can write to the folder, could add a command that uses their saved secrets with nobody asked. Setup's one Touch ID records it ahead of the folder. An update brings the default to everyone else, said only in the release's notes, and keeps every stricter value.
+- **What such a run gets.** The secrets and profiles its file names, and Overcoil's Full Disk Access when the file names a protected location. Inputs add none of these. The run's record and the command's report name that access.
+- **What is detected.**
+  Overcoil doesn't judge the Run block, an installed program or a script nobody reviewed. A wrongly labelled command could use any saved secret.
+- **A change requires fresh evaluation.** Run only the current eligible version. Never substitute an earlier one (§8.2). A changed digest, mapping or button set cannot extend an admission, and a changed low-risk version needs none. Preserve independent decline, disablement, revocation, pause and caller restrictions. An external review hold is distinct from a pause and a refusal.
+- Approval never freezes external files, installed tools, agent CLIs or remote services and makes no claim about behavior outside the checked inputs.
 
 ### 4.4 Prepared invocation and dispatch boundary
 
@@ -388,6 +395,7 @@ Every new or behaviorally changed command starts as a proposal, unless it needs 
 ### 4.5 Clients and the approval channel
 
 - **Principals.** The person enrolls each client (the app, the CLI, each MCP client setup, Raycast, the Stream Deck plugin) as a principal with bounded capabilities and a runtime-verifiable credential. A client reads only the runs it started until the person grants more; reading scheduled runs is a grant for every kind, the CLI included (§9.3). Enrollment requires human presence. For Raycast, the Stream Deck plugin and the agent hosts Overcoil supports, Claude Code and Codex, the app begins the enrollment itself when the person presses Connect, after adding its server to the host's configuration and, when the host isn't on the Mac, running the vendor's official installer, so the person never starts a session or opens Terminal to connect; the person still approves exactly that enrollment with presence (decisions 0012 and 0023); in first-run setup, every enrollment the person chose is approved with the first folder's registration under one presence assertion (decision 0049). A principal owns its request deduplication, cancellation rights and history visibility. Names a client claims about itself (including MCP `clientInfo`) are stored as metadata, never as identity.
+- **Agent disconnection.** Revocation commits before host cleanup, including a revocation approved through the settings file. Failure to edit the configuration never restores access (§9.3).
 - **Approval channel.** Only the app's trusted native backend can send approvals, grants, pausing and resuming schedules and other human decisions. It uses a separate endpoint; the runtime verifies the connecting process's code signature (same Team ID and expected identifier) before accepting anything (decision 0005). There is no `--approve`, `--human` or confirmation-token bypass in the CLI or MCP.
 - **Agents** can create and revise proposals inside roots they're allowed to write, a command's schedules and buttons included, archive their own unapproved proposals, request runs and read their own runs; a command that needs no approval runs for an agent host only once the person allowed that agent to run commands without approval (§4.3). Through Overcoil's interfaces they can't approve, change policy, add credentials, register roots, enroll clients, change a profile an approved command uses, or pause schedules. They save, edit and delete the profiles no approved command uses, and read routine state. They can ask: a request for a change to a profile an approved command uses, for `runs.observe_scheduled`, for an artifact's deletion or protection or for a routine state reset waits in the decision window, decides nothing until the person answers it, and expires after 7 days (decision 0027). Every default and decision a person may change is a key of the settings file, which the person or their agent edits (§8.6): a preference applies when the file is saved, and a safety value the agent writes there is only a proposal, which applies on save when it makes Overcoil stricter and waits for the person's Touch ID when it makes it looser, or stricter in a way that deletes kept data or cuts off access. No gate reads the file, so an agent's edit can narrow what it and others may do but never widen it, remove history or disconnect anything. Sharing another run with an agent is an explicit person action.
 - **Nested runs** are not supported. A request whose caller process descends from an active run, or carries that run's `OC_RUN_ID` context, is rejected with `nested_runs_unsupported`. This is best effort: a detached process can escape, but its request is then an ordinary request that must pass every gate. Composition doesn't use this path: the runtime starts a flow's steps itself (§4.9), and a step that opens a session is refused like any other process inside a run.
@@ -395,13 +403,13 @@ Every new or behaviorally changed command starts as a proposal, unless it needs 
 
 ### 4.6 Signed policy records
 
-- **Scope.** Authoritative policy is stored as an append-only chain of records in SQLite. That covers admissions (a flow's with its child pins and step grants), run policies, grants, schedule enablement, client enrollment and capability grants, root registration, profile definitions, disable and revoke state, and integrity recoveries.
+- **Scope.** Authoritative policy is stored as an append-only chain of records in SQLite. That covers admissions (a flow's with its child pins and step grants), run policies, schedule decisions, client enrollment and capability grants, command folder registration, profile definitions, disable and revoke state, and integrity recoveries.
 - **Record shape.** Each record holds a sequence number, the previous record's hash, a timestamp, the payload, and an HMAC-SHA256 over all of these with a 256-bit key.
-- **Key and head.** The key is generated on first run and stored in the login keychain, readable only by Overcoil's signed app and runtime (decision 0005). The keychain also holds the latest sequence number and head hash, updated with every policy change.
+- **Key and head.** The policy chain key is generated on first run and stored in the login keychain, readable only by Overcoil's signed app and runtime (decision 0005). The keychain also holds the latest sequence number and head hash, updated with every policy change.
 - **Verification.** The runtime verifies the full chain at startup and each new record as it's written, and checks the records a dispatch depends on at the dispatch boundary.
-- **Integrity lockdown.** An edited, inserted, deleted, reordered or rolled-back record (a head behind the keychain value), or a missing key, puts Overcoil into lockdown. Nothing dispatches, schedules pause, and the app explains what happened. Overcoil never silently creates a new key over existing records.
+- **Integrity lockdown.** An edited, inserted, deleted, reordered or rolled-back record (a head behind the keychain value), or a missing policy chain key, puts Overcoil into lockdown. Nothing dispatches, schedules pause, and the app explains what happened. Overcoil never silently creates a new key over existing records.
 - **Recovery** requires human presence. The person sees the cause and either re-trusts the current store, which keeps its roots, clients and profiles in a new chain, or resets the chain to a fresh key. Either way the person approves again every command they want, and the old chain is kept as evidence.
-- **Re-approving unchanged commands together.** After a re-trust, the commands whose files still match an approval the old chain recorded can be approved again together with one human-presence step. "Unchanged" is judged only from old records whose codes still verify under the key, about a command none of whose old records fails, and it is an offer, never a grant. The person sees every command in the batch with that approval's policy and scope, and is told that a later change the lockdown's cause removed can't be ruled out. Each re-approval repeats the old approval exactly and is its own new admission in the new chain; anything different is reviewed on its own. After a reset, or with a new key, nothing is offered.
+- **Re-approving unchanged commands together.** After a re-trust, the commands whose files still match an approval the old chain recorded can be approved again together with one human-presence step. "Unchanged" is judged only from old records whose codes still verify under the key, about a command none of whose old records fails, and it is an offer, never a grant. The person sees every command in the batch with that approval's policy and scope, and is told that a later change the lockdown's cause removed can't be ruled out. Each re-approval repeats the old authority exactly and is its own admission in the new chain with the reviewed signature and resulting file revision (§4.3); anything different is reviewed on its own. After a reset, or with a new key, nothing is offered.
 - **Not in the chain:** the catalogue cache, run history, output and artifacts. Losing them never grants anything, and history loss is shown as such.
 
 ### 4.7 Human presence
@@ -411,10 +419,10 @@ These decisions require Touch ID or the account password through macOS LocalAuth
 - approving a new or changed version, with its run setting, the saved secrets it uses and the flows it re-acknowledges
 - running a `touch_id` command, once per run
 - saving, replacing or deleting a saved secret
-- connecting a client (an agent host, with its runs without approval when the person turns that on, Raycast, the Stream Deck plugin) or adding a command folder, and allowing a connected agent host to run commands without approval
+- connecting a client (an agent host, with its runs without approval while the switch for that is on, Raycast, the Stream Deck plugin) or adding a command folder, and allowing a connected agent host to run commands without approval
 - changing a profile that approved commands use, which the agent asks for with a request
 - enabling a disabled command, and restoring an archived one
-- turning a Raycast or Stream Deck switch on in the Commands window for an approved command, which approves the file as the switch writes it
+- editing a switch or schedule timing when the edit itself includes version approval
 - recovering from integrity lockdown, and re-approving unchanged commands together after it
 - changing how long run history is kept in the app
 - loosening a safety setting the settings file asks for, or tightening one in a way that deletes kept data or cuts off access, one Touch ID for every such change one save asks for (§8.6)
@@ -432,10 +440,12 @@ The approval channel and human presence prove different things. The channel prov
 - "Process succeeded" and "task complete" are different claims (§7.1). "Verified" only means the recorded examples passed on that revision (§7.4).
 - "Flow succeeded" means only that every step that ran met its branch rules; the task outcome is shown beside it, and neither is ever labelled safe or verified.
 - "Runs unattended" is an engine-resolved fact computed from author statements (`risk`, `run`) and the person's approvals, and says so: "its author set these steps to run automatically, and you approved them", never "the engine showed this is low risk".
-- "Runs without approval" says only that the command uses nothing Overcoil adds, never that it is safe, limited or sandboxed.
+- "Runs without approval" reports the lack of a local admission. Show with it the saved secrets, the profiles and any Full Disk Access the run gets. Never call the command safe, verified, limited or sandboxed.
 - Review states plainly that a condition on an agent's output lets the agent choose between branches, that `within`, leases, caps, tool lists and credential profiles are not containment, that files passed through the shared scratch folder aren't drawn, and that approval doesn't pin prompt files read from a repository (§7.3).
 
 ### 4.9 Composed commands
+
+**Flows without approval.** A `low` flow needs no approval and asks only where a step does. Each step is decided for its child at its own boundary: without approval when the child qualifies, and under the child's own current approval and run setting when it needs one. The flow adds no authority, pins nothing and may offer or hand off work. A changed child never sends it back to review. The rest of this section's pins and grants govern a flow that needs approval (§4.3).
 
 **What a flow's approval binds.** A flow's admission binds its own executable digest, which covers its steps, literal inputs, bounds, person steps, caps and leases, and, for each child, the child's ID, executable digest and admission generation. Every child must be approved: on its own first, or, for a command child that needs no approval and has none in force, by the flow's own tap, which appends that child's admission before the flow's (decision 0033). Its profiles, secret grants and roots stay in its own admission; a flow adds none.
 
@@ -497,7 +507,7 @@ A flow's preview describes its own invocation and each first-level step with its
 - `set`: literal, non-secret values.
 - Profiles can't touch protected names (`OC_*`, `HOME`, `USER`, `LOGNAME`, `TMPDIR`, `BASH_ENV`, `ENV`, `BASH_FUNC_*`, `SHELLOPTS`, `BASHOPTS`, `DYLD_*`), can't move the bundled Bash off the front of `PATH`, and never hold secrets (§8.4).
 - Presets ship with Overcoil: `homebrew` (`/opt/homebrew/bin`, `/opt/homebrew/sbin`), `local-bin` (`~/.local/bin`), `ssh` (passes `SSH_AUTH_SOCK`), `claude-code` and `codex` (whatever their recipes need, §5.4). A preset becomes an editable local profile on first use.
-- Profiles have no screen in the app; they live with the person's agent, through the CLI and MCP (decision 0027). The agent saves, edits and deletes a profile no approval in force names, with no decision, since nothing approved reads it. A command that names a profile shows it on its review page at the revision it resolves to, and that one tap binds exactly that revision. Once an approval names a profile, only the person changes it: the agent asks with a request, decided with Touch ID. So a profile never widens an approved command's reach without a new tap.
+- Profiles have no screen in the app; they live with the person's agent, through the CLI and MCP (decision 0027). The agent saves, edits and deletes a profile no approval in force names, with no decision, since nothing approved reads it. A low-risk command takes the current revision of a profile it names with no approval (§4.3). A command that needs approval and names a profile shows it on its review page at the revision it resolves to, and that one tap binds exactly that revision. Once an approval names a profile, only the person changes it: the agent asks with a request, decided with Touch ID. So a profile never widens an approved command's reach without a new tap.
 - Variables that exist only in shell startup files, such as a third-party SSH agent socket, aren't in the login session; set them as literals in a profile.
 
 **Granting profiles.** A command lists the profiles it needs in `profiles`. Review shows exactly what each one adds, and approval grants them. Profiles have revisions: changing a profile that approved commands use requires human presence and marks those commands "needs acknowledgment" before their next run.
@@ -550,15 +560,16 @@ terminal = succeeded | failed | cancelled | timed_out | interrupted_unknown
 - A run ID and request record are persisted before any effect. Missing inputs return diagnostics without creating a runnable request. Rejections record a reason without sensitive values.
 - `succeeded` means the process exited with an accepted code, or, for a service, that it reported ready and served until its scope stopped it. Task outcome is separate (§7.1). Spawn failure, signal, timeout and unknown outcome stay distinct.
 - On restart, the runtime never replays unfinished work. It reconciles observable processes where safe; runs without reliable completion evidence become `interrupted_unknown`. A dispatch record doesn't mean an external effect happened exactly once.
-- Client request IDs deduplicate submissions per principal for at least 24 hours: the same ID and payload returns the existing run; the same ID with a different payload fails. Retrying on purpose uses a new ID.
+- Client request IDs deduplicate submissions per principal for the window set by `runs.request_dedup_hours` (§8.6), at least 24 hours. The same ID and payload returns the existing run; the same ID with a different payload fails. Retrying on purpose uses a new ID.
 - **Flows.** A flow's run is the parent of its steps' runs, which follow this lifecycle like any run. The coordinator holds no running slot. A flow waiting only on a waiting step or a poll's next attempt is parked: it has no live process and no preparation, so after a restart it stays parked and resumes. An offer settles its step when it is made, so a flow whose remaining work is only offers ends, and its offers outlive it (§4.9). A flow with no step past the dispatch boundary resumes too: a step's run that was queued or awaiting a confirmation settles like any such run, and the flow claims the step again under a new run, with a fresh preparation and, when its step grant needs one, a fresh confirmation. A step that was running at a restart settles as `interrupted_unknown` and is never replayed, and its flow ends with nothing more dispatched. A poll keeps one run for its step, with a record per attempt, and only the latest attempt's output.
 
 ### 5.6 Concurrency, cancellation and system events
 
 - One active or pending run per command by default. Only a deduplicated retry returns the existing run; other requests get `already_running`. A person may allow parallel runs for a command. A flow's step queues behind a conflicting run instead (§4.9).
-- Global limits: a running cap from 1 to 8 (default 4), the settings file's `runs.at_the_same_time` (§8.6), a queue of 64, and an explicit `queue_full` response. A scheduled occurrence already claimed and a run the person confirmed take the next free slot ahead of queued manual requests, oldest first, so a low cap doesn't skip a schedule or expire a confirmation it could have run; when the cap still causes a skip or an expiry, the record names the cap as the cause.
-- "Keep this Mac awake while a step runs," the settings file's `runs.keep_mac_awake`, off by default, so a laptop sleeps as the person set it: while it is on and a process of a run is running, a step's or a service's included, the runtime holds a macOS power assertion that prevents idle sleep, released when the last such process ends, when the setting is turned off, and when the runtime drains or stops. A flow that waits on a person, a poll's next attempt or an offer holds nothing, so a parked flow never keeps a laptop awake for a day. It prevents idle sleep only: a closed lid, a sleep the person chooses or a low battery still sleeps the Mac, and a flow's deadline keeps counting through that sleep.
-- Cancellation stops the owned process group gracefully, then forces termination after 2 seconds, or after a service's declared stop grace, draining output throughout. Tests cover children and grandchildren. Detached processes can escape supervision.
+- The settings file sets a global running cap and a global queue bound (§8.6). A lower client cap also limits that principal’s own runs. Take eligible runs in queue order, passing over a client at its limit while another can run. A lower limit neither evicts accepted work nor stops a process. A new request that finds the queue full gets `queue_full`.
+- "Keep this Mac awake while a step runs," the settings file's `runs.keep_mac_awake`, off by default, so a laptop sleeps as the person set it: while a process of a run for which it is on is running, a step's or a service's included, the runtime holds a macOS power assertion that prevents idle sleep, released when the last such process ends, when the setting is turned off, and when the runtime drains or stops. A flow that waits on a person, a poll's next attempt or an offer holds nothing, so a parked flow never keeps a laptop awake for a day. It prevents idle sleep only: a closed lid, a sleep the person chooses or a low battery still sleeps the Mac, and a flow's deadline keeps counting through that sleep.
+- Cancellation stops the owned process group gracefully, then forces termination after the run’s `runs.stop_grace_seconds` interval for ordinary processes. Services use their format’s stop grace, including its default. Drain output throughout. Startup cleanup and session shutdown keep their shorter bound (`spec/environment/baseline.md`). Tests cover children and grandchildren. Detached processes can escape supervision.
+- Disabling or archiving blocks new runs. When `runs.disable_cancels_running` is on, a committed decision also cancels active runs of the command through ordinary cancellation, including a flow’s cleanup rules (§4.9).
 - Nested runs are rejected (§4.5).
 
 | Event | Behavior |
@@ -587,7 +598,7 @@ These are starting values; the contracts' fixtures may adjust them. Each one a p
 | Default timeout | 60 s |
 | Allowed timeout | 1–3,600 s per process; a flow's deadline and a service up to 86,400 s |
 | Cancellation grace | 2 s; a service may declare 2–60 s |
-| Concurrent runs / queue | 4 (settable 1–8) / 64 |
+| Concurrent runs / queue | `runs.at_the_same_time` / `runs.queue_limit` (§8.6) |
 | Live steps per flow | 1–8, as the flow declares |
 | Sub-flow depth | 3 |
 | Retries of a low-risk step | at most 3 after the first run |
@@ -601,7 +612,7 @@ These are starting values; the contracts' fixtures may adjust them. Each one a p
 | Touch ID challenge / dialog | 120 s / 110 s, the dialog always shorter (§4.7) |
 | Deduplication window | ≥ 24 h |
 | Argv plus environment size | 256 KiB (stricter platform limit also applies) |
-| Captured output | 1 MiB per stream; first and last halves kept, with truncation metadata |
+| Captured output | `runs.capture_per_stream` (§8.6), first and last halves kept with truncation metadata |
 | History retention | 30 days, 100,000 runs, 1 GiB output — whichever comes first |
 | Schedule paused | after 3 interrupted runs of its command in a row |
 | Artifact budget | 1 GiB total, 30-day expiry |
@@ -609,18 +620,21 @@ These are starting values; the contracts' fixtures may adjust them. Each one a p
 
 ## 6. Scheduling
 
+
+
 - **Forms:** one-time; fixed interval with a saved anchor; daily or weekly calendar times in an explicit time zone.
-- **A schedule lives in the command file,** as an entry of its `schedule` member (§3.3): timing and time zone, saved non-sensitive inputs, missed-run policy and overlap choice, in the grammar `spec/scheduling/` gives a schedule proposal. The runtime keeps each one's stable ID and revision, its pause state and the admission it runs under. Changed command defaults never change saved inputs.
-- **The version's tap turns it on.** Adding, changing or removing a schedule is editing the file, a new version, and the one Touch ID that approves the version approves its schedules; there is no separate decision to turn one on. A schedule never creates approval, and a command whose file has a schedule always needs approval. Agents add schedules by writing the file; `schedule propose` retires.
-- **A `touch_id` command can't be scheduled,** since nobody is there to answer it: approving a version whose file schedules one is refused, and the decision window says why. A script command whose `risk` is `confirm` or `destructive` is `touch_id` unless its file says `run: automatic`, which the person approves knowing its `risk`.
-- **Flows.** A step whose child asks for Touch ID never runs without a person, so a flow with every such step an offer or skipped can be scheduled when the engine finds it can run unattended (§4.9), whatever its effective risk. A flow with a waiting step is started by hand only, and approving one whose file has a schedule is refused with the reason. The schedule shows a forecast for each step: runs unattended, offered, or not approved.
-- **Every occurrence passes every gate.** While a changed file waits for its tap, its schedules show "needs review" and their occurrences are claimed and blocked; the tap carries them over.
+- **A schedule lives in the command file,** as an entry of its `schedule` member (§3.3): timing and time zone, saved non-sensitive inputs, missed-run policy and overlap choice, in the proposal grammar.
+  The runtime keeps each one's stable ID and revision, its pause state and the basis for its eligibility. Changed command defaults never change saved inputs.
+- **Eligibility turns it on.** Editing the schedule entry changes the digest. A permitted clock preference change leaves the entry intact. Reconcile an eligible version on save without a click. Otherwise it needs its own approval. Never fabricate an admission or backfill time before eligibility. Agents write schedules into the file.
+- **A `touch_id` command can't be scheduled,** since nobody is there to answer it: approving a version whose file schedules one is refused, and the decision window says why. A `high` command is `touch_id` unless its file says `run: automatic`. Apply §4.3 to the version and its resolved risk.
+- **Flows.** A step whose child asks for Touch ID never runs without a person, so a flow with every such step an offer or skipped can be scheduled when the engine finds it eligible and unattended (§§4.3, 4.9). A flow with a waiting step is started by hand only, and approving one whose file has a schedule is refused with the reason. The schedule shows a forecast for each step: runs unattended, offered, or not approved.
+- **Every occurrence passes every gate.** Claim and block due work on a review hold. Recheck version, effective timing, authority and current dependencies immediately before dispatch. A retry of the review never replays a run.
 - **No duplicate dispatch.** An occurrence's identity is schedule ID + schedule revision + due instant, claimed atomically with its run request. Repeated timer fires, restarts and clock changes can't dispatch it twice. The scheduling cursor is independent of history pruning.
 - **Missed occurrences** (sleep, logout, runtime switched off) are skipped by default, the format's default, which approvals carry. The person may choose "run the latest missed occurrence once" within a maximum lateness, and a new schedule an agent writes says `run_latest`, within 12 hours, unless the person's `authoring` settings say otherwise (§8.6). Several missed occurrences coalesce into one; there is no backlog replay. Lateness is re-checked at dispatch.
 - **Time rules:** nonexistent local times (DST gaps) are skipped; repeated local times run once; schedules keep their time zone when the Mac travels.
 - **Skipped or blocked occurrences** are recorded with their reason (overlap, missing input or credential, changed or disabled command, full queue, missing Full Disk Access, integrity lockdown), and repeated reasons are grouped. A schedule can choose to skip an occurrence that overlaps the previous one quietly: the skip is recorded but raises no attention item.
 - **Failures never retry automatically,** except a flow step declaring `retry` on a `risk: low` child, after `failed` or `timed_out` (§3.10). Three runs of a command in a row that end `interrupted_unknown` pause its schedules until a person inspects them, and the menu says why; a restart or an update interrupts one run, three in a row mean something is wrong (`scheduling.pause_after_interrupted`, §8.6).
-- **Pausing and resuming** are the person's, from the menu bar, with no Touch ID: pausing narrows reach, and resuming brings back only what the version's tap approved. Pausing, or removing a schedule from the file once that version is approved, stops future dispatch. Cancelling a running occurrence is a separate action.
+- **Pausing and resuming** are app decisions. Pausing stops future dispatch, and resuming requires current eligibility. An edit, signature or completed review cannot clear a pause. Cancelling a running occurrence is a separate action.
 - **Quiet success.** Which finished runs notify is the settings file's `notifications.when_a_run_finishes`, failures by default (§8.6, §9.5).
 - **The app shows** next due time, last occurrence, last result, unresolved problems and the Mac responsible. Runs happen only while the user is logged in and the Mac is awake.
 
@@ -649,7 +663,7 @@ Each run receives `OC_RESULT`, a path the command may write a JSON result to bef
   - **task outcome**, reported by the routine.
   "Process succeeded · task incomplete" is a normal, visible state.
 - A missing or invalid result file shows the process outcome plus a diagnostic. Commands that have saved examples must write a valid result file.
-- Deliverable paths must resolve inside the run's artifact directory or a registered output folder; traversal and symlink escapes are rejected.
+- Relative deliverables must resolve inside this run’s artifact directory. Reject traversal and link escapes, and absolute ones outside a registered output folder, which no release registers.
 - Every claim is labeled engine-observed or routine-reported. Routine-reported claims are never shown as verified.
 - **Typed outputs.** A new result version adds `outputs`, the values a version 2 command declares in its `outputs` schema. The engine validates them when the run ends, after redaction. Missing or invalid outputs make the task outcome `failed` and leave the process outcome as observed. Outputs that redaction changed are refused, so a masked value never binds into a later step.
 - **Links.** A new result version adds `links`: at most 16 labelled `https` links, such as a pull request the routine opened. They are routine-reported, shown as buttons, and opened through the operating system.
@@ -680,11 +694,11 @@ Each run receives `OC_RESULT`, a path the command may write a JSON result to bef
    Secret values are omitted and known sensitive values are masked. The runtime writes it to an owner-only file in Overcoil's data folder, and Fix with opens the person's own agent, Claude Code or Codex in the person's default terminal or their desktop apps, in the command's folder with a prompt naming only that file. Overcoil passes no permission mode and starts nothing it approves or runs; a desktop app waits for the person's Send. "Copy fix prompt" is always offered. The prompt also names the run's problem by its ID (§9.2, decision 0037).
 3. The person's agent submits a revision against that full-file revision; a stale base returns a conflict. The agent also adds or updates saved examples, including at least one case that should change and one that shouldn't.
 4. Overcoil runs verification for every example on the proposed revision and shows a before-and-after comparison with the current revision.
-5. The person approves the revision with one Touch ID. Approving with failing examples requires an explicit override, which is recorded. The file's schedules are part of the version it approves.
+5. Re-evaluate the revision (§4.3). If approval is needed the person gives it with one Touch ID. Approving with failing examples requires an explicit override, which is recorded. The file's schedules are part of the version it approves.
 6. Later runs, including scheduled runs in a fresh agent context, use the new revision without repeating the conversation.
 
 - Rules and prompts that change behavior must live in the command file, with one exception: a command may depend on prompt and rule files in a repository it works in, such as an agent CLI's slash commands and project settings. Review shows the warning that approval doesn't pin those files, the command is expected to report the commit of what it read, in its outputs or summary, which Overcoil doesn't check, and a run is never refused because they changed. Any other script that reads an external prompt or rule file gets the same warning.
-- Restoring an older revision is a proposal that needs approval. It never undoes effects of past runs, and unknown outcomes are inspected before anything is retried.
+- Restoring an older revision restores no approval: a low-risk one runs without it, and any other is a proposal that waits for it. It never undoes effects of past runs, and unknown outcomes are inspected before anything is retried.
 
 ### 7.4 Saved examples and verification runs
 
@@ -730,6 +744,7 @@ reports/
 - External editors can save at any time. The runtime detects the change and keeps observed revisions where possible. An invalid current file never falls back to a cached valid version.
 - Archive and delete are recoverable through a tombstone that keeps the prior revision and revocation history. Uninstall never removes user command files.
 
+
 ### 8.3 Durable state
 
 | Category | Authority and recovery |
@@ -737,7 +752,7 @@ reports/
 | Command files | Source of truth for definitions; never moved into app storage. |
 | Catalogue cache | Rebuildable; rebuilding never changes trust. |
 | Policy (signed chain) | Authoritative; integrity failure means lockdown (§4.6). |
-| Keychain items | Chain key and head; secret slot values. |
+| Keychain items | Chain key and head, and secret slot values. |
 | Run, verification and revision records | Durable evidence; payloads follow retention; not reconstructible from files. |
 | Artifacts, routine state, saved examples | Artifacts expire; state persists until reset; examples are user files next to commands. |
 | Runtime log | Diagnostics only, outside the store in `~/Library/Logs/Overcoil`; size-capped and rotated; never holds a secret, an invocation or output (decision 0038). |
@@ -747,14 +762,14 @@ reports/
 
 ### 8.4 Secrets
 
-- **Saved once, used by name.** A secret is saved once under a name (for example `slack_token`) as a slot in the macOS login keychain. Any command references it from `env`, for example `SLACK_TOKEN: {secret: slack_token}`; the value is never entered again. Knowing a name grants nothing.
-- **One tap grants it.** A new or changed command's approval lists the saved secrets its file names, and the same Touch ID lets it use them; there is no separate grant decision. The admission binds the command ID, executable digest, secret name and target variable, so changing what a secret is used for is a new version and a new tap. A command that uses any secret needs approval (§4.3).
+- **Saved once, used by name.** A secret is saved once under a name (for example `slack_token`) as a slot in the macOS login keychain. Any command references it from `env`, for example `SLACK_TOKEN: {secret: slack_token}`; the value is never entered again. A low-risk command uses a slot by naming it in its file, with no approval (§4.3); a client that only knows a name gets nothing.
+- **For a command that needs approval, one tap grants it.** Its approval lists the saved secrets its file names, and the same Touch ID lets it use them; there is no separate grant decision. The admission binds the command ID, executable digest, secret name and target variable, so changing what a secret is used for is a new version and a new tap. Which commands need approval is §4.3's.
 - **A name nothing is saved under** is asked for once in the decision window, saved with Touch ID, and reused by every later command that names it.
 - **Imported from a file.** An agent never opens a file that holds secrets: it asks Overcoil to import them, naming one YAML, JSON or `.env` file, each key in it (or the whole file) and the name each value is saved under. The request holds no value and the runtime reads nothing then. The decision window shows the file, every name and which ones replace a saved value; one Touch ID saves them, and only then does the runtime read the file, with its Full Disk Access, and write each value to the keychain. An entry that gives no value is reported by its name and why, to the person and the agent, and the others are saved; when none gives one, nothing is saved and the request waits. No agent, log, result or stored row sees a value.
 - **Typed into the command line.** A person who uses only the command line pipes a value into `overcoil secret add <slot>`, never as an argument or from the environment. The request names the slot; the runtime holds the value in memory only, never in the request, a log or the store, and drops it when the request is declined or expires, or the runtime stops. The person saves it in the decision window with one Touch ID.
 - **The Secrets window,** from the menu bar's Secrets, lists each saved secret and the commands that use it, under a row that is always there for saving a value under a name the person types, with Replace and Delete, each behind Touch ID. Values are never shown. Rotating a value is allowed without re-approval; deleting one revokes nothing, and the commands using it fail with `secret_unavailable` until it is saved again.
 - **Keychain only.** Password managers were considered and not chosen (decision 0024).
-- Preview shows the reference, never the value. Values resolve once, after authorization, only for that run. They are injected only into the variables the admission names, never into argv or source.
+- Preview shows the reference, never the value. Values resolve once, after authorization, only for that run. They are injected only into the variables the admission or, without one, the captured file names, never into argv or source.
 - A locked, missing or unavailable keychain is a repairable failure. There is no plaintext fallback.
 - Injection doesn't control where a script sends a value. Literal credentials in source are prohibited by authoring guidance and flagged when detected.
 
@@ -773,16 +788,17 @@ reports/
 
 ### 8.6 Settings file
 
-`~/Overcoil/overcoil.yaml` holds every default and decision a person may change, read by the runtime and edited by the person or their agent (`spec/storage/settings-file.md`, decision 0032). One catalogue, `spec/storage/settings.json`, lists every key with its class, type, default, scopes and the reason for its default, and every value that can't safely change, with the reason; those are listed in a reference the CLI prints, never in the file.
+`~/Overcoil/overcoil.yaml` holds every default and decision a person may change, read by the runtime and edited by the person or their agent (`spec/storage/settings-file.md`, decision 0032). One catalogue, `spec/storage/settings.json`, lists every key with its class, type, default, scopes and the reason for its default, and every value that can't safely change, with the reason; those stay in the catalogue and out of the file.
 
 - **Every key carries its comment block:** what it does, an example change, and its default with the reason. Setup writes every key at its default this way; an update adds the keys a release brings, with their blocks, and never changes a value or a line the person wrote.
-- **Preferences apply on save:** notifications, the running cap, keeping the Mac awake, the menu bar, the appearance, the agent a run is handed to, how the app's windows behave, and the `authoring` values agents write into new command files.
+- **Preferences apply on save.** The settings file defines notification, run and menu preferences, appearance and the global Fix with target. A value that shapes a process is captured at dispatch. Live caps, notifications and awake assertions follow the latest valid read.
 - **The file asks; the signed chain decides.** A safety key (what needs approval, when Touch ID is asked, protected folders, what a client may do, how long private data is kept, command folders and connections) has its value in force in a signed `setting_change` record (§4.6), or its default. A line that makes Overcoil stricter applies on save, recorded with no presence, unless the stricter value deletes kept data or cuts off access (shorter retention, metadata-only, a folder removed, a client disconnected, a capability withdrawn, each key the catalogue marks `tighten_needs_presence`); such a line, and a line that makes Overcoil looser, waits under Needs you, where one Touch ID approves every change one save asks for, and the value in force holds until then. Any safety key may be loosened this way; a key that decides what needs approval or presence says on its page that the change reaches commands not yet written. Gates read only the chain.
 - **Decisions are written back.** A safety value the person decides in the app (a folder added, a client connected or disconnected, a capability granted or withdrawn, retention, an approved loosening) is written into its line, so the file and the chain never disagree in a loop. A proposal fires only when its line changes, and a value the person declined isn't asked about again until the line changes.
 - **A missing or broken file means "no proposal".** An absent line, an invalid value or an unreadable, half-written or oversize file never undoes a value in force; preferences keep the last good read. The file may be 256 KiB, and the menu bar says when it has a problem. Nothing stops or waits because of it.
 - **Scopes.** A key may be set per command (by ID), per folder, per client or per schedule where the catalogue allows. Preferences take the most specific value, caps the smallest and safety keys the strictest. Loosening applies only globally or per command, and a per-command loosening is bound to the command's approved version and shown on its next approval page; per folder, client and schedule a safety value only tightens.
-- **Defaults in the approved fingerprint never come from settings.** The default timeout, success codes, the run setting from `risk` and a schedule's `missed` and `overlap` stay the format's (§3.8); the `authoring` keys hold the values the person prefers, which the guidance tells agents to write into each new file.
-- **Agents get** a guidance section generated from the catalogue, `settings.show` (each value in force, its source and class, and pending changes listed like requests), `settings.check` (a dry run of a file's text, with the size check), and `runtime.status` saying which read of the file is in force.
+- **Defaults in the approved fingerprint never come from settings.** The default timeout, success codes, run setting and schedule defaults stay the format’s (§3.8). A different definition belongs in the command file.
+- **Agent access.** Agents can read and edit the file and check the read and its problems through `runtime.status`. The header describes the actual safety rules. It advertises no separate settings tools.
+- **Retirement.** The catalogue identifies each inactive preference and its reason (decision 0059). Remove only intact generated defaults with their exact generated comments. Preserve edited lines and explain why they no longer apply. Keep the working scope of every partially supported setting.
 - **Secret values stay out,** and so does the list of what is saved: they live in the keychain and change only in the Secrets window (§8.4).
 
 ## 9. Interfaces
@@ -798,8 +814,9 @@ The app is what a person needs when their agent, Raycast or a Stream Deck does t
 - **The Secrets window:** every saved secret and the commands using it, with a row for adding one, Replace and Delete behind Touch ID; values never shown (§8.4).
 - **The Connections window,** from the menu's Connections or `overcoil client manage`: each connected client and what it can do, with Disconnect and, beside each capability granted apart, Withdraw, neither taking Touch ID; and Claude Code, Codex, Raycast and Stream Deck whether connected or not, each one not connected with setup's own Connect, or Install for an agent host not on the Mac. Connecting and granting still take Touch ID (decision 0027).
 - **The Schedules window,** from the menu's Schedules: every schedule in the commands with its timing, its state and its next due time, each with Pause or Resume, and Pause all or Resume all, none taking Touch ID; a schedule's timing changes in its command's file.
-- **The Commands window,** from the menu's Commands: every command, folder by folder, each folder with Remove…, which stops Overcoil reading it with no Touch ID and leaves its files where they are, and with its state (approved with its run setting, waiting for approval, needing none, disabled) and the archived ones apart; Disable and Archive with no Touch ID, Enable and Restore with it; and a Raycast and a Stream Deck switch per command, which write the file's `buttons`, turning one on with Touch ID and off without (decision 0027).
-- **First-run setup:** a welcome, then four steps: the command folder, with keeping Overcoil up to date on; choosing the tools to connect (Claude Code, Codex, Raycast, Stream Deck, each one press, installing a missing agent host) and what fixes a failed run; the two macOS permissions, Full Disk Access with the drag-in panel and notifications, both optional; and a review of every choice, whose one Touch ID registers the folder and connects every tool chosen (decision 0049), then "You're set", where the example runs straight away with no Touch ID because it uses nothing Overcoil adds.
+- **The Commands window,** from the menu's Commands: every command, folder by folder, each folder with Remove…, which stops Overcoil reading it with no Touch ID and leaves its files where they are, and with its state (approved with its run setting, waiting for approval, needing none, disabled) and the archived ones apart; Disable and Archive with no Touch ID, Enable and Restore with it; and a Raycast and a Stream Deck switch per command, which write the file's `buttons`, checking the written version under §4.3. Show a pending script check separately from a request for approval.
+- **Reviewer choice.** Setup and Connections offer a separate per-folder grant with source and provider disclosure, possible quota use and one authorized agent. A setup or connection review can cover the explicit choice. Neither connection nor a default agent grants it implicitly.
+- **First-run setup:** a welcome, then four steps: the command folder, with keeping Overcoil up to date on; choosing the tools to connect (Claude Code, Codex, Raycast, Stream Deck, each one press, installing a missing agent host) and what fixes a failed run; the two macOS permissions, Full Disk Access with the drag-in panel and notifications, both optional; and a review of every choice, whose one Touch ID registers the folder and connects every tool chosen (decision 0049), then "You're set", where the example runs straight away with no Touch ID because it is low risk.
 - **Removed:** the main window with its Library, Runs, Schedules and Flow screens, the Review screen as a screen of its own, and the Settings sheet. Preferences are the settings file's (§8.6).
 - **Capabilities whose only surface was a removed screen** are placed (decision 0027): disabling, archiving and restoring in the Commands window, where Archive also withdraws the approval and no separate Revoke is offered; which commands Raycast exports in each file's `buttons`, set by the agent or the window's switches; profiles, saved examples and verification, artifacts and routine state with the agent through the CLI and MCP, with a request in the decision window for what only the person decides; and `runs.observe_scheduled` as a client's request, allowed with Touch ID.
 
@@ -832,6 +849,7 @@ Release requirements:
 
 ### 9.3 MCP server
 
+
 - **A small, generic tool set:**
   - discover capabilities and authoring guidance, including agent CLI recipes and Bash 5 notes
   - list and get commands, paginated, with source on demand
@@ -862,7 +880,7 @@ Release requirements:
 - **Errors** distinguish runtime unavailable, missing command, stale export, missing input and pending confirmation. Disabled, invalid, conflicted or deleted commands can't run through any shim.
 - **Flows** export like any command. A `json` parameter is a text field validated against its schema before the request, and a flow with a waiting step exports as one that opens Overcoil to confirm.
 - **What is exported** is every command whose file lists `raycast` in `buttons`, which the agent writes or the Commands window's switch sets; the runtime keeps the export folder in step with the files, and the commands exported before `buttons` existed move into their files once (decision 0027).
-- **A button.** A command exported to Raycast is on a button, so it needs an approval in force (§4.3), and a run a Raycast client requests needs one whatever else is true.
+- **A button.** Apply §4.3 at export and dispatch. A stale export cannot authorize a request.
 - **Raycast reaches only its commands.** The Raycast client sees and runs only the commands whose file lists `raycast`; the caller gate checks it again at dispatch, so a shim left behind runs nothing (decision 0027).
 
 ### 9.5 Notifications and attention
@@ -874,7 +892,7 @@ Release requirements:
 - A notification about something waiting for the person is removed from Notification Center once it stops waiting, wherever it was answered, declined, cancelled or expired, so clicking a stale one never opens a decided item. A notification that reports what happened, a finished or failed run or findings, stays. After a restart, what still waits, a schedule still blocked for review included, posts once again.
 - Notifications go out as the settings file says (§8.6): a finished run, every one or only those that didn't end well, or none; something new waiting in the decision window, unless turned off; and, whatever the file says, integrity lockdown and missing Full Disk Access. A flow posts once for its own run, never per step. The text names the command; clicking it opens the run's result or the decision window at its page.
 - A runtime that isn't running can't post; the app's runtime banner covers that case instead of a notification.
-- Successful runs are quiet. Repeated failures update one attention item instead of posting a notification every time.
+- Successful runs are quiet by default unless they flag findings. Finish and findings preferences are independent. Deliver at most one notification per end and use the selected sound only for a notice that posts. Repeated failures update one attention item instead of posting a notification every time.
 - A flow raises one attention item; its steps raise none of their own. A detached run notifies like any run.
 - Notification text names the command and never carries a run's inputs or output. Posting to a chat service is the routine's own job, with a granted secret.
 
@@ -894,7 +912,7 @@ Automated importers are out of scope (§12).
 - **It is the app's home.** The icon shows while the settings file's `menu_bar.show` is true, its default, and the app opens at login, windowless, while `menu_bar.open_at_login` is true, its default since the menu bar is the app's only surface: without it nothing opens the decision window after a restart, and a run waiting for Touch ID expires unseen (decision 0015 for the login item, §8.6).
 - **Opening it from anywhere.** A keyboard shortcut, Option-Command-O unless the settings file's `menu_bar.shortcut` names another or `none`, opens the menu from any app and closes it, with no permission to grant, and the links `overcoil://menu` and `overcoil://needs-you` open the menu and the decision window at its first page. Like the item links of §9.5, they only select what to show (decision 0043).
 - **Contents,** from a view model in the `app` core: what needs the person, each opening its page of the decision window; running runs with their elapsed time and flows with their step counts; recent runs from every surface, each opening its result; Commands, opening the Commands window; Connections, opening the Connections window; Schedules, with the number active and paused, opening the Schedules window, which lists every schedule with Pause or Resume, and Pause all or Resume all; the Appearance switch, System, Light or Dark, which writes the settings file's `appearance`; Secrets; Settings, opening the settings file; Quit Overcoil, which leaves the runtime running.
-- **Pausing and resuming take no Touch ID.** The Schedules window's Pause, Resume, Pause all and Resume all send `decision.schedule` for each schedule on the approval channel with no Touch ID, since pausing narrows reach and resuming restores only what the version's tap approved. The Appearance switch is a preference, written to the settings file. Every other action opens the decision window or a result, so the approval channel stays the app's (§4.5).
+- **Pausing and resuming take no Touch ID.** The Schedules window's Pause, Resume, Pause all and Resume all send `decision.schedule` for each schedule on the approval channel with no Touch ID, since pausing narrows reach and resuming restores only presently eligible work. The Appearance switch is a preference, written to the settings file. Every other action opens the decision window or a result, so the approval channel stays the app's (§4.5).
 
 ### 9.8 Stream Deck
 
@@ -902,9 +920,9 @@ Automated importers are out of scope (§12).
 - **Run state on the key:** idle, running, done, failed, or waiting for Touch ID while a `touch_id` run waits in the decision window; a key returns to idle 10 seconds after its run ends.
 - **Connecting** is one press in setup or the Connections window, or the plugin's own request, approved with one Touch ID as an enrollment of a new client kind, `stream_deck`, which may list commands, request runs, read its own runs and record which commands its keys name, and nothing else.
 - **Which commands a key offers.** Key settings offer the commands whose file lists `stream_deck` in `buttons`, which the agent writes or the Commands window's switch sets; turning the switch off removes no key and no key record (decision 0027).
-- **A button.** A command on a key needs an approval in force before a key runs it (§4.3).
+- **A button.** Apply §4.3 at dispatch. A key record cannot authorize a request.
 - **Stream Deck reaches only its commands.** The plugin's client sees and runs only the commands whose file lists `stream_deck`, so a key left naming a command that lost the button runs nothing (decision 0027).
-- **How it is built.** The plugin is a Stream Deck Node.js plugin with no npm package that runs the CLI as the principal `stream-deck`, holds no credential of its own and records each command its keys name, so that command needs approval from every surface (decision 0026).
+- **How it is built.** The plugin is a Stream Deck Node.js plugin with no npm package that runs the CLI as the principal `stream-deck`, holds no credential of its own and records each command its keys name, so the runtime can apply the button policy (decision 0026).
 
 ## 10. Quality and testing
 
@@ -921,6 +939,7 @@ Automated importers are out of scope (§12).
 
 A zero exit code never counts as proof that a task worked; tests check actual outcomes.
 
+
 ### 10.2 Required invariants
 
 **Approval and policy**
@@ -928,8 +947,9 @@ A zero exit code never counts as proof that a task worked; tests check actual ou
 - A new command labeled `low` that deletes files can't run before approval.
 - Changed executable content, widened inputs, or changed profiles, grants or configuration can't reuse old approvals or confirmations. Expired or replayed confirmations fail.
 - The CLI, MCP and shims can't approve, grant, enroll, or pause or resume schedules. Claimed client names don't change permissions.
-- Edited, inserted, deleted, reordered or rolled-back policy records trigger lockdown, as does a deleted keychain key. Nothing dispatches in lockdown.
+- Edited, inserted, deleted, reordered or rolled-back policy records trigger lockdown, as does a deleted policy chain key. Nothing dispatches in lockdown.
 - High-impact decisions without a valid human-presence assertion are rejected.
+- A signature verifies only for the exact signed role, command ID and bytes. A valid signature alone never proves a recipient trusts its key. Copying the file to a fresh store creates no local grant.
 - Invalid, missing, conflicted, disabled, revoked-then-restored and stale-export commands fail consistently from every surface. Rebuilding the catalogue never changes approvals.
 
 **Files and dispatch**
@@ -970,18 +990,19 @@ A zero exit code never counts as proof that a task worked; tests check actual ou
 
 **Engine**
 
-- A changed `run` setting, a new secret reference or a new profile can't reuse an old approval; `run: automatic` with a `risk` other than `low` fails `check`.
+- A changed `run` setting, a new secret reference or a new profile cannot reuse an old approval. An explicit `automatic` run setting is valid at either risk (decision 0052). High-risk work still requires version approval.
+  No file that writes an earlier risk word changes its digest, loses its approval or is rewritten.
 - A `touch_id` run never dispatches without a valid presence assertion bound to its invocation fingerprint, and `decision.admit` never appends without one.
-- A changed command, its scheduled runs included, never runs until its new version is approved, and never runs the version approved before in its place.
-- A command that references a secret, names a profile, has a `schedule` in its file or is on a button never runs without an approval in force, from any surface, and a client's claim never makes it count as one that needs none, unless the person loosened `approval.needed_when.secret` or `approval.needed_when.button` with Touch ID; a stricter approval key in force makes a command need approval at once, and a looser one for a folder or a client never applies.
-- A run without approval is spawned with its responsibility disclaimed and never reads a protected location through Overcoil's Full Disk Access, and one whose invocation names a protected location is refused.
+- A changed command can run only after fresh evaluation. A newly eligible version can start with no approval. A stale queued version, a stale flow pin or an older approved substitute cannot.
+- A low-risk command never asks: test new files and repeated edits, on demand, on a schedule and on a button, after a pull, and with a saved secret, a profile and a protected location, alone and together. A flow asks only at a step that needs approval, and that step never runs under the flow's authority. Preserve explicit stricter settings across upgrade. With `approval.needed_when.access` on, low-risk work that uses a secret, a profile or a protected location never runs without approval, and turned off in setup it holds from the folder's first evaluation. No signature satisfies any requirement. Loosening an approval key requires Touch ID.
+- A run without approval is spawned with its responsibility disclaimed unless its file fixes a protected location or its program lies in a bundle of Overcoil's, and its record says which. A protected location only an input names is refused.
 - No gate reads a value from the settings file: a safety value takes effect only from a signed `setting_change` record, a looser one, and a stricter one of a key marked `tighten_needs_presence`, only with a valid presence assertion bound to the key, its scope, both values and the read it came from, and a per-folder, per-client or per-schedule safety line looser than the global value never applies.
 - An absent, invalid, unreadable, half-written or oversize settings file never undoes a safety value in force and never proposes one; a preference whose whole file fails keeps the last good read.
 - A safety line the person declined is not proposed again until it changes, and a decision made in the app is written back so the next read proposes nothing.
-- No settings value changes an approved command's executable digest: `authoring` values reach only new files an agent writes.
+- No settings value changes an approved command's executable digest. Changing a run preference or reading an old authoring line leaves the command file and its approval intact.
 - The Touch ID dialog never rises by itself for an approval, a connection, a folder, a grant or a settings change, and it closes before its challenge expires.
 - Fix with puts no run output, input or secret into a program's arguments, a link or a `.command` file, and passes no permission mode.
-- A button added to a command's file, by its agent or a switch, never runs under an approval that doesn't record it, and taking one away keeps the approval; a file with `buttons` never runs without approval. Enabling a disabled command and restoring an archived one never commit without a valid presence assertion.
+- A newly added button cannot broaden an approval. A permitted run without approval has no admission. An unlisted button still fails. Enabling a disabled command and restoring an archived one never commit without a valid presence assertion.
 - A client's request appends no policy record and changes nothing any principal may do until the person answers it in the app, and an expired one never does.
 - A Raycast or Stream Deck client never sees or runs a command whose file doesn't list its button, checked again at the dispatch boundary.
 - An agent's change to a profile an approval in force names is refused, and an approval covers only the profile revision its page showed.

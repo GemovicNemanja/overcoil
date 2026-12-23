@@ -10,7 +10,7 @@
 - `rejected`: the person left a rejection note on the current revision; `history_list` carries the note.
 - `archived`: the file was archived.
 
-An approved command can still be refused, for example when it is disabled.
+A `low` command is usually `proposed` and runs: `needs_approval` says whether one needs approval. An approved command can still be refused, for example when it is disabled.
 
 **Run state.** `requested`, then `awaiting_confirmation` (the person must confirm in the app) or `queued`, then `starting` and `running`. A run ends `succeeded`, `failed`, `cancelled`, `timed_out`, `interrupted_unknown` or `rejected` (refused before any process started; the rejection names the code). `interrupted_unknown` means the runtime stopped while the run was in flight and cannot say what happened; it is neither success nor failure.
 

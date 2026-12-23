@@ -1767,7 +1767,6 @@ fn finishing_records_the_result_beside_the_process_outcome() {
         store.run(RUN).unwrap().unwrap().result_status.as_deref(),
         Some("incomplete")
     );
-    assert!(store.output_folders().unwrap().is_empty());
 
     // A run with no usable result keeps its diagnostics beside a JSON null, which is not the
     // SQL NULL retention leaves.

@@ -118,7 +118,7 @@ fn in_force<'a>(
                 .schedule_enablement(&row.schedule_id)
                 .is_some_and(|enablement| {
                     enablement.payload.command_id == command_id
-                        && enablement.payload.generation == generation
+                        && enablement.payload.generation == Some(generation)
                 })
                 // The chain alone judges a moved schedule's pins: the move reads no catalogue.
                 && crate::schedules::standing(
@@ -127,6 +127,7 @@ fn in_force<'a>(
                     None,
                     None,
                     &std::collections::BTreeSet::new(),
+                    false,
                 )
                     .is_some_and(|standing| standing.state != ScheduleState::NeedsReview)
         })

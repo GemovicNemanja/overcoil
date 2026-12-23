@@ -726,6 +726,13 @@ mod tests {
         assert!(!counts("a/nested/target/debug"));
         assert!(!counts("b/.git/objects"));
         assert!(!counts("a/log.examples/case"), "a saved-examples folder");
+        assert!(!counts("a/.trash"), "a trash folder");
+        assert!(!counts("a/.trash/x.md"));
+        assert!(!counts("b/sub/.Trash/y.md"));
+        assert!(
+            counts("a/sub/trash"),
+            "a folder named trash without the dot"
+        );
         let mut deep = String::from("a");
         for level in 0..=overcoil_catalogue::MAX_DEPTH {
             deep.push_str(&format!("/d{level}"));
@@ -788,6 +795,11 @@ mod tests {
         };
         assert_eq!(needed(&roots, vec![]), None);
         assert_eq!(needed(&roots, vec![at("node_modules")]), None);
+        assert_eq!(
+            needed(&roots, vec![at(".trash/x.md"), at("sub/.Trash/y.md")]),
+            None,
+            "a change inside a trash folder triggers nothing"
+        );
         assert_eq!(
             needed(&roots, vec![at("node_modules"), at("x"), at("y/z")]),
             Some(Due {

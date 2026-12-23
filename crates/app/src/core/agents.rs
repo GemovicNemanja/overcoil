@@ -36,8 +36,8 @@ use super::channel::{EnrollClient, RejectClient};
 use super::clients::{client_name, enrolled};
 use super::model::{AgentConnectModel, AgentStage, BegunEnrollment, Model};
 use super::state::{
-    AgentConfiguration, AgentHost, Effect, HostButtonView, HostOfferView, InstallFailure,
-    InstallOutcome, InstallPhase, PresenceResult, Tone,
+    AgentConfiguration, AgentHost, AgentRunsSwitchView, Effect, HostButtonView, HostOfferView,
+    InstallFailure, InstallOutcome, InstallPhase, PresenceResult, Tone,
 };
 use super::{
     Action, ActionError, AppCore, ApprovalChannel, ChannelError, Decision, ProtocolClient, strings,
@@ -246,7 +246,67 @@ pub(crate) fn host_card(model: &Model, host: AgentHost) -> HostOfferView {
     }
 }
 
+/// Whether the Connections window's switch under `host` is on: as its press read it while that
+/// press is under way, otherwise on until the person turns it off.
+pub(crate) fn connections_runs(model: &Model, host: AgentHost) -> bool {
+    connect_of(model, host)
+        .filter(|connect| connect.stage.in_progress())
+        .map_or_else(
+            || !model.connections_agent_runs_off.contains(&host),
+            |connect| connect.runs,
+        )
+}
+
+/// The switch inside the Connections window's row of an agent host that isn't connected
+/// (`spec/design/core-screens.md`, the Connections window), while the row offers a press that
+/// connects it or one is under way: a row that offers only to reject a request begun elsewhere,
+/// or nothing, has no press to read it.
+pub(crate) fn connections_switch(model: &Model, host: AgentHost) -> Option<AgentRunsSwitchView> {
+    if enrolled(model, host) {
+        return None;
+    }
+    let under_way = connect_of(model, host).is_some_and(|connect| connect.stage.in_progress());
+    let offered = host_card(model, host).button.is_some_and(|button| {
+        matches!(
+            button.action,
+            Action::ConnectAgent { .. } | Action::InstallAgent { .. }
+        )
+    });
+    if !under_way && !offered {
+        return None;
+    }
+    let name = strings::agent_host_label(host);
+    let on = connections_runs(model, host);
+    Some(AgentRunsSwitchView {
+        title: strings::agent_runs_title_for(name),
+        detail: super::low_risk::agent_runs_detail(model, name),
+        on,
+        enabled: !under_way,
+        toggle: Action::from(super::WindowAction::ConnectionsSetAgentRuns { host, on: !on }),
+    })
+}
+
 impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
+    /// The Connections window's switch under an agent host, which its press reads; it can't be
+    /// turned while that press is under way.
+    pub(crate) fn connections_set_agent_runs(
+        &mut self,
+        host: AgentHost,
+        on: bool,
+    ) -> Result<(), ActionError> {
+        if !self.model.windows.connections_open
+            || !connections_switch(&self.model, host).is_some_and(|switch| switch.enabled)
+        {
+            return Err(ActionError::AgentConnectionNotOffered);
+        }
+        if on {
+            self.model.connections_agent_runs_off.remove(&host);
+        } else {
+            self.model.connections_agent_runs_off.insert(host);
+        }
+        Ok(())
+    }
+
     fn agent_connect_mut(&mut self, host: AgentHost) -> Option<&mut AgentConnectModel> {
         self.model
             .agent_connects
@@ -273,6 +333,11 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
         {
             return Err(ActionError::AgentConnectionNotOffered);
         }
+        let runs = if in_setup {
+            !self.model.setup_agent_runs_off
+        } else {
+            connections_runs(&self.model, host)
+        };
         self.model
             .agent_connects
             .retain(|connect| connect.host != host);
@@ -280,6 +345,7 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
             host,
             stage,
             in_setup,
+            runs,
             begun: None,
             decision: None,
             challenge: None,
@@ -433,12 +499,9 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
                 .iter()
                 .map(|root| root.root_id.clone())
                 .collect(),
-            // The switch on setup's connect step is read at the press, and the same Touch ID
-            // decides it (`spec/policy/approval.md`, agents the person allows). The Connections
-            // window has no such switch, so its press grants nothing; its Allow does, later.
-            grants: if connect_of(&self.model, host).is_some_and(|connect| connect.in_setup)
-                && self.model.setup_agent_runs
-            {
+            // The switch beside the press, as it was when the person pressed, and the same Touch
+            // ID decides it (`spec/policy/approval.md`, agents the person allows).
+            grants: if connect_of(&self.model, host).is_some_and(|connect| connect.runs) {
                 vec![Capability::RunsWithoutApproval]
             } else {
                 Vec::new()

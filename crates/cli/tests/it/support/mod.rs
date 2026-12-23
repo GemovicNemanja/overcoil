@@ -308,8 +308,20 @@ pub mod runtime {
                 .is_some_and(|name| name.to_string_lossy().starts_with("Overcoil"))
         }
 
-        fn clone_file(&self, from: &Path, to: &Path) -> std::io::Result<()> {
-            fs::copy(from, to).map(|_| ())
+        fn verified_signature(
+            &self,
+            path: &Path,
+        ) -> Option<overcoil_runtime::unapproved::Signature> {
+            let (identifier, code_directory_hash) = overcoil_fixtures::signing::verified(path)?;
+            Some(overcoil_runtime::unapproved::Signature {
+                identifier,
+                team: None,
+                code_directory_hash,
+            })
+        }
+
+        fn sign_bundle(&self, bundle: &Path, identifier: &str) -> Result<(), String> {
+            overcoil_fixtures::signing::sign(bundle, identifier).map_err(|error| error.to_string())
         }
 
         fn forget(&self, _bundle: &Path, _identifier: &str) -> Result<(), String> {

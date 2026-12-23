@@ -2,16 +2,16 @@
 //! `spec/policy/approval.md`, condition 5) with a real runtime over the fake platform, and the
 //! `ARCHITECTURE.md` §10.2 engine invariants for them:
 //!
-//! - a flow whose every child uses nothing Overcoil adds runs without approval: its boundary rests
-//!   on no admission and pins nothing, and each step run is a run without approval of its child,
-//!   started through the disclaimed spawn and recorded with no admission;
-//! - a child that needs approval refuses the flow, from no client's claim, until the flow is
-//!   approved, and then the flow runs under its approval and nothing of it is disclaimed;
-//! - a changed child that needs approval runs nothing until it is approved, and a changed one
-//!   that still uses nothing runs without approval;
-//! - a `touch_id` child still asks for Touch ID, and a step that can make an offer, a flow file
-//!   with a `schedule` or `buttons`, a destructive child, a declined flow and a declined child all
-//!   need approval;
+//! - a low-risk flow needs no approval whatever its children do: its boundary rests on no
+//!   admission and pins nothing, and each step run is decided for its child, without approval when
+//!   it qualifies and otherwise under the child's own approval;
+//! - a child that needs approval and has none refuses the flow before anything starts, naming the
+//!   child, unless its step waits for a person, and from no client's claim;
+//! - a changed child that needs approval runs nothing until it is approved, and one that needs
+//!   none runs without approval;
+//! - a `touch_id` child still asks for Touch ID; a flow file with a `schedule`, a high-risk child
+//!   and a declined version never run without approval;
+//! - an offer or a hand-off of a flow without approval rests on the child's captured revision;
 //! - no client reaches a human decision about a flow, and its runs without approval append no
 //!   policy record;
 //! - nothing the runtime reports about a flow without approval claims its runs are contained.
@@ -80,6 +80,13 @@ mod helpers {
     pub fn registered(temp: &Temp) -> Store {
         let mut store = temp.open_store();
         temp.register_root(&mut store);
+        store
+    }
+
+    /// [`registered`], once the person asked for approval back for access, buttons and schedules.
+    pub fn asking(temp: &Temp) -> Store {
+        let mut store = registered(temp);
+        crate::without_approval::helpers::ask_for_access(&mut store);
         store
     }
 
@@ -243,7 +250,7 @@ async fn a_flow_whose_children_use_nothing_added_runs_without_approval_each_chil
 #[tokio::test]
 async fn a_child_that_needs_approval_refuses_the_flow_until_it_is_approved() {
     let temp = Temp::new();
-    let mut store = registered(&temp);
+    let mut store = asking(&temp);
     let secret_child = with_secret(&printing(ECHO, "echo"));
     temp.write_command("echo", &secret_child);
     temp.write_command("say", &printing(SAY, "say"));
@@ -252,9 +259,13 @@ async fn a_child_that_needs_approval_refuses_the_flow_until_it_is_approved() {
 
     let (running, fake) = serving(&temp).await;
     let mut client = local(&temp, &running).await;
-    assert_eq!(needs(&mut client, "two-steps").await, json!(true));
+    assert_eq!(needs(&mut client, "echo").await, json!(true));
+    // The child waits for its own approval, never the flow, and the refusal names it.
+    assert_eq!(needs(&mut client, "two-steps").await, json!(false));
     let response = request(&mut client, "two-steps", "nf-2").await;
     assert_eq!(refused(&response), never_approved());
+    let message = response.error.unwrap().message;
+    assert!(message.contains("echo"), "{message}");
     assert!(fake.started().is_empty());
     running.stop().await;
 
@@ -295,8 +306,8 @@ async fn a_child_that_needs_approval_refuses_the_flow_until_it_is_approved() {
 }
 
 /// The approval keys in force reach a flow and each child it names: with
-/// `approval.needed_when.secret` false recorded, as the person's approval records it, a flow whose
-/// child references a secret runs without approval; with `approval.needed_when.always` true
+/// `approval.needed_when.secret` true recorded, a flow whose child references a secret is refused
+/// for that child; false again, as the person's approval records it, it runs without approval; with `approval.needed_when.always` true
 /// recorded for the children's folder, it needs approval again.
 #[tokio::test]
 async fn the_approval_settings_reach_a_flow_and_its_children() {
@@ -306,13 +317,18 @@ async fn the_approval_settings_reach_a_flow_and_its_children() {
     temp.write_command("echo", &with_secret(&printing(ECHO, "echo")));
     temp.write_command("say", &printing(SAY, "say"));
     two_steps(&temp);
-    record(
-        &mut store,
-        SECRET,
-        overcoil_protocol::decisions::SettingScope::Global,
-        json!(false),
-        None,
-    );
+    let everything = overcoil_protocol::decisions::SettingScope::Global;
+    record(&mut store, SECRET, everything.clone(), json!(true), None);
+    drop(store);
+    let (running, fake) = serving(&temp).await;
+    let mut client = local(&temp, &running).await;
+    let response = request(&mut client, "two-steps", "nf-t").await;
+    assert_eq!(refused(&response), never_approved());
+    assert!(fake.started().is_empty());
+    running.stop().await;
+
+    let mut store = temp.open_store();
+    record(&mut store, SECRET, everything, json!(false), None);
     drop(store);
     let (running, _fake) = serving(&temp).await;
     let mut client = local(&temp, &running).await;
@@ -334,14 +350,14 @@ async fn the_approval_settings_reach_a_flow_and_its_children() {
     running.stop().await;
 }
 
-/// A child whose file puts its runs in a protected location needs approval from its file, so the
-/// flow that names it does too, whatever its step binds: both are reported so, and the flow is
-/// refused at its boundary before any step starts (`spec/policy/approval.md`, what the file
+/// Once the person asks for approval back, a child whose file puts its runs in a protected
+/// location needs approval from its file, whatever its step binds: it is reported so, and the
+/// flow is refused at its boundary before any step starts (`spec/policy/approval.md`, what the file
 /// fixes). The home folder is the test\u{2019}s own.
 #[tokio::test]
-async fn a_child_whose_file_works_in_a_protected_folder_makes_the_flow_need_approval() {
+async fn a_child_whose_file_works_in_a_protected_folder_refuses_the_flow_once_asked_for() {
     let temp = Temp::new();
-    drop(registered(&temp));
+    drop(asking(&temp));
     let person = temp.person();
     let in_documents = String::from_utf8(printing(ECHO, "echo")).unwrap().replace(
         "cwd: /tmp\n",
@@ -359,7 +375,7 @@ async fn a_child_whose_file_works_in_a_protected_folder_makes_the_flow_need_appr
     let mut client = local(&temp, &running).await;
     assert_eq!(needs(&mut client, "echo").await, json!(true));
     assert_eq!(needs(&mut client, "say").await, json!(false));
-    assert_eq!(needs(&mut client, "two-steps").await, json!(true));
+    assert_eq!(needs(&mut client, "two-steps").await, json!(false));
     let response = request(&mut client, "two-steps", "nf-p").await;
     assert_eq!(refused(&response), never_approved());
     assert!(fake.started().is_empty(), "no step started");
@@ -372,7 +388,7 @@ async fn a_child_whose_file_works_in_a_protected_folder_makes_the_flow_need_appr
 #[tokio::test]
 async fn a_changed_child_runs_nothing_until_approved() {
     let temp = Temp::new();
-    let mut store = registered(&temp);
+    let mut store = asking(&temp);
     let secret_child = with_secret(&printing(ECHO, "echo"));
     temp.write_command("echo", &secret_child);
     temp.admit_granting(
@@ -409,7 +425,7 @@ async fn a_changed_child_runs_nothing_until_approved() {
     let response = request(&mut client, "two-steps", "nf-4").await;
     assert_eq!(
         refused(&response),
-        ("not_approved".to_owned(), json!("child_changed"))
+        ("not_approved".to_owned(), json!("changed_since_approval"))
     );
     assert!(fake.started().is_empty());
     running.stop().await;
@@ -479,7 +495,7 @@ async fn a_touch_id_child_waits_for_touch_id_in_a_flow_without_approval() {
 #[tokio::test]
 async fn a_sub_flow_runs_without_approval_and_its_children_are_read_at_any_depth() {
     let temp = Temp::new();
-    drop(registered(&temp));
+    drop(asking(&temp));
     temp.write_command("say", &printing(SAY, "say"));
     temp.write_command("echo", &printing(ECHO, "echo"));
     let inner = format!(
@@ -501,11 +517,11 @@ async fn a_sub_flow_runs_without_approval_and_its_children_are_read_at_any_depth
     assert_eq!(fake.started().len(), 2, "the step and the sub-flow's step");
     running.stop().await;
 
-    // The sub-flow's own child gains a secret: the outer flow needs approval.
+    // The sub-flow's own child gains a secret: the outer flow is refused for it.
     temp.write_command("say", &with_secret(&printing(SAY, "say")));
     let (running, fake) = serving(&temp).await;
     let mut client = local(&temp, &running).await;
-    assert_eq!(needs(&mut client, "outer").await, json!(true));
+    assert_eq!(needs(&mut client, "outer").await, json!(false));
     let response = request(&mut client, "outer", "nf-8").await;
     assert_eq!(refused(&response), never_approved());
     assert!(fake.started().is_empty());
@@ -513,12 +529,13 @@ async fn a_sub_flow_runs_without_approval_and_its_children_are_read_at_any_depth
 }
 
 /// What a flow's own file and its steps add makes it need approval, read from the files alone: a
-/// `schedule`, `buttons`, and a step that can make an offer. A version the person declined, the
-/// flow's or a child's, never runs without approval.
+/// `schedule` and `buttons` once the person asks for approval back. A high-risk child runs only
+/// under its own approval, and a version the person declined, the flow's or a child's, never runs
+/// without approval.
 #[tokio::test]
 async fn a_flow_that_adds_anything_or_was_declined_needs_approval() {
     let temp = Temp::new();
-    drop(registered(&temp));
+    drop(asking(&temp));
     temp.write_command("say", &printing(SAY, "say"));
     temp.write_command("echo", &printing(ECHO, "echo"));
     let base = String::from_utf8(two_steps(&temp)).unwrap();
@@ -534,13 +551,6 @@ async fn a_flow_that_adds_anything_or_was_declined_needs_approval() {
             "a button",
             base.replace("timeout_seconds: 60\n", "timeout_seconds: 60\nbuttons: [raycast]\n"),
         ),
-        (
-            "an offer",
-            base.replace(
-                "    on_failure: stop\n",
-                "    on_failure: stop\n    person: offer\n",
-            ),
-        ),
     ];
     for (what, text) in adding {
         temp.write_command("flow", text.as_bytes());
@@ -553,8 +563,9 @@ async fn a_flow_that_adds_anything_or_was_declined_needs_approval() {
         running.stop().await;
     }
 
-    // A destructive child always needs approval, so the flow that names it does too. Its step
-    // says what happens with nobody there, as a destructive child's step must.
+    // A high-risk child always needs its own approval, which the flow never waits for: its step
+    // says what happens with nobody there, as a high-risk child's step must, so it is read when
+    // the flow reaches it, and refused.
     temp.write_command(
         "flow",
         base.replacen(
@@ -571,10 +582,11 @@ async fn a_flow_that_adds_anything_or_was_declined_needs_approval() {
     let (running, fake) = serving(&temp).await;
     let mut client = local(&temp, &running).await;
     assert_eq!(needs(&mut client, "echo").await, json!(true));
-    assert_eq!(needs(&mut client, "two-steps").await, json!(true));
-    let response = request(&mut client, "two-steps", "nf-d").await;
-    assert_eq!(refused(&response), never_approved(), "a destructive child");
-    assert!(fake.started().is_empty());
+    assert_eq!(needs(&mut client, "two-steps").await, json!(false));
+    let flow_run = run_id(request(&mut client, "two-steps", "nf-d").await);
+    let ended = client.wait_for_run(&flow_run).await;
+    assert_ne!(ended["state"], "succeeded", "{ended:?}");
+    assert!(fake.started().is_empty(), "a high-risk child");
     running.stop().await;
     temp.write_command("echo", &printing(ECHO, "echo"));
 
@@ -593,14 +605,15 @@ async fn a_flow_that_adds_anything_or_was_declined_needs_approval() {
             .await;
         assert!(rejected.ok, "{:?}", rejected.error);
         let mut client = local(&temp, &running).await;
-        assert_eq!(needs(&mut client, "two-steps").await, json!(true));
+        assert_eq!(
+            needs(&mut client, "two-steps").await,
+            json!(declined == FLOW)
+        );
         let response = request(&mut client, "two-steps", &format!("nf-{declined}")).await;
-        let expected = if declined == FLOW {
+        assert_eq!(
+            refused(&response),
             ("not_approved".to_owned(), json!("rejected"))
-        } else {
-            never_approved()
-        };
-        assert_eq!(refused(&response), expected);
+        );
         assert!(fake.started().is_empty());
         running.stop().await;
         // The agent's next version of what was declined.
@@ -645,7 +658,7 @@ async fn a_runtime_that_cant_start_a_run_disclaimed_runs_no_flow_without_approva
 #[tokio::test]
 async fn no_client_path_approves_a_flow_and_a_run_without_approval_records_no_decision() {
     let temp = Temp::new();
-    drop(registered(&temp));
+    drop(asking(&temp));
     temp.write_command("echo", &with_secret(&printing(ECHO, "echo")));
     temp.write_command("say", &printing(SAY, "say"));
     two_steps(&temp);
@@ -669,7 +682,7 @@ async fn no_client_path_approves_a_flow_and_a_run_without_approval_records_no_de
             "{op} reached the protocol endpoint"
         );
     }
-    assert_eq!(needs(&mut client, "two-steps").await, json!(true));
+    assert_eq!(needs(&mut client, "echo").await, json!(true));
     let response = request(&mut client, "two-steps", "nf-12").await;
     assert_eq!(refused(&response), never_approved());
     assert!(fake.started().is_empty());
@@ -832,4 +845,112 @@ async fn an_agent_host_runs_a_flow_without_approval_only_with_the_persons_grant(
     assert_eq!(ended["admission"], Value::Null);
     assert_eq!(fake.started().len(), 2, "each child disclaimed");
     running.stop().await;
+}
+
+/// `spec/policy/flows.md`, a flow without approval: a step whose child is high-risk runs only
+/// under the child's own approval, never the flow's, and its record says so, while the low-risk
+/// step beside it, which uses a saved secret, runs without approval.
+#[tokio::test]
+async fn a_high_risk_step_runs_under_its_own_approval_in_a_flow_that_has_none() {
+    let temp = Temp::new();
+    let mut store = registered(&temp);
+    let high = String::from_utf8(printing(ECHO, "echo"))
+        .unwrap()
+        .replace("risk: low\n", "risk: high\nrun: automatic\n");
+    temp.write_command("echo", high.as_bytes());
+    temp.write_command("say", &printing(SAY, "say"));
+    let asking = String::from_utf8(two_steps(&temp)).unwrap().replacen(
+        "    on_failure: stop\n",
+        "    on_failure: stop\n    person: skip\n",
+        1,
+    );
+    temp.write_command("flow", asking.as_bytes());
+    temp.admit(
+        &mut store,
+        "echo.md",
+        high.as_bytes(),
+        Policy::AllowScoped,
+        Some(Scope::AnyValid),
+    );
+    drop(store);
+    let (running, fake) = serving(&temp).await;
+    let mut client = local(&temp, &running).await;
+    assert_eq!(needs(&mut client, "echo").await, json!(true));
+    assert_eq!(needs(&mut client, "two-steps").await, json!(false));
+    let flow_run = run_id(request(&mut client, "two-steps", "nf-h").await);
+    let ended = client.wait_for_run(&flow_run).await;
+    assert_eq!(ended["state"], "succeeded", "{ended:?}");
+    assert_eq!(ended["admission"], Value::Null);
+    assert_eq!(ended["access"], Value::Null, "a flow has no process");
+    let steps = step_run_ids(&temp, &flow_run);
+    let first = client.wait_for_run(&steps[0]).await;
+    let second = client.wait_for_run(&steps[1]).await;
+    assert_ne!(first["admission"], Value::Null, "{first:?}");
+    assert_eq!(first["access"]["full_disk_access"], json!(true));
+    assert_eq!(second["admission"], Value::Null, "{second:?}");
+    assert_eq!(second["access"]["full_disk_access"], json!(false));
+    assert_eq!(fake.started().len(), 1, "only the low-risk step");
+    running.stop().await;
+}
+
+/// A flow without approval makes an offer of its child, which holds no generation: it stays open
+/// while the child's file has the revision the flow captured, whatever its signature lines, and
+/// while that file is missing, and closes once it has another (`spec/policy/flows.md`, offers).
+#[tokio::test]
+async fn an_offer_of_a_flow_without_approval_ends_when_its_child_changes() {
+    let temp = Temp::new();
+    drop(registered(&temp));
+    let say = printing(SAY, "say");
+    temp.write_command("say", &say);
+    temp.write_command("echo", &printing(ECHO, "echo"));
+    let offering = String::from_utf8(two_steps(&temp)).unwrap();
+    let last = offering.rfind("    on_failure: stop\n").unwrap();
+    let offering = format!(
+        "{}    on_failure: stop\n    person: offer\n{}",
+        &offering[..last],
+        &offering[last + "    on_failure: stop\n".len()..]
+    );
+    temp.write_command("flow", offering.as_bytes());
+    let (running, _fake) = serving(&temp).await;
+    let mut client = local(&temp, &running).await;
+    assert_eq!(needs(&mut client, "two-steps").await, json!(false));
+    let flow_run = run_id(request(&mut client, "two-steps", "nf-o").await);
+    client.wait_for_run(&flow_run).await;
+    let offers = || {
+        db(&temp)
+            .query_row("SELECT state FROM offers", [], |row| {
+                row.get::<_, String>(0)
+            })
+            .unwrap()
+    };
+    let listed = client.call("offer.list", json!({}), None).await;
+    assert!(listed.ok, "{:?}", listed.error);
+    assert_eq!(offers(), "open");
+    running.stop().await;
+    let held = temp.open_store().open_offers().unwrap();
+    assert_eq!(held[0].generation, None, "it pins no generation");
+
+    // A signature line changes nothing the offer rests on.
+    let signed = String::from_utf8(say.clone()).unwrap().replacen(
+        "---\n",
+        "---\n# overcoil-signature none\n",
+        1,
+    );
+    for (text, state) in [
+        (Some(signed.clone()), "open"),
+        (None, "open"),
+        (Some(signed.replace("\"%s\"", "\"%s\\n\"")), "child_changed"),
+    ] {
+        match text {
+            Some(text) => {
+                temp.write_command("say", text.as_bytes());
+            }
+            None => std::fs::remove_file(temp.root.join("say.md")).unwrap(),
+        }
+        let (running, _fake) = serving(&temp).await;
+        let mut client = local(&temp, &running).await;
+        assert!(client.call("offer.list", json!({}), None).await.ok);
+        assert_eq!(offers(), state);
+        running.stop().await;
+    }
 }

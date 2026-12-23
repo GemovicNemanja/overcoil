@@ -45,7 +45,7 @@ test("connected, key settings offer the listed commands and show those a key can
     detail: "Running, done or failed, then back after 10s",
     on: true,
   });
-  assert.equal(shown.note, "A key runs a command once you approve its current version on this Mac.");
+  assert.equal(shown.note, "Commands run right away unless they need your approval or Touch ID in Overcoil.");
   assert.equal(shown.refusal, null);
   assert.equal(shown.connect, null);
   assert.equal(shown.waiting, null);

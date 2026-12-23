@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:overcoil:spec:format:frontmatter:2",
   "title": "Command file frontmatter, format version 2",
-  "description": "The frontmatter mapping of a version 2 file, as the YAML subset in parsing.md resolves it. A member version 1 also has keeps its version 1 declaration, referenced from frontmatter.schema.json. runners.md says which members each runner and lifetime accepts or requires, parameters.md and value-schemas.md state the rules that relate several members, and diagnostics.md maps each kind of failure to a code.",
+  "description": "The frontmatter mapping of a version 2 file, as the YAML subset in parsing.md resolves it. A member version 1 also has keeps its version 1 declaration, referenced from frontmatter.schema.json. runners.md says which members each runner and lifetime accepts or requires, parameters.md and value-schemas.md state the rules that relate several members, and diagnostics.md maps each kind of failure to a code. A top-level member no format version defines that is no near miss of one is set aside with the note field_ignored before this schema applies (parsing.md, properties the format doesn't define), so additionalProperties refuses only a near miss.",
   "type": "object",
   "required": ["overcoil", "id", "name", "title", "risk"],
   "additionalProperties": false,

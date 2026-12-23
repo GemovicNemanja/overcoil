@@ -3,7 +3,7 @@
 //! version and a button added to an approved command, each read from the signed chain's
 //! `setting_change` records and never from the file.
 //!
-//! - With no record, every condition is as it was before the keys existed.
+//! - With no record, low-risk work asks for nothing and high-risk work always does.
 //! - A stricter recorded value tightens the gate at once, at the top level, for a folder or for a
 //!   client.
 //! - A looser value applies only once it is recorded, which only the person's approval with
@@ -40,6 +40,7 @@ pub(crate) mod helpers {
 
     pub const ALWAYS: &str = "approval.needed_when.always";
     pub const RISK_CONFIRM: &str = "approval.needed_when.risk_confirm";
+    pub const ACCESS: &str = "approval.needed_when.access";
     pub const SECRET: &str = "approval.needed_when.secret";
     pub const BUTTON: &str = "approval.needed_when.button";
     pub const DECLINE: &str = "approval.decline_blocks_runs_without_approval";
@@ -59,7 +60,12 @@ pub(crate) mod helpers {
         value: Value,
         generation: Option<Option<u64>>,
     ) {
-        let previous = catalogue().key(key).unwrap().default.clone();
+        let previous = catalogue()
+            .key(key)
+            .or_else(|| catalogue().earlier(key))
+            .unwrap()
+            .default
+            .clone();
         store
             .append(
                 Payload::SettingChange(SettingChange {
@@ -162,25 +168,54 @@ pub(crate) mod helpers {
 
 use helpers::*;
 
-/// With no record, every key is at its default, which keeps the conditions as they were.
+/// With no record, every key is at its default: low-risk work runs without approval whatever it
+/// uses, high-risk work never does, and a decline still blocks.
 #[test]
-fn with_no_record_the_conditions_are_as_they_were() {
+fn with_no_record_only_high_risk_work_needs_approval() {
     let mut world = fresh();
-    assert!(runs_unapproved(&world, &base()));
-    assert_eq!(world.needs(&base()), Some(false));
-    assert!(
-        runs_unapproved(&world, &confirm_risk()),
-        "confirm asks, needs none"
-    );
-    for (what, text) in [("a secret", with_secret()), ("a button", on_raycast())] {
-        assert_eq!(world.refusal(&text), never_approved(), "{what}");
-        assert_eq!(world.needs(&text), Some(true), "{what}");
+    for (what, text) in [
+        ("nothing added", base()),
+        ("the earlier word confirm", confirm_risk()),
+        ("a secret", with_secret()),
+        ("a button", on_raycast()),
+    ] {
+        assert!(runs_unapproved(&world, &text), "{what}");
+        assert_eq!(world.needs(&text), Some(false), "{what}");
+    }
+    for word in ["high", "destructive"] {
+        let high = base().replace("risk: low\n", &format!("risk: {word}\n"));
+        assert_eq!(world.refusal(&high), never_approved(), "{word}");
+        assert_eq!(world.needs(&high), Some(true), "{word}");
     }
     decline(&mut world, &base());
     assert_eq!(
         world.refusal(&base()),
         ("not_approved".to_owned(), json!("rejected"))
     );
+}
+
+/// `approval.needed_when.access` true, the person's one choice, makes low-risk work that uses a
+/// saved secret, a profile or a protected location need approval, for everything or for one
+/// folder, and leaves work that uses none of them alone.
+#[test]
+fn the_one_choice_brings_approval_back_for_access() {
+    for scope in [global(), folder("fixtures"), client("local")] {
+        let mut world = fresh();
+        let documents = base().replace(
+            "cwd: /tmp\n",
+            "cwd: {workspace: home, path: Documents/reports}\n",
+        );
+        let profile = base().replace(
+            "timeout_seconds: 10\n",
+            "timeout_seconds: 10\nprofiles:\n  - claude-code\n",
+        );
+        record(&mut world.store, ACCESS, scope.clone(), json!(true), None);
+        for text in [with_secret(), profile, documents] {
+            assert_eq!(world.refusal(&text), never_approved(), "{scope:?}: {text}");
+        }
+        assert!(runs_unapproved(&world, &base()), "{scope:?}");
+        assert!(runs_unapproved(&world, &on_raycast()), "{scope:?}");
+    }
 }
 
 /// `approval.needed_when.always` true makes every command need approval, at the top level, for a
@@ -238,8 +273,8 @@ fn every_command_needs_approval_once_the_chain_records_it() {
     );
 }
 
-/// `approval.needed_when.risk_confirm` true makes `risk: confirm` need approval as `destructive`
-/// always does; `risk: low` is untouched.
+/// `approval.needed_when.risk_confirm`, a key of an earlier release, recorded true still makes
+/// `risk: confirm` need approval as `high` always does; `risk: low` is untouched.
 #[test]
 fn confirm_risk_needs_approval_once_the_chain_records_it() {
     let mut world = fresh();
@@ -249,12 +284,13 @@ fn confirm_risk_needs_approval_once_the_chain_records_it() {
     assert!(runs_unapproved(&world, &base()));
 }
 
-/// `approval.needed_when.secret` false, once approved, lets a command that references a saved
+/// With `approval.needed_when.secret` recorded true, false, once approved, lets a command that references a saved
 /// secret run without approval with the secret slot it names; recorded for a folder or a client
 /// only, the looser value never applies.
 #[test]
 fn a_looser_secret_rule_applies_only_at_the_top_level() {
     let mut world = fresh();
+    record(&mut world.store, SECRET, global(), json!(true), None);
     record(
         &mut world.store,
         SECRET,
@@ -300,11 +336,12 @@ fn a_looser_secret_rule_applies_only_at_the_top_level() {
     assert_eq!(world.refusal(&with_secret()), never_approved());
 }
 
-/// `approval.needed_when.button` false, once approved, lets a command on a button, in the export
+/// With `approval.needed_when.button` recorded true, false, once approved, lets a command on a button, in the export
 /// manifest or requested from a button run without approval.
 #[test]
 fn a_looser_button_rule_lets_a_button_run_unapproved_commands() {
     let mut world = fresh();
+    record(&mut world.store, BUTTON, global(), json!(true), None);
     record(
         &mut world.store,
         BUTTON,
@@ -362,12 +399,14 @@ fn a_decline_blocks_until_the_chain_records_otherwise() {
     assert!(runs_unapproved(&world, &base()));
 }
 
-/// `approval.button_add_needs_approval` false, once approved, lets an approved command's file list
+/// With `approval.needed_when.button` recorded true, `approval.button_add_needs_approval` false,
+/// once approved, lets an approved command's file list
 /// a button its admission doesn't record; a command's looser value bound to an earlier generation
 /// doesn't hold.
 #[test]
 fn a_button_added_to_an_approved_command_needs_no_tap_once_the_chain_records_it() {
     let mut world = fresh();
+    record(&mut world.store, BUTTON, global(), json!(true), None);
     world.admit(&base());
     let id = command_id(&base());
     assert_eq!(
@@ -459,8 +498,19 @@ async fn a_line_takes_effect_at_the_gates_only_through_the_chain() {
     assert!(cli.authenticate(&temp.credential()).await.ok);
     settings::started(&temp, &mut app).await;
     assert_eq!(needs(&mut cli, "base-command").await, json!(false));
-    assert_eq!(needs(&mut cli, "secret-command").await, json!(true));
+    assert_eq!(needs(&mut cli, "secret-command").await, json!(false));
 
+    let pages = settings::save(
+        &temp,
+        &mut app,
+        "approval:\n  needed_when:\n    secret: true\n",
+    )
+    .await;
+    assert!(
+        pages.is_empty(),
+        "a stricter line applies on save: {pages:?}"
+    );
+    assert_eq!(needs(&mut cli, "secret-command").await, json!(true));
     let pages = settings::save(
         &temp,
         &mut app,
@@ -506,4 +556,38 @@ async fn a_line_takes_effect_at_the_gates_only_through_the_chain() {
     assert!(pages.is_empty());
     assert_eq!(needs(&mut cli, "base-command").await, json!(true));
     running.stop().await;
+}
+
+/// The settings upgrade over a real start (`spec/storage/settings-file.md`, eligibility upgrade):
+/// a line the person wrote that equals an earlier default is on the chain, with nothing to
+/// approve, before the first command is evaluated, so what it asks for still asks; with no such
+/// line low-risk work asks for nothing.
+#[tokio::test]
+async fn a_stricter_line_the_person_wrote_holds_from_the_first_evaluation() {
+    for (line, asks) in [
+        ("approval:\n  needed_when:\n    secret: true\n", true),
+        ("runs:\n  at_the_same_time: 2\n", false),
+    ] {
+        let temp = Temp::new();
+        temp.write_command("base", with_secret().as_bytes());
+        temp.write_settings(line);
+        temp.register_root(&mut temp.open_store());
+        let mut config = temp.config();
+        config.unapproved =
+            Some(FakeUnapproved::new() as Arc<dyn overcoil_runtime::unapproved::Platform>);
+        let running = overcoil_runtime::serve::start(config).await.unwrap();
+        let mut client = Client::connect(&running.protocol_socket()).await;
+        client.authenticate(&temp.credential()).await;
+        assert_eq!(
+            needs(&mut client, "base-command").await,
+            json!(asks),
+            "{line}"
+        );
+        let mut app = settings::connect_app(&running).await;
+        assert!(settings::pages(&mut app).await.is_empty(), "{line}");
+        let recorded = settings::setting_changes(&temp);
+        assert_eq!(recorded.len(), usize::from(asks), "{recorded:?}");
+        running.stop().await;
+        assert_eq!(std::fs::read_to_string(&temp.settings).unwrap(), line);
+    }
 }

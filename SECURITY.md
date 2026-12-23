@@ -12,11 +12,11 @@ You'll get an acknowledgement within a week. A fix ships in the next release, an
 
 ## What is in scope
 
-Any way around what [`ARCHITECTURE.md`](ARCHITECTURE.md) §4 promises: a command that runs without the approval it needs, a decision that reaches the runtime without the app and Touch ID, a secret that reaches output, logs or another command, a client that acts beyond its grants, or a policy record that can be forged or rolled back.
+Any way around what [`ARCHITECTURE.md`](ARCHITECTURE.md) §4 promises: a high-risk command, or one your settings ask about, that runs without the approval it needs, a decision that reaches the runtime without the app and Touch ID, a secret that reaches output, logs or another command, a client that acts beyond its grants, or a policy record that can be forged or rolled back.
 
 ## What is not
 
-Overcoil is not a sandbox. An approved command runs with your own user's permissions, and a command that runs without approval gets nothing Overcoil adds and is held to nothing more ([`ARCHITECTURE.md`](ARCHITECTURE.md) §4.8). What an approved command itself does is not a vulnerability in Overcoil.
+Overcoil is not a sandbox. Every command runs with your own user's permissions, approved or not. A command whose file says `risk: low` runs without approval by default, with the saved secrets and profiles its file names, and with Overcoil's Full Disk Access when its file names a protected folder ([`ARCHITECTURE.md`](ARCHITECTURE.md) §4.3). The label is its author's word, and Overcoil doesn't check it, so anyone who can write to a registered folder can add such a command. The settings `approval.needed_when.access` and `approval.needed_when.always` ask for approval first. What a command itself does, approved or marked low risk, is not a vulnerability in Overcoil.
 
 ## How releases are signed
 

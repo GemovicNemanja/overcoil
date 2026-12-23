@@ -270,7 +270,7 @@ fn layout_of(bytes: &[u8], two: bool) -> Result<Layout, Diagnostic> {
         Version::One => yaml::MAX_DEPTH,
         Version::Two => yaml::MAX_DEPTH_2,
     };
-    let root = yaml::parse_nested(bytes, text_start, text_end, depth)
+    let root = yaml::parse_frontmatter(bytes, text_start, text_end, depth, validate::TOP_LEVEL_2)
         .map_err(|error| yaml_diagnostic(error, Text::Frontmatter(version)))?;
     Ok(Layout {
         text_end,
@@ -337,6 +337,7 @@ fn version_1(bytes: &[u8], layout: Layout, diagnostics: &mut Vec<Diagnostic>) ->
         }
         Runner::Bash => (Vec::new(), Vec::new()),
     };
+    let root = validate::defined_members(&root, Version::One);
     let frontmatter = serde_json::from_value::<Frontmatter>(root.to_json()).ok()?;
     Some(Command {
         frontmatter,
@@ -401,6 +402,7 @@ fn version_2(
     {
         return None;
     }
+    let root = validate::defined_members(&root, Version::Two);
     let frontmatter = serde_json::from_value::<v2::Frontmatter>(root.to_json()).ok()?;
     Some(v2::Command {
         frontmatter,

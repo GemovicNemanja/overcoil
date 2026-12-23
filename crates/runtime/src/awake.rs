@@ -1,7 +1,7 @@
 //! Keeping the Mac awake while something runs (`spec/policy/decisions.md`, keeping the Mac
-//! awake): with the person's setting on, the runtime holds a power assertion that keeps the Mac
-//! out of idle sleep for as long as any run is past its dispatch boundary and has not ended, a
-//! flow's own run included while its flow is active.
+//! awake): the runtime holds a power assertion that keeps the Mac out of idle sleep for as long
+//! as a process of a run is running whose `runs.keep_mac_awake`, in force for its command and
+//! schedule, is on.
 //!
 //! [`KeepAwake`] decides when to hold it; a [`PowerAssertions`] behind the platform seam takes
 //! it. The binary takes the platform's from [`crate::platform::power_assertions`]; a test
@@ -36,9 +36,10 @@ impl PowerAssertions for Unavailable {
 
 /// What decides whether the assertion is held, and the assertion while it is.
 struct Standing {
-    /// The person's setting.
+    /// The person's setting at the top level, which `runtime.status` reports.
     on: bool,
-    /// Whether any run is past its dispatch boundary and has not ended.
+    /// Whether a run past its dispatch boundary that has not ended is one whose setting in
+    /// force keeps the Mac awake.
     runs: bool,
     /// The runtime drains or stops, so it holds nothing for the rest of its life.
     ended: bool,
@@ -48,8 +49,8 @@ struct Standing {
 }
 
 /// The person's setting and the assertion it holds. Each change settles the assertion at once:
-/// it is taken when the setting is on, a run is held and the runtime neither drains nor stops,
-/// and released as soon as any of those stops being so.
+/// it is taken while a run whose setting keeps the Mac awake is held and the runtime neither
+/// drains nor stops, and released as soon as either stops being so.
 pub struct KeepAwake {
     power: Arc<dyn PowerAssertions>,
     standing: Mutex<Standing>,
@@ -80,15 +81,15 @@ impl KeepAwake {
         self
     }
 
-    /// The person turned the setting on or off.
-    pub fn set_on(&self, on: bool) {
-        self.change(|standing| standing.on = on);
-    }
-
-    /// Whether any run is past its dispatch boundary and has not ended, read with the store held
-    /// after the change that may have moved it.
-    pub fn set_runs(&self, runs: bool) {
-        self.change(|standing| standing.runs = runs);
+    /// The top-level setting, and whether a run past its dispatch boundary that has not ended
+    /// keeps the Mac awake by its setting in force, both read with the store held after the change
+    /// that may have moved them. They change together, so no status reports the setting without
+    /// what it holds.
+    pub fn settle(&self, on: bool, runs: bool) {
+        self.change(|standing| {
+            standing.on = on;
+            standing.runs = runs;
+        });
     }
 
     /// The runtime drains or stops: the assertion is released and never taken again.
@@ -123,7 +124,7 @@ impl KeepAwake {
     fn change(&self, apply: impl FnOnce(&mut Standing)) {
         let mut standing = self.standing.lock().unwrap_or_else(PoisonError::into_inner);
         apply(&mut standing);
-        let wanted = standing.on && standing.runs && !standing.ended;
+        let wanted = standing.runs && !standing.ended;
         if !wanted {
             // Dropping the assertion releases it.
             standing.assertion = None;
@@ -188,26 +189,63 @@ mod tests {
         let power = Arc::new(Counting::default());
         power.refuse.store(true, Ordering::SeqCst);
         let keep = KeepAwake::new(Arc::new(Arc::clone(&power)), true);
-        keep.set_runs(true);
+        keep.settle(true, true);
         assert!(!keep.status().holding);
         assert_eq!(keep.refused().as_deref(), Some("refused"));
         power.refuse.store(false, Ordering::SeqCst);
-        keep.set_runs(true);
+        keep.settle(true, true);
         assert!(keep.status().holding);
         assert_eq!(keep.refused(), None);
         assert_eq!(power.held.load(Ordering::SeqCst), 1);
+    }
+
+    /// The top-level setting is what `runtime.status` reports; a run whose own setting keeps
+    /// the Mac awake holds it whatever the top level says.
+    #[test]
+    fn a_run_that_keeps_awake_holds_with_the_top_level_off() {
+        let power = Arc::new(Counting::default());
+        let keep = KeepAwake::new(Arc::new(Arc::clone(&power)), false);
+        keep.settle(false, true);
+        assert_eq!(
+            keep.status(),
+            KeepAwakeStatus {
+                on: false,
+                holding: true
+            }
+        );
+        keep.settle(false, false);
+        assert_eq!(power.held.load(Ordering::SeqCst), 0);
+    }
+
+    /// The setting and what it holds change in one step: a status read at any moment never says
+    /// that it is on, with a run it keeps the Mac awake for, and that nothing is held.
+    #[test]
+    fn a_status_never_reports_the_setting_without_what_it_holds() {
+        let power = Arc::new(Counting::default());
+        let keep = Arc::new(KeepAwake::new(Arc::new(power), false));
+        let reading = Arc::clone(&keep);
+        let reader = std::thread::spawn(move || {
+            (0..20_000).all(|_| {
+                let status = reading.status();
+                status.on == status.holding
+            })
+        });
+        for turn in 0..20_000 {
+            let on = turn % 2 == 0;
+            keep.settle(on, on);
+        }
+        assert!(reader.join().unwrap());
     }
 
     #[test]
     fn once_ended_nothing_is_held_again() {
         let power = Arc::new(Counting::default());
         let keep = KeepAwake::new(Arc::new(Arc::clone(&power)), true);
-        keep.set_runs(true);
+        keep.settle(true, true);
         assert_eq!(power.held.load(Ordering::SeqCst), 1);
         keep.end();
         assert_eq!(power.held.load(Ordering::SeqCst), 0);
-        keep.set_on(true);
-        keep.set_runs(true);
+        keep.settle(true, true);
         assert_eq!(power.held.load(Ordering::SeqCst), 0);
         assert_eq!(power.taken.load(Ordering::SeqCst), 1);
         assert_eq!(
@@ -249,10 +287,10 @@ mod tests {
         )));
         let keep = KeepAwake::new(Arc::clone(&power) as Arc<dyn PowerAssertions>, true)
             .logging(log.clone());
-        keep.set_runs(true);
-        keep.set_runs(true);
+        keep.settle(true, true);
+        keep.settle(true, true);
         *power.0.lock().unwrap() = "another reason".to_owned();
-        keep.set_runs(true);
+        keep.settle(true, true);
         let read = log.read(&overcoil_protocol::ops::LogReadParams::default());
         let events: Vec<_> = read.entries.iter().map(|entry| entry.event).collect();
         assert_eq!(

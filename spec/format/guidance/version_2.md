@@ -1,6 +1,6 @@
 # Version 2: typed commands, services and when to compose
 
-**One command or a flow.** Write one command when one script does the job. Write a flow (the `flows` section) when parts need to be reviewed, granted and seen apart: a part that runs on its own beside one the person must take, a step repeated per item, a service other steps need, a wait on something outside the Mac, or an agent whose output picks which reviewed step runs next. A flow runs no code: each step runs a command approved on its own, so write those first.
+**One command or a flow.** Write one command when one script does the job. Write a flow (the `flows` section) when parts need to be reviewed, granted and seen apart: a part that runs on its own beside one the person must take, a step repeated per item, a service other steps need, a wait on something outside the Mac, or an agent whose output picks which reviewed step runs next. A flow runs no code: each step runs a command of its own, so write those first.
 
 **Version 2 files.** `overcoil: 2` makes a file a work command (`argv` or `bash`), a service (`lifetime: service`) or a flow (a `flow` block). A version 1 command can be a step too, but reports no outputs, so later steps read only how it ended. The `command_file` section holds for a version 2 work command, plus:
 

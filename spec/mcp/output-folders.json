@@ -1,0 +1,12 @@
+{
+  "tool_surface": 1,
+  "tools": [
+    {
+      "tool": "output_folder_list",
+      "schema": "protocol",
+      "op": "output_folder.list",
+      "title": "List output folders",
+      "description": "Lists registered output folders and their availability. Registration lets results link to files. It does not limit where commands write."
+    }
+  ]
+}

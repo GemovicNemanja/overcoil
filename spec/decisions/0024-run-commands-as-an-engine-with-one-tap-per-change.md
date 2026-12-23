@@ -3,7 +3,7 @@
 **Status:** Proposed
 **Date:** 2026-11-24
 **Supersedes:** 0010 in part: how a schedule's saved inputs come to run unprompted, and enabling a schedule in a decision apart from its command's approval; 0013 in part: which of a flow's steps run without a person; 0015 in part: the setting that shows the menu bar extra and opens the app at login
-**Superseded by:** 0030 in part: that every client starts runs without approval; an agent host needs the person's grant; 0032 in part: that the settings file holds only preferences, and that nothing which widens reach is ever in it; 0033 in part: that a flow naming a child that needs no approval can only be approved once that child is; 0034 in part: that the canvas pages "Engine app" and "Engine app (dark)" are the design deliverable; 0036 in part: that there is no decision of the person's own to edit a schedule; 0052 in part: that `run: automatic` needs `risk: low`, so a destructive command always asks
+**Superseded by:** 0030 in part: that every client starts runs without approval; an agent host needs the person's grant; 0032 in part: that the settings file holds only preferences, and that nothing which widens reach is ever in it; 0033 in part: that a flow naming a child that needs no approval can only be approved once that child is; 0034 in part: that the canvas pages "Engine app" and "Engine app (dark)" are the design deliverable; 0036 in part: that there is no decision of the person's own to edit a schedule; 0052 in part: that `run: automatic` needs `risk: low`, so a destructive command always asks, 0062 in part: that a command using a secret, a profile, a schedule or a button always needs approval, and that `risk` has three labels
 
 ## Context
 

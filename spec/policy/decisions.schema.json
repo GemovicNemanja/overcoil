@@ -75,7 +75,7 @@
           "items": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/step_grant" }
         },
         "approve_children": {
-          "description": "For a flow, the children approved with it: each child that needs no approval and has no approval in force that admits its file, by its command ID and the digests of its current file, ordered by command ID (flows.md, children approved with the flow). Each gets its own admission, appended before the flow's, and the flow's pin names the generation it records. Absent or empty when there are none.",
+          "description": "For a flow, the children approved with it: each child that needs no approval and has no approval in force that admits its file, and each such command and flow below a sub-flow listed here, by its command ID and the digests of its current file, ordered by command ID (flows.md, children approved with the flow). Each gets its own admission, appended before the flow's, and the flow's pin names the generation it records. Absent or empty when there are none.",
           "type": "array",
           "items": { "$ref": "#/$defs/child_approval" },
           "default": []
@@ -229,13 +229,36 @@
       },
       "additionalProperties": false
     },
+    "output_folder_choice": {
+      "description": "Setup omits output_folder_id at the challenge and echoes the assigned ID at acceptance.",
+      "type": "object",
+      "required": ["register_output_folder"],
+      "properties": {
+        "register_output_folder": { "$ref": "#/$defs/root_decision" },
+        "output_folder_id": { "$ref": "urn:overcoil:spec:protocol:output-folders:1#/$defs/output_folder_id" }
+      },
+      "additionalProperties": false
+    },
+    "remove_output_folder_decision": {
+      "type": "object",
+      "required": ["output_folder_id"],
+      "properties": {
+        "output_folder_id": { "$ref": "urn:overcoil:spec:protocol:output-folders:1#/$defs/output_folder_id" }
+      },
+      "additionalProperties": false
+    },
     "setup_decision": {
       "type": "object",
-      "description": "What first-run setup decides under one presence assertion (decisions.md, decision.setup): the first folder's registration under the root ID a register_root challenge drew, and the enrollments the app began for the tools the person chose, in the order they are appended. An enrollment's writable roots may name that root.",
+      "description": "What first-run setup decides under one presence assertion (decisions.md, decision.setup): the first folder's registration under the root ID a register_root challenge drew, the selected output folder if any, and the enrollments the app began for the tools the person chose, in the order they are appended. An enrollment's writable roots may name that root.",
       "required": ["root_id", "register_root", "enrollments"],
       "properties": {
+        "ask_for_access": {
+          "description": "True when the person turned off running low-risk commands without asking: the decision records approval.needed_when.access as true for everything (eligibility.md, the setting and setup). Absent when it stayed on, the default, which records nothing.",
+          "const": true
+        },
         "root_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/root_id" },
         "register_root": { "$ref": "#/$defs/root_decision" },
+        "output_folder": { "$ref": "#/$defs/output_folder_choice" },
         "enrollments": { "type": "array", "maxItems": 4, "items": { "$ref": "#/$defs/enrollment_decision" } }
       },
       "additionalProperties": false
@@ -252,6 +275,12 @@
           "type": "array",
           "uniqueItems": true,
           "items": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/root_id" }
+        },
+        "reviewers": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"$ref": "urn:overcoil:spec:policy:record:1#/$defs/reviewer_binding"}
         },
         "grants": {
           "type": "array",
@@ -321,7 +350,7 @@
       "default": []
     },
     "schedule_decision": {
-      "description": "What a person decides about a schedule (schedules.md): a pause may carry the choice for the flows the schedule started that are running, and a resume names the generation the schedule runs against. A schedule is an entry of its command's file, so turning it on, revising it and removing it are the approval of a version: decision.admit, or decision.set_schedule_timing for a new timing chosen in the Schedules window.",
+      "description": "What a person decides about a schedule (schedules.md): a pause may carry the choice for the flows the schedule started that are running, and a resume names its admission generation or null without one.",
       "oneOf": [
         {
           "type": "object",
@@ -337,7 +366,7 @@
           "required": ["kind", "generation"],
           "properties": {
             "kind": { "const": "resume" },
-            "generation": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/generation" }
+            "generation": { "oneOf": [{ "$ref": "urn:overcoil:spec:policy:record:1#/$defs/generation" }, { "type": "null" }] }
           },
           "additionalProperties": false
         }
@@ -740,7 +769,7 @@
       "additionalProperties": false
     },
     "setting_change": {
-      "description": "One line of the settings file the app changes, from the members its own controls write: the menu's Appearance switch, setup's connect step and update switch, and Fix with's menu (decisions.md, preferences the app writes). Each value is the settings file schema's.",
+      "description": "One line of the settings file the app changes, from the members its own controls write: the menu's Appearance switch, setup's connect step, update switch and low-risk box, Fix with's menu and the folder editor (decisions.md, preferences the app writes). Each value is the settings file schema's.",
       "oneOf": [
         {
           "type": "object",
@@ -770,6 +799,34 @@
           "type": "object",
           "required": ["member", "value"],
           "properties": {"member": {"const": "auto_update"}, "value": {"$ref": "urn:overcoil:spec:storage:settings-file:1#/$defs/auto_update"}},
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["member", "value"],
+          "properties": {"member": {"const": "approval.needed_when.access"}, "value": {"$ref": "urn:overcoil:spec:storage:settings-file:1#/$defs/approval.needed_when.access"}},
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["member", "value", "root_id", "read"],
+          "properties": {
+            "member": {"const": "git.morning_sync.enabled"},
+            "value": {"$ref": "urn:overcoil:spec:storage:settings-file:1#/$defs/git.morning_sync.enabled"},
+            "root_id": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/root_id"},
+            "read": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/settings_read"}
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["member", "value", "root_id", "read"],
+          "properties": {
+            "member": {"const": "git.morning_sync.time"},
+            "value": {"$ref": "urn:overcoil:spec:storage:settings-file:1#/$defs/git.morning_sync.time"},
+            "root_id": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/root_id"},
+            "read": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/settings_read"}
+          },
           "additionalProperties": false
         }
       ]
@@ -976,6 +1033,27 @@
               "required": ["setup"],
               "properties": { "setup": { "$ref": "#/$defs/setup_decision" } },
               "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["eligibility"],
+              "properties": { "eligibility": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/eligibility_decision" } },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["register_output_folder"],
+              "properties": {
+                "register_output_folder": { "$ref": "#/$defs/root_decision" },
+                "request_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/client_request_id" }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["remove_output_folder"],
+              "properties": { "remove_output_folder": { "$ref": "#/$defs/remove_output_folder_decision" } },
+              "additionalProperties": false
             }
           ]
         },
@@ -985,8 +1063,14 @@
           "properties": {
             "challenge": { "$ref": "urn:overcoil:spec:policy:presence:1#/$defs/presence_challenge" },
             "payload": {
-              "description": "The payload the decision appends, which the challenge's decision fingerprint covers. Present for every decision but settings, whose payloads are setting_changes, and confirm_run, secret_set, secret_remove, secret_import, secret_add and restore_command, which append no record: confirm_run's decision fingerprint is the run's invocation fingerprint (decisions.md, decision.confirm_run), and a secret decision's or a restore's covers the challenge's parameters (presence.md, how a decision carries presence). For set_buttons it is the admission of the file as the switch writes it, and for set_schedule_timing the admission of the file as the new timing writes it.",
+              "description": "The payload the decision appends, which the challenge's decision fingerprint covers. Present for every decision but register_output_folder, whose review is output_folder, settings, whose payloads are setting_changes, and confirm_run, secret_set, secret_remove, secret_import, secret_add and restore_command, which append no record: confirm_run's decision fingerprint is the run's invocation fingerprint (decisions.md, decision.confirm_run), and a secret decision's or a restore's covers the challenge's parameters (presence.md, how a decision carries presence). For set_buttons it is the admission of the file as the switch writes it, and for set_schedule_timing the admission of the file as the new timing writes it.",
               "$ref": "urn:overcoil:spec:policy:record:1#/$defs/payload"
+            },
+            "reviewer_grants": {
+              "description": "Grant payloads in append order for an enrollment or setup that authorizes script review. Omitted otherwise.",
+              "type": "array",
+              "minItems": 1,
+              "items": {"$ref": "urn:overcoil:spec:policy:record:1#/$defs/folder_reviewer"}
             },
             "readmissions": {
               "description": "For a decision that names readmit, each further command's admission payload, in the order readmit names them; the fingerprint covers them after payload. Absent otherwise.",
@@ -1006,14 +1090,16 @@
               "minItems": 1,
               "items": { "$ref": "#/$defs/admission_payloads" }
             },
+            "output_folder": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/output_folder_review" },
             "setting_changes": {
-              "description": "For a settings page's approval, each payload it would append, in the page's order: a setting_change per change, or for a folder's or client's change the root_registration, revocation or capability_grant records it appends; the fingerprint covers them all, and payload is absent (decisions.md, decision.settings). Absent otherwise.",
+              "description": "For a settings page's approval, each payload it would append, in the page's order: a setting_change per change, or for a folder's or client's change the output_folder_review, root_registration, revocation or capability_grant; the fingerprint covers them all, and payload is absent (decisions.md, decision.settings). Absent otherwise.",
               "type": "array",
               "minItems": 1,
               "items": {
                 "oneOf": [
                   { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/setting_change" },
                   { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/root_registration" },
+                  { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/output_folder_review" },
                   { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/revocation" },
                   { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/capability_grant" }
                 ]
@@ -2004,6 +2090,7 @@
               "description": "The settings file the decision wrote; null when it wrote none.",
               "oneOf": [{ "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/absolute_path" }, { "type": "null" }]
             },
+            "output_folder": { "$ref": "urn:overcoil:spec:protocol:output-folders:1#/$defs/output_folder_entry" },
             "principals": {
               "description": "The principal each enrollment made, in the decision's order.",
               "type": "array",
@@ -2034,6 +2121,52 @@
             "seq": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq" },
             "recorded_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
             "root_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/root_id" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.register_output_folder": {
+        "params": {
+          "type": "object",
+          "required": ["output_folder_id", "decision", "presence"],
+          "properties": {
+            "output_folder_id": { "$ref": "urn:overcoil:spec:protocol:output-folders:1#/$defs/output_folder_id" },
+            "decision": { "$ref": "#/$defs/root_decision" },
+            "presence": { "$ref": "urn:overcoil:spec:policy:presence:1#/$defs/presence_assertion" },
+            "request_id": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/client_request_id" }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["seq", "recorded_at", "output_folder", "created", "decision_fingerprint"],
+          "properties": {
+            "seq": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq" },
+            "recorded_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+            "output_folder": { "$ref": "urn:overcoil:spec:protocol:output-folders:1#/$defs/output_folder_entry" },
+            "created": { "type": "boolean" },
+            "decision_fingerprint": { "$ref": "#/$defs/fingerprint" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.remove_output_folder": {
+        "params": {
+          "type": "object",
+          "required": ["output_folder_id"],
+          "properties": {
+            "output_folder_id": { "$ref": "urn:overcoil:spec:protocol:output-folders:1#/$defs/output_folder_id" },
+            "presence": { "$ref": "#/$defs/presence" }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["seq", "recorded_at", "output_folder_id"],
+          "properties": {
+            "seq": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq" },
+            "recorded_at": { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" },
+            "output_folder_id": { "$ref": "urn:overcoil:spec:protocol:output-folders:1#/$defs/output_folder_id" }
           },
           "additionalProperties": false
         }
@@ -2272,6 +2405,52 @@
               ]
             },
             "next_check_at": { "oneOf": [{ "type": "null" }, { "$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time" }] }
+          },
+          "additionalProperties": false
+        }
+      },
+      "decision.eligibility": {
+        "params": {
+          "type": "object",
+          "required": ["decision", "presence"],
+          "properties": {
+            "decision": {"$ref": "urn:overcoil:spec:policy:record:1#/$defs/eligibility_decision"},
+            "presence": {"$ref": "#/$defs/presence"}
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object",
+          "required": ["seq", "recorded_at", "decision_fingerprint"],
+          "properties": {
+            "seq": {"$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq"},
+            "recorded_at": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/time"},
+            "decision_fingerprint": {"$ref": "#/$defs/fingerprint"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "eligibility.list": {
+        "params": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/page"},
+        "result": {
+          "type": "object",
+          "required": ["personal_key", "items", "next_cursor"],
+          "properties": {
+            "personal_key": {"oneOf": [{"$ref": "urn:overcoil:spec:policy:record:1#/$defs/signing_key"}, {"type": "null"}]},
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["seq", "decision", "state"],
+                "properties": {
+                  "seq": {"$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq"},
+                  "decision": {"$ref": "urn:overcoil:spec:policy:record:1#/$defs/eligibility_decision"},
+                  "state": {"enum": ["active", "unavailable", "withdrawn"]}
+                },
+                "additionalProperties": false
+              }
+            },
+            "next_cursor": {"$ref": "urn:overcoil:spec:protocol:operations:1#/$defs/next_cursor"}
           },
           "additionalProperties": false
         }

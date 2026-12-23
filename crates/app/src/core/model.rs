@@ -177,13 +177,21 @@ pub(crate) struct Model {
     /// bundle's plugin: while it is, what Stream Deck holds is read again with each refresh that
     /// a surface showing it is open for, since the installer says nothing when it is done.
     pub stream_deck_installer_opened: bool,
-    /// Whether setup's switch to let the agent hosts run commands without approval is on, which
-    /// an agent host's Connect reads; off until the person turns it on.
-    pub setup_agent_runs: bool,
-    /// The pending agent requests whose Connect page has that switch on.
-    pub connect_agent_runs: std::collections::BTreeSet<String>,
+    /// Whether the person turned off setup's switch to let the agent hosts run low-risk commands,
+    /// which an agent host's Connect reads. Every such switch starts on (decision 0067).
+    pub setup_agent_runs_off: bool,
+    /// The pending agent requests whose Connect page the person turned that switch off on.
+    pub connect_agent_runs_off: std::collections::BTreeSet<String>,
+    /// The agent hosts whose switch the person turned off in the Connections window.
+    pub connections_agent_runs_off: std::collections::BTreeSet<super::state::AgentHost>,
     /// The menu, a run's result window and the Secrets, Commands and Connections windows.
     pub windows: WindowsModel,
+    /// Match the shell's answer to the latest press even if two presses share a clock tick.
+    pub copy_request: u64,
+    pub copying: Option<super::copied::CopiedControl>,
+    /// The copy control that last put text on the pasteboard, which says "Copied" for a moment
+    /// after its press (`super::copied`).
+    pub copied: Option<super::copied::Copied>,
     pub effects: Vec<Effect>,
 }
 
@@ -208,6 +216,9 @@ pub(crate) struct SetupModel {
     /// "Keep Overcoil up to date" as the person left it while no folder is registered; none
     /// while they haven't changed it, which leaves the value in force.
     pub auto_update: Option<bool>,
+    /// "Run low-risk commands without asking" as the person left it while no folder is
+    /// registered; none while they haven't changed it, which leaves the value in force.
+    pub low_risk: Option<bool>,
     /// The target picked from "Your agent" while no folder is registered, which Set up writes.
     pub agent_pick: Option<super::state::FixTarget>,
     /// Set up, while it is under way.
@@ -519,15 +530,17 @@ pub(crate) enum StopKind {
 
 /// What a waiting command's current file names: the secret names in the order of the variables
 /// they fill, as `command.show` reported them for its full-file revision, and for a flow the
-/// command ID of each child its steps and services name, as `command.graph` reported them.
+/// command ID of each command it runs, as `command.graph` reported them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CommandFile {
     pub full_file_revision: String,
     pub secrets: Vec<String>,
-    /// The children a flow's file names, each once, which a flow's step names by its ID, so
-    /// they change only with the flow's file; empty for any other command, and for a flow whose
-    /// graph the runtime didn't serve or refused.
+    /// The commands a flow runs, its sub-flows' included, each once; empty for any other
+    /// command, and for a flow whose graph the runtime didn't serve or refused. A step names its
+    /// child by ID, so they change only with the flow's file or one of `flows`.
     pub children: Vec<String>,
+    /// The full-file revision of each sub-flow's file `children` was read from, by command ID.
+    pub flows: BTreeMap<String, String>,
 }
 
 /// What flows left for the person, as `offer.list` last said, and the facts that name it: the
@@ -619,9 +632,11 @@ pub(crate) struct RunningFlowModel {
 pub(crate) struct AgentConnectModel {
     pub host: super::state::AgentHost,
     pub stage: AgentStage,
-    /// Whether the press was setup's, whose switch "Run commands that need no approval" the
-    /// enrollment reads; a press in the Connections window, which has no such switch, grants none.
+    /// Whether the press was setup's rather than the Connections window's.
     pub in_setup: bool,
+    /// Whether the switch beside the press was on when the person pressed it, so its enrollment
+    /// lets the host run low-risk commands without approval.
+    pub runs: bool,
     /// The enrollment this connection began, the only one it ever approves, while it may still
     /// wait.
     pub begun: Option<BegunEnrollment>,
@@ -782,6 +797,9 @@ pub(crate) struct RunModel {
     /// The title of the flow that handed the run off, for a detached run whose flow's run the
     /// runtime gives; none for any other run.
     pub handed_off_by: Option<String>,
+    /// For a flow's run that ended with a step that failed, the first that did and why; none for
+    /// any other run.
+    pub failed_step: Option<String>,
 }
 
 #[derive(Debug)]

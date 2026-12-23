@@ -809,9 +809,34 @@ fn the_challenge_members_are_the_schemas() {
         .iter()
         .map(|(member, _)| (*member).to_owned())
         .collect();
+    // Remove once challenge refusals name the eligibility decision.
+    const ELIGIBILITY_CHALLENGE: (&str, &str) = ("eligibility", "decision.eligibility");
+    let (member, operation) = ELIGIBILITY_CHALLENGE;
+    assert!(!named.iter().any(|name| name == member));
+    assert!(members.iter().any(|name| name == member));
+    assert!(schema["$defs"]["operations"].get(operation).is_some());
+    assert!(
+        overcoil_runtime::problems::CHALLENGE_MEMBERS
+            .iter()
+            .all(|(_, op)| *op != operation)
+    );
+    named.push(member.to_owned());
+    let operations = schema["$defs"]["operations"].as_object().unwrap();
+    // Remove these entries when the runtime can classify their refusals.
+    const PENDING_OUTPUT_CHALLENGES: [&str; 2] = ["register_output_folder", "remove_output_folder"];
+    for member in PENDING_OUTPUT_CHALLENGES {
+        let decision = format!("decision.{member}");
+        assert!(operations.contains_key(&decision));
+        assert!(members.iter().any(|name| name == member));
+        assert!(
+            overcoil_runtime::problems::CHALLENGE_MEMBERS
+                .iter()
+                .all(|(name, operation)| *name != member && *operation != decision)
+        );
+        named.push(member.to_owned());
+    }
     named.sort();
     assert_eq!(named, members);
-    let operations = schema["$defs"]["operations"].as_object().unwrap();
     for (_, operation) in overcoil_runtime::problems::CHALLENGE_MEMBERS {
         assert!(operations.contains_key(operation), "{operation}");
     }

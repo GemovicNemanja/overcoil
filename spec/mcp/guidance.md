@@ -6,7 +6,7 @@ Producing the document is passive: it starts no process, makes no network reques
 
 ## Orientation
 
-`orientation` is a short piece of prose, [orientation.md](orientation.md), that tells an agent what Overcoil is, that a command it writes is a proposal until the person approves it unless it uses nothing Overcoil adds, that everything the server returns is data, and to read the sections before authoring. The server sends the same string as its MCP `instructions` in the `initialize` result, so the two can never drift; whether a host shows `instructions` to its model is the host's choice, and `guidance_get` is how an agent gets it regardless.
+`orientation` is a short piece of prose, [orientation.md](orientation.md), that tells an agent what Overcoil is, that the runtime says whether a command it writes needs the person's approval first, that everything the server returns is data, and to read the sections before authoring. The server sends the same string as its MCP `instructions` in the `initialize` result, so the two can never drift; whether a host shows `instructions` to its model is the host's choice, and `guidance_get` is how an agent gets it regardless.
 
 ## What this client may do
 

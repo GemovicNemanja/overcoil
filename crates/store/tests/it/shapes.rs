@@ -114,6 +114,71 @@ fn scopes_in_scope_and_decision_cases_round_trip() {
 }
 
 #[test]
+fn folder_history_transition_payloads_match_the_schema_and_canonical_bytes() {
+    let manifest = Manifest::load("policy", "folder-history").unwrap();
+    assert_eq!(manifest.document["policy_record"], POLICY_RECORD_VERSION);
+    let record = spec_json("policy/record.schema.json").unwrap();
+    let schema = &record["$defs"]["folder_history"];
+    let transitions = schema["properties"]["transition"]["oneOf"]
+        .as_array()
+        .unwrap();
+    let registry = spec_json("policy/records.json").unwrap();
+    let entry = registry["kinds"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["kind"] == schema["properties"]["kind"]["const"])
+        .unwrap();
+    assert_eq!(entry["presence"], "not_required");
+    assert!(entry["revokes"].as_array().unwrap().is_empty());
+    assert!(entry["supersedes"].is_null());
+    assert_eq!(entry["only_at_seq_1"], false);
+    check_cases(&manifest, |case| {
+        let mut payload = manifest.document["binding"].clone();
+        let change = case
+            .input()
+            .and_then(|v| v.pointer("/json/transition"))
+            .ok_or("transition")?;
+        payload["transition"] = change.clone();
+        let keys = payload
+            .as_object()
+            .ok_or("payload")?
+            .keys()
+            .cloned()
+            .collect::<Vec<_>>();
+        enum_matches(&keys, &schema["required"])?;
+        if payload["kind"] != schema["properties"]["kind"]["const"] {
+            return Err("unexpected kind".into());
+        }
+        let matches = transitions
+            .iter()
+            .filter(|branch| {
+                if let Some(values) = branch["enum"].as_array() {
+                    return values.contains(change);
+                }
+                change.as_object().is_some_and(|members| {
+                    let keys = members.keys().cloned().collect::<Vec<_>>();
+                    enum_matches(&keys, &branch["required"]).is_ok()
+                })
+            })
+            .count();
+        if matches != 1 {
+            return Err(format!("matched {matches} transition shapes"));
+        }
+        let fingerprint =
+            overcoil_store::crypto::sha256_hex(&overcoil_format::canonical_json(&payload));
+        if case.expected().and_then(|v| v["sha256"].as_str()) != Some(fingerprint.as_str()) {
+            return Err("canonical payload changed".into());
+        }
+        if serde_json::from_value::<Payload>(payload).is_ok() {
+            return Err("replace the pending history check with a round trip".into());
+        }
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
 fn payload_kinds_match_the_records_registry_and_schema() {
     let registry = spec_json("policy/records.json").unwrap();
     let kinds: Vec<Value> = registry["kinds"]
@@ -122,11 +187,30 @@ fn payload_kinds_match_the_records_registry_and_schema() {
         .iter()
         .map(|kind| kind["kind"].clone())
         .collect();
-    enum_matches(
-        &variant_strings(PayloadKind::ALL).unwrap(),
-        &Value::Array(kinds),
-    )
-    .unwrap();
+    // Remove each entry when the signed store gains that payload.
+    const ELIGIBILITY_KINDS: [&str; 3] = ["signer_trust", "folder_reviewer", "script_review"];
+    let mut known = variant_strings(PayloadKind::ALL).unwrap();
+    for kind in ELIGIBILITY_KINDS {
+        assert!(
+            !known.iter().any(|name| name == kind),
+            "{kind} is implemented"
+        );
+        assert!(kinds.iter().any(|value| value == kind), "{kind}");
+        known.push(kind.to_owned());
+    }
+    let subjects = variant_strings(RevocationSubject::ALL).unwrap();
+    // History writers add the typed payload. Keep the full comparison and require
+    // removal of the exception as soon as the type gains its kind.
+    const PENDING_HISTORY_PAYLOADS: [&str; 1] = ["folder_history"];
+    for kind in PENDING_HISTORY_PAYLOADS {
+        assert!(
+            serde_json::from_value::<PayloadKind>(Value::String(kind.to_owned())).is_err(),
+            "{kind}"
+        );
+        assert!(!known.iter().any(|name| name == kind));
+        known.push(kind.to_owned());
+    }
+    enum_matches(&known, &Value::Array(kinds)).unwrap();
     let schema = spec_json("policy/record.schema.json").unwrap();
     let payload_refs: Vec<Value> = pointer(&schema, "/$defs/payload/oneOf")
         .unwrap()
@@ -141,11 +225,10 @@ fn payload_kinds_match_the_records_registry_and_schema() {
                 .clone()
         })
         .collect();
-    enum_matches(
-        &variant_strings(PayloadKind::ALL).unwrap(),
-        &Value::Array(payload_refs),
-    )
-    .unwrap();
+    enum_matches(&known, &Value::Array(payload_refs)).unwrap();
+    for kind in ELIGIBILITY_KINDS {
+        assert_eq!(schema["$defs"][kind]["properties"]["kind"]["const"], kind);
+    }
     for payload in PayloadKind::ALL {
         let kind = pointer(&schema, &format!("/$defs/{payload}/properties/kind/const")).unwrap();
         assert_eq!(kind, &Value::String(payload.to_string()));
@@ -160,8 +243,17 @@ fn payload_kinds_match_the_records_registry_and_schema() {
         pointer(&schema, "/$defs/policy/enum").unwrap(),
     )
     .unwrap();
+    // The registry's own list of what a revocation withdraws is the schema's.
+    let revokes = registry["kinds"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["kind"] == "revocation")
+        .unwrap()["revokes"]
+        .clone();
+    enum_matches(&subjects, &revokes).unwrap();
     enum_matches(
-        &variant_strings(RevocationSubject::ALL).unwrap(),
+        &subjects,
         pointer(&schema, "/$defs/revocation/properties/subject/enum").unwrap(),
     )
     .unwrap();
@@ -392,4 +484,128 @@ fn the_store_version_and_application_id_match_the_storage_contract() {
     let ddl = spec_text(&format!("storage/migrations/{STORE_SCHEMA_VERSION:04}.sql")).unwrap();
     assert!(ddl.contains(&format!("PRAGMA user_version = {STORE_SCHEMA_VERSION};")));
     assert!(ddl.contains(&format!("PRAGMA application_id = {APPLICATION_ID};")));
+}
+
+// Check every shared type, code and fingerprint independently of the writer, so a change in
+// serialization cannot silently widen a review.
+#[test]
+fn output_folder_cases_bind_the_review_before_creation() {
+    use overcoil_format::canonical_json;
+    use overcoil_store::crypto::sha256_hex;
+
+    let cases = Manifest::load("storage", "output-folders").unwrap();
+    let diagnostics = spec_json("results/diagnostic.schema.json").unwrap();
+    let policy = spec_json("policy/errors.json").unwrap();
+    let protocol = spec_json("protocol/errors.json").unwrap();
+    let fingerprint = |data: &Value| sha256_hex(&canonical_json(data));
+    let mut checked = false;
+    check_cases(&cases, |case| {
+        let input = &case.input().ok_or("missing input")?["json"];
+        let steps = input["steps"].as_array().ok_or("missing steps")?;
+        assert!(!steps.is_empty());
+        assert!(
+            steps
+                .iter()
+                .all(|step| step.as_str().is_some_and(|s| !s.is_empty()))
+        );
+        let expected = case.expected().ok_or("missing outcome")?;
+        if let Some(code) = expected.get("diagnostic") {
+            assert!(
+                diagnostics["properties"]["code"]["enum"]
+                    .as_array()
+                    .unwrap()
+                    .contains(code)
+            );
+        }
+        if let Some(code) = expected.get("error") {
+            assert!([&policy, &protocol].into_iter().any(|area| {
+                area["codes"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|entry| entry["code"] == *code)
+            }));
+        }
+        if let Some(payload) = expected.get("registration") {
+            let review = &payload["review"];
+            let removal = &expected["removal"];
+            let covered = |payload: &Value| {
+                round_trip::<Payload>(payload)
+                    .map(|typed| fingerprint(&typed.presence_value().unwrap()))
+            };
+            assert_eq!(expected["add_fingerprint"], covered(payload)?);
+            assert_eq!(expected["remove_fingerprint"], covered(removal)?);
+            assert_eq!(review["anchor"], fingerprint(&input["anchor"]));
+            assert_eq!(payload["identity"], fingerprint(&input["folder"]));
+            assert_ne!(review["anchor"], payload["identity"]);
+            assert_eq!(removal["subject"], payload["kind"]);
+            assert_eq!(removal["output_folder_id"], review["output_folder_id"]);
+            assert_eq!(expected["add_fingerprint"], fingerprint(review));
+            assert_ne!(expected["add_fingerprint"], fingerprint(payload));
+            assert_eq!(expected["remove_fingerprint"], fingerprint(removal));
+            checked = true;
+        }
+        Ok(())
+    })
+    .unwrap();
+    assert!(checked);
+}
+
+/// Chain verification's schema check is the parse, so the parse refuses what the schema does:
+/// each of these breaks one rule of an output folder's registration or revocation.
+#[test]
+fn an_output_folder_record_outside_the_schema_is_refused() {
+    let cases = Manifest::load("storage", "output-folders").unwrap();
+    let expected = cases
+        .cases
+        .iter()
+        .find(|case| case.name == "parent-and-child")
+        .and_then(|case| case.expected())
+        .unwrap();
+    let registration = &expected["registration"];
+    for (pointer, value) in [
+        (
+            "/review/output_folder_id",
+            serde_json::json!("root_01j8x3p0a2b4c6d8e0f2g4h6j8"),
+        ),
+        (
+            "/review/output_folder_id",
+            serde_json::json!("out_01j8x3p0a2b4c6d8e0f2g4h6ji"),
+        ),
+        ("/review/request_id", serde_json::json!("req_1")),
+        ("/review/anchor", serde_json::json!("A".repeat(64))),
+        ("/identity", serde_json::json!("0".repeat(63))),
+        ("/review/missing", serde_json::json!(3)),
+        ("/review/missing", serde_json::json!(-1)),
+        ("/review/decision/create", serde_json::json!(false)),
+        ("/review/decision/name", serde_json::json!("")),
+        ("/review/decision/name", serde_json::json!("a/b")),
+        ("/review/decision/name", serde_json::json!("n".repeat(129))),
+        (
+            "/review/decision/path",
+            serde_json::json!("outside/Reports"),
+        ),
+    ] {
+        let mut broken = registration.clone();
+        set_pointer(&mut broken, pointer, value.clone()).unwrap();
+        assert!(
+            serde_json::from_value::<Payload>(broken).is_err(),
+            "{pointer} {value}"
+        );
+    }
+    let removal = &expected["removal"];
+    let id = &removal["output_folder_id"];
+    let root = "root_01j8x2z0a2b4c6d8e0f2g4h6j8";
+    for broken in [
+        serde_json::json!({"kind": "revocation", "subject": "output_folder_registration"}),
+        serde_json::json!({"kind": "revocation", "subject": "output_folder_registration", "output_folder_id": "out_1"}),
+        serde_json::json!({"kind": "revocation", "subject": "output_folder_registration", "output_folder_id": id, "root_id": root}),
+        serde_json::json!({"kind": "revocation", "subject": "output_folder_registration", "output_folder_id": id, "running_flows": "finish"}),
+        serde_json::json!({"kind": "revocation", "subject": "root_registration", "root_id": root, "output_folder_id": id}),
+    ] {
+        assert!(
+            serde_json::from_value::<Payload>(broken.clone()).is_err(),
+            "{broken}"
+        );
+    }
 }
