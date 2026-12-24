@@ -15,7 +15,8 @@
 # quits (spec/scheduling/auto-update.md, the swap; decision 0046): --after-app-quits waits up to
 # QUIT_WAIT seconds for that process to end instead of refusing while the app is open;
 # --newer-only refuses a bundle whose version isn't later than the installed one; --reopen-app
-# opens the installed app again however the update ends; and --outcome writes what happened to
+# opens the installed app again however the update ends, where without it only an update that
+# succeeded opens it; and --outcome writes what happened to
 # <file> as {"outcome": "installed" | "rolled_back" | "not_updated", "from": <version>, "to":
 # <version>}, which the runtime that starts next reads.
 #
@@ -141,7 +142,8 @@ fail() {
 }
 
 # However the update ends: the staged copy is removed when it is still beside the app, the
-# outcome is written once both versions are known, and the app is opened again when asked.
+# outcome is written once both versions are known, and the app is opened again when the update
+# succeeded, since the person quit it only for the update, or when asked.
 on_exit() {
   local status=$?
   [ -z "$CLEAN_STAGED" ] || rm -rf "$CLEAN_STAGED"
@@ -154,7 +156,7 @@ on_exit() {
       echo "update: the outcome could not be written to $OUTCOME_FILE" >&2
     fi
   fi
-  if [ "$REOPEN" = 1 ] && [ -x "$APP/Contents/MacOS/Overcoil" ]; then
+  if { [ "$REOPEN" = 1 ] || [ "$RESULT" = installed ]; } && [ -x "$APP/Contents/MacOS/Overcoil" ]; then
     open -g "$APP" >/dev/null 2>&1 || echo "update: Overcoil did not open again; open $APP" >&2
   fi
   exit "$status"

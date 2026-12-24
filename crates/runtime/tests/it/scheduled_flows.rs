@@ -33,8 +33,8 @@ use overcoil_store::policy::{
     RevocationSubject, RunPolicyRecord, StepGrant, UnattendedVerdict,
 };
 use support::{
-    BOUND, Client, FakeNotifier, FakeVerifier, FakeWatcher, GateWaiter, NOW_MS, Temp, answering,
-    outlasting, variant,
+    BOUND, Client, FakeNotifier, FakeUnapproved, FakeVerifier, FakeWatcher, GateWaiter, NOW_MS,
+    Temp, answering, outlasting, variant,
 };
 
 const CLEANUP: &str = "ac6d5b7f-2a8e-4d4f-b1b2-6e7f8091a3c1";
@@ -291,12 +291,19 @@ mod helpers {
 
     impl World {
         pub async fn start(temp: Temp) -> Self {
+            Self::with(temp, None).await
+        }
+
+        /// [`World::start`] in a runtime that starts a run without approval through `platform`.
+        pub async fn with(temp: Temp, platform: Option<Arc<FakeUnapproved>>) -> Self {
             let clock = MovedClock::at(NOW_MS + MINUTE);
             let waiter = GateWaiter::new();
             let notifier = FakeNotifier::with(NotificationState::Authorized);
             let mut config = temp.config_with(FakeVerifier::accepting(), clock.clone());
             config.notifier = notifier.clone();
             config.waiter = waiter.clone();
+            config.unapproved = platform
+                .map(|platform| platform as Arc<dyn overcoil_runtime::unapproved::Platform>);
             let watcher = FakeWatcher::new();
             config.watcher = watcher.clone();
             let running = start(config).await.unwrap();
@@ -1856,8 +1863,146 @@ async fn a_flow_approved_again_keeps_its_schedule_on() {
     world.stop().await;
 }
 
-/// `spec/scheduling/schedules.md`, flows: a child's file that changed so its approval no longer
-/// admits it breaks the flow's pin while the child's generation is still the one pinned. The
+/// `spec/scheduling/schedules.md`, flows: an edit to a low-risk command of a high-risk flow leaves
+/// the flow's schedule on. Its next occurrence runs the flow with nobody asked, the edited bytes in
+/// it without approval. An edit that makes the command ask for Touch ID leaves the flow approved
+/// but blocks its step with nobody there, so the occurrence's run is refused; one that makes it
+/// high-risk puts the schedule under review, and nothing of the flow starts.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_schedule_of_a_high_risk_flow_runs_on_after_an_edit_to_a_low_risk_command() {
+    let temp = Temp::new();
+    {
+        let mut store = temp.open_store();
+        temp.register_root(&mut store);
+        let low = |suffix, name| cleanup_child(&temp, suffix, name, "low");
+        let scan = approve(
+            &temp,
+            &mut store,
+            "scan",
+            &low("0301", "scan"),
+            Policy::AllowScoped,
+            None,
+        );
+        let caches = approve(
+            &temp,
+            &mut store,
+            "caches",
+            &low("0302", "caches"),
+            Policy::AllowScoped,
+            None,
+        );
+        let block = format!(
+            "steps:\n{}{}",
+            step("scan", "0301", Some("scanned"), ""),
+            step("caches", "0302", Some("cleared"), "    needs: [scan]\n"),
+        );
+        let high = String::from_utf8(flow(CLEANUP, "cleanup", "", &block))
+            .unwrap()
+            .replace("risk: low\n", "risk: high\nrun: automatic\n");
+        approve(
+            &temp,
+            &mut store,
+            "cleanup",
+            high.as_bytes(),
+            Policy::AllowScoped,
+            Some((
+                vec![scan, caches],
+                vec![
+                    grant("scan", "0301", Policy::AllowScoped, &["word"]),
+                    grant("caches", "0302", Policy::AllowScoped, &["word"]),
+                ],
+            )),
+        );
+    }
+    let fake = FakeUnapproved::new();
+    let mut world = World::with(temp, Some(Arc::clone(&fake))).await;
+    let schedule_id = world
+        .scheduled(
+            "cleanup",
+            json!({"overcoil_schedule": 1, "timing": hourly(), "inputs": {"areas": []}}),
+        )
+        .await;
+    let changed = |temp: &Temp, risk: &str| {
+        shell(
+            "0302",
+            "caches",
+            risk,
+            &format!("printf 'edited' >> '{}'", file(temp, "caches").display()),
+        )
+    };
+
+    let low = changed(&world.temp, "low");
+    world.edit("caches", &low).await;
+    let shown = world.show(&schedule_id).await;
+    assert_eq!(
+        (&shown["schedule"]["state"], &shown["schedule"]["cause"]),
+        (&json!("enabled"), &Value::Null)
+    );
+    assert_eq!(
+        shown["step_forecasts"][1]["forecast"], "unattended",
+        "{shown:?}"
+    );
+    world.due(DUE + 1_000);
+    let (outcome, reason, run) = world.settled(&schedule_id, DUE).await;
+    assert_eq!((outcome.as_str(), reason), ("dispatched", None));
+    let ended = world.app.wait_for_run(run.as_deref().unwrap()).await;
+    assert_eq!(ended["state"], "succeeded", "{ended:?}");
+    assert_ne!(ended["admission"], Value::Null, "{ended:?}");
+    let read = |name: &str| std::fs::read_to_string(file(&world.temp, name)).unwrap();
+    assert_eq!(
+        (read("scan"), read("caches")),
+        ("scanned".into(), "edited".into())
+    );
+    assert_eq!(fake.started().len(), 1, "only the edited command");
+    assert!(
+        !world
+            .notifier
+            .items()
+            .contains(&format!("blocked.{CLEANUP}")),
+        "nothing waits for the person"
+    );
+
+    let asking = support::touch_id(changed(&world.temp, "low"));
+    world.edit("caches", &asking).await;
+    let shown = world.show(&schedule_id).await;
+    assert_eq!(shown["schedule"]["state"], "enabled");
+    assert_eq!(shown["step_forecasts"][1]["reason"], "step_grant");
+    world.due(DUE + HOUR + 1_000);
+    let (_, _, run) = world.settled(&schedule_id, DUE + HOUR).await;
+    let refused = world.app.wait_for_run(run.as_deref().unwrap()).await;
+    assert_eq!(refused["state"], "rejected", "{refused:?}");
+    assert_eq!(
+        refused["rejection"]["details"]["reason"], "not_unattended",
+        "{refused:?}"
+    );
+
+    let high = changed(&world.temp, "high\nrun: automatic");
+    world.edit("caches", &high).await;
+    let shown = world.show(&schedule_id).await;
+    assert_eq!(
+        (&shown["schedule"]["state"], &shown["schedule"]["cause"]),
+        (&json!("needs_review"), &json!("child_changed"))
+    );
+    world.due(DUE + 2 * HOUR + 1_000);
+    let (outcome, reason, _) = world.settled(&schedule_id, DUE + 2 * HOUR).await;
+    assert_eq!(
+        (outcome.as_str(), reason.as_deref()),
+        ("blocked", Some("needs_review"))
+    );
+    assert_eq!(
+        cause_of(&world.temp, &schedule_id, DUE + 2 * HOUR),
+        "child_changed"
+    );
+    assert_eq!(
+        std::fs::read_to_string(file(&world.temp, "scan")).unwrap(),
+        "scanned",
+        "neither later occurrence started anything"
+    );
+    world.stop().await;
+}
+
+/// `spec/scheduling/schedules.md`, flows: in a runtime that runs nothing without approval, a child's
+/// file that changed so its approval no longer admits it breaks the flow's pin while the child's generation is still the one pinned. The
 /// flow's schedule reads `needs_review` with cause `child_changed` in `schedule.list` and
 /// `schedule.show`, so nothing says it will run; a due occurrence is claimed and blocked for
 /// review before the flow's boundary, its run cancelled, no run refused, nothing of the flow

@@ -14,7 +14,7 @@
     },
     {
       "gate": "admission",
-      "fact": "The command's current admission generation covers this executable digest together with its profile revisions, secret grants and root registration; for a flow's run, every child it pins still holds its pinned generation; for a step run, the child's generation is the one its flow pinned.",
+      "fact": "The command's current admission generation covers this executable digest together with its profile revisions, secret grants and root registration; for a flow's run, every pin holds; for a step run, the child's generation is the one its flow pinned, or the changed child still runs without approval (flows.md, when a pin holds).",
       "codes": ["not_approved"],
       "boundary_failure": "reject"
     },

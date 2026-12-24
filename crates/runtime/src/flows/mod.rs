@@ -110,7 +110,7 @@ use overcoil_store::flows::{
     Settlement, SkipReason, StepClaim, StepDispatchDecision, StepDispatchFacts, StepNext,
     StepRunRow, StoppedBy, never,
 };
-use overcoil_store::invocation::{ConfirmationPolicy, ConfirmationState};
+use overcoil_store::invocation::{ConfirmationPolicy, ConfirmationState, EligibilityBasis};
 use overcoil_store::open::Store;
 use overcoil_store::policy::{Payload, Policy, StepGrant, Target};
 use overcoil_store::runs::{
@@ -731,10 +731,31 @@ fn basis_within(
         return Ok(None);
     };
     let invocation = recorded.invocation;
+    // The children an approved flow's boundary found to run without approval: each captured one
+    // whose evidence says so.
+    let ordinary: Vec<&str> = invocation
+        .basis
+        .eligibility
+        .iter()
+        .flatten()
+        .filter(|evidence| evidence.basis == EligibilityBasis::Ordinary)
+        .map(|evidence| evidence.command_id.as_str())
+        .collect();
+    let without_approval = if invocation.generation.is_none() || ordinary.is_empty() {
+        Vec::new()
+    } else {
+        reads
+            .of(|store| store.flow_captures(&run.run_id))?
+            .into_iter()
+            .map(|capture| capture.command_id)
+            .filter(|command_id| ordinary.contains(&command_id.as_str()))
+            .collect()
+    };
     let basis = FlowBasis {
         command_id: run.command_id.clone(),
         generation: invocation.generation,
         pins: invocation.children.clone().unwrap_or_default(),
+        without_approval,
         chain_head: reads.of(|store| store.dispatch_head(&run.run_id))?,
         requester: requester_of(reads, run, parents)?,
     };
@@ -781,6 +802,7 @@ fn requester_of(reads: &Reads<'_>, run: &RunRow, parents: usize) -> Result<Reque
                 command_id: String::new(),
                 generation: Some(0),
                 pins: Vec::new(),
+                without_approval: Vec::new(),
                 chain_head: None,
                 requester: Requester::Principal(String::new()),
             },
@@ -1603,7 +1625,8 @@ fn settled_by_person(person: Option<Person>, unattended: bool) -> Option<Settlem
 
 /// How an instance whose inputs bound begins, by the person in front of its child: with
 /// `person: offer` and no `detach`, its offer made with the bound inputs, each sensitive one as a
-/// commitment under the child's ID, and the generation the flow pinned; with `person: wait`, parked on the
+/// commitment under the child's ID, and the generation the flow pinned, none for a child that
+/// runs without approval; with `person: wait`, parked on the
 /// person through `wait_seconds`; otherwise pending, to be claimed, a detached step's hand-off
 /// making its offer. Its inputs are none only when the captured source can't be read back, so an
 /// offer then holds none.
@@ -1645,8 +1668,8 @@ fn person_begin(
 }
 
 /// The offer a step makes of its child with the inputs it bound, each sensitive one as a
-/// commitment under the child's ID, the generation the flow pinned, none for a flow without
-/// approval, whose captured child it rests on, and the step's lifetime for it (`spec/policy/flows.md`, offers).
+/// commitment under the child's ID, the generation the flow pinned, none for a child that runs
+/// without approval, whose captured source it rests on, and the step's lifetime for it (`spec/policy/flows.md`, offers).
 fn new_offer(
     shared: &Shared,
     view: &View,
@@ -2022,8 +2045,12 @@ pub(crate) fn child_entry(catalogue: &Catalogue, child: &str) -> Option<Entry> {
 struct StepContext {
     source: Vec<u8>,
     /// The child's pinned generation, the flow's admission and the step's grant; none for a step
-    /// of a flow that runs without approval, which pins nothing.
+    /// of a flow that runs without approval, which pins nothing, and for a changed child of an
+    /// approved flow that runs without approval.
     pin: Option<(u64, u64, Option<StepGrant>)>,
+    /// What the flow's boundary decided the child runs on, when that was without approval in an
+    /// approved flow, so the step never runs under an approval of the child instead.
+    basis: Option<EligibilityBasis>,
     /// The step run's directory.
     run_dir: std::path::PathBuf,
     /// The `exclusive` names the captured source declares.
@@ -2055,7 +2082,11 @@ fn step_context(
     step: &PlanStep,
     run_id: &str,
 ) -> Option<StepContext> {
+    let changed = view.basis.without_approval.contains(&step.child);
     let pin = match view.basis.generation {
+        // A changed child of an approved flow that needs no approval is decided for itself
+        // (`spec/policy/flows.md`, when a pin holds).
+        Some(_) if changed => None,
         // A flow that runs without approval pins nothing, and each step run is a run without
         // approval of its child (`spec/policy/flows.md`, a flow without approval).
         None => None,
@@ -2081,6 +2112,7 @@ fn step_context(
         exclusive: exclusive::names(source),
         source: source.clone(),
         pin,
+        basis: changed.then_some(EligibilityBasis::Ordinary),
         run_dir: shared.paths.run_dir_of(run_id),
         detached: step.detach.is_some(),
         requester: match view.basis.requester.origin() {
@@ -2133,7 +2165,7 @@ fn step_gates(
         captured_digest: None,
         full_disk_access: shared.access.check(),
         queue_limit: shared.limits.queued(),
-        basis: None,
+        basis: context.basis,
         proposal: false,
         step: Some(StepFacts {
             source: &context.source,

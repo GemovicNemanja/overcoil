@@ -194,13 +194,17 @@ pub(crate) fn covered(
     let key = shared.commitment_key();
     if entry.flow().is_some() {
         let composition = Composition::from_catalogue(catalogue);
+        // What can't be read lets no changed child run without approval.
+        let read = crate::unapproved::Read::of(shared, store, records)
+            .ok()
+            .flatten();
         let world = crate::composite::facts::World {
             catalogue,
             composition: &composition,
             records,
             profiles: rows,
             key: &key,
-            without_approval: None,
+            without_approval: read.as_ref().map(crate::unapproved::Read::view),
         };
         let Some(flow) = world
             .member(command_id)

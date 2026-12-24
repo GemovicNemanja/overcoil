@@ -354,8 +354,8 @@ A flow's coordinator decides from rows, never from memory ([decision 0017](../de
 
 The [dispatch](#dispatch) transaction for a flow's run, a sub-flow's included, at its boundary ([flows.md](../policy/flows.md#at-the-flows-boundary)). Steps 1 to 4 are that transaction's, with each child's pin among the gate facts it reads, and a sub-flow refused there settles its instance in its parent as [step.dispatch](#stepdispatch) settles a refused step run's. A flow's run takes no place in the running limit ([dispatch](#dispatch), step 4), so it never waits for one. Dispatched:
 
-1. Insert one `flow_captures` row per pinned child, naming the revision of the child's present file that the transaction checked against its pin; the catalogue holds its bytes ([observe](#observe)).
-2. Insert the `dispatch_records` row, whose prepared invocation names the pins; move a confirmation to `used`, or record the scope use; set a scheduled run's occurrence to `dispatched`.
+1. Insert one `flow_captures` row per child, naming the revision of the child's present file that the transaction checked; the catalogue holds its bytes ([observe](#observe)).
+2. Insert the `dispatch_records` row, whose prepared invocation names the pins that match; move a confirmation to `used`, or record the scope use; set a scheduled run's occurrence to `dispatched`.
 3. Insert the `flow_runs` row with the deadline: the readings of the commit's instant plus the flow's `timeout_seconds`.
 4. Set the run to `running` with `started_at`. A flow's run spawns no process, so no [started](#started) transaction follows. Commit.
 
@@ -446,7 +446,7 @@ Who holds a key and how many runs count against each cap, as [operations.md](../
 
 ### offer.close, offer.take and offer.dismiss
 
-- **offer.close:** the runtime closes each open offer whose end is due on the continuous clock as `expired`, and each whose child's current generation isn't the one it holds, or is revoked, or whose child has an unrestored tombstone no older than the offer, as `child_changed`, with `closed_at`, in one commit. It runs before it answers `offer.list` or `run.steps` and before a take or a dismissal, and when an offer's end is due.
+- **offer.close:** the runtime closes each open offer whose end is due on the continuous clock as `expired`, and each whose child's current generation isn't the one it holds, or is revoked, or, for an offer that rests on none, whose child's present file has another content revision than the flow captured, or whose child has an unrestored tombstone no older than the offer, as `child_changed`, with `closed_at`, in one commit. It runs before it answers `offer.list` or `run.steps` and before a take or a dismissal, and when an offer's end is due.
 - **offer.take:** `decision.take_offer` ([decisions.md](../policy/decisions.md#decisiontake_offer)) is the [request](#request) transaction for the app principal's run of the offer's child, and the same commit sets the offer `taken`, with `closed_at` and the run in `taken_run_id`. While the runtime drains it writes nothing: the drain is read inside the transaction, so no run is recorded once the drain is answered ([decisions.md](../policy/decisions.md#draining)).
 - **offer.dismiss:** `decision.dismiss_offer` sets the offer `dismissed`, with `closed_at`, in one commit.
 

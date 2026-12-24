@@ -3,7 +3,7 @@
 **Status:** Proposed
 **Date:** 2026-12-23
 **Supersedes:** 0033 in part: that a sub-flow is always approved on its own page first
-**Superseded by:** —
+**Superseded by:** 0070 in part: that an edit to anything the tap approved sends the outer flow back to review
 
 ## Context
 

@@ -3,7 +3,7 @@
 **Status:** Proposed
 **Date:** 2026-10-14
 **Supersedes:** —
-**Superseded by:** 0018, in part: what a flow does while its offers are open; 0024, in part: which of a flow's steps run without a person; 0033, in part: that every child is approved on its own before the flow
+**Superseded by:** 0018, in part: what a flow does while its offers are open; 0024, in part: which of a flow's steps run without a person; 0033, in part: that every child is approved on its own before the flow; 0070, in part: that every changed child sends its flows back to review
 
 ## Context
 

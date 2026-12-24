@@ -40,21 +40,28 @@ use crate::error;
 use crate::ops::{self, Answer, Caller, Paging, answer, parse_params, to_map};
 use crate::schedules;
 use crate::server::Shared;
+use crate::unapproved::Read as Conditions;
 
 /// What a graph and a list of dependents are read from: the chain, the rejection notes, the
-/// archived commands and the stored profiles, in one hold on the store.
+/// archived commands, the stored profiles and the conditions of a run without approval, in one
+/// hold on the store.
 struct Read {
     records: Vec<ChainRecord>,
     notes: Vec<ReviewNote>,
     archived: Vec<String>,
     profiles: Vec<ProfileRow>,
+    /// What says which changed children of a flow need no approval.
+    conditions: Option<Conditions>,
 }
 
 async fn read(shared: &Arc<Shared>) -> Result<Read, Box<ProtocolError>> {
+    let held = Arc::clone(shared);
     shared
-        .with_store(|store| {
+        .with_store(move |store| {
+            let records = store.records()?;
             Ok::<_, overcoil_store::chain::StoreError>(Read {
-                records: store.records()?,
+                conditions: Conditions::of(&held, store, &records)?,
+                records,
                 notes: store.review_notes()?,
                 archived: store.archived_commands()?,
                 profiles: store.profiles()?,
@@ -84,7 +91,9 @@ fn in_block(field: &str) -> String {
     field.strip_prefix("/run").unwrap_or(field).to_owned()
 }
 
-/// What a flow's approval in force pins of a child, and whether that pin holds now.
+/// What a flow's approval in force pins of a child, and whether the child is still as it was
+/// pinned. One that changed can leave the flow approved: its `review_state` says whether the flow
+/// needs review (`spec/policy/flows.md`, when a pin holds).
 fn pin_of(world: &World<'_>, flow_id: &str, child: &str) -> Option<Pin> {
     let admission = world.chain().admission_in_force(flow_id)?.payload;
     let pin: ChildPin = admission
@@ -100,7 +109,7 @@ fn pin_of(world: &World<'_>, flow_id: &str, child: &str) -> Option<Pin> {
     Some(Pin {
         generation: pin.generation,
         executable_digest: pin.executable_digest.clone(),
-        holds: world.pin_holds(&pin, &facts),
+        holds: world.pin_matches(&pin, &facts),
     })
 }
 
@@ -324,7 +333,7 @@ async fn graph(
         records: &read.records,
         profiles: &read.profiles,
         key: &key,
-        without_approval: None,
+        without_approval: read.conditions.as_ref().map(Conditions::view),
     };
     let pins_changed = world.flows_back_to_review();
     let chain = ChainView::new(&read.records);
@@ -454,7 +463,7 @@ async fn dependents(
         records: &read.records,
         profiles: &read.profiles,
         key: &key,
-        without_approval: None,
+        without_approval: read.conditions.as_ref().map(Conditions::view),
     };
     let pins_changed = world.flows_back_to_review();
     let chain = ChainView::new(&read.records);

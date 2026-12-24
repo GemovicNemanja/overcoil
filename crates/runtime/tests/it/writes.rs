@@ -2001,3 +2001,52 @@ async fn an_update_by_edits_and_every_result_reports_what_the_review_will() {
     assert_eq!(invalid.code, "validation_failed", "{invalid:?}");
     assert_eq!(fs::read_to_string(&path).unwrap(), after);
 }
+
+/// A version that needs no approval waits for no one, so its history never says a review is due.
+#[tokio::test]
+async fn history_says_which_proposals_need_no_approval() {
+    let temp = Temp::new();
+    {
+        let mut store = temp.open_store();
+        temp.register_root(&mut store);
+    }
+    let mut config = temp.config();
+    config.unapproved = Some(crate::support::FakeUnapproved::new()
+        as std::sync::Arc<dyn overcoil_runtime::unapproved::Platform>);
+    let running = overcoil_runtime::serve::start(config).await.unwrap();
+    let mut client = Client::connect(&running.protocol_socket()).await;
+    ok(client.authenticate(&temp.credential()).await);
+    for (name, risk) in [("quiet", "low"), ("loud", "high")] {
+        let content = work_2(name).replace("risk: low", &format!("risk: {risk}"));
+        ok(client
+            .call(
+                "proposal.create",
+                json!({"root": "fixtures", "path": format!("{name}.md"), "content": content}),
+                Some(&format!("create-{name}")),
+            )
+            .await);
+    }
+    let history = ok(client
+        .call("history.list", json!({"kinds": ["proposal"]}), None)
+        .await);
+    let mut said: Vec<(&str, &str)> = history["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| {
+            (
+                item["summary"].as_str().unwrap(),
+                item["state"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    said.sort_unstable();
+    assert_eq!(
+        said,
+        [
+            ("Proposal loud is awaiting review.", "proposed"),
+            ("Proposal quiet needs no approval.", "proposed"),
+        ]
+    );
+    running.stop().await;
+}

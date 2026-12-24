@@ -16,7 +16,7 @@ use overcoil_store::chain::ChainRecord;
 use overcoil_store::policy::{UnattendedReasonKind, UnattendedVerdict};
 use overcoil_store::profiles::ProfileRow;
 
-use crate::composite::facts::World;
+use crate::composite::facts::{PinNow, World};
 use crate::unapproved::WithoutApproval;
 
 /// A flow's effective risk and unattended verdict now, with its call steps and services in
@@ -117,7 +117,7 @@ pub(crate) fn judged(world: &World<'_>, flow: &overcoil_format::v2::Command) -> 
     let (effective_risk, verdict) = match world.chain().admission(&facts.command_id) {
         _ if without_approval => world.verdict_without_approval(&facts, &children),
         Some(admission) => world.verdict_now(&facts, &children, &admission.payload),
-        None => world.verdict(&facts, &children, &[], |_| true),
+        None => world.verdict(&facts, &children, &[], |_| PinNow::Matches),
     };
     Unattended {
         effective_risk,

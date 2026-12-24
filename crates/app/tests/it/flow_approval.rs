@@ -312,7 +312,7 @@ pub(crate) mod cases {
         assert_eq!(page.footer, strings::approve_flow_with_steps_footer(1));
         assert_eq!(
             page.footer,
-            "Approves this flow and 1 step with it.\nChanging a file asks again."
+            "Approves this flow and 1 step with it.\nChanging the flow asks again."
         );
         assert_eq!(page.refusal, None);
         let decide = page.decide.clone().expect("Approve is offered");
@@ -426,11 +426,11 @@ pub(crate) mod cases {
     fn the_footer_counts_the_steps_approved_with_the_flow() {
         assert_eq!(
             strings::approve_flow_with_steps_footer(2),
-            "Approves this flow and 2 steps with it.\nChanging a file asks again."
+            "Approves this flow and 2 steps with it.\nChanging the flow asks again."
         );
         assert_eq!(
             strings::approve_version_with_steps_footer(4, 1),
-            "Approves version 4 and 1 step with it.\nChanging a file asks again."
+            "Approves version 4 and 1 step with it.\nChanging the flow asks again."
         );
     }
 

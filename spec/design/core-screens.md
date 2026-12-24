@@ -669,12 +669,12 @@ agent" at 12 in `muted`. Approving the flow accepts every row: nothing on the pa
 chosen, and the grants the one Touch ID covers carry exactly these edges. A flow with no dynamic
 edge leaves the panel out. Below it, in a panel of their own, the page lists the flows the same
 tap re-acknowledges. When the tap approves children with the flow, the footer counts
-the steps it marks: "Approves this flow and 2 steps with it. Changing a file asks again.",
-"1 step" for one, and for a changed flow "Approves version N and 2 steps with it. Changing a file
+the steps it marks: "Approves this flow and 2 steps with it. Changing the flow asks again.",
+"1 step" for one, and for a changed flow "Approves version N and 2 steps with it. Changing the flow
 asks again." Once a sub-flow is among them it counts every command the tap approves instead, the
-sub-flow and those inside it, each once: "Approves this flow and 3 commands with it. Changing a file
+sub-flow and those inside it, each once: "Approves this flow and 3 commands with it. Changing the flow
 asks again.", "1 command" for one, and for a changed flow "Approves version N and 3 commands with
-it. Changing a file asks again."
+it. Changing the flow asks again."
 
 ### Approve changed
 
@@ -721,7 +721,7 @@ A flow whose own file is the version approved, back to review because a command 
 approved. What changed names each such step's command as a chip ("“Prune worktrees” changed"), the
 Run block shows unchanged, since the flow's own file is the one approved, and the Steps list and Decided at run time follow as on a flow's review
 page, a changed child the tap approves with the flow again reading "approved with this flow". The footer is a changed
-flow's: "Approves version N and 1 step with it. Changing a file asks again.", or "Approves version
+flow's: "Approves version N and 1 step with it. Changing the flow asks again.", or "Approves version
 N. Changing the file asks again." when the tap approves no child with it.
 
 A flow whose own file changed too, such as a version that adds a schedule, shows the page as any

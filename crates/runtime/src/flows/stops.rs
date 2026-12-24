@@ -103,7 +103,12 @@ pub struct FlowBasis {
     /// The flow's admission generation; none for a flow that runs without approval, which rests on
     /// no admission and pins nothing (`spec/policy/flows.md`, a flow without approval).
     pub generation: Option<u64>,
+    /// The pins that matched their child at the boundary.
     pub pins: Vec<ChildPin>,
+    /// The other children of a flow with an approval, by command ID: each changed since it and
+    /// needed none, so its steps run without approval (`spec/policy/flows.md`, when a pin
+    /// holds). Empty for a flow without approval.
+    pub without_approval: Vec<String>,
     /// The chain and the sequence number of its head the flow's dispatch record names.
     pub chain_head: Option<(i64, u64)>,
     pub requester: Requester,
@@ -241,7 +246,9 @@ fn since_head<'a>(
 
 /// Whether the approval the flow rests on changed since its boundary: a new admission
 /// generation, a revocation or a disable of the flow or of a child it pins. A flow that runs
-/// without approval rests on none, so only a disable of the flow stops it.
+/// without approval rests on none, so only a disable of the flow stops it. A child that ran
+/// without approval at the boundary had no generation the flow rests on, so only its disable
+/// shows here; [`first_stop`] reads the records since.
 pub fn approval_changed(basis: &FlowBasis, records: &[ChainRecord]) -> bool {
     let chain = ChainView::new(records);
     let changed = |command_id: &str, generation: u64| {
@@ -259,6 +266,10 @@ pub fn approval_changed(basis: &FlowBasis, records: &[ChainRecord]) -> bool {
             .pins
             .iter()
             .any(|pin| changed(&pin.command_id, pin.generation))
+        || basis
+            .without_approval
+            .iter()
+            .any(|command_id| chain.disabled(command_id))
 }
 
 /// Whether the flow's requester is in force for it (`spec/policy/flows.md`, a withdrawn
@@ -429,7 +440,8 @@ pub fn first_stop(
 
 /// The stop a chain record makes of the flow, with the command whose approval it changed: a new
 /// admission generation, a revocation of the pinned generation or a disable of the flow or of a
-/// child it pins, or a withdrawal of its requester that didn't let it finish.
+/// child it pins, or a withdrawal of its requester that didn't let it finish. Any new generation or
+/// revocation of a child that runs without approval in an approved flow stops the flow too.
 fn chain_stop(basis: &FlowBasis, payload: &Payload) -> Option<(FlowStopCause, Option<String>)> {
     // The flow, and each child it pins, with the generation the run rests on: none for the flow
     // of a run without approval, which no admission or revocation stops and a disable does.
@@ -443,21 +455,29 @@ fn chain_stop(basis: &FlowBasis, payload: &Payload) -> Option<(FlowStopCause, Op
             .find(|pin| pin.command_id == command_id)
             .map(|pin| Some(pin.generation))
     };
+    let unpinned = |command_id: &str| basis.without_approval.iter().any(|id| id == command_id);
     let changed =
         |cause: FlowStopCause, command_id: &str| Some((cause, Some(command_id.to_owned())));
     match payload {
+        Payload::Admission(admission) if unpinned(&admission.command_id) => {
+            changed(FlowStopCause::NewGeneration, &admission.command_id)
+        }
         Payload::Admission(admission) => pinned(&admission.command_id)
             .flatten()
             .filter(|generation| *generation != admission.generation)
             .and_then(|_| changed(FlowStopCause::NewGeneration, &admission.command_id)),
         Payload::Revocation(revocation) if revocation.subject == RevocationSubject::Admission => {
             let command_id = revocation.command_id.as_deref()?;
+            if unpinned(command_id) {
+                return changed(FlowStopCause::Revocation, command_id);
+            }
             pinned(command_id)
                 .flatten()
                 .filter(|generation| revocation.generation.is_none_or(|g| g == *generation))
                 .and_then(|_| changed(FlowStopCause::Revocation, command_id))
         }
         Payload::CommandDisable(disable) if disable.disabled => pinned(&disable.command_id)
+            .or_else(|| unpinned(&disable.command_id).then_some(None))
             .and_then(|_| changed(FlowStopCause::Disable, &disable.command_id)),
         payload => matches!(withdrawal(&basis.requester, payload), Some(None))
             .then_some((FlowStopCause::RequesterWithdrawn, None)),
@@ -582,6 +602,7 @@ mod tests {
                 executable_digest: "e".to_owned(),
                 generation: 1,
             }],
+            without_approval: Vec::new(),
             chain_head: Some((1, 3)),
             requester: Requester::Principal(PRINCIPAL.to_owned()),
         }
@@ -644,6 +665,7 @@ mod tests {
         let mut payloads = approved();
         payloads.push(revoke(true));
         let before = FlowBasis {
+            without_approval: Vec::new(),
             chain_head: Some((1, 4)),
             ..basis()
         };
@@ -668,6 +690,7 @@ mod tests {
         approved.push(enablement(true, false));
         // The flow's boundary verified the chain up to the enablement.
         let basis = FlowBasis {
+            without_approval: Vec::new(),
             chain_head: Some((1, 4)),
             requester: Requester::Schedule(SCHEDULE.to_owned()),
             ..basis()
@@ -717,6 +740,7 @@ mod tests {
         let mut approved = approved();
         approved.push(enablement(true, 1));
         let scheduled = FlowBasis {
+            without_approval: Vec::new(),
             chain_head: Some((1, 4)),
             requester: Requester::Schedule(SCHEDULE.to_owned()),
             ..basis()
@@ -725,6 +749,7 @@ mod tests {
             command_id: CHILD.to_owned(),
             generation: Some(1),
             pins: Vec::new(),
+            without_approval: Vec::new(),
             chain_head: Some((1, 4)),
             requester: Requester::Parent(Box::new(ParentCaller {
                 run_id: "run_parent".to_owned(),
@@ -826,6 +851,7 @@ mod tests {
         };
         let reported = |head: (i64, u64), records: &[ChainRecord], ended_at: Option<i64>| {
             let basis = FlowBasis {
+                without_approval: Vec::new(),
                 chain_head: Some(head),
                 ..basis()
             };
@@ -1217,6 +1243,7 @@ mod tests {
             Some(StoppedBy::FlowStopped)
         );
         let unknown = FlowBasis {
+            without_approval: Vec::new(),
             chain_head: None,
             ..basis()
         };
@@ -1262,6 +1289,7 @@ mod tests {
         };
         // The flow's boundary verified the chain up to its schedule's enablement.
         let scheduled = FlowBasis {
+            without_approval: Vec::new(),
             chain_head: Some((1, 4)),
             requester: Requester::Schedule(SCHEDULE.to_owned()),
             ..basis()
@@ -1327,6 +1355,7 @@ mod tests {
             command_id: CHILD.to_owned(),
             generation: Some(1),
             pins: Vec::new(),
+            without_approval: Vec::new(),
             chain_head: Some((1, 4)),
             requester: Requester::Parent(Box::new(ParentCaller {
                 run_id: "run_parent".to_owned(),
@@ -1524,6 +1553,7 @@ mod tests {
                 .collect()
         };
         let late = FlowBasis {
+            without_approval: Vec::new(),
             chain_head: Some((1, 5)),
             ..detached.clone()
         };
@@ -1558,6 +1588,7 @@ mod tests {
         // A sub-flow a clean-up step names reads no withdrawal, so nothing before its own head.
         let (_, cleanup_sub, _) = sub_flow(true, 60_000);
         let cleanup_late = FlowBasis {
+            without_approval: Vec::new(),
             chain_head: Some((1, 5)),
             ..cleanup_sub
         };

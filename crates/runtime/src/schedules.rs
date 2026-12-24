@@ -42,6 +42,7 @@ use crate::occurrences::{self, Recurrence, TimingError};
 use crate::ops::{self, Answer, Caller, Paging, answer, internal, parse_params, to_map};
 use crate::presence;
 use crate::server::Shared;
+use crate::unapproved::WithoutApproval;
 
 /// How many occurrences `schedule.show` returns (`spec/protocol/operations.md`).
 pub const RECENT_OCCURRENCES: usize = 20;
@@ -128,7 +129,9 @@ pub fn standing(
                     Some("admission_revoked"),
                     generation,
                 )
-            } else if pin_moved(chain, &current.payload) || pins_changed.contains(&row.command_id) {
+            } else if (present.is_none() && pin_moved(chain, &current.payload))
+                || pins_changed.contains(&row.command_id)
+            {
                 standing(
                     ScheduleState::NeedsReview,
                     Some("child_changed"),
@@ -193,7 +196,7 @@ fn file_standing(
         // The flow's own file changed: its review needs the flow's tap whatever its pins say,
         // as its occurrences are blocked at the boundary (`scheduler::boundary_block`).
         standing(ScheduleState::NeedsReview, Some("file_changed"), generation)
-    } else if pin_moved(chain, &current.payload) || pins_changed.contains(&row.command_id) {
+    } else if pins_changed.contains(&row.command_id) {
         standing(
             ScheduleState::NeedsReview,
             Some("child_changed"),
@@ -206,8 +209,9 @@ fn file_standing(
 
 /// Whether a flow's admission pins a child whose current generation is no longer the pinned one,
 /// or whose pinned generation was revoked (`spec/scheduling/states.json`, `child_changed`), as
-/// the chain alone says. An admission of any other command pins nothing. A child's file its
-/// approval no longer admits is read from the catalogue, in `ops::pins_changed`.
+/// the chain alone says. An admission of any other command pins nothing. It speaks only for a flow
+/// with no valid present file to judge its children by: any other flow's pins are read from the
+/// catalogue, in `ops::pins_changed`, where a changed child that needs no approval still holds.
 fn pin_moved(chain: &ChainView<'_>, admission: &Admission) -> bool {
     admission.flow.as_ref().is_some_and(|flow| {
         flow.children.iter().any(|pin| {
@@ -226,9 +230,10 @@ pub(crate) fn pins_changed_of(
     shared: &Shared,
     records: &[overcoil_store::chain::ChainRecord],
     profiles: &[ProfileRow],
+    without_approval: Option<WithoutApproval<'_>>,
     command_id: &str,
 ) -> BTreeSet<String> {
-    if ops::pin_changed(shared, records, profiles, command_id) {
+    if ops::pin_changed(shared, records, profiles, without_approval, command_id) {
         BTreeSet::from([command_id.to_owned()])
     } else {
         BTreeSet::new()
@@ -685,6 +690,8 @@ pub(crate) fn approved_schedules(
     });
     if !entries.is_empty() {
         let chain = ChainView::new(&extended);
+        let read = crate::unapproved::Read::of(shared, store, &extended)
+            .map_err(|e| internal(e.to_string()))?;
         let (facts, unattended) = judged_facts(
             shared,
             catalogue,
@@ -693,6 +700,7 @@ pub(crate) fn approved_schedules(
             &admission.command_id,
             None,
             None,
+            read.as_ref().map(crate::unapproved::Read::view),
         );
         for (index, scheduled) in entries.iter().enumerate() {
             let definition = definition_of(scheduled);
@@ -869,7 +877,6 @@ pub(crate) fn bind_saved(
 struct Read {
     rows: Vec<ScheduleRow>,
     records: Vec<overcoil_store::chain::ChainRecord>,
-    profiles: Vec<ProfileRow>,
     last_generations: BTreeMap<String, u64>,
     occurrences: BTreeMap<String, Vec<OccurrenceRecord>>,
     /// The flows back to review because a pin their approval records no longer holds.
@@ -897,23 +904,25 @@ async fn read(shared: &Arc<Shared>, limit: usize) -> Result<Read, Box<ProtocolEr
             }
             let profiles = store.profiles()?;
             let without_approval = crate::unapproved_schedules::enabled(&held, store, &rows)?;
+            let conditions = crate::unapproved::Read::of(&held, store, &records)?;
+            let pins_changed = ops::pins_changed(
+                &held,
+                &records,
+                &profiles,
+                conditions.as_ref().map(crate::unapproved::Read::view),
+            );
             Ok::<_, overcoil_store::chain::StoreError>(Read {
                 without_approval,
                 rows,
                 records,
-                profiles,
                 last_generations,
                 occurrences,
-                pins_changed: BTreeSet::new(),
+                pins_changed,
             })
         })
         .await
         .map_err(internal)?
         .map_err(|e| internal(e.to_string()))
-        .map(|mut read| {
-            read.pins_changed = ops::pins_changed(shared, &read.records, &read.profiles);
-            read
-        })
 }
 
 fn core(
@@ -1126,6 +1135,9 @@ async fn show_inner(
         &row.command_id,
         admitted.as_deref(),
         conditions.as_ref(),
+        conditions
+            .as_ref()
+            .map(crate::unapproved_schedules::Facts::view),
     );
     // Forecast against the approval in force, or none, as the enabling decision the app would
     // send names it; the decision checks every requirement again.
@@ -1175,6 +1187,11 @@ pub(crate) fn admitted_source(
 /// back with. An admitted flow whose revision can't be read has no verdict that holds, so it
 /// counts as one that fails, with no reading. A present version that `conditions` lets run without
 /// approval, with no approval in force that covers it, is read instead, and names no generation.
+/// `without_approval` says which changed children of the flow need no approval.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the facts one hold on the store reads, and which command they are read for"
+)]
 pub(crate) fn judged_facts(
     shared: &Shared,
     catalogue: &Catalogue,
@@ -1183,6 +1200,7 @@ pub(crate) fn judged_facts(
     command_id: &str,
     admitted: Option<&[u8]>,
     conditions: Option<&crate::unapproved_schedules::Facts>,
+    without_approval: Option<WithoutApproval<'_>>,
 ) -> (CommandFacts, Option<crate::unattended::Unattended>) {
     if let Some(found) =
         conditions.and_then(|conditions| conditions.independent(shared, catalogue, command_id))
@@ -1237,7 +1255,7 @@ pub(crate) fn judged_facts(
                 records,
                 profiles,
                 &shared.commitment_key(),
-                None,
+                without_approval,
                 flow,
             )
         });

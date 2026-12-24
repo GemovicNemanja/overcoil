@@ -2,6 +2,12 @@
 
 The notes of each published version of Overcoil, newest first. Each version's section says what changed since the published version before it: what you can do now and what was fixed. Its GitHub release page shows the same notes.
 
+## 0.11.1 - 2026-12-23
+
+- Editing a low-risk command no longer sends the high-risk flows that use it back to you for approval.
+- `update.sh` opens Overcoil again when the update is done.
+- The history no longer says that commands which need no approval are awaiting review.
+
 ## 0.11.0 - 2026-12-23
 
 **Low-risk commands run without asking**

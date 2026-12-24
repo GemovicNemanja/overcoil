@@ -64,7 +64,8 @@ pub(crate) struct FlowFacts<'a> {
     /// admission gate holds to the engine's verdict computed now.
     pub unattended: bool,
     /// What a flow's run waiting for its boundary was requested on, which its dispatch never
-    /// switches; none where the evaluation decides it.
+    /// switches, or what the parent's boundary decided a sub-flow runs on; none where the
+    /// evaluation decides it.
     pub basis: Option<EligibilityBasis>,
     /// What a run without approval reads, where this evaluation may admit one
     /// (`spec/policy/flows.md`, a flow without approval). None admits none.
@@ -79,7 +80,8 @@ pub(crate) struct SubFlowStep<'a> {
     pub source: &'a [u8],
     /// What the parent's approval holds for the step; none for a sub-flow of a flow that runs
     /// without approval, which is decided on its own: without approval when it qualifies, and
-    /// under its own approval otherwise.
+    /// under its own approval otherwise; and none for a changed sub-flow the parent's boundary
+    /// found to need no approval, which runs without one or not at all ([`FlowFacts::basis`]).
     pub pin: Option<gates::StepPin<'a>>,
     /// What stopped the parent, as the flow-run caller gate reads it for the step.
     pub stopped: Option<StoppedBy>,
@@ -456,17 +458,29 @@ fn flow_admission(
     Ok((admission, root_seq))
 }
 
-/// Whether every pin holds (`spec/policy/flows.md`, at the flow's boundary): the flow pins
-/// exactly the children it names, and each child's current generation is the pinned one,
-/// unrevoked, its current file has the pinned digest, and its admission still admits that file
-/// with its profiles and root. Answers the sequence number of each pinned admission, in the
-/// order of the pins.
+/// How a flow's pins hold: the ones that match their child, each with the sequence number of the
+/// pinned admission, in the order of the pins; and the evidence of every other child, which runs
+/// without approval, and of what is below it.
+#[derive(Default)]
+struct Held {
+    pins: Vec<ChildPin>,
+    seqs: Vec<u64>,
+    without_approval: Vec<Eligibility>,
+}
+
+/// Whether every pin holds (`spec/policy/flows.md`, when a pin holds): the flow pins exactly the
+/// children it names, and each pin matches its child ([`matching`]) or, for a `flow` that needs
+/// approval itself, its child is enabled and runs without approval as it is now
+/// ([`runs_without_approval`]), for a requester that may run commands so. A flow that needs none
+/// leaves its approval behind instead. `depth` is how many flows below this one are read.
 fn pins_hold(
+    facts: &FlowFacts<'_>,
     chain: &ChainView<'_>,
+    (entry, flow): (&Entry, Digested<'_>),
     pins: &[ChildPin],
     children: &[ChildDefinition],
-    profiles: &[ProfileRow],
-) -> Result<Vec<u64>, Box<ProtocolError>> {
+    depth: usize,
+) -> Result<Held, Box<ProtocolError>> {
     let pinned: Vec<&str> = pins.iter().map(|pin| pin.command_id.as_str()).collect();
     let named: Vec<&str> = children
         .iter()
@@ -475,34 +489,143 @@ fn pins_hold(
     if pinned != named {
         return Err(gates::child_changed());
     }
-    let mut seqs = Vec::with_capacity(pins.len());
+    let takes_changed = needs_approval(facts, chain, entry, flow);
+    let mut held = Held::default();
     for (pin, child) in pins.iter().zip(children) {
-        // A sub-flow's approval admits its file as the flow admission gate does; its own pins
-        // are checked at its own boundary.
-        let admits = match &child.kind {
-            ChildKind::Command(definition) => {
-                gates::admission(chain, &child.entry, definition, profiles).is_ok()
+        let matched = matching(facts, chain, pin, child);
+        // A sub-flow whose own pins no longer hold runs without approval when it can; otherwise
+        // its own boundary refuses it.
+        let stands = match (&matched, &child.kind) {
+            (Some(admission), ChildKind::Flow(definition)) => {
+                own_pins_hold(facts, chain, child, definition, &admission.payload, depth)?
             }
-            ChildKind::Flow(definition) => flow_admission(
-                chain,
-                &child.entry,
-                &child.command_id,
-                definition.digested(),
-            )
-            .is_ok(),
+            (matched, _) => matched.is_some(),
         };
-        let holds = chain.admission(&pin.command_id).is_some_and(|current| {
-            current.payload.generation == pin.generation
-                && !chain.admission_revoked(&pin.command_id, pin.generation)
-                && child.executable_digest() == pin.executable_digest
-        }) && admits;
-        let current = chain
-            .admission(&pin.command_id)
-            .filter(|_| holds)
-            .ok_or_else(gates::child_changed)?;
-        seqs.push(current.seq);
+        if !stands
+            && takes_changed
+            && let Some(evidence) = runs_without_approval(facts, chain, child, depth)
+        {
+            if !crate::unapproved::requester_allowed(chain, facts.principal_id) {
+                return Err(crate::unapproved::client_not_allowed(child.name()));
+            }
+            held.without_approval.extend(evidence);
+            continue;
+        }
+        held.seqs
+            .push(matched.ok_or_else(gates::child_changed)?.seq);
+        held.pins.push(pin.clone());
     }
-    Ok(seqs)
+    Ok(held)
+}
+
+/// The pinned admission, when the pin matches its child: the child's current generation is the
+/// pinned one, unrevoked, its current file has the pinned digest, and its admission still admits
+/// that file with its profiles and root. A sub-flow's admits its file as the flow admission gate
+/// does, its own pins aside.
+fn matching(
+    facts: &FlowFacts<'_>,
+    chain: &ChainView<'_>,
+    pin: &ChildPin,
+    child: &ChildDefinition,
+) -> Option<crate::chain::Current<overcoil_store::policy::Admission>> {
+    let admits = match &child.kind {
+        ChildKind::Command(definition) => {
+            gates::admission(chain, &child.entry, definition, facts.profiles).is_ok()
+        }
+        ChildKind::Flow(definition) => flow_admission(
+            chain,
+            &child.entry,
+            &child.command_id,
+            definition.digested(),
+        )
+        .is_ok(),
+    };
+    chain.admission(&pin.command_id).filter(|current| {
+        admits
+            && current.payload.generation == pin.generation
+            && !chain.admission_revoked(&pin.command_id, pin.generation)
+            && child.executable_digest() == pin.executable_digest
+    })
+}
+
+/// Whether the pins of a sub-flow's own `admission` hold, with a child that can't be read held by
+/// none. A requester that may not run commands without approval is refused here, before anything
+/// of the flow above starts.
+fn own_pins_hold(
+    facts: &FlowFacts<'_>,
+    chain: &ChainView<'_>,
+    child: &ChildDefinition,
+    flow: &FlowDefinition,
+    admission: &overcoil_store::policy::Admission,
+    depth: usize,
+) -> Result<bool, Box<ProtocolError>> {
+    let (Some(depth), Ok(children)) = (depth.checked_sub(1), child_definitions(facts, &flow.plan))
+    else {
+        return Ok(false);
+    };
+    let pins = admission
+        .flow
+        .as_ref()
+        .map(|flow| flow.children.as_slice())
+        .unwrap_or_default();
+    let named = (&child.entry, flow.digested());
+    match pins_hold(facts, chain, named, pins, &children, depth) {
+        Ok(_) => Ok(true),
+        Err(refusal)
+            if refusal.details.get("reason").and_then(Value::as_str)
+                == Some("client_not_allowed") =>
+        {
+            Err(refusal)
+        }
+        Err(_) => Ok(false),
+    }
+}
+
+/// Whether a flow needs approval as its file is, the buttons it is on included. True where nothing
+/// that decides it was given, when no child runs without approval either.
+fn needs_approval(
+    facts: &FlowFacts<'_>,
+    chain: &ChainView<'_>,
+    entry: &Entry,
+    flow: Digested<'_>,
+) -> bool {
+    facts.unapproved.is_none_or(|unapproved| {
+        let needs =
+            crate::unapproved::Needs::of_entry(chain, entry, Some(facts.principal_id), &unapproved);
+        crate::unapproved::frontmatter_needs_approval(&flow.flow.frontmatter, &unapproved, &needs)
+    })
+}
+
+/// The evidence of a child of an approved flow whose pin doesn't match it, and of what is below
+/// it, when the child is enabled and runs without approval as it is now, decided as a flow
+/// without approval decides one ([`Deciding::child`]); none for a child that needs approval,
+/// whatever approval it has of its own, and none where nothing that decides it was given.
+fn runs_without_approval(
+    facts: &FlowFacts<'_>,
+    chain: &ChainView<'_>,
+    child: &ChildDefinition,
+    depth: usize,
+) -> Option<Vec<Eligibility>> {
+    let unapproved = facts.unapproved?;
+    match &child.kind {
+        ChildKind::Command(definition) => gates::enabled(chain, &child.entry, definition),
+        ChildKind::Flow(definition) => {
+            flow_enabled(chain, &child.command_id, &definition.flow, &[])
+        }
+    }
+    .ok()?;
+    // The child's file is read here, not run, so a signing that failed is tried again.
+    unapproved.starter.retry_signing();
+    let mut evidence = Vec::new();
+    Deciding::new(facts, chain, unapproved)
+        .child(child, depth, &mut evidence)
+        .ok()?;
+    evidence
+        .iter()
+        .any(|found| {
+            found.command_id == child.command_id && found.basis == EligibilityBasis::Ordinary
+        })
+        .then_some(evidence)
 }
 
 /// Whether the flow can run unattended now (`spec/policy/flows.md`, effective risk and unattended
@@ -603,6 +726,11 @@ pub(crate) fn evaluate(facts: &FlowFacts<'_>) -> Result<FlowPrepared, Box<Protoc
             approval,
         ) {
             (Ok(evidence), _) => (None, evidence),
+            // A changed sub-flow its approved parent found to need no approval never runs under
+            // its own instead.
+            (Err(refusal), _) if facts.basis == Some(EligibilityBasis::Ordinary) => {
+                return Err(refusal);
+            }
             (Err(_), Ok(approved)) => (Some(approved), Vec::new()),
             (Err(refusal), Err(_)) => return Err(refusal),
         }
@@ -628,11 +756,19 @@ pub(crate) fn evaluate(facts: &FlowFacts<'_>) -> Result<FlowPrepared, Box<Protoc
         }
     };
     let evidence = match &approved {
-        // Every child an approval pins was read against its own approval.
-        Some(_) => ordered(
+        // Every child whose pin matches was read against its own approval, and every other one
+        // runs without approval.
+        Some(approved) => ordered(
             children
                 .iter()
+                .filter(|child| {
+                    approved
+                        .pins
+                        .iter()
+                        .any(|pin| pin.command_id == child.command_id)
+                })
                 .map(|child| child.evidence(EligibilityBasis::Admitted, Responsibility::Overcoil))
+                .chain(approved.without_approval.iter().cloned())
                 .chain([own_evidence(
                     &flow_id,
                     &definition,
@@ -776,8 +912,11 @@ pub(crate) fn evaluate(facts: &FlowFacts<'_>) -> Result<FlowPrepared, Box<Protoc
 struct Approved {
     admission: crate::chain::Current<overcoil_store::policy::Admission>,
     root_seq: u64,
+    /// The pins that match their child, and the sequence number of each pinned admission.
     pins: Vec<ChildPin>,
     child_seqs: Vec<u64>,
+    /// The evidence of every other child, which runs without approval.
+    without_approval: Vec<Eligibility>,
 }
 
 /// The flow's own approval, when it admits the flow's file and every pin holds.
@@ -795,12 +934,20 @@ fn approval_of(
         .as_ref()
         .map(|flow| flow.children.clone())
         .unwrap_or_default();
-    let child_seqs = pins_hold(chain, &pins, children, facts.profiles)?;
+    let held = pins_hold(
+        facts,
+        chain,
+        (facts.entry, definition.digested()),
+        &pins,
+        children,
+        overcoil_catalogue::MAX_FLOW_DEPTH as usize,
+    )?;
     Ok(Approved {
         admission,
         root_seq,
-        pins,
-        child_seqs,
+        pins: held.pins,
+        child_seqs: held.seqs,
+        without_approval: held.without_approval,
     })
 }
 
@@ -825,6 +972,13 @@ fn own_evidence(flow_id: &str, flow: &FlowDefinition, basis: EligibilityBasis) -
 }
 
 impl ChildDefinition {
+    fn name(&self) -> &str {
+        match &self.kind {
+            ChildKind::Command(definition) => &definition.command.frontmatter.name,
+            ChildKind::Flow(definition) => &definition.flow.frontmatter.name,
+        }
+    }
+
     fn evidence(&self, basis: EligibilityBasis, responsibility: Responsibility) -> Eligibility {
         Eligibility {
             basis,
@@ -840,7 +994,7 @@ impl ChildDefinition {
     }
 }
 
-/// What the children of a flow without approval are decided with.
+/// What the children that may run without approval are decided with.
 struct Deciding<'a, 'b> {
     facts: &'a FlowFacts<'b>,
     chain: &'a ChainView<'a>,
@@ -873,12 +1027,7 @@ fn unapproved_flow(
     if refusal.code != "not_approved" || (facts.step.is_some() && !sub_flow) {
         return Err(refusal);
     }
-    let deciding = Deciding {
-        facts,
-        chain,
-        unapproved,
-        protection: crate::access::protection(facts.records, facts.integrity, &facts.user.home),
-    };
+    let deciding = Deciding::new(facts, chain, unapproved);
     // The approval keys in force for the flow in its folder, for the run's requester.
     let needs = crate::unapproved::Needs::of_entry(
         chain,
@@ -913,7 +1062,20 @@ fn unapproved_flow(
     Ok(evidence)
 }
 
-impl Deciding<'_, '_> {
+impl<'a, 'b> Deciding<'a, 'b> {
+    fn new(
+        facts: &'a FlowFacts<'b>,
+        chain: &'a ChainView<'a>,
+        unapproved: crate::unapproved::Unapproved<'b>,
+    ) -> Self {
+        Self {
+            facts,
+            chain,
+            unapproved,
+            protection: crate::access::protection(facts.records, facts.integrity, &facts.user.home),
+        }
+    }
+
     /// Whether a flow's own file lets it run without approval, or `refusal`. The buttons a
     /// `sub_flow` is on aren't read, since the button names the flow above it.
     fn flow_qualifies(
@@ -1025,7 +1187,8 @@ impl Deciding<'_, '_> {
                         .flow
                         .map(|flow| flow.children)
                         .unwrap_or_default();
-                    pins_hold(self.chain, &pins, &children, self.facts.profiles).map(|_| ())
+                    let named = (&child.entry, definition.digested());
+                    pins_hold(self.facts, self.chain, named, &pins, &children, depth).map(|_| ())
                 });
                 let refusal = match &approval {
                     Ok(()) => gates::step_needs_approval(&definition.flow.frontmatter.name),
@@ -1103,10 +1266,7 @@ impl Deciding<'_, '_> {
 /// A child's refusal as its flow's, saying which command waits for the person: the flow itself
 /// never does.
 fn names_child(mut refusal: Box<ProtocolError>, child: &ChildDefinition) -> Box<ProtocolError> {
-    let name = match &child.kind {
-        ChildKind::Command(child) => &child.command.frontmatter.name,
-        ChildKind::Flow(child) => &child.flow.frontmatter.name,
-    };
+    let name = child.name();
     if refusal.code == "not_approved" {
         refusal.message = format!(
             "The flow runs {name}, which can\u{2019}t run yet. {}",
@@ -1176,7 +1336,14 @@ pub(crate) fn forecast(facts: &FlowFacts<'_>) -> Result<FlowForecast, Box<Protoc
     });
     // The pins hold, or no child was read to judge them by.
     let pinned = match (&pins, &children) {
-        (Some(pins), Some(children)) => Some(pins_hold(&chain, pins, children, facts.profiles)),
+        (Some(pins), Some(children)) => Some(pins_hold(
+            facts,
+            &chain,
+            (entry, digested),
+            pins,
+            children,
+            overcoil_catalogue::MAX_FLOW_DEPTH as usize,
+        )),
         _ => None,
     };
     let enabled = flow_enabled(

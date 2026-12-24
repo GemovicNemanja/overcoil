@@ -158,15 +158,29 @@ fn admitted(records: &[ChainRecord], command_id: &str, revision: &str) -> bool {
     })
 }
 
+/// What a proposal's state and summary are read from, besides the catalogue.
+struct ReviewView<'a> {
+    records: &'a [ChainRecord],
+    notes: &'a [ReviewNote],
+    archived: &'a [String],
+    pins_changed: &'a BTreeSet<String>,
+    /// Which versions need approval; none when it wasn't read.
+    approval: Option<&'a ops::ApprovalFacts>,
+}
+
 fn proposal_entry(
     catalogue: &Catalogue,
-    records: &[ChainRecord],
-    notes: &[ReviewNote],
-    archived: &[String],
-    pins_changed: &BTreeSet<String>,
+    view: &ReviewView<'_>,
     revision: WrittenRevision,
     requester: Requester,
 ) -> Sorted {
+    let ReviewView {
+        records,
+        notes,
+        archived,
+        pins_changed,
+        approval,
+    } = *view;
     let chain = ChainView::new(records);
     let note = notes
         .iter()
@@ -194,7 +208,13 @@ fn proposal_entry(
         None => "superseded",
     };
     let name = command_name(catalogue, &revision.command_id);
+    // Such a version waits for no one, so its summary never says a review is due.
+    let needs_none = current
+        .is_some_and(|entry| approval.and_then(|facts| facts.needs_approval(entry)) == Some(false));
     let summary = match state {
+        "proposed" | "needs_review" if needs_none => {
+            format!("Proposal {name} needs no approval.")
+        }
         "proposed" => format!("Proposal {name} is awaiting review."),
         "approved" => format!("Proposal {name} was approved."),
         "rejected" => format!("Proposal {name} was rejected."),
@@ -405,6 +425,7 @@ async fn list(
     let own = caller.principal.principal_id.clone();
     let listed = observation::listed(&caller.principal.capabilities);
     let occurrences_listed = observation::lists_occurrences(&caller.principal.capabilities);
+    let held = Arc::clone(shared);
     let read = shared
         .with_store(move |store| {
             let of = crate::ops::runs_of(listed, &own);
@@ -429,14 +450,17 @@ async fn list(
                 } else {
                     Vec::new()
                 };
-            let (records, notes, archived, profiles) = if revisions.is_empty() {
-                (Vec::new(), Vec::new(), Vec::new(), Vec::new())
+            let (records, notes, archived, profiles, conditions) = if revisions.is_empty() {
+                (Vec::new(), Vec::new(), Vec::new(), Vec::new(), None)
             } else {
+                let records = store.records()?;
+                let conditions = crate::unapproved::Read::of(&held, store, &records)?;
                 (
-                    store.records()?,
+                    records,
                     store.review_notes()?,
                     store.archived_commands()?,
                     store.profiles()?,
+                    conditions,
                 )
             };
             // Each principal is named once, by the enrollment record that names it.
@@ -471,16 +495,37 @@ async fn list(
                 notes,
                 archived,
                 profiles,
+                conditions,
             ))
         })
         .await
         .map_err(internal)?
         .map_err(|e| internal(e.to_string()))?;
-    let (runs, revisions, verifications, occurrences, records, notes, archived, profiles) = read;
+    let (
+        runs,
+        revisions,
+        verifications,
+        occurrences,
+        records,
+        notes,
+        archived,
+        profiles,
+        conditions,
+    ) = read;
     let pins_changed = if revisions.is_empty() {
         BTreeSet::new()
     } else {
-        crate::ops::pins_changed(shared, &records, &profiles)
+        crate::ops::pins_changed(
+            shared,
+            &records,
+            &profiles,
+            conditions.as_ref().map(crate::unapproved::Read::view),
+        )
+    };
+    let approval = if revisions.is_empty() {
+        None
+    } else {
+        Some(ops::ApprovalFacts::read(shared).await?)
     };
     #[cfg(debug_assertions)]
     shared.history_rows.fetch_add(
@@ -493,17 +538,18 @@ async fn list(
         runs.into_iter()
             .map(|(row, requester)| run_entry(row, requester)),
     );
-    entries.extend(revisions.into_iter().map(|(revision, requester)| {
-        proposal_entry(
-            &catalogue,
-            &records,
-            &notes,
-            &archived,
-            &pins_changed,
-            revision,
-            requester,
-        )
-    }));
+    let view = ReviewView {
+        records: &records,
+        notes: &notes,
+        archived: &archived,
+        pins_changed: &pins_changed,
+        approval: approval.as_ref(),
+    };
+    entries.extend(
+        revisions
+            .into_iter()
+            .map(|(revision, requester)| proposal_entry(&catalogue, &view, revision, requester)),
+    );
     entries.extend(
         verifications
             .into_iter()

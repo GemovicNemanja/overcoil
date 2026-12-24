@@ -2807,7 +2807,8 @@ mod drivers {
 
     /// The `flow-gates.json` cases another file drives, each in a world of its own:
     /// `tests/it/flow_control.rs` the first four, and `tests/it/scheduled_flows.rs` those whose run
-    /// is unattended, which a schedule requests.
+    /// is unattended, which a schedule requests; `tests/it/flow_low_edits.rs` the last, whose
+    /// runtime runs commands without approval.
     pub const GATE_CASES_DRIVEN_APART: &[&str] = &[
         "a-clean-up-step-after-a-cancellation",
         "a-clean-up-step-after-a-revocation",
@@ -2818,6 +2819,7 @@ mod drivers {
         "a-later-stop-ends-a-flow-let-finish",
         "a-clean-up-step-after-the-schedule-paused",
         "an-unattended-step-the-scope-does-not-cover",
+        "a-low-risk-child-edited-on-disk",
     ];
 
     /// The `flow-gates.json` case a test of its own drives, since its world takes a second flow.

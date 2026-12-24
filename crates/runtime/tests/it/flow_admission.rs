@@ -2853,7 +2853,7 @@ mod over_the_socket {
             1
         );
 
-        // A later edit of the command below sends both flows back, and one tap covers them again.
+        // After a later edit of the command below, one tap covers both flows and it again.
         let edited = edit(
             &temp,
             &watcher,
@@ -2898,7 +2898,8 @@ mod over_the_socket {
     /// each command's `command.show` and the forecast. The high-risk command with no approval is
     /// the one that needs it; approved, the forecast lists everything else, and each command
     /// names what it uses. Once a command changes, the graph of the sub-flow that runs it says
-    /// its pin no longer holds, and the file its approval covered can still be read.
+    /// it is no longer as pinned, the high-risk flow at the top stays approved, and the file its
+    /// approval covered can still be read.
     #[tokio::test]
     async fn the_commands_inside_a_sub_flow_are_read_at_any_depth() {
         let (temp, _, _) = world();
@@ -3006,9 +3007,15 @@ mod over_the_socket {
         .await;
         let again = read(&mut app, "admission.forecast", asked.clone()).await;
         assert_eq!(listed(&again), inside);
-        for flow in [deep_id.as_str(), FLOW, PARENT] {
+        // The low-risk sub-flows leave their approval behind; the high-risk flow above them keeps
+        // its own, since what changed needs none.
+        for (flow, state) in [
+            (deep_id.as_str(), "needs_review"),
+            (FLOW, "needs_review"),
+            (PARENT, "approved"),
+        ] {
             let shown = read(&mut app, "command.show", json!({"command": flow})).await;
-            assert_eq!(shown["review_state"], "needs_review", "{flow}");
+            assert_eq!(shown["review_state"], state, "{flow}");
         }
         for (flow, holds) in [
             (deep_id.as_str(), vec![false, true]),
@@ -3195,12 +3202,11 @@ mod over_the_socket {
     }
 
     /// `spec/policy/flows.md`, child revisions: a child approved with its flow whose file then
-    /// changes leaves the flow's pin of it no longer holding. The flow reads `needs_review` in
-    /// `command.show` and `command.list`, so it waits for the person again, and its runs are
-    /// refused with `child_changed`. The forecast lists the changed child at its next generation,
-    /// and approving the flow again approves it with the flow in the same tap, at generation 2,
-    /// pinned by the flow's generation 2, after which the flow is approved again and runs with no
-    /// step run started without approval.
+    /// changes and that still needs no approval leaves the flow approved: `command.show` and
+    /// `command.list` say so, and its runs go on, the changed child's step without approval. The
+    /// forecast lists the changed child at its next generation, and approving the flow again
+    /// approves it with the flow in the same tap, at generation 2, pinned by the flow's generation
+    /// 2, after which no step run is started without approval.
     #[tokio::test]
     async fn a_changed_child_approved_with_its_flow_is_approved_with_it_again() {
         let (temp, running, watcher, fake, mut app, [say, greet, _, tidy], flow) =
@@ -3216,8 +3222,8 @@ mod over_the_socket {
         )
         .await;
         let (state, needs_approval) = shown(&mut app, "flow").await;
-        assert_eq!(state, "needs_review");
-        assert_eq!(needs_approval, true, "the flow waits for the person");
+        assert_eq!(state, "approved", "the flow doesn't wait for the person");
+        assert_eq!(needs_approval, true, "it is one that needs approval");
         // The child still needs no approval, so it has no page of its own.
         assert_eq!(
             shown(&mut app, "prune").await,
@@ -3238,13 +3244,14 @@ mod over_the_socket {
             .iter()
             .filter_map(|item| item["id"].as_str())
             .collect();
-        assert!(ids.contains(&FLOW), "{listed:?}");
-        let refused = run_flow(&temp, &running, FLOW, "m-refused").await;
-        assert_eq!(refused["state"], "rejected", "{refused}");
-        let rejected = rejection(&temp, &refused["run_id"]);
+        assert!(!ids.contains(&FLOW), "{listed:?}");
+        let ran = run_flow(&temp, &running, FLOW, "m-edited").await;
+        assert_eq!(ran["state"], "succeeded", "{ran}");
+        assert_eq!(ran["admission"]["generation"], 1, "{ran}");
         assert_eq!(
-            (&rejected["code"], &rejected["details"]["reason"]),
-            (&json!("not_approved"), &json!("child_changed"))
+            fake.started().len(),
+            1,
+            "only the changed child's step ran without approval"
         );
 
         let asked = decision(&flow, "allow_scoped", json!({"kind": "any_valid"}));
@@ -3286,8 +3293,9 @@ mod over_the_socket {
 
         let ran = run_flow(&temp, &running, FLOW, "m-2").await;
         assert_eq!(ran["state"], "succeeded", "{ran}");
-        assert!(
-            fake.started().is_empty(),
+        assert_eq!(
+            fake.started().len(),
+            1,
             "every step ran under its own admission"
         );
         running.stop().await;

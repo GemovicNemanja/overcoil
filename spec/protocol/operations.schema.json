@@ -384,7 +384,7 @@
       "enum": ["invalid_binding", "too_many_items"]
     },
     "pin": {
-      "description": "What the approval of a flow in force pins of one child: the generation and executable digest it names, and whether the pin holds now (policy flows.md, at the flow's boundary).",
+      "description": "What the approval of a flow in force pins of one child: the generation and executable digest it names, and in holds whether it still matches the child as it is now. One that doesn't can leave the flow approved, as the flow's review state says (policy flows.md, when a pin holds).",
       "type": "object",
       "required": ["generation", "executable_digest", "holds"],
       "properties": {

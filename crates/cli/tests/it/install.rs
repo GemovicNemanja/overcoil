@@ -2268,6 +2268,11 @@ fn an_update_drains_stops_swaps_starts_and_confirms_the_new_runtime() {
             .any(|call| call.starts_with("xattr -r -l ") && call.ends_with("release/Overcoil.app"))
     );
     assert!(stdout(&output).contains("updated "), "{}", stdout(&output));
+    // The person quit the app only for the update, so it opens again, last.
+    assert_eq!(
+        calls.last().unwrap(),
+        &format!("open -g {}", world.installed().display())
+    );
 
     // Without --wait the drain uses the script's bound.
     let world = World::new();
@@ -3125,8 +3130,15 @@ fn an_update_registers_the_installed_app_and_its_helper_once_the_new_runtime_ans
             .position(|call| call.starts_with("killall "))
             .unwrap();
         assert!(restart > registration, "{answers_from}: {calls:?}");
+        // The app opens again last.
+        let (opened, rest) = calls[confirmed + 1..].split_last().unwrap();
+        assert_eq!(
+            opened,
+            &format!("open -g {}", world.installed().display()),
+            "{answers_from}"
+        );
         assert!(
-            calls[confirmed + 1..].iter().all(|call| {
+            rest.iter().all(|call| {
                 call.starts_with("lsregister ")
                     || call.starts_with("killall ")
                     || call.starts_with("sleep ")

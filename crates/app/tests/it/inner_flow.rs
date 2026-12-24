@@ -376,7 +376,7 @@ fn a_sub_flows_commands_are_listed_and_approved_in_one_touch_id() {
     );
     assert_eq!(
         page.footer,
-        "Approves this flow and 3 commands with it.\nChanging a file asks again."
+        "Approves this flow and 3 commands with it.\nChanging the flow asks again."
     );
     assert_eq!(page.refusal, None);
     no_straight_apostrophes(&app);
@@ -551,7 +551,7 @@ fn a_changed_command_inside_a_sub_flow_shows_its_change() {
     );
     assert_eq!(
         page.footer,
-        "Approves version 2 and 3 commands with it.\nChanging a file asks again."
+        "Approves version 2 and 3 commands with it.\nChanging the flow asks again."
     );
     support::record_screen("engine-approve-flow-inner-changed", &app);
 }
@@ -579,6 +579,6 @@ fn a_sub_flow_whose_own_file_changed_shows_it() {
 fn the_footer_counts_one_command() {
     assert_eq!(
         strings::approve_flow_with_commands_footer(1),
-        "Approves this flow and 1 command with it.\nChanging a file asks again."
+        "Approves this flow and 1 command with it.\nChanging the flow asks again."
     );
 }

@@ -134,7 +134,7 @@ pub(super) fn gates_of(
             stopped,
         }),
         unattended,
-        basis: None,
+        basis: context.basis,
         unapproved: unapproved.filter(|_| context.requester.is_some()),
     })
 }

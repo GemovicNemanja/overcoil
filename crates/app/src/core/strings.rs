@@ -1610,18 +1610,18 @@ fn steps_count(steps: usize) -> String {
     }
 }
 /// A new flow's footer when its tap approves children with it: "Approves this flow and 2 steps
-/// with it. Changing a file asks again.".
+/// with it. Changing the flow asks again.".
 pub fn approve_flow_with_steps_footer(steps: usize) -> String {
     format!(
-        "Approves this flow and {} with it.\nChanging a file asks again.",
+        "Approves this flow and {} with it.\nChanging the flow asks again.",
         steps_count(steps)
     )
 }
 /// A changed flow's footer when its tap approves children with it: "Approves version 4 and 1
-/// step with it. Changing a file asks again.".
+/// step with it. Changing the flow asks again.".
 pub fn approve_version_with_steps_footer(version: u64, steps: usize) -> String {
     format!(
-        "Approves version {version} and {} with it.\nChanging a file asks again.",
+        "Approves version {version} and {} with it.\nChanging the flow asks again.",
         steps_count(steps)
     )
 }
@@ -1633,18 +1633,18 @@ fn commands_count(commands: usize) -> String {
     }
 }
 /// A new flow's footer when its tap approves a sub-flow with it: "Approves this flow and 3
-/// commands with it. Changing a file asks again.".
+/// commands with it. Changing the flow asks again.".
 pub fn approve_flow_with_commands_footer(commands: usize) -> String {
     format!(
-        "Approves this flow and {} with it.\nChanging a file asks again.",
+        "Approves this flow and {} with it.\nChanging the flow asks again.",
         commands_count(commands)
     )
 }
 /// A changed flow's footer when its tap approves a sub-flow with it: "Approves version 4 and 3
-/// commands with it. Changing a file asks again.".
+/// commands with it. Changing the flow asks again.".
 pub fn approve_version_with_commands_footer(version: u64, commands: usize) -> String {
     format!(
-        "Approves version {version} and {} with it.\nChanging a file asks again.",
+        "Approves version {version} and {} with it.\nChanging the flow asks again.",
         commands_count(commands)
     )
 }

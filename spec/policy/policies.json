@@ -85,7 +85,7 @@
     },
     {
       "trigger": "child_definition_changed",
-      "meaning": "A child a flow's admission pins has a new admission generation, or the pinned generation was revoked (flows.md)."
+      "meaning": "A child a flow's admission pins has a new admission generation, the pinned generation was revoked, or its file changed, and the child as it is now needs approval (flows.md, when a pin holds)."
     }
   ]
 }

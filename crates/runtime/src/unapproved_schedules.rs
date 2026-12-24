@@ -84,6 +84,10 @@ impl Facts {
         }))
     }
 
+    pub fn view(&self) -> unapproved::WithoutApproval<'_> {
+        self.read.view()
+    }
+
     /// The command's reading, when its one present file is valid, runs without approval and has
     /// no approval in force that covers it.
     pub fn independent(

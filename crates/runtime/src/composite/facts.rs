@@ -40,6 +40,18 @@ pub(crate) struct World<'a> {
     pub without_approval: Option<WithoutApproval<'a>>,
 }
 
+/// How a flow's pin of a child stands now (`spec/policy/flows.md`, when a pin holds). The pin holds
+/// in the first two.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PinNow {
+    /// The child is as the flow pinned it ([`World::pin_matches`]), so its steps run under their
+    /// grants.
+    Matches,
+    /// The child changed and needs no approval, so its steps run without one.
+    WithoutApproval,
+    Changed,
+}
+
 fn not_approved(reason: &str, message: &str) -> Box<ProtocolError> {
     error::error("not_approved", message, None, json!({"reason": reason}))
 }
@@ -284,10 +296,14 @@ impl<'a> World<'a> {
         if pins.iter().map(|pin| &pin.command_id).ne(named.iter()) {
             return Err(gates::child_changed());
         }
-        for pin in pins.iter().filter(|pin| !moved.contains(&pin.command_id)) {
-            if !self.pin_holds(pin, children) {
-                return Err(gates::child_changed());
-            }
+        let takes_changed = self.takes_changed_children(flow_id);
+        let holds = |pin| self.pin_now(takes_changed, pin, children) != PinNow::Changed;
+        if !pins
+            .iter()
+            .filter(|pin| !moved.contains(&pin.command_id))
+            .all(holds)
+        {
+            return Err(gates::child_changed());
         }
         Ok(admission)
     }
@@ -327,9 +343,86 @@ impl<'a> World<'a> {
             })
     }
 
-    /// Whether a pin holds: the child's current generation is the pinned one, unrevoked, its
-    /// current file has the pinned digest, and its approval admits that file.
-    pub fn pin_holds(
+    /// Whether a flow's approval stays in force for a changed child that needs none: the flow
+    /// needs approval itself and has no composition error. One that needs none leaves its approval
+    /// behind instead and runs without one (`spec/policy/flows.md`, a flow without approval).
+    pub fn takes_changed_children(&self, flow_id: &str) -> bool {
+        self.without_approval.as_ref().is_some_and(|facts| {
+            self.flow(flow_id).is_some_and(|(flow, entry)| {
+                let needs =
+                    unapproved::Needs::of_entry(&self.chain(), entry, None, &facts.unapproved);
+                unapproved::frontmatter_needs_approval(&flow.frontmatter, &facts.unapproved, &needs)
+                    && !self.flow_facts(flow).composition_error
+            })
+        })
+    }
+
+    /// How a flow's pin of a child stands now, with `takes_changed` the flow's
+    /// [`World::takes_changed_children`].
+    pub fn pin_now(
+        &self,
+        takes_changed: bool,
+        pin: &overcoil_store::policy::ChildPin,
+        children: &BTreeMap<String, ChildFacts>,
+    ) -> PinNow {
+        if self.pin_matches(pin, children) {
+            PinNow::Matches
+        } else if takes_changed
+            && children
+                .get(&pin.command_id)
+                .is_some_and(|child| self.enabled(child) && self.needs_none(child, 1))
+        {
+            PinNow::WithoutApproval
+        } else {
+            PinNow::Changed
+        }
+    }
+
+    /// Whether neither the person nor its file disables a child.
+    fn enabled(&self, child: &ChildFacts) -> bool {
+        !self.chain().disabled(&child.command_id)
+            && self
+                .member(&child.command_id)
+                .is_some_and(|member| match &member.document {
+                    Document::V1(command) => command.frontmatter.enabled != Some(false),
+                    Document::V2(command) => command.frontmatter.enabled != Some(false),
+                })
+    }
+
+    /// Whether a child, `depth` flows below the one judged, runs without approval as it is now,
+    /// as the flow's boundary decides it: its own file needs none, and for a sub-flow every step
+    /// that runs without a person has a child that needs none either or has its own approval in
+    /// force.
+    fn needs_none(&self, child: &ChildFacts, depth: u32) -> bool {
+        if child.without_approval.is_none() {
+            return false;
+        }
+        if !child.is_flow {
+            return true;
+        }
+        let Some((flow, _)) = self.flow(&child.command_id) else {
+            return false;
+        };
+        if depth > MAX_FLOW_DEPTH {
+            return false;
+        }
+        let facts = self.flow_facts(flow);
+        let children = self.children_facts(&facts, depth + 1);
+        !facts.composition_error
+            && facts
+                .steps
+                .iter()
+                .filter(|step| step.runs_without_a_person())
+                .all(|step| {
+                    children.get(&step.child).is_some_and(|below| {
+                        below.approved().is_some() || self.needs_none(below, depth + 1)
+                    })
+                })
+    }
+
+    /// Whether a pin matches its child: the child's current generation is the pinned one,
+    /// unrevoked, its current file has the pinned digest, and its approval admits that file.
+    pub fn pin_matches(
         &self,
         pin: &overcoil_store::policy::ChildPin,
         children: &BTreeMap<String, ChildFacts>,
@@ -344,7 +437,8 @@ impl<'a> World<'a> {
     }
 
     /// A flow's verdict as an admission of it grants its steps now: each grant against its
-    /// child's policy in force, and each pin as it holds now.
+    /// child's policy in force, and each pin as it holds now. A step whose changed child runs
+    /// without approval is judged by the child's run setting, as in a flow without approval.
     pub fn verdict_now(
         &self,
         flow: &FlowFacts,
@@ -358,10 +452,13 @@ impl<'a> World<'a> {
         let pins = granted
             .map(|flow| flow.children.clone())
             .unwrap_or_default();
+        let takes_changed = self.takes_changed_children(&flow.command_id);
         self.verdict(flow, children, &grants, |child| {
             pins.iter()
                 .find(|pin| pin.command_id == child)
-                .is_some_and(|pin| self.pin_holds(pin, children))
+                .map_or(PinNow::Changed, |pin| {
+                    self.pin_now(takes_changed, pin, children)
+                })
         })
     }
 
@@ -393,7 +490,16 @@ impl<'a> World<'a> {
                             (Policy::Confirm, true)
                         }
                     }),
-                    ..verdict_step(step, child, &[], &|_| child.is_some())
+                    ..verdict_step(
+                        step,
+                        child,
+                        &[],
+                        if child.is_some() {
+                            PinNow::Matches
+                        } else {
+                            PinNow::Changed
+                        },
+                    )
                 }
             })
             .collect();
@@ -401,18 +507,25 @@ impl<'a> World<'a> {
     }
 
     /// A flow's verdict with `grants`, each judged against its child's policy in force, and
-    /// `pin_holds` saying which pins hold.
+    /// `pin_now` saying how each child's pin stands.
     pub fn verdict(
         &self,
         flow: &FlowFacts,
         children: &BTreeMap<String, ChildFacts>,
         grants: &[StepGrant],
-        pin_holds: impl Fn(&str) -> bool,
+        pin_now: impl Fn(&str) -> PinNow,
     ) -> (Risk, UnattendedVerdict) {
         let steps: Vec<VerdictStep> = flow
             .steps
             .iter()
-            .map(|step| verdict_step(step, children.get(&step.child), grants, &pin_holds))
+            .map(|step| {
+                verdict_step(
+                    step,
+                    children.get(&step.child),
+                    grants,
+                    pin_now(&step.child),
+                )
+            })
             .collect();
         rules::verdict(flow.risk, &steps)
     }
@@ -423,24 +536,31 @@ fn verdict_step(
     step: &GrantStep,
     child: Option<&ChildFacts>,
     grants: &[StepGrant],
-    pin_holds: &impl Fn(&str) -> bool,
+    pin: PinNow,
 ) -> VerdictStep {
     let grant = grants.iter().find(|grant| grant.step == step.id);
+    let setting = child
+        .and_then(|child| child.without_approval)
+        .filter(|_| pin == PinNow::WithoutApproval);
     VerdictStep {
         id: step.id.clone(),
         person: step.person,
-        grant: grant.map(|grant| {
-            let within = child
-                .and_then(ChildFacts::approved)
-                .is_some_and(|approved| approved.policy.exceeded_by(grant).is_none());
-            (grant.policy, within)
-        }),
+        grant: match setting {
+            Some(RunSetting::Automatic) => Some((Policy::AllowScoped, true)),
+            Some(RunSetting::TouchId) => Some((Policy::Confirm, true)),
+            None => grant.map(|grant| {
+                let within = child
+                    .and_then(ChildFacts::approved)
+                    .is_some_and(|approved| approved.policy.exceeded_by(grant).is_none());
+                (grant.policy, within)
+            }),
+        },
         child_risk: child.map_or(Risk::Destructive, |child| child.effective_risk),
         child_declares_sensitive: child
             .is_none_or(|child| rules::declares_sensitive(&child.params)),
         child_is_flow: child.is_some_and(|child| child.is_flow),
         child_runs_unattended: child.is_some_and(|child| child.runs_unattended),
-        pin_holds: pin_holds(&step.child),
+        pin_holds: pin != PinNow::Changed,
     }
 }
 

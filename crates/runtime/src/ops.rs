@@ -71,6 +71,7 @@ use crate::review_bound;
 use crate::run_facts::{self, RecordFacts};
 use crate::server::Shared;
 use crate::spans;
+use crate::unapproved::{Read, WithoutApproval};
 use overcoil_protocol::ops::Notifications;
 
 /// A confirmation lasts 5 minutes (`spec/policy/dispatch.md`).
@@ -344,30 +345,34 @@ pub(crate) type ReviewFacts = (
 );
 
 pub(crate) async fn review_facts(shared: &Arc<Shared>) -> Result<ReviewFacts, Box<ProtocolError>> {
-    let (records, notes, archived, profiles) = shared
-        .with_store(|store| {
+    let held = Arc::clone(shared);
+    let (records, notes, archived, profiles, read) = shared
+        .with_store(move |store| {
             let records = store.records()?;
             let notes = store.review_notes()?;
             let archived = store.archived_commands()?;
             let profiles = store.profiles()?;
-            Ok::<_, overcoil_store::chain::StoreError>((records, notes, archived, profiles))
+            let read = Read::of(&held, store, &records)?;
+            Ok::<_, overcoil_store::chain::StoreError>((records, notes, archived, profiles, read))
         })
         .await
         .map_err(internal)?
         .map_err(|e| internal(e.to_string()))?;
-    let changed = pins_changed(shared, &records, &profiles);
+    let changed = pins_changed(shared, &records, &profiles, read.as_ref().map(Read::view));
     Ok((records, notes, archived, changed))
 }
 
 /// The flows of the served catalogue back to review because a pin their approval records no
-/// longer holds (`spec/policy/flows.md`, child revisions), judged over `records` and the stored
-/// `profiles`.
+/// longer holds (`spec/policy/flows.md`, child revisions), judged over `records`, the stored
+/// `profiles` and `without_approval`, which says which changed children need no approval; with none
+/// of it, every changed child sends its flows back.
 pub(crate) fn pins_changed(
     shared: &Shared,
     records: &[ChainRecord],
     profiles: &[overcoil_store::profiles::ProfileRow],
+    without_approval: Option<WithoutApproval<'_>>,
 ) -> BTreeSet<String> {
-    with_world(shared, records, profiles, |world| {
+    with_world(shared, records, profiles, without_approval, |world| {
         world.flows_back_to_review()
     })
 }
@@ -378,9 +383,10 @@ pub(crate) fn pin_changed(
     shared: &Shared,
     records: &[ChainRecord],
     profiles: &[overcoil_store::profiles::ProfileRow],
+    without_approval: Option<WithoutApproval<'_>>,
     command_id: &str,
 ) -> bool {
-    with_world(shared, records, profiles, |world| {
+    with_world(shared, records, profiles, without_approval, |world| {
         world.back_to_review(command_id)
     })
 }
@@ -390,6 +396,7 @@ fn with_world<T>(
     shared: &Shared,
     records: &[ChainRecord],
     profiles: &[overcoil_store::profiles::ProfileRow],
+    without_approval: Option<WithoutApproval<'_>>,
     read: impl FnOnce(&crate::composite::facts::World<'_>) -> T,
 ) -> T {
     let catalogue = shared.catalogue();
@@ -401,7 +408,7 @@ fn with_world<T>(
         records,
         profiles,
         key: &key,
-        without_approval: None,
+        without_approval,
     })
 }
 
@@ -777,7 +784,7 @@ pub(crate) struct ApprovalFacts {
 
 impl ApprovalFacts {
     /// Reads them from the store and the catalogue as they are now.
-    async fn read(shared: &Arc<Shared>) -> Result<Self, Box<ProtocolError>> {
+    pub(crate) async fn read(shared: &Arc<Shared>) -> Result<Self, Box<ProtocolError>> {
         let held = Arc::clone(shared);
         let (read, records, integrity) = shared
             .with_store(move |store| {
@@ -800,7 +807,7 @@ impl ApprovalFacts {
     }
 
     /// The entry's `needs_approval` (`crate::unapproved::needs_approval`).
-    fn needs_approval(&self, entry: &Entry) -> Option<bool> {
+    pub(crate) fn needs_approval(&self, entry: &Entry) -> Option<bool> {
         let view = self.read.as_ref().map(crate::unapproved::Read::view);
         crate::unapproved::needs_approval(
             entry,

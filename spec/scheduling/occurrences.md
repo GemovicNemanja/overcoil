@@ -51,7 +51,7 @@ A scheduled occurrence becomes a run through the same steps and gates as a run a
 | An admitted schedule’s present file is the version the approval admits, while that approval stands | `needs_review`, with cause `file_changed` |
 | The captured basis still holds and every required script classification is current | `needs_review` with `eligibility_changed` or `script_review` |
 | A schedule kept from before schedules moved into the files has an enablement naming the current admission generation, while that generation admits the present file | `needs_review`, with cause `admission_superseded` |
-| While the approval in force stands and admits the present file, every pin a flow's approval records holds ([flows.md](../policy/flows.md#at-the-flows-boundary)) | `needs_review`, with cause `child_changed` |
+| While the approval in force stands and admits the present file, every pin a flow's approval records holds ([flows.md](../policy/flows.md#when-a-pin-holds)) | `needs_review`, with cause `child_changed` |
 | The run's lateness is still within what the missed-run policy allows ([missed-runs.md](missed-runs.md#lateness-is-re-checked-at-the-boundary)) | `missed`, with the cause of its lateness |
 | Under `skip_quietly`, no run of the command is ahead of this one ([below](#overlap)) | `overlap` |
 

@@ -12,8 +12,8 @@ use crate::chain::StoreError;
 use crate::open::Store;
 use crate::runs::{NewRun, Request, RequestDecision, RequestFacts, RequestOutcome, request_in};
 
-/// The offer a step makes: the child and the generation the flow pinned, none for a flow without
-/// approval, whose captured child it rests on instead; the bound inputs, each
+/// The offer a step makes: the child and the generation the flow pinned, none for a child that runs
+/// without approval, whose captured revision it rests on instead; the bound inputs, each
 /// sensitive one as a commitment and never as a value, and how long it stays open.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewOffer {

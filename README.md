@@ -132,7 +132,7 @@ Your agent leaves the `id` out: Overcoil adds it when the file is created. Run b
   </picture>
 </p>
 
-A high-risk command, such as one that publishes a report, runs only the version you approved. When a change touches what it runs, the app shows the change as a diff, and the command runs nothing, from any surface or schedule, until you approve the new version with Touch ID. A low-risk command runs its new version right away ([approval](spec/policy/approval.md)).
+A high-risk command, such as one that publishes a report, runs only the version you approved. When a change touches what it runs, the app shows the change as a diff, and the command runs nothing, from any surface or schedule, until you approve the new version with Touch ID. A low-risk command runs its new version right away, also as a step of a high-risk flow you approved ([approval](spec/policy/approval.md)).
 
 ### Running commands
 

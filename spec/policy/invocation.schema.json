@@ -147,11 +147,11 @@
         },
         "root": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq" },
         "flow": {
-          "description": "For a flow's step run, the flow's admission, which holds the step grant (flows.md). Absent for every other run, and for a step run of a flow without approval.",
+          "description": "For a flow's step run, the flow's admission, which holds the step grant (flows.md). Absent for every other run, for a step run of a flow without approval, and for one of a changed child that runs without approval.",
           "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq"
         },
         "children": {
-          "description": "For a flow's run, the admission of each child it pins, in the order of its pins; empty for a flow's run without approval, which pins none (flows.md, a flow without approval). Absent for every other run.",
+          "description": "For a flow's run, the admission of each child whose pin matches, in the order of its pins; empty for a flow's run without approval, which pins none (flows.md, when a pin holds and a flow without approval). Absent for every other run.",
           "type": "array",
           "items": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/seq" }
         }
@@ -205,7 +205,7 @@
         },
         "runner": { "enum": ["argv", "bash", "flow"] },
         "children": {
-          "description": "For a flow's run, the children it pins; empty for a flow's run without approval, which pins none (flows.md, a flow without approval).",
+          "description": "For a flow's run, the pins that match their child; a changed child that runs without approval is named by its eligibility evidence alone. Empty for a flow's run without approval, which pins none (flows.md, when a pin holds and a flow without approval).",
           "type": "array",
           "items": { "$ref": "urn:overcoil:spec:policy:record:1#/$defs/child_pin" }
         },

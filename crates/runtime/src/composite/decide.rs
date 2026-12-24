@@ -20,12 +20,13 @@ use overcoil_store::profiles::ProfileRow;
 
 use super::approve::{self, Approved, ChildFacts, FlowDecision, WithFlow};
 use super::carry::{self, Appended};
-use super::facts::{self, World};
+use super::facts::{self, PinNow, World};
 use super::rules::{self, Fact};
 use crate::chain::ChainView;
 use crate::decisions::{self, ExamplesSeen};
 use crate::error;
 use crate::server::Shared;
+use crate::unapproved::Read;
 
 /// What a decision reads besides its parameters, in one hold on the store.
 pub(crate) struct Deciding<'a> {
@@ -151,13 +152,15 @@ pub(crate) fn judge(
     flow_id: &str,
     moved: &[String],
 ) -> Judged {
+    // What can't be read lets no changed child run without approval.
+    let read = Read::of(ctx.shared, ctx.store, records).ok().flatten();
     let world = World {
         catalogue: ctx.catalogue,
         composition: ctx.composition,
         records,
         profiles: ctx.rows,
         key: &ctx.key,
-        without_approval: None,
+        without_approval: read.as_ref().map(Read::view),
     };
     let chain = world.chain();
     let current = chain.admission(flow_id);
@@ -319,7 +322,16 @@ pub(crate) fn judge(
         *grant = derived;
     }
     // 4. The verdict is unchanged.
-    let after = world.verdict(&flow_facts, &children, &grants, |_| true);
+    let takes_changed = world.takes_changed_children(flow_id);
+    let after = world.verdict(&flow_facts, &children, &grants, |child| {
+        granted
+            .children
+            .iter()
+            .find(|pin| pin.command_id == child && !moved.contains(&pin.command_id))
+            .map_or(PinNow::Matches, |pin| {
+                world.pin_now(takes_changed, pin, &children)
+            })
+    });
     if Some(&after) != before.as_ref() {
         return fail("unattended_changed", None, Some(after));
     }
@@ -444,20 +456,19 @@ pub(crate) fn offer_with_flow(
     if !children.values().any(unapproved_child) {
         return Ok(());
     }
-    let Some(read) = crate::unapproved::Read::of(ctx.shared, ctx.store, ctx.records)
-        .map_err(decisions::store_error)?
-    else {
-        return Ok(());
-    };
+    let read = Read::of(ctx.shared, ctx.store, ctx.records).map_err(decisions::store_error)?;
     let world = World {
         catalogue: ctx.catalogue,
         composition: ctx.composition,
         records: ctx.records,
         profiles: ctx.rows,
         key: &ctx.key,
-        without_approval: None,
+        without_approval: read.as_ref().map(Read::view),
     };
-    offer(ctx, &world, &read, children, 1)
+    match &read {
+        Some(read) => offer(ctx, &world, read, children, 1),
+        None => Ok(()),
+    }
 }
 
 fn unapproved_child(child: &ChildFacts) -> bool {
@@ -471,7 +482,7 @@ fn unapproved_child(child: &ChildFacts) -> bool {
 fn offer(
     ctx: &Deciding<'_>,
     world: &World<'_>,
-    read: &crate::unapproved::Read,
+    read: &Read,
     children: &mut BTreeMap<String, ChildFacts>,
     depth: u32,
 ) -> Result<(), Box<ProtocolError>> {
@@ -535,7 +546,7 @@ fn offer(
 fn offer_sub_flow(
     ctx: &Deciding<'_>,
     world: &World<'_>,
-    read: &crate::unapproved::Read,
+    read: &Read,
     id: &str,
     depth: u32,
 ) -> Result<Option<(FlowAdmission, Vec<Admission>)>, Box<ProtocolError>> {
@@ -624,13 +635,14 @@ pub(crate) fn plan_flow(
     decision: &AdmissionDecision,
     flow: &v2::Command,
 ) -> Result<FlowPlan, Box<ProtocolError>> {
+    let read = Read::of(ctx.shared, ctx.store, ctx.records).map_err(decisions::store_error)?;
     let world = World {
         catalogue: ctx.catalogue,
         composition: ctx.composition,
         records: ctx.records,
         profiles: ctx.rows,
         key: &ctx.key,
-        without_approval: None,
+        without_approval: read.as_ref().map(Read::view),
     };
     let flow_facts = world.flow_facts(flow);
     let mut children: BTreeMap<String, ChildFacts> = world.children_facts(&flow_facts, 1);

@@ -8,7 +8,8 @@
         "composition_errors": false,
         "admission_current": true,
         "disabled": false,
-        "can_run_unattended": true
+        "can_run_unattended": true,
+        "needs_approval": true
       },
       "requester_withdrawn_before_this_boundary": [],
       "children": [
@@ -19,7 +20,8 @@
           "current_generation": 3,
           "revoked": false,
           "file_has_pinned_digest": true,
-          "disabled": false
+          "disabled": false,
+          "needs_approval": true
         },
         {
           "step": "notify",
@@ -28,7 +30,8 @@
           "current_generation": 1,
           "revoked": false,
           "file_has_pinned_digest": true,
-          "disabled": false
+          "disabled": false,
+          "needs_approval": true
         }
       ],
       "invocation": {
@@ -136,7 +139,7 @@
     },
     {
       "name": "a-child-edited-on-disk-and-not-approved",
-      "covers": "child_changed: the child's file no longer has the pinned digest, so nothing of the flow starts",
+      "covers": "child_changed: the file of a child that needs approval no longer has the pinned digest, so nothing of the flow starts",
       "input": {
         "json": {
           "world": {
@@ -155,6 +158,33 @@
         "gate": "admission",
         "code": "not_approved",
         "reason": "child_changed"
+      }
+    },
+    {
+      "name": "a-low-risk-child-edited-on-disk",
+      "covers": "a changed child that needs no approval holds its pin, so the flow dispatches under its own approval",
+      "input": {
+        "json": {
+          "world": {
+            "base": "flow-boundary",
+            "edits": [
+              {
+                "set": "/children/0/file_has_pinned_digest",
+                "value": false
+              },
+              {
+                "set": "/children/0/needs_approval",
+                "value": false
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "dispatch",
+        "gate": null,
+        "code": null,
+        "reason": null
       }
     },
     {

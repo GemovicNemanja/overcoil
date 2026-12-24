@@ -294,13 +294,15 @@ fn forecast(
     admission: Admission,
     flow: Option<&overcoil_format::v2::Command>,
 ) -> Result<AdmissionForecastResult, Box<ProtocolError>> {
+    let read = crate::unapproved::Read::of(ctx.shared, ctx.store, ctx.records)
+        .map_err(decisions::store_error)?;
     let world = World {
         catalogue: ctx.catalogue,
         composition: ctx.composition,
         records: ctx.records,
         profiles: ctx.rows,
         key: &ctx.key,
-        without_approval: None,
+        without_approval: read.as_ref().map(crate::unapproved::Read::view),
     };
     let chain = world.chain();
     // The admission a decision would append that opens the list: the command's own, after the

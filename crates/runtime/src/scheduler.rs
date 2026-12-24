@@ -48,7 +48,7 @@ use crate::presence;
 use crate::runtime_log::HeldFor;
 use crate::schedules::{self, Decided, Decision, Record};
 use crate::server::Shared;
-use crate::unapproved::WithoutApproval;
+use crate::unapproved::{Read, WithoutApproval};
 use crate::unapproved_schedules::{self, Resting, Settlement};
 
 /// How soon the scheduler looks again when it evaluated in a dark wake, or while the system read
@@ -641,7 +641,7 @@ pub(crate) fn boundary_block(
                 Some("eligibility_changed".to_owned()),
             ));
         }
-    } else if let Some(cause) = review_cause(shared, schedule, records, profiles) {
+    } else if let Some(cause) = review_cause(shared, schedule, records, profiles, facts) {
         return Some(("needs_review".to_owned(), Some(cause.to_owned())));
     }
     if now - occurrence.due_at > occurrences::allowed_lateness(&missed_policy(schedule)) {
@@ -701,6 +701,7 @@ fn review_cause(
     schedule: &ScheduleRow,
     records: &[ChainRecord],
     profiles: &[ProfileRow],
+    facts: &DispatchFacts,
 ) -> Option<&'static str> {
     if superseded(shared, schedule, records) {
         return Some("admission_superseded");
@@ -709,8 +710,23 @@ fn review_cause(
         return Some("file_changed");
     }
     // A flow whose pin no longer holds is back to review: its run is cancelled here rather than
-    // refused by its admission gate, so a schedule under review never leaves a refused run.
-    if crate::ops::pin_changed(shared, records, profiles, &schedule.command_id) {
+    // refused by its admission gate, so a schedule under review never leaves a refused run. A
+    // changed child that needs no approval holds its pin.
+    let protection = crate::access::protection(records, facts.integrity, &shared.user.home);
+    let without_approval =
+        crate::executor::unapproved(shared, &facts.exported, &facts.keyed, &facts.declined).map(
+            |unapproved| WithoutApproval {
+                unapproved,
+                protection: &protection,
+            },
+        );
+    if crate::ops::pin_changed(
+        shared,
+        records,
+        profiles,
+        without_approval,
+        &schedule.command_id,
+    ) {
         return Some("child_changed");
     }
     // Nothing ever approved the command, so the schedule ran without approval until its version
@@ -881,7 +897,13 @@ async fn prepare(
         &chain,
         last_generation,
         schedules::present_digest(&catalogue, &row.command_id),
-        &schedules::pins_changed_of(shared, &records, &profiles, &row.command_id),
+        &schedules::pins_changed_of(
+            shared,
+            &records,
+            &profiles,
+            conditions.as_ref().map(unapproved_schedules::Facts::view),
+            &row.command_id,
+        ),
         without_approval,
     )
     .ok_or_else(schedule_not_found)?;
@@ -894,6 +916,9 @@ async fn prepare(
         &row.command_id,
         admitted.as_deref(),
         conditions.as_ref(),
+        conditions
+            .as_ref()
+            .map(crate::unapproved_schedules::Facts::view),
     );
     let covering = conditions.as_ref().filter(|_| facts.without_approval);
     let decided = schedules::decide(
@@ -1098,7 +1123,7 @@ pub(crate) async fn schedule_now(
 ) -> Result<Option<Schedule>, Box<ProtocolError>> {
     let id = schedule_id.to_owned();
     let held = Arc::clone(shared);
-    let (row, records, last_generation, profiles, without_approval) = shared
+    let (row, records, last_generation, profiles, without_approval, conditions) = shared
         .with_store(move |store| {
             let row = store.schedule(&id)?;
             let last_generation = match &row {
@@ -1106,12 +1131,15 @@ pub(crate) async fn schedule_now(
                 None => None,
             };
             let without_approval = runs_without_approval(&held, store, row.as_ref())?;
+            let records = store.records()?;
+            let conditions = Read::of(&held, store, &records)?;
             Ok::<_, StoreError>((
                 row,
-                store.records()?,
+                records,
                 last_generation,
                 store.profiles()?,
                 without_approval,
+                conditions,
             ))
         })
         .await
@@ -1125,7 +1153,13 @@ pub(crate) async fn schedule_now(
             &chain,
             last_generation,
             schedules::present_digest(&catalogue, &row.command_id),
-            &schedules::pins_changed_of(shared, &records, &profiles, &row.command_id),
+            &schedules::pins_changed_of(
+                shared,
+                &records,
+                &profiles,
+                conditions.as_ref().map(Read::view),
+                &row.command_id,
+            ),
             without_approval,
         )
         .map(|standing| schedules::schedule_object(&row, &standing))

@@ -27,7 +27,7 @@ Every run passes every gate, whoever asked for it: a person in the app, an agent
 
 ## Flows
 
-A flow's run and each of its step runs pass every gate above, read as [flows.md](flows.md#gates) states: the flow's boundary captures the flow and every child it pins and checks each pin, and each step run rests on its child's pinned generation and its step grant, with the runtime's flow-run caller as its requester. A boundary check whose `code` is null never refuses: while its fact doesn't hold the run waits in `queued`, and it is checked again at the next evaluation.
+A flow's run and each of its step runs pass every gate above, read as [flows.md](flows.md#gates) states: the flow's boundary captures the flow and every child it pins and checks each pin, and each step run rests on its child's pinned generation and its step grant, or for a changed child that needs no approval on that ([flows.md](flows.md#when-a-pin-holds)), with the runtime's flow-run caller as its requester. A boundary check whose `code` is null never refuses: while its fact doesn't hold the run waits in `queued`, and it is checked again at the next evaluation.
 
 ## Failing closed
 

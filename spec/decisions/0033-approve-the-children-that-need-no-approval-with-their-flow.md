@@ -3,7 +3,7 @@
 **Status:** Proposed
 **Date:** 2026-12-07
 **Supersedes:** 0013 and 0024 in part: that every child of a flow is approved on its own before the flow
-**Superseded by:** 0069 in part: that a sub-flow is always approved on its own page first
+**Superseded by:** 0069 in part: that a sub-flow is always approved on its own page first; 0070 in part: that an edit to a child approved with a flow sends the flow back to review
 
 ## Context
 

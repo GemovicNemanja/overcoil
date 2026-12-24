@@ -844,10 +844,15 @@ pub(crate) fn attempt_in_flight(
         .optional()?)
 }
 
+/// An offer's columns. It rests on no generation when its flow's dispatch record has none, or its
+/// evidence says the offer's child runs without approval.
 pub(crate) const OFFER_COLUMNS: &str = "o.offer_id, o.flow_run_id, o.step, o.items_json, \
      s.reason, o.command_id, \
      CASE WHEN EXISTS (SELECT 1 FROM dispatch_records d WHERE d.run_id = o.flow_run_id \
-       AND json_extract(d.invocation_json, '$.generation') IS NULL) \
+       AND (json_extract(d.invocation_json, '$.generation') IS NULL \
+         OR EXISTS (SELECT 1 FROM json_each(d.invocation_json, '$.basis.eligibility') e \
+           WHERE json_extract(e.value, '$.command_id') = o.command_id \
+             AND json_extract(e.value, '$.basis') = 'ordinary'))) \
      THEN NULL ELSE o.generation END, o.inputs_json, o.dedupe_key, o.state, o.made_at, \
      o.expires_boot, o.expires_continuous_ms, o.expires_at, o.closed_at, o.taken_run_id";
 

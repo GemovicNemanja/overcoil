@@ -180,7 +180,9 @@ pub struct Facts<'a> {
     pub queue_limit: u64,
     /// What a run waiting for its boundary was requested on, which its dispatch never switches;
     /// none where the evaluation decides it: a request, a preview, a step's own boundary, whose
-    /// flow captured its child, and a schedule's run, which only an approval lets run.
+    /// flow captured its child, and a schedule's run, which only an approval lets run. A step of an
+    /// approved flow whose changed child the flow's boundary found to need no approval rests on
+    /// none: it never runs under an approval of the child instead.
     pub basis: Option<EligibilityBasis>,
     /// Whether the run is a case run of a proposal verification the person requested in the
     /// app, which the admission gate judges under the proposal basis instead of an admission
@@ -209,7 +211,8 @@ pub struct StepFacts<'a> {
     /// What the flow's approval holds for the step; none for a step of a flow that runs without
     /// approval, which is decided for its child alone: a run without approval when the child
     /// qualifies, and otherwise a run under the child's own approval
-    /// (`spec/policy/flows.md`, a flow without approval).
+    /// (`spec/policy/flows.md`, a flow without approval). None too for a step of an approved flow
+    /// whose changed child runs without approval, which [`Facts::basis`] says.
     pub pin: Option<StepPin<'a>>,
     /// What stopped the flow, when something did: the flow-run caller gate holds only while
     /// nothing has (`spec/policy/flows.md`, the flow-run caller).
@@ -1936,7 +1939,8 @@ pub fn admits(facts: &Facts<'_>) -> Result<Definition, Box<ProtocolError>> {
 /// (`spec/policy/flows.md`, a flow without approval): without approval when the child qualifies,
 /// its prepared invocation included, whatever approval it also has, and otherwise under the
 /// child's own approval, as an ordinary request for it would be. With neither, the refusal is the
-/// one its run without approval gave, which carries the child's admission state.
+/// one its run without approval gave, which carries the child's admission state. A step of an
+/// approved flow whose changed child runs without approval has no second way.
 pub fn evaluate(facts: &Facts<'_>) -> Result<Prepared, Box<ProtocolError>> {
     let step_without_pin = facts.step.as_ref().is_some_and(|step| step.pin.is_none());
     if !step_without_pin {
@@ -1950,7 +1954,10 @@ pub fn evaluate(facts: &Facts<'_>) -> Result<Prepared, Box<ProtocolError>> {
         );
     }
     match evaluate_as(facts, Resting::NoApproval) {
-        Err(refusal) if refusal.code == "not_approved" => {
+        Err(refusal)
+            if refusal.code == "not_approved"
+                && facts.basis != Some(EligibilityBasis::Ordinary) =>
+        {
             evaluate_as(facts, Resting::ApprovalAlone).map_err(|approved| {
                 if approved.code == "not_approved" {
                     refusal
