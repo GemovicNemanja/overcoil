@@ -2,7 +2,7 @@
 
 The notes of each published version of Overcoil, newest first. Each version's section says what changed since the published version before it: what you can do now and what was fixed. Its GitHub release page shows the same notes.
 
-## 0.11.4 - 2026-12-28
+## 0.11.5 - 2026-12-29
 
 - A long step shows what it's doing right now and how long it has been running.
 - A command can run several times at once, if you allow it in the Commands window.
