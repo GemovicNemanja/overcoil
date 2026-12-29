@@ -1442,6 +1442,31 @@ pub(crate) mod samples {
         support::record_screen("engine-skip-cleanup", &app);
     }
 
+    /// Menu Notifications Off and Menu Notifications Blocked: the row first in Needs you over a
+    /// changed command, counted with it, and "Asking" between the two.
+    #[test]
+    fn menu_notifications() {
+        use overcoil_protocol::ops::Notifications;
+        let world = windows::world();
+        crate::schedules_window::helpers::canvas(&world);
+        decisions::proposed(&world);
+        canvas_recent(&world);
+        for (state, name) in [
+            (Notifications::NotAsked, "engine-menu-notifications-off"),
+            (Notifications::Asking, "engine-menu-notifications-asking"),
+            (Notifications::Off, "engine-menu-notifications-blocked"),
+        ] {
+            world.borrow_mut().runtime.notifications = state;
+            let mut app = refreshed(&world);
+            app.dispatch(Action::CloseDecisions).unwrap();
+            let menu = app.state().menu.clone().expect("the menu shows");
+            assert!(menu.notifications.is_some());
+            let counted = strings::engine_menu_needs_you(menu.needs_you.len() + 1);
+            assert_eq!(menu.needs_you_label, Some(counted));
+            support::record_screen(name, &app);
+        }
+    }
+
     /// Menu Bar Menu, with the icon's states: what waits, a run that runs, the runs that ended
     /// and the counts of each window's rows, the canvas's schedules counted "2 active · 1
     /// paused".

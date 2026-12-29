@@ -165,8 +165,13 @@ pub enum Action {
     /// Closes the panel to drag Overcoil into the Full Disk Access list, from its close button.
     CloseDiskAccessHelper,
     /// Asks, once, for the helper's notifications (`decision.request_notifications`), from
-    /// setup's permissions step.
+    /// setup's permissions step or the menu's notifications row.
     RequestNotifications,
+    /// Whether the menu is on the screen, each time that changes. As it opens with the
+    /// notifications row in it, the helper's settings are read again.
+    MenuOnScreen {
+        shows: bool,
+    },
 
     // The menu bar extra (decision 0015).
     /// What the platform reports for the app's own login item, after a `CheckAppLoginItem`,
@@ -633,6 +638,7 @@ impl Action {
                 | Self::CopiedEnded
                 | Self::RunEndShown
                 | Self::CountRunning
+                | Self::MenuOnScreen { .. }
                 | Self::Window {
                     act: WindowAction::FixHandedOff { .. }
                 }

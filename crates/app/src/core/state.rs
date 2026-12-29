@@ -2160,9 +2160,14 @@ pub struct MenuView {
     /// alone, naming the installed copy to open instead (`core::placement`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stray_copy: Option<String>,
-    /// "Needs you · 2", while anything waits in the decision window.
+    /// "Needs you · 2", while anything waits in the decision window or `notifications` shows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub needs_you_label: Option<String>,
+    /// Needs you's first row while macOS lets the helper post nothing; it has no page in the
+    /// decision window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[uniffi(default = None)]
+    pub notifications: Option<MenuNotificationsView>,
     /// One row per page waiting, in the decision window's order, a flow's offers past its first
     /// three as one row.
     pub needs_you: Vec<WaitingPageView>,
@@ -2183,6 +2188,29 @@ pub struct MenuView {
     /// Settings, with its shortcut, opening the settings file.
     pub open_settings: MenuItemRowView,
     pub quit: MenuItemRowView,
+}
+
+/// The menu's row for notifications macOS doesn't let the helper post
+/// (`spec/design/core-screens.md`, the menu). Its button is all it does.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct MenuNotificationsView {
+    pub title: String,
+    pub detail: String,
+    /// Allow or Open System Settings; none while the person's answer is awaited.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub button: Option<MenuNotificationsButtonView>,
+    /// "Asking", in the button's place, while macOS waits for the person's answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+}
+
+/// The button of the menu's notifications row.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct MenuNotificationsButtonView {
+    pub label: String,
+    /// What a screen reader says, which names what the button is about.
+    pub accessibility_label: String,
+    pub action: Action,
 }
 
 /// The menu head's chip while the runtime doesn't answer (`spec/design/core-screens.md`, the

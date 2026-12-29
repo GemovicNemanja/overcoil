@@ -42,6 +42,7 @@ mod move_to_applications;
 mod named_runs;
 mod needs_you_order;
 mod notifications;
+mod notifications_row;
 mod offer_rows;
 mod presence;
 mod presence_settings;

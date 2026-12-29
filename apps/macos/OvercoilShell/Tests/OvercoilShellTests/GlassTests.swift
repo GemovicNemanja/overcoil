@@ -32,6 +32,10 @@ final class GlassTests: ShellTestCase {
         XCTAssertEqual(dark.controlThumb, EngineGlassPill(
             fill: EngineGlassTint(rgb: 0xFFFFFF, opacity: 0.18), edge: EngineGlassTint(rgb: 0xFFFFFF, opacity: 0.22),
             highlight: EngineGlassTint(rgb: 0xFFFFFF, opacity: 0.25), shadow: EngineGlassTint(rgb: 0x000000, opacity: 0.3)))
+        XCTAssertEqual(light.controlButton, EngineGlassButton(
+            fill: EngineGlassTint(rgb: 0xFFFFFF, opacity: 0.75), edge: EngineGlassTint(rgb: 0xFFFFFF, opacity: 0.9)))
+        XCTAssertEqual(dark.controlButton, EngineGlassButton(
+            fill: EngineGlassTint(rgb: 0xFFFFFF, opacity: 0.12), edge: EngineGlassTint(rgb: 0xFFFFFF, opacity: 0.2)))
         XCTAssertEqual(EngineGlass.thumbShadowY, 1)
         XCTAssertEqual(EngineGlass.thumbShadowBlur, 3)
 

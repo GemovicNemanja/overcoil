@@ -98,6 +98,11 @@ const MAX_PAGES: usize = 64;
 /// How many of a command's latest runs a problem lists as its recent history.
 const RECENT_RUNS: usize = 3;
 
+/// How long after the person pressed the menu's notifications row the timer keeps reading the
+/// helper's settings again, for the answer to the system's prompt or a change in System Settings:
+/// 10 minutes. After that the row is read again as the menu opens.
+const NOTIFICATIONS_FOLLOWED_MS: i64 = 10 * 60 * 1000;
+
 /// What the core is configured with at startup.
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -243,6 +248,7 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
                 | Action::CopyFinished { .. }
                 | Action::CopiedEnded
                 | Action::RunEndShown
+                | Action::MenuOnScreen { .. }
         ) {
             self.model.notice = None;
         }
@@ -580,12 +586,22 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
                 Ok(())
             }
             Action::RequestNotifications => {
-                self.agents_open()?;
+                if windows::notifications_row(&self.model).is_none() {
+                    self.agents_open()?;
+                }
+                self.follow_notifications();
                 let answer = self.channel.request_notifications()?;
                 if let Some(runtime) = self.model.runtime.as_mut() {
                     runtime.notifications = answer;
                 }
                 self.refresh()
+            }
+            Action::MenuOnScreen { shows } => {
+                self.model.windows.menu_on_screen = shows;
+                if shows && windows::notifications_row(&self.model).is_some() {
+                    self.refresh_status(NotificationsRead::Read)?;
+                }
+                Ok(())
             }
             Action::BackgroundChecked { status } => {
                 self.background_checked(status);
@@ -902,7 +918,26 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
         {
             self.model.disk_access_helper = true;
         }
+        // From the menu it opens over what the person looks at, so the menu closes, as any row
+        // that opens something closes it.
+        if pane == SettingsPane::Notifications {
+            self.follow_notifications();
+            if self.model.windows.menu_on_screen {
+                self.model.effects.push(Effect::CloseMenu);
+            }
+        }
         self.model.effects.push(Effect::OpenSystemSettings { pane });
+    }
+
+    /// Has the timer read the helper's notification settings again for [`NOTIFICATIONS_FOLLOWED_MS`]
+    /// from now, so the menu's row goes once the person allowed them, with the menu closed too.
+    fn follow_notifications(&mut self) {
+        self.model.windows.notifications_followed_until = Some(
+            self.config
+                .clock
+                .now()
+                .saturating_add(NOTIFICATIONS_FOLLOWED_MS),
+        );
     }
 
     // Loading.
@@ -940,13 +975,26 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
     }
 
     /// How the timer's status gets the helper's notification settings: read again only while
-    /// setup's permissions step shows them, where the person may have just changed them in
-    /// System Settings or answered the system's prompt, and as last read otherwise, since every
-    /// read leaves its lines in the system log (`spec/protocol/operations.md`, `runtime.status`).
+    /// setup's permissions step or the open menu's row shows them, or shortly after the person
+    /// pressed the row's button, since they may have just changed them in System Settings or
+    /// answered the system's prompt, and as last read otherwise, since every read leaves its
+    /// lines in the system log (`spec/protocol/operations.md`, `runtime.status`).
     fn notifications_read(&self) -> NotificationsRead {
-        match &self.model.setup {
-            Some(setup) if setup.page == SetupPage::Permissions => NotificationsRead::Read,
-            _ => NotificationsRead::LastRead,
+        let in_setup = self
+            .model
+            .setup
+            .as_ref()
+            .is_some_and(|setup| setup.page == SetupPage::Permissions);
+        let windows = &self.model.windows;
+        let followed = windows
+            .notifications_followed_until
+            .is_some_and(|until| self.config.clock.now() < until);
+        let in_menu = (windows.menu_on_screen || followed)
+            && windows::notifications_row(&self.model).is_some();
+        if in_setup || in_menu {
+            NotificationsRead::Read
+        } else {
+            NotificationsRead::LastRead
         }
     }
 

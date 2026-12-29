@@ -395,6 +395,25 @@ the menu, and with the icon hidden there is no menu for either to open.
   every offer. Their tile is the neutral one with the play glyph. An offer whose command's file, or whose flow's, is gone has no row and no page
   ([flows.md](../policy/flows.md#offers)). Artboards **Menu Rows Offers Dark** and **Menu Rows
   Offers Light**.
+  While macOS lets the helper post nothing, a row about that is the section's first (**Menu
+  Notifications Off Dark**, **Menu Notifications Blocked Dark**), titled "Notifications are off",
+  as `runtime.status` reports `notifications`
+  ([operations.md](../protocol/operations.md#runtimestatus)):
+
+  | `notifications` | Its line | At its end |
+  |---|---|---|
+  | `not_asked` | "You won’t hear when a run fails" | Allow, which asks for the permission (`decision.request_notifications`) and leaves the menu open |
+  | `asking` | "You won’t hear when a run fails" | "Asking", with nothing to press |
+  | `off` | "Turned off in macOS" | Open System Settings, which opens its notifications pane |
+  | `authorized`, `unavailable` | No row | |
+
+  N and the icon count it once. It has no page in the decision window and opens none; its button is
+  all it does, which the arrow keys reach and a screen reader calls "Allow notifications" or "Open
+  System Settings for notifications". The app reads the settings again as the menu opens with the
+  row in it, while it shows, and for 10 minutes after its button was pressed, so the row goes by
+  itself once the person allowed them. There is no row, and nothing is counted, while the settings
+  file has both `when_a_run_finishes` at `none` and `when_something_needs_you` at false
+  ([settings-file.md](../storage/settings-file.md#what-a-key-means)).
 - **Recent:** the latest runs that ended, newest first, each with its mark, which says how it
   ended: a check for a run that succeeded, a red cross for one that failed, with its line in
   `danger`, and a grey cross for one a stop cancelled. Its line is when it ended in the
@@ -462,12 +481,13 @@ both carry the Touch ID mark and the choice goes with it.
 
 The menu decides nothing itself but the appearance, a preference, and a running row's Stop, which
 stops a run as a client with `runs.cancel_all` can and is no human decision
-([stopping a run](#stopping-a-run)). Every other row opens a page of the decision window, a result
-or a window of the app, so the approval channel stays the app's.
+([stopping a run](#stopping-a-run)). Its notifications row only hands the question to macOS, whose
+own prompt or System Settings takes the answer. Every other row opens a page of the decision window,
+a result or a window of the app, so the approval channel stays the app's.
 
 A row that opens something closes the menu first, as a macOS menu does, whether it is clicked or
-pressed with Return: a Needs you, Running or Recent row, Commands, Secrets, Connections, Schedules
-and Settings. The Appearance switch acts at once and leaves it open, and so do a running row's
+pressed with Return: a Needs you, Running or Recent row, the notifications row's Open System
+Settings, Commands, Secrets, Connections, Schedules and Settings. The Appearance switch acts at once and leaves it open, and so do a running row's
 Stop and the question it asks. The menu is the one surface that closes when
 the keyboard leaves it, as it does when a window it opened comes forward; every window stays open
 until the person closes it, but the decision window, which closes itself once nothing waits

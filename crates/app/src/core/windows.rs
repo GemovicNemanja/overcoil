@@ -18,9 +18,9 @@ use overcoil_protocol::decisions::{
 use overcoil_protocol::ops::ScheduleCore;
 use overcoil_protocol::ops::{
     Appearance, Capability, CatalogueState, ClientEntry, ClientKind, CommandCore, CommandEntry,
-    EnableRefusal, EnrollmentState, HistoryEntry, HistoryListParams, InvocationParams, Page,
-    RaycastRefusalReason, RequesterKind, ReviewState, RootEntry, Run, RunPolicy, RunState,
-    SubjectKind,
+    EnableRefusal, EnrollmentState, HistoryEntry, HistoryListParams, InvocationParams,
+    Notifications, Page, RaycastRefusalReason, RequesterKind, ReviewState, RootEntry, Run,
+    RunPolicy, RunState, SubjectKind,
 };
 use overcoil_protocol::presence::{
     PRESENCE_ASSERTION_VERSION, PresenceAssertion, PresenceDecision,
@@ -46,12 +46,12 @@ use super::state::{
     ApprovalStage, ArchivedRowView, BackgroundStatus, ButtonSwitchView, CommandRowView,
     CommandsWindowView, ConnectionRowView, ConnectionsWindowView, DecisionPage, Effect,
     FailureCause, FolderGroupView, GrantLineView, MenuChipView, MenuIconView, MenuItemRowView,
-    MenuRecentView, MenuRunView, MenuShortcut, MenuView, Notice, OutputEntry, PresenceResult,
-    ResultBackView, ResultCheckView, ResultFileView, ResultFoldView, ResultOutputView,
-    ResultWindowView, RowIcon, RowIconButtonView, RowTone, ScheduleRowView, SchedulesFooterGlyph,
-    SchedulesNoteGlyph, SchedulesWindowView, SecretAddView, SecretFieldView, SecretRowView,
-    SecretsWindowView, SetupToolCardView, StatusPart, StopQuestionView, TimeStyle, Tone,
-    WindowButtonView, WindowQuestionView, WordmarkView,
+    MenuNotificationsButtonView, MenuNotificationsView, MenuRecentView, MenuRunView, MenuShortcut,
+    MenuView, Notice, OutputEntry, PresenceResult, ResultBackView, ResultCheckView, ResultFileView,
+    ResultFoldView, ResultOutputView, ResultWindowView, RowIcon, RowIconButtonView, RowTone,
+    ScheduleRowView, SchedulesFooterGlyph, SchedulesNoteGlyph, SchedulesWindowView, SecretAddView,
+    SecretFieldView, SecretRowView, SecretsWindowView, SettingsPane, SetupToolCardView, StatusPart,
+    StopQuestionView, TimeStyle, Tone, WindowButtonView, WindowQuestionView, WordmarkView,
 };
 use super::status::{time, words};
 use super::{Action, AppCore, WindowAction, labels, result, running_flows, strings};
@@ -108,6 +108,56 @@ pub(crate) fn menu_unread(model: &Model) -> bool {
     !hidden && !model.windows.menu_read && model.runtime_error.is_none()
 }
 
+/// Needs you's first row while macOS lets the helper post nothing (`spec/design/core-screens.md`,
+/// the menu): none while the helper may post, isn't there to, or the settings file asks for no
+/// notification.
+pub(crate) fn notifications_row(model: &Model) -> Option<MenuNotificationsView> {
+    let runtime = model.runtime.as_ref()?;
+    if runtime.settings.notifications.both_off() {
+        return None;
+    }
+    let button =
+        |label: &str, accessibility_label: &str, action: Action| MenuNotificationsButtonView {
+            label: label.to_owned(),
+            accessibility_label: accessibility_label.to_owned(),
+            action,
+        };
+    let (detail, button, state) = match runtime.notifications {
+        Notifications::Authorized | Notifications::Unavailable => return None,
+        Notifications::NotAsked => (
+            strings::MENU_NOTIFICATIONS_NOT_ASKED,
+            Some(button(
+                strings::ONBOARD_ALLOW,
+                strings::MENU_NOTIFICATIONS_ALLOW_LABEL,
+                Action::RequestNotifications,
+            )),
+            None,
+        ),
+        Notifications::Asking => (
+            strings::MENU_NOTIFICATIONS_NOT_ASKED,
+            None,
+            Some(strings::ONBOARD_ASKING.to_owned()),
+        ),
+        Notifications::Off => (
+            strings::MENU_NOTIFICATIONS_OFF,
+            Some(button(
+                strings::OPEN_SYSTEM_SETTINGS,
+                strings::MENU_NOTIFICATIONS_SETTINGS_LABEL,
+                Action::OpenSystemSettings {
+                    pane: SettingsPane::Notifications,
+                },
+            )),
+            None,
+        ),
+    };
+    Some(MenuNotificationsView {
+        title: strings::MENU_NOTIFICATIONS_TITLE.to_owned(),
+        detail: detail.to_owned(),
+        button,
+        state,
+    })
+}
+
 /// The menu, once the core has read what it shows.
 pub(crate) fn menu(model: &Model) -> Option<MenuView> {
     let settings = model.runtime.as_ref().map(|runtime| &runtime.settings);
@@ -146,8 +196,10 @@ pub(crate) fn menu(model: &Model) -> Option<MenuView> {
     };
     let super::decision::WaitingRows {
         rows: needs_you,
-        count: waiting,
+        count: pages,
     } = super::decision::waiting_rows(model);
+    let notifications = notifications_row(model);
+    let waiting = pages + usize::from(notifications.is_some());
     let all_running: Vec<MenuRunView> = model
         .windows
         .runs
@@ -157,7 +209,7 @@ pub(crate) fn menu(model: &Model) -> Option<MenuView> {
         .collect();
     let icon = MenuIconView {
         running: !all_running.is_empty(),
-        needs_you: !needs_you.is_empty(),
+        needs_you: waiting > 0,
         label: strings::status_item_label(waiting as u64, all_running.len() as u64, 0),
     };
     let running: Vec<MenuRunView> = all_running.into_iter().take(RUNNING_MOST).collect();
@@ -185,7 +237,8 @@ pub(crate) fn menu(model: &Model) -> Option<MenuView> {
         wordmark: wordmark(),
         chip,
         stray_copy: (!model.placement.is_installed()).then(strings::stray_copy_note),
-        needs_you_label: (!needs_you.is_empty()).then(|| strings::engine_menu_needs_you(waiting)),
+        needs_you_label: (waiting > 0).then(|| strings::engine_menu_needs_you(waiting)),
+        notifications,
         needs_you,
         running_label: (!running.is_empty())
             .then(|| strings::ENGINE_MENU_RUNNING_SECTION.to_owned()),

@@ -354,6 +354,11 @@ pub(crate) struct WindowsModel {
     /// Whether `overcoil://menu` arrived before the core read whether there is a menu, as when
     /// the link started the app: the menu opens with the snapshot that first holds it.
     pub menu_asked: bool,
+    /// Whether the menu is on the screen, as the shell last said.
+    pub menu_on_screen: bool,
+    /// Until when the timer reads the helper's notification settings again after the person
+    /// pressed the menu row's button, in milliseconds since the epoch.
+    pub notifications_followed_until: Option<i64>,
     /// The latest runs `history.list` reported, newest first.
     pub runs: Vec<overcoil_protocol::ops::HistoryEntry>,
     /// The records of the listed runs and of the flows that handed a listed run off, by run ID;
@@ -421,6 +426,8 @@ impl Default for WindowsModel {
         Self {
             menu_read: false,
             menu_asked: false,
+            menu_on_screen: false,
+            notifications_followed_until: None,
             runs: Vec::new(),
             records: BTreeMap::new(),
             flow_steps: BTreeMap::new(),

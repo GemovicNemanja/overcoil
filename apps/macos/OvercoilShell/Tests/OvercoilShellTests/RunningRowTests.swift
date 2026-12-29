@@ -144,13 +144,15 @@ final class RunningRowTests: ShellTestCase {
     // MARK: The menu
 
     /// The menu with one row over its foot rows: a Needs you row's or a Running row's.
-    func menu(waiting: Bool, stop: Bool = true, title: String = "Deploy staging", command: String? = nil) -> MenuView {
+    func menu(waiting: Bool, stop: Bool = true, title: String = "Deploy staging", command: String? = nil,
+              notifications: MenuNotificationsView? = nil, alone: Bool = false) -> MenuView {
         let item = MenuItemRowView(label: "Quit Overcoil", detail: nil, action: .refresh)
         return MenuView(
             icon: MenuIconView(running: !waiting, needsYou: waiting, label: "Overcoil"),
             title: "Overcoil", wordmark: WordmarkView(strong: "Over", rest: "coil"), chip: nil, strayCopy: nil,
             needsYouLabel: waiting ? "Running" : nil,
-            needsYou: waiting ? [WaitingPageView(page: .command(commandId: "c"), icon: .new, title: "Deploy staging", words: "Step 1 of 4", open: .refresh)] : [],
+            notifications: notifications,
+            needsYou: waiting && !alone ? [WaitingPageView(page: .command(commandId: "c"), icon: .new, title: "Deploy staging", words: "Step 1 of 4", open: .refresh)] : [],
             runningLabel: waiting ? nil : "Running",
             running: waiting ? [] : [MenuRunView(runId: "r", title: title, command: command,
                                                  line: command == nil ? "Step 1 of 4" : " · Step 1 of 4 · 48s", open: .refresh,
@@ -201,6 +203,57 @@ final class RunningRowTests: ShellTestCase {
         let stopping = try draw(menu(waiting: false, stop: false))
         XCTAssertEqual(stopping.size, running.size)
         XCTAssertEqual(try box(stopping, columns: 50..<300, rows: rows), words.1)
+    }
+
+    /// The notifications row's view with a button labelled `label`, or saying "Asking".
+    func notifications(_ label: String?) -> MenuNotificationsView {
+        MenuNotificationsView(
+            title: "Notifications are off", detail: label == "Open System Settings" ? "Turned off in macOS" : "You won\u{2019}t hear when a run fails",
+            button: label.map { MenuNotificationsButtonView(label: $0, accessibilityLabel: "Allow notifications", action: .requestNotifications) },
+            state: label == nil ? "Asking" : nil
+        )
+    }
+
+    /// The notifications row is a Needs you row with a button where the chevron is: as tall, its
+    /// tile and its words in the same places, and the button 28 high, ending where the row's
+    /// padding does and centred on it, whichever label it has.
+    func testTheNotificationsRowLinesUpWithANeedsYouRow() throws {
+        let store = try store()
+        func draw(_ menu: MenuView) throws -> NSBitmapImageRep {
+            try drawn(EngineMenuScreen(menu: menu, store: store, screens: []).environment(\._accessibilityReduceTransparency, true))
+        }
+        let waiting = try draw(menu(waiting: true))
+        let rows: Range<CGFloat> = 85..<138
+        let tile = try box(waiting, columns: 9..<50, rows: rows)
+        let words = try box(waiting, columns: 50..<200, rows: rows)
+        // Where each row's words have ended and its button hasn't begun.
+        for (label, end) in [("Allow", CGFloat(280)), ("Open System Settings", 206)] {
+            let row = try draw(menu(waiting: true, notifications: notifications(label), alone: true))
+            XCTAssertEqual(row.size, waiting.size, label)
+            XCTAssertEqual(try box(row, columns: 9..<50, rows: rows), tile, label)
+            XCTAssertEqual(try box(row, columns: 50..<200, rows: rows).minX, words.minX, accuracy: 1, label)
+            let button = try box(row, columns: end..<366, rows: rows)
+            XCTAssertEqual(button.maxX, 352, accuracy: 0.5, label)
+            XCTAssertEqual(button.height, 28, accuracy: 0.5, label)
+            XCTAssertEqual(button.midY, tile.midY, accuracy: 0.5, label)
+        }
+        // "Asking" takes the button's place and leaves the row as tall.
+        let row = try draw(menu(waiting: true, notifications: notifications(nil), alone: true))
+        XCTAssertEqual(row.size, waiting.size)
+        XCTAssertLessThan(try box(row, columns: 280..<366, rows: rows).height, 18, "words, with no button round them")
+    }
+
+    /// The arrow keys reach the row first in Needs you and Return presses its button; while it
+    /// says "Asking" it has nothing to press and they pass it by.
+    func testTheKeyboardReachesTheNotificationsButton() throws {
+        func rows(_ label: String?) throws -> [(key: String, action: Action)] {
+            EngineMenuScreen(menu: menu(waiting: true, notifications: notifications(label)), store: try store()).rows
+        }
+        let waiting = EngineMenuScreen.needsKey(menu(waiting: true).needsYou[0])
+        let allow = try rows("Allow")
+        XCTAssertEqual(allow.prefix(2).map(\.key), [EngineMenuScreen.notificationsKey, waiting])
+        XCTAssertEqual(allow[0].action, .requestNotifications)
+        XCTAssertEqual(try rows(nil).first?.key, waiting)
     }
 
     /// A run titled by its item keeps one line of each however long its names are: the item is cut

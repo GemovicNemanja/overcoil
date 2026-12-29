@@ -448,6 +448,8 @@ public struct EngineMenuScreen: View {
     /// Mac has, read each time the menu is laid out. A test gives its own, so the menu it draws
     /// is the same on any Mac.
     let screens: [CGRect]?
+    /// Tells the core each time the panel comes on the screen or leaves it, or a test instead.
+    let tellsOnScreen: (Bool) -> Void
     @Environment(\.colorScheme) private var scheme
     /// The row keyboard focus is on, by its key.
     @FocusState private var focused: String?
@@ -466,10 +468,13 @@ public struct EngineMenuScreen: View {
         self.init(menu: menu, store: store, screens: nil)
     }
 
-    init(menu: MenuView, store: ShellStore, screens: [CGRect]?) {
+    init(menu: MenuView, store: ShellStore, screens: [CGRect]?, tellsOnScreen: ((Bool) -> Void)? = nil) {
         self.menu = menu
         self.store = store
         self.screens = screens
+        self.tellsOnScreen = tellsOnScreen ?? { shows in
+            store.inOrder { await $0.perform(.menuOnScreen(shows: shows)) }
+        }
     }
 
     var palette: EnginePalette { .of(scheme) }
@@ -500,6 +505,7 @@ public struct EngineMenuScreen: View {
     /// screen.
     func shows(_ now: Bool) {
         if showing, !now { closings += 1 }
+        if showing != now { tellsOnScreen(now) }
         showing = now
     }
 
@@ -509,6 +515,7 @@ public struct EngineMenuScreen: View {
     var rows: [(key: String, action: Action)] {
         var rows: [(key: String, action: Action)] = []
         for row in menu.running { rows.append(("running-\(row.runId)", row.open)) }
+        if let button = menu.notifications?.button { rows.append((Self.notificationsKey, button.action)) }
         for row in menu.needsYou { rows.append((Self.needsKey(row), row.open)) }
         for row in menu.recent { rows.append(("recent-\(row.runId)", row.open)) }
         for (key, item) in itemRows { rows.append((key, item.action)) }
@@ -521,6 +528,9 @@ public struct EngineMenuScreen: View {
             + [("settings", menu.openSettings), ("quit", menu.quit)]
     }
 
+    /// The notifications row's key, which it answers to only while it has its button.
+    static let notificationsKey = "notifications"
+
     /// A Needs you row's key, by the page it opens, so a row keeps it while others come and go.
     static func needsKey(_ row: WaitingPageView) -> String {
         "needs-\(String(describing: row.page))"
@@ -528,13 +538,14 @@ public struct EngineMenuScreen: View {
 
     /// What the sections' rows are, by their keys: a row that joins or leaves animates on `list`.
     struct Rows: Equatable {
+        let notifications: Bool
         let needsYou: [DecisionPage]
         let running: [String]
         let recent: [String]
     }
 
     var shownRows: Rows {
-        Rows(needsYou: menu.needsYou.map(\.page), running: menu.running.map(\.runId), recent: menu.recent.map(\.runId))
+        Rows(notifications: menu.notifications != nil, needsYou: menu.needsYou.map(\.page), running: menu.running.map(\.runId), recent: menu.recent.map(\.runId))
     }
 
     func move(by step: Int) -> KeyPress.Result {
@@ -587,7 +598,7 @@ public struct EngineMenuScreen: View {
 
     /// The sections that hold anything, in the order they show.
     var shownSections: [EngineMenuSection] {
-        [(EngineMenuSection.running, menu.running.isEmpty), (.needsYou, menu.needsYou.isEmpty), (.recent, menu.recent.isEmpty)]
+        [(EngineMenuSection.running, menu.running.isEmpty), (.needsYou, menu.needsYou.isEmpty && menu.notifications == nil), (.recent, menu.recent.isEmpty)]
             .filter { !$0.1 }.map(\.0)
     }
 
@@ -685,6 +696,11 @@ public struct EngineMenuScreen: View {
     }
 
     @ViewBuilder var needsYou: some View {
+        if let notifications = menu.notifications {
+            EngineNotificationsRow(row: notifications, key: Self.notificationsKey, focused: $focused, palette: palette) { store.send($0) }
+                .padding(.horizontal, 8)
+                .engineTransition(.list)
+        }
         ForEach(menu.needsYou, id: \.page) { row in
             EngineMenuRow(key: Self.needsKey(row), focused: $focused, palette: palette, action: { store.send(row.open) }) {
                 HStack(spacing: 12) {
@@ -1191,6 +1207,78 @@ struct EngineMenuRow<Content: View>: View {
                 .fill(focused.wrappedValue == key ? palette.raised : Color.clear)
                 .engineStill()
         )
+    }
+}
+
+/// Needs you's first row while macOS lets the helper post nothing (the canvas's "Menu
+/// Notifications Off" and "Menu Notifications Blocked"): laid out as the rows under it, with the
+/// warning tile and, at its end, its one button or "Asking" in the button's place. Only the button
+/// takes a click; the arrow keys reach it, drawing the row on the raised fill as any other.
+struct EngineNotificationsRow: View {
+    let row: MenuNotificationsView
+    let key: String
+    var focused: FocusState<String?>.Binding
+    let palette: EnginePalette
+    let send: (Action) -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            EngineWaitingTile(icon: .warning, palette: palette)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(row.title).engineType(13, .medium, color: palette.ink)
+                Text(row.detail).engineType(12, color: palette.muted)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            end.engineCrossfade(row.button?.label ?? row.state)
+        }
+        .padding(8)
+        .id(key)
+        .background(
+            RoundedRectangle(cornerRadius: EngineMetrics.radiusMedium)
+                .fill(row.button != nil && focused.wrappedValue == key ? palette.raised : Color.clear)
+                .engineStill()
+        )
+    }
+
+    @ViewBuilder var end: some View {
+        if let button = row.button {
+            Button(button.label) { send(button.action) }
+                .buttonStyle(EngineMenuButtonStyle(palette: palette))
+                .focusable()
+                .focused(focused, equals: key)
+                .accessibilityLabel(button.accessibilityLabel)
+        } else if let state = row.state {
+            Text(state).engineType(12, color: palette.muted).fixedSize()
+        }
+    }
+}
+
+/// A button in the menu: 28 high at radius 6, 10 across inside its 1 point edge, its label at 12
+/// medium, on `glass-control-button` where the Appearance switch is glass and drawn as a row's
+/// small button where the switch is solid.
+struct EngineMenuButtonStyle: ButtonStyle {
+    let palette: EnginePalette
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.colorScheme) private var scheme
+
+    func makeBody(configuration: Configuration) -> some View {
+        let glass = EngineGlass.switchIsGlass(
+            EngineGlassLook(reduceTransparency: reduceTransparency, increaseContrast: contrast == .increased)
+        )
+        let tokens = EngineGlassTokens.of(scheme).controlButton
+        let shape = RoundedRectangle(cornerRadius: EngineMetrics.radiusMedium)
+        configuration.label
+            .engineType(12, .medium, color: glass ? palette.ink : palette.body)
+            .fixedSize()
+            .padding(.horizontal, EngineMetrics.smallButtonAcross + LineBox.border)
+            .frame(height: EngineMetrics.smallButtonHeight)
+            .background(shape.fill(glass ? tokens.fill.color : palette.surface))
+            .overlay(shape.strokeBorder(glass ? tokens.edge.color : palette.controlEdge, lineWidth: 1))
+            .contentShape(shape)
+            .enginePressed(configuration.isPressed)
     }
 }
 
