@@ -15,6 +15,11 @@ use std::process::{Command, Output, Stdio};
 mod tree {
     use super::*;
 
+    /// What the check says of an address and of an account's home folder.
+    pub const ADDRESS: &str = "an email address outside the reserved and no-reply domains; use a \
+                               reserved domain such as example.com";
+    pub const HOME: &str = "the home folder path of a real account; write ~ or /Users/someone";
+
     pub const CHANGELOG_HEAD: &str = "# Changelog\n\nThe notes of each published version.\n";
 
     /// A repository in a temporary directory whose tracked files pass the check.
@@ -164,6 +169,15 @@ mod tree {
 
     /// What a refusal said, line by line; a check that passed says nothing.
     pub fn said(output: &Output) -> Vec<String> {
+        // CI prints these lines in a log anyone can read, so none repeats the address or the
+        // account it refuses.
+        for stream in [&output.stdout, &output.stderr] {
+            let text = String::from_utf8_lossy(stream);
+            assert!(
+                !text.contains("company.com") && !text.contains("jodo"),
+                "{text}"
+            );
+        }
         let lines: Vec<String> = String::from_utf8_lossy(&output.stderr)
             .lines()
             .map(|line| line.strip_prefix("private: ").unwrap_or(line).to_owned())
@@ -222,18 +236,9 @@ fn what_names_a_person_a_machine_or_a_key_is_refused() {
     let key = joined(&["-----BEGIN OPENSSH ", "PRIVATE KEY-----"]);
     let alias = joined(&["git@", "github.com-work:owner/tool.git"]);
     let cases = [
-        (
-            address.clone(),
-            format!("the email address \"{address}\"; use a reserved domain such as example.com"),
-        ),
-        (
-            format!("cd {home}/Code"),
-            "the home folder path of \"jodo\"; write ~ or /Users/someone".to_owned(),
-        ),
-        (
-            format!("in {linux}."),
-            "the home folder path of \"jodo\"; write ~ or /Users/someone".to_owned(),
-        ),
+        (address.clone(), ADDRESS.to_owned()),
+        (format!("cd {home}/Code"), HOME.to_owned()),
+        (format!("in {linux}."), HOME.to_owned()),
         (key, "a private key".to_owned()),
         (
             alias,
@@ -317,10 +322,7 @@ fn a_commit_message_is_checked_up_to_what_git_drops() {
         )),
         [
             "commit message:1: a word on line 1 of your list of private words".to_owned(),
-            format!(
-                "commit message:3: the email address \"{address}\"; use a reserved domain such as \
-                 example.com"
-            ),
+            format!("commit message:3: {ADDRESS}"),
         ]
     );
 }
@@ -496,10 +498,7 @@ fn what_one_commit_adds_and_the_next_removes_is_refused() {
         said_of_history,
         [
             format!("commit {added}: acme.txt: {word}"),
-            format!(
-                "commit {added}: docs/plan.md:2: the home folder path of \"jodo\"; write ~ or \
-                 /Users/someone"
-            ),
+            format!("commit {added}: docs/plan.md:2: {HOME}"),
             format!("commit {added}: docs/plan.md:3: {word}"),
             format!("commit {added}: list.dat:1: {word}"),
             format!("commit {added}: notes.txt:1: {word}"),
@@ -526,10 +525,7 @@ fn a_commits_people_message_and_merges_are_read_too() {
     assert_eq!(
         said(&tree.check(&["--history", &base])),
         [
-            format!(
-                "commit {commit}: author: the email address \"{address}\"; use a reserved domain \
-                 such as example.com"
-            ),
+            format!("commit {commit}: author: {ADDRESS}"),
             format!("commit {commit}: message:3: a word on line 1 of your list of private words"),
         ]
     );
@@ -592,7 +588,7 @@ fn the_text_inside_a_file_that_is_no_text_is_read() {
     let cases: Vec<(Vec<u8>, String)> = vec![
         (
             format!("\0\u{1}\u{2}{address}\0").into_bytes(),
-            format!("the email address \"{address}\"; use a reserved domain such as example.com"),
+            ADDRESS.to_owned(),
         ),
         ([vec![0xff, 0xfe], wide].concat(), word.to_owned()),
         // A chunk's text is read however short, and the image's own data is not text.
@@ -650,9 +646,7 @@ fn any_text_is_checked_from_a_file_or_standard_input() {
     let text = format!("feat: a thing\n\n# For Acme\n\nAsked by {address}.\nac\nme\n");
     let refusals = [
         "text:3: a word on line 1 of your list of private words".to_owned(),
-        format!(
-            "text:5: the email address \"{address}\"; use a reserved domain such as example.com"
-        ),
+        format!("text:5: {ADDRESS}"),
         "text:6: with the next line, a word on line 1 of your list of private words".to_owned(),
     ];
     assert_eq!(said(&tree.check_input(&["--text", "-"], &text)), refusals);
