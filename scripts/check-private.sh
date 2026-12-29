@@ -164,6 +164,7 @@ input | WORDS="$WORDS" MODE="$MODE" perl -CS -e '
   }
 
   # What a line of any text may not hold, a commit message included.
+  # No refusal repeats what it found: CI prints these lines in a log anyone can read.
   sub check_line {
     my ($where, $line, $fixture) = @_;
     for my $entry (defined $any_word && $line =~ $any_word ? @words : ()) {
@@ -174,7 +175,7 @@ input | WORDS="$WORDS" MODE="$MODE" perl -CS -e '
       $name =~ s/[.]+$//;
       # `~/home/...` and the like name no account; a made-up account is one of the few above.
       next if $name =~ $made_up_home || $& =~ m{^/home/[A-Z]};
-      refuse($where, "the home folder path of \"$name\"; write ~ or /Users/someone");
+      refuse($where, "the home folder path of a real account; write ~ or /Users/someone");
     }
     return if index($line, "@") < 0 && index($line, "PRIVATE KEY") < 0;
     refuse($where, "a private key") if !$fixture && $line =~ $key;
@@ -182,7 +183,7 @@ input | WORDS="$WORDS" MODE="$MODE" perl -CS -e '
     while ($line =~ /$address/g) {
       my ($whole, $domain) = ($&, $1);
       next if $whole =~ /^(?:git|noreply)\@github\.com$/ || $domain =~ $made_up_domain || $domain =~ /\.(?:png|svg|jpg)$/i;
-      refuse($where, "the email address \"$whole\"; use a reserved domain such as example.com");
+      refuse($where, "an email address outside the reserved and no-reply domains; use a reserved domain such as example.com");
     }
   }
 
