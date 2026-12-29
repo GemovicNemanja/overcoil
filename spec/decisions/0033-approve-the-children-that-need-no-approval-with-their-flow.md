@@ -15,7 +15,7 @@ nothing Overcoil adds run without approval, and such a command never gets a page
 window. Together they leave a flow that names one such child unable to be approved at all: its
 page says a command it runs isn't approved, and nothing anywhere approves that command. The
 installed release showed it for a clean-up flow with a step that prunes worktrees, and for a
-weekly observability flow with two steps that read and aggregate days.
+weekly triage flow with two steps that read and aggregate days.
 
 The live alternatives:
 

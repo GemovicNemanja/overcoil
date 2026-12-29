@@ -2807,13 +2807,16 @@ mod drivers {
 
     /// The `flow-gates.json` cases another file drives, each in a world of its own:
     /// `tests/it/flow_control.rs` the first four, and `tests/it/scheduled_flows.rs` those whose run
-    /// is unattended, which a schedule requests; `tests/it/flow_low_edits.rs` the last, whose
-    /// runtime runs commands without approval.
+    /// is unattended, which a schedule requests; `tests/it/several_runs.rs` the two of another run
+    /// of a flow; `tests/it/flow_low_edits.rs` the last, whose runtime runs commands without
+    /// approval.
     pub const GATE_CASES_DRIVEN_APART: &[&str] = &[
         "a-clean-up-step-after-a-cancellation",
         "a-clean-up-step-after-a-revocation",
         "a-run-of-the-same-command-inside-the-flow",
         "an-exclusive-name-held",
+        "a-run-inside-another-run-of-a-flow-that-allows-several",
+        "a-run-inside-another-run-of-a-flow-that-runs-one-at-a-time",
         "an-unattended-run-of-a-flow-that-cant-run-unattended",
         "a-removal-with-no-choice-stops-the-flow",
         "a-later-stop-ends-a-flow-let-finish",

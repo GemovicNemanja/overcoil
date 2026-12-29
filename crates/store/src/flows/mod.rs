@@ -26,7 +26,7 @@ pub use begin::{Begin, LeaseOutcome, LeaseRange, NewInstance};
 pub use claim::{ClaimOutcome, HandOff, HandOffOutcome, NewStepRun, StepClaim};
 pub(crate) use dispatch::other_runs_ahead;
 pub use dispatch::{
-    CallerFacts, FlowDispatch, FlowDispatchDecision, FlowDispatchFacts, RunAhead,
+    Beside, CallerFacts, FlowDispatch, FlowDispatchDecision, FlowDispatchFacts, RunAhead,
     StepDispatchDecision, StepDispatchFacts,
 };
 pub use end::{

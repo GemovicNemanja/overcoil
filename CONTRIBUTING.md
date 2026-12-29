@@ -1,16 +1,17 @@
 # Contributing to Overcoil
 
-Thank you for wanting to help. Overcoil is built by one person, and this repository is published as the source of each release.
+Thank you for wanting to help. Overcoil is built by one person, in this repository.
 
 ## Issues and discussions are welcome
 
 - **Found a bug?** [Open an issue](https://github.com/GemovicNemanja/overcoil/issues/new/choose) with the bug report form. The Overcoil and macOS versions, what you did and what happened are what make it fixable.
 - **An idea, a question or a workflow to share?** Start a [discussion](https://github.com/GemovicNemanja/overcoil/discussions).
+- **Before you post anything,** take out what is private: secrets, names, email addresses, paths in your home folder, and output that shows other people's data. Issues and discussions are public.
 - **A security problem?** Report it privately, as [`SECURITY.md`](SECURITY.md) describes, and never in a public issue.
 
 ## Pull requests are not accepted
 
-Code contributions aren't accepted, and pull requests are turned off for this repository. Overcoil is developed in a private repository and published here as one commit per release, so a pull request here has nowhere to land. If code helps explain a bug or an idea, fork the repository and link your branch from the issue or discussion.
+Code contributions aren't accepted, and a pull request from outside is closed without a review. The pull requests here are the maintainer's own, so you can follow the work as it happens. If code helps explain a bug or an idea, fork the repository and link your branch from the issue or discussion. It is read on GitHub, never checked out, built or run, so say in words what it shows.
 
 ## Building from source
 
@@ -22,7 +23,7 @@ Most people install the released app, as [INSTALL.md](INSTALL.md) describes. Bui
 - **Xcode**, the full app, not only the Command Line Tools: the build runs `xcodebuild`, and the app's Icon Composer icon needs Xcode 26 or later.
 - **`rustup`**, from [rustup.rs](https://rustup.rs). `rust-toolchain.toml` pins the toolchain, which `cargo` installs by itself the first time it runs in the repository.
 - **Node.js 24**, for the Stream Deck plugin's tests and installer, and `make`.
-- **A clone of the repository**, not a ZIP download: the build number is the commit count, and the release folder is named after the commit.
+- **A clone of the repository**, not a ZIP download: the build number counts the commits, and the release folder is named after the commit.
 - **A signing certificate of your own** for a build you install: an Apple Development certificate, which a free Apple Account can make in Xcode (Settings, Accounts, Manage Certificates, the + button), or a Developer ID Application certificate.
 - **A network connection** for the first build, which downloads the Rust crates and the GNU Bash sources.
 
@@ -86,7 +87,7 @@ Script messages start with the script's name, such as `build-release:`, `build-b
 | `sign: codesign failed or did not finish for <path> (status <n>)` | `codesign` failed, or waited more than 60 seconds for your keychain password. | Run the build again and answer the keychain prompt, or unlock the keychain with `security unlock-keychain ~/Library/Keychains/login.keychain-db`. |
 | `install: <folder>/Overcoil.app already exists; update it with update.sh, or run uninstall.sh first` | `install.sh` never replaces an installation. | Use `update.sh` for a newer build of your team, or uninstall first, as above. |
 
-[`ARCHITECTURE.md`](ARCHITECTURE.md) explains how Overcoil works, [`ENGINEERING.md`](ENGINEERING.md) the rules the code is held to, and [`spec/`](spec/README.md) the contracts the code implements.
+[`ARCHITECTURE.md`](ARCHITECTURE.md) explains how Overcoil works, [`AGENTS.md`](AGENTS.md) the rules the work and the code are held to, and [`spec/`](spec/README.md) the contracts the code implements.
 
 ## Code of conduct
 

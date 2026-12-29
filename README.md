@@ -173,7 +173,7 @@ Then open Overcoil, and it walks you through setup. It keeps itself up to date. 
 - [`ARCHITECTURE.md`](ARCHITECTURE.md): how Overcoil works and why, from the command file to the trust model.
 - [`spec/`](spec/README.md): the contracts the code implements, with conformance fixtures.
 - [`spec/decisions/`](spec/decisions/README.md): the decision record behind each seam.
-- [`ENGINEERING.md`](ENGINEERING.md): the principles and standards the code is held to.
+- [`AGENTS.md`](AGENTS.md): the rules the work is done by, and the principles and standards the code is held to.
 
 ## FAQ
 

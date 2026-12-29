@@ -854,7 +854,7 @@
       "needs_code": true,
       "retire": "The result shows the last three lines of a long log and all of a short one.",
       "comment": {
-        "what": "How many of a run’s last output lines its result shows above Show the whole log.",
+        "what": "How many of a run’s last output lines its result shows before they are all shown.",
         "example": "10.",
         "why": "three lines say how most runs ended."
       },
@@ -3163,12 +3163,12 @@
     {
       "name": "approval.changed_version_runs_nothing",
       "value": "A changed command’s every run is refused `not_approved` until the new version is approved; the earlier approved version never runs in its place",
-      "why": "Running a cached definition is the fallback `ENGINEERING.md` §4 principle 7 forbids."
+      "why": "Running a cached definition is the fallback `AGENTS.md` §4 principle 7 forbids."
     },
     {
       "name": "approval.channel",
       "value": "Only the app’s native backend, on a separate endpoint, code signature verified before the first frame and before each decision",
-      "why": "`ENGINEERING.md` §4 principle 1."
+      "why": "`AGENTS.md` §4 principle 1."
     },
     {
       "name": "approval.default_run_setting",
@@ -3183,7 +3183,7 @@
     {
       "name": "approval.fail_closed",
       "value": "Missing, corrupt or unverifiable policy blocks dispatch: no cached definition, default grant or plaintext secret",
-      "why": "`ENGINEERING.md` §4 principle 7."
+      "why": "`AGENTS.md` §4 principle 7."
     },
     {
       "name": "approval.identity_conflicts",
@@ -3263,7 +3263,7 @@
     {
       "name": "artifacts.removal_is_the_persons",
       "value": "Deleting or protecting an artifact and resetting state are yours; an agent asks with a request",
-      "why": "A human decision (ENGINEERING.md §4 rule 1)."
+      "why": "A human decision (AGENTS.md §4 rule 1)."
     },
     {
       "name": "artifacts.walk_bounds",
@@ -3338,7 +3338,7 @@
     {
       "name": "clients.claims",
       "value": "A client’s kind, name, version and claimed information (≤4 KiB) are metadata, never identity",
-      "why": "`ENGINEERING.md` §4 principle 1 and ARCHITECTURE.md §10.2."
+      "why": "`AGENTS.md` §4 principle 1 and ARCHITECTURE.md §10.2."
     },
     {
       "name": "clients.connect_in_app",
@@ -3358,7 +3358,7 @@
     {
       "name": "clients.human_decisions_app_only",
       "value": "CLI, MCP and shims have no path to any human decision",
-      "why": "`ENGINEERING.md` §4 principle 1."
+      "why": "`AGENTS.md` §4 principle 1."
     },
     {
       "name": "clients.max_pending_enrollments",
@@ -3483,7 +3483,7 @@
     {
       "name": "full_disk_access.missing",
       "value": "Runs naming a protected location fail `full_disk_access_missing` at once; roots there are unavailable; deliverables there unresolved",
-      "why": "Fail closed (`ENGINEERING.md` §4.7); the alternative is a dialog that stalls a scheduled run."
+      "why": "Fail closed (`AGENTS.md` §4.7); the alternative is a dialog that stalls a scheduled run."
     },
     {
       "name": "full_disk_access.probe",
@@ -3763,7 +3763,7 @@
     {
       "name": "recipes.tested_versions",
       "value": "Claude Code 2.1.273, 2.1.301, 2.1.325, 2.1.326 (repository variant 2.1.325, 2.1.326); Codex 0.154.0",
-      "why": "`doctor` calls a version tested only when it was run (`recipes.md`); a configurable list would make that claim untrue (`ENGINEERING.md` §4.6)."
+      "why": "`doctor` calls a version tested only when it was run (`recipes.md`); a configurable list would make that claim untrue (`AGENTS.md` §4.6)."
     },
     {
       "name": "repair.package_bounds",
@@ -3988,7 +3988,7 @@
     {
       "name": "secrets.plaintext_fallback",
       "value": "None: a locked, missing or unavailable keychain is a repairable failure",
-      "why": "`ENGINEERING.md` §4 principles 7 and 8."
+      "why": "`AGENTS.md` §4 principles 7 and 8."
     },
     {
       "name": "secrets.redaction",
@@ -4003,12 +4003,12 @@
     {
       "name": "secrets.values",
       "value": "Never in the settings file, nor a list of what is saved",
-      "why": "A value never leaves the keychain except into a run (ENGINEERING.md §4 rule 8); saving and deleting take Touch ID in the Secrets window."
+      "why": "A value never leaves the keychain except into a run (AGENTS.md §4 rule 8); saving and deleting take Touch ID in the Secrets window."
     },
     {
       "name": "secrets.visibility",
       "value": "A value is never shown, never reaches an agent, argv, source, logs, notifications, fixtures or test output",
-      "why": "`ENGINEERING.md` §4 principle 8."
+      "why": "`AGENTS.md` §4 principle 8."
     },
     {
       "name": "setup",
@@ -4048,7 +4048,7 @@
     {
       "name": "verification.external_effects",
       "value": "A command declaring `effects: external` is verified only with a `dry_run` bound to true",
-      "why": "What \"verified\" claims for such a command (ENGINEERING.md §4 rule 6)."
+      "why": "What \"verified\" claims for such a command (AGENTS.md §4 rule 6)."
     },
     {
       "name": "verification.input_copy_bound",

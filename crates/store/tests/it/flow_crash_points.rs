@@ -946,7 +946,7 @@ fn every_offer_close_point_leaves_what_the_registry_says() {
                     "off_1",
                     &app_request("req-take"),
                     &taken_run("run_t1", "req-take"),
-                    |_| RequestDecision::Queued,
+                    |_| Some(RequestDecision::Queued),
                     &mut never
                 )
                 .unwrap(),
@@ -954,6 +954,31 @@ fn every_offer_close_point_leaves_what_the_registry_says() {
             "{name}"
         );
     }
+}
+
+/// `offer.take` whose decision leaves the offer open writes nothing: no run, no request ID, and
+/// the offer can be taken after.
+#[test]
+fn a_taking_that_leaves_the_offer_open_writes_nothing() {
+    let (_temp, mut store) = running_flow("offer-left-open");
+    begin(&mut store, "delete", &[], Begin::Offered(offer("off_1")));
+    let mut take = |decision: Option<RequestDecision>| {
+        store
+            .take_offer(
+                "off_1",
+                &app_request("req-take"),
+                &taken_run("run_t1", "req-take"),
+                |_| decision,
+                &mut never,
+            )
+            .unwrap()
+    };
+    assert_eq!(take(None), TakeOutcome::LeftOpen);
+    // The same run and request ID are free, so nothing of the first taking was kept.
+    assert!(matches!(
+        take(Some(RequestDecision::Queued)),
+        TakeOutcome::Request(RequestOutcome::Created { state }) if state == "queued"
+    ));
 }
 
 /// `offer.take` and `offer.dismiss`: before the commit the offer is open with no run; after a
@@ -977,7 +1002,7 @@ fn every_offer_take_and_dismiss_point_leaves_what_the_registry_says() {
                 "off_1",
                 &app_request(request_id),
                 &taken_run(run_id, request_id),
-                |_| RequestDecision::Queued,
+                |_| Some(RequestDecision::Queued),
                 crash,
             )
         };

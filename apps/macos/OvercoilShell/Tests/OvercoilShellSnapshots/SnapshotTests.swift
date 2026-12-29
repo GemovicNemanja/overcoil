@@ -57,6 +57,11 @@ final class SnapshotTests: XCTestCase {
     override class func setUp() {
         super.setUp()
         EngineFont.register(directory: fonts)
+        // Every surface is drawn as where macOS is set to always show scroll bars, so one that
+        // showed the system's would show it here.
+        let defaults = UserDefaults.standard
+        let kept = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+        defaults.setVolatileDomain(kept.merging(["AppleShowScrollBars": "Always"]) { $1 }, forName: UserDefaults.argumentDomain)
     }
     static let output = repository.appendingPathComponent("apps/macos/build/snapshots")
 
@@ -100,6 +105,8 @@ final class SnapshotTests: XCTestCase {
         var screenHeight: CGFloat? = nil
         /// Drawn whole, past the 800 bound, for what a long body holds below it.
         var whole = false
+        /// The help of the control the pointer rests on, whose tooltip shows.
+        var restsOn: String? = nil
     }
 
     /// The visible height of a 14 inch MacBook's screen at its default scale, which the long
@@ -112,8 +119,21 @@ final class SnapshotTests: XCTestCase {
         // beside its artboard.
         Shot(screen: "engine-menu", state: "engine-menu", part: .engineMenu),
         Shot(screen: "engine-menu-offers", state: "engine-menu-offers", part: .engineMenu),
+        // "Menu Named Runs": runs made for one item, and the same with long names; and one's result.
+        Shot(screen: "engine-menu-named-runs", state: "engine-menu-named-runs", part: .engineMenu),
+        Shot(screen: "engine-menu-named-runs-long", state: "engine-menu-named-runs-long", part: .engineMenu),
+        Shot(screen: "engine-result-named-run", state: "engine-result-named-run", part: .engineWindow("result")),
         Shot(screen: "engine-menu-schedules-paused", state: "engine-menu-schedules-paused", part: .engineMenu),
         Shot(screen: "engine-menu-stop", state: "engine-menu-stop", part: .engineMenu),
+        Shot(screen: "engine-menu-running-row", state: "engine-menu-running-row", part: .engineMenu),
+        // Menu Separate Sections: a running flow over six waiting and five ended, on a roomy screen
+        // and on one where the sections give way, Recent alone, Needs you alone, and the question
+        // Stop asks over a full Needs you.
+        Shot(screen: "engine-menu-sections", state: "engine-menu-sections", part: .engineMenu),
+        Shot(screen: "engine-menu-sections-small-screen", state: "engine-menu-sections", part: .engineMenu, screenHeight: 640),
+        Shot(screen: "engine-menu-sections-recent", state: "engine-menu-sections-recent", part: .engineMenu),
+        Shot(screen: "engine-menu-sections-needs-you", state: "engine-menu-sections-needs-you", part: .engineMenu),
+        Shot(screen: "engine-menu-sections-stop-question", state: "engine-menu-sections-stop-question", part: .engineMenu),
         Shot(screen: "engine-menu-stop-question", state: "engine-menu-stop-question", part: .engineMenu),
         Shot(screen: "engine-icon-idle", state: "engine-menu-idle", part: .engineIcon),
         Shot(screen: "engine-icon-running", state: "engine-menu-running", part: .engineIcon),
@@ -178,6 +198,29 @@ final class SnapshotTests: XCTestCase {
         // A move that failed, which the canvas doesn't draw, with its reason under the sentence.
         Shot(screen: "engine-move-question-failed", state: "engine-move-question-failed", part: .engineWindow("move-question")),
         Shot(screen: "engine-result-success", state: "engine-result-success", part: .engineWindow("result")),
+        // "Result Message": the file's text in full and the link's row; then files with cards.
+        Shot(screen: "engine-result-message", state: "engine-result-message", part: .engineWindow("result")),
+        // "Result Flow": a flow's kept files, its links and its steps.
+        Shot(screen: "engine-result-flow", state: "engine-result-flow", part: .engineWindow("result"), whole: true),
+        // "Result Flow Running", one waiting for the person, and the same flow just ended.
+        Shot(screen: "engine-result-flow-running", state: "engine-result-flow-running", part: .engineWindow("result")),
+        Shot(screen: "engine-result-flow-waiting", state: "engine-result-flow-waiting", part: .engineWindow("result")),
+        Shot(screen: "engine-result-flow-ended", state: "engine-result-flow-ended", part: .engineWindow("result")),
+        // "Result Long Step": a flow an hour in, the same just started, and a scope over items.
+        Shot(screen: "engine-result-long-step", state: "engine-result-long-step", part: .engineWindow("result")),
+        Shot(screen: "engine-result-long-step-started", state: "engine-result-long-step-started", part: .engineWindow("result")),
+        Shot(screen: "engine-result-scope-items", state: "engine-result-scope-items", part: .engineWindow("result")),
+        // A long report folded, shown whole in a body that scrolls, and whole past the bound; and
+        // one in a command's own result.
+        Shot(screen: "engine-result-flow-folded", state: "engine-result-flow-folded", part: .engineWindow("result")),
+        Shot(screen: "engine-result-flow-unfolded", state: "engine-result-flow-unfolded", part: .engineWindow("result")),
+        Shot(screen: "engine-result-flow-unfolded-whole", state: "engine-result-flow-unfolded", part: .engineWindow("result"), whole: true),
+        Shot(screen: "engine-result-long-text", state: "engine-result-long-text", part: .engineWindow("result")),
+        // A step's result opened from its flow's, under the back row.
+        Shot(screen: "engine-result-step", state: "engine-result-step", part: .engineWindow("result")),
+        // A run that failed without a word keeps its Output panel for its exit code.
+        Shot(screen: "engine-result-silent-failure", state: "engine-result-silent-failure", part: .engineWindow("result")),
+        Shot(screen: "engine-result-cards", state: "engine-result-cards", part: .engineWindow("result")),
         Shot(screen: "engine-result-failure", state: "engine-result-failure", part: .engineWindow("result")),
         // "Result Copied": the moment after Copy details.
         Shot(screen: "engine-result-copied", state: "engine-result-copied", part: .engineWindow("result")),
@@ -194,6 +237,16 @@ final class SnapshotTests: XCTestCase {
         Shot(screen: "engine-schedules", state: "engine-schedules", part: .engineWindow("schedules")),
         Shot(screen: "engine-schedules-edit", state: "engine-schedules-edit", part: .engineWindow("schedules")),
         Shot(screen: "engine-commands", state: "engine-commands", part: .engineWindow("commands")),
+        Shot(screen: "engine-commands-running", state: "engine-commands-running", part: .engineWindow("commands")),
+        // "Commands Several Runs": one command on and running twice, one off under the pointer and
+        // one waiting for approval.
+        Shot(screen: "engine-commands-several", state: "engine-commands-several", part: .engineWindow("commands"),
+             restsOn: "Allow several runs at once"),
+        // "Offer Already Running".
+        Shot(screen: "engine-offer-already-running", state: "engine-offer-already-running", part: .engineDecisions),
+        // The same with a title too long for the footer's line.
+        Shot(screen: "engine-offer-already-running-long", state: "engine-offer-already-running-long", part: .engineDecisions),
+        Shot(screen: "engine-commands-stop-question", state: "engine-commands-stop-question", part: .engineWindow("commands")),
         Shot(screen: "engine-commands-remove-folder", state: "engine-commands-remove-folder", part: .engineWindow("commands")),
         Shot(screen: "engine-connections", state: "engine-connections", part: .engineWindow("connections")),
         // "Icon Button Copied": the moment after Raycast's Copy path, its tooltip shown.
@@ -235,8 +288,7 @@ final class SnapshotTests: XCTestCase {
         // Drawn whole too, for its output's lines, which scroll across inside their box.
         Shot(screen: "long-result-failure-whole", state: "long-result-failure", part: .engineWindow("result"), whole: true),
         Shot(screen: "long-menu", state: "long-menu", part: .engineMenu),
-        // More waiting than the menu has room for: its sections scroll as one under its head
-        // and over its foot rows, the menu at its 720 bound.
+        // Twenty waiting: Needs you shows four and scrolls past them.
         Shot(screen: "long-menu-crowded", state: "long-menu-crowded", part: .engineMenu),
         Shot(screen: "long-secrets", state: "long-secrets", part: .engineWindow("secrets"), screenHeight: laptopScreen),
         Shot(screen: "long-secrets-add", state: "long-secrets-add", part: .engineWindow("secrets"), screenHeight: laptopScreen),
@@ -320,9 +372,15 @@ final class SnapshotTests: XCTestCase {
         }
     }
 
+    /// The screen a shot's menu bounds itself by, the canvas's laptop unless the shot names one,
+    /// never the Mac's own.
+    static func screen(_ shot: Shot) -> CGRect {
+        CGRect(x: 0, y: 0, width: 1512, height: shot.screenHeight ?? laptopScreen)
+    }
+
     /// A surface hosted as the shell shows it, once it is checked to be exactly its canvas
     /// `width` wide, whatever it holds: as tall as its content, no taller than 800, or the menu's
-    /// 720, unless the shot draws it whole, and no taller than the shot's screen allows, as the
+    /// screen, unless the shot draws it whole, and no taller than the shot's screen allows, as the
     /// window follower places a window (`EngineWindowPlacement`).
     @MainActor
     static func surface<Content: View>(_ content: Content, width: CGFloat, shot: Shot, appearance: NSAppearance.Name) -> NSView {
@@ -332,7 +390,7 @@ final class SnapshotTests: XCTestCase {
         if !shot.whole {
             var bound = EngineMetrics.windowMaxHeight
             if case .engineMenu = shot.part {
-                bound = EngineMetrics.menuMaxHeight
+                bound = EngineWindowPlacement.menuTallest(screens: [Self.screen(shot)]) ?? bound
             }
             XCTAssertLessThanOrEqual(view.frame.height, bound + 2, "\(shot.screen) stops at its bound")
         }
@@ -424,11 +482,10 @@ final class SnapshotTests: XCTestCase {
                     renders = [("panel", OffscreenRenderer.host(content, size: nil, appearance: appearance))]
                 case .engineMenu:
                     let menu = try XCTUnwrap(state.menu, "\(shot.state) has the menu")
-                    let content = EngineMenuScreen(menu: menu, store: store)
+                    let content = EngineMenuScreen(menu: menu, store: store, screens: shot.whole ? [] : [Self.screen(shot)])
                     let view = Self.surface(content, width: EngineMetrics.menuWidth, shot: shot, appearance: appearance)
                     let size = view.frame.size
-                    let bounded = content.environment(\.engineTallest, shot.whole ? nil : EngineMetrics.windowMaxHeight)
-                        .frame(width: size.width, height: size.height, alignment: .top)
+                    let bounded = content.frame(width: size.width, height: size.height, alignment: .top)
                     renders = [("panel", try Self.staged(bounded, size: size, appearance: appearance, corner: EngineMetrics.menuRadius))]
                 case .engineIcon:
                     let icon = try XCTUnwrap(state.menu?.icon, "\(shot.state) has the menu's icon")
@@ -436,7 +493,7 @@ final class SnapshotTests: XCTestCase {
                     // The tile at the top left, over the menu it opens, which holds the rest.
                     let content = VStack(alignment: .leading, spacing: 0) {
                         EngineIconTile(icon: icon)
-                        EngineMenuScreen(menu: menu, store: store)
+                        EngineMenuScreen(menu: menu, store: store, screens: [Self.screen(shot)])
                     }
                     let size = OffscreenRenderer.host(content, size: nil, appearance: appearance).fittingSize
                     renders = [("tile", try Self.staged(content.frame(width: size.width, height: size.height, alignment: .top),
@@ -459,8 +516,10 @@ final class SnapshotTests: XCTestCase {
                     let surface = try XCTUnwrap(EngineSurface.all.first { $0.key == key }, "a surface keyed \(key)")
                     let window = try XCTUnwrap(surface.content(state, store), "\(shot.state) has the \(key) window open")
                     // The window's root draws its tooltip as the app's does, which only a tooltip
-                    // the core pins, as Copy path's "Copied", shows with no pointer.
-                    let content = EngineFramed { window.engineTooltipHost() }
+                    // the core pins, as Copy path's "Copied", or the shot's own shows with no pointer.
+                    let content = EngineFramed {
+                        window.engineTooltipHost().environment(\.engineTooltipRestsOn, shot.restsOn)
+                    }
                     renders = [("window", Self.surface(content, width: Self.width(of: key), shot: shot, appearance: appearance))]
                 case .engineSetup:
                     let window = try XCTUnwrap(state.setup, "\(shot.state) has setup open")

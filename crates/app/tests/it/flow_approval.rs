@@ -657,7 +657,7 @@ pub(crate) mod cases {
         world
     }
 
-    /// The owner's weekly triage: a flow approved with a child that needs no approval, whose
+    /// A weekly triage: a flow approved with a child that needs no approval, whose
     /// new version adds a schedule after that child's file changed too. The flow's page names
     /// the flow's own change and the child's, shows the child's diff in a panel headed "Also
     /// approves" with the tag "changed", and its step reads "approved with this flow". One
@@ -780,8 +780,8 @@ pub(crate) mod cases {
     pub(crate) fn triage_waiting_for_a_person() -> Rc<RefCell<World>> {
         let world = flow_world(
             &Shape {
-                name: "observability-weekly",
-                title: "Weekly observability triage",
+                name: "errors-weekly",
+                title: "Weekly error triage",
                 children: &TRIAGE,
                 flow: json!({"steps": []}),
                 offers: &[],
@@ -915,8 +915,8 @@ pub(crate) mod cases {
         no_straight_apostrophes(&app);
     }
 
-    /// The owner's morning clean-up: `scan` reads the flow's inputs, `caches` and `worktrees`
-    /// take what it found when it found something, and `scratchpads`, a destructive child, is
+    /// A morning clean-up: `scan` reads the flow's inputs, `caches` and `worktrees`
+    /// take what it found when it found something, and `downloads`, a destructive child, is
     /// offered to the person. `Remove clean, merged worktrees` needs no approval and is approved
     /// with the flow.
     const MORNING: [Child; 4] = [
@@ -945,10 +945,10 @@ pub(crate) mod cases {
             needs_approval: false,
         },
         Child {
-            step: "scratchpads",
+            step: "downloads",
             id: "6a1f0c2e-3b4d-4e5f-8a9b-0c1d2e3f4a34",
-            name: "remove-scratchpads",
-            title: "Remove stale Claude scratchpads",
+            name: "remove-downloads",
+            title: "Remove old downloads",
             approved: true,
             needs_approval: true,
         },
@@ -980,16 +980,16 @@ pub(crate) mod cases {
                     "dry_run": {"input": "dry_run"},
                     "min_age_days": {"input": "min_age_days"},
                     "paths": {"from": "scan", "output": "/removable_worktrees"}}},
-                {"id": "scratchpads", "command": command(&MORNING[3]), "needs": ["scan"],
+                {"id": "downloads", "command": command(&MORNING[3]), "needs": ["scan"],
                  "person": "offer", "offer_seconds": 43200,
                  "when": {"step": "scan",
-                          "assert": {"check": "count", "min": 1, "path": "/stale_scratchpads"}},
+                          "assert": {"check": "count", "min": 1, "path": "/old_downloads"}},
                  "inputs": {
-                    "count": {"from": "scan", "output": "/stale_scratchpad_count"},
+                    "count": {"from": "scan", "output": "/old_download_count"},
                     "dry_run": {"input": "dry_run"},
-                    "paths": {"from": "scan", "output": "/stale_scratchpads"}}}
+                    "paths": {"from": "scan", "output": "/old_downloads"}}}
             ]}),
-            offers: &["scratchpads"],
+            offers: &["downloads"],
             any_valid: &[
                 ("scan", &["min_age_days", "min_cache_gb"]),
                 ("caches", &["dry_run", "go_trim_hours", "kinds"]),
@@ -1006,8 +1006,8 @@ pub(crate) mod cases {
         }
     }
 
-    /// The owner's weekly observability triage: `days` lists the week, `langfuse` fans out over
-    /// its days, `posthog` and `aggregate` read it, and `analyze`, an agent routine, reads the
+    /// A weekly triage of a service's errors: `days` lists the week, `events` fans out over
+    /// its days, `metrics` and `aggregate` read it, and `analyze`, an agent routine, reads the
     /// aggregate's deliverable. The two commands proposed need no approval and are approved with
     /// the flow.
     const WEEKLY: [Child; 5] = [
@@ -1020,18 +1020,18 @@ pub(crate) mod cases {
             needs_approval: false,
         },
         Child {
-            step: "langfuse",
+            step: "events",
             id: "6a1f0c2e-3b4d-4e5f-8a9b-0c1d2e3f4a42",
-            name: "langfuse-fetch-day",
-            title: "Fetch one day of Langfuse observations",
+            name: "events-fetch-day",
+            title: "Fetch one day of traces",
             approved: true,
             needs_approval: true,
         },
         Child {
-            step: "posthog",
+            step: "metrics",
             id: "6a1f0c2e-3b4d-4e5f-8a9b-0c1d2e3f4a43",
-            name: "posthog-exceptions",
-            title: "Fetch a week of PostHog exceptions",
+            name: "metrics-exceptions",
+            title: "Fetch a week of exceptions",
             approved: true,
             needs_approval: true,
         },
@@ -1039,7 +1039,7 @@ pub(crate) mod cases {
             step: "aggregate",
             id: "6a1f0c2e-3b4d-4e5f-8a9b-0c1d2e3f4a44",
             name: "obs-aggregate",
-            title: "Reduce a week of observability data",
+            title: "Reduce a week of error data",
             approved: false,
             needs_approval: false,
         },
@@ -1047,22 +1047,22 @@ pub(crate) mod cases {
             step: "analyze",
             id: "6a1f0c2e-3b4d-4e5f-8a9b-0c1d2e3f4a45",
             name: "obs-analyze",
-            title: "Pick the week\u{2019}s observability issues",
+            title: "Pick the week\u{2019}s errors to fix",
             approved: true,
             needs_approval: true,
         },
     ];
 
-    fn weekly_shape(agent_fed_posthog: bool) -> Shape<'static> {
+    fn weekly_shape(agent_fed_metrics: bool) -> Shape<'static> {
         let command = |child: &Child| json!({"id": child.id, "name": child.name});
         Shape {
-            name: "observability-weekly",
-            title: "Weekly observability triage",
+            name: "errors-weekly",
+            title: "Weekly error triage",
             children: &WEEKLY,
             flow: json!({"steps": [
                 {"id": "days", "command": command(&WEEKLY[0]),
                  "inputs": {"days": {"input": "days"}}},
-                {"id": "langfuse", "command": command(&WEEKLY[1]), "needs": ["days"],
+                {"id": "events", "command": command(&WEEKLY[1]), "needs": ["days"],
                  "on_failure": "continue",
                  "for_each": {"as": "day", "max_items": 14, "max_parallel": 2,
                               "over": {"from": "days", "output": "/days"}},
@@ -1070,13 +1070,13 @@ pub(crate) mod cases {
                     "date": {"each": "day", "path": "/date"},
                     "from": {"each": "day", "path": "/from"},
                     "to": {"each": "day", "path": "/to"}}},
-                {"id": "posthog", "command": command(&WEEKLY[2]), "needs": ["days"],
+                {"id": "metrics", "command": command(&WEEKLY[2]), "needs": ["days"],
                  "on_failure": "continue",
                  "inputs": {
                     "from": {"from": "days", "output": "/from"},
                     "to": {"from": "days", "output": "/to"}}},
                 {"id": "aggregate", "command": command(&WEEKLY[3]),
-                 "needs": ["langfuse", "posthog"],
+                 "needs": ["events", "metrics"],
                  "inputs": {"dates": {"from": "days", "output": "/dates"}}},
                 {"id": "analyze", "command": command(&WEEKLY[4]), "needs": ["aggregate"],
                  "when": {"step": "aggregate", "task": ["complete", "incomplete"]},
@@ -1087,18 +1087,18 @@ pub(crate) mod cases {
             offers: &[],
             any_valid: &[
                 ("days", &["days"]),
-                ("langfuse", &["date", "from", "to"]),
-                ("posthog", &["from", "to"]),
+                ("events", &["date", "from", "to"]),
+                ("metrics", &["from", "to"]),
                 ("aggregate", &["dates"]),
                 ("analyze", &["aggregate", "budget_usd"]),
             ],
             edges: json!([
                 {"agent_fed": false, "field": "/steps/1/for_each/over", "from": "days",
-                 "to": "langfuse", "via": "for_each"},
-                {"agent_fed": agent_fed_posthog, "field": "/steps/2/inputs/from", "from": "days",
-                 "to": "posthog", "via": "binding"},
+                 "to": "events", "via": "for_each"},
+                {"agent_fed": agent_fed_metrics, "field": "/steps/2/inputs/from", "from": "days",
+                 "to": "metrics", "via": "binding"},
                 {"agent_fed": false, "field": "/steps/2/inputs/to", "from": "days",
-                 "to": "posthog", "via": "binding"},
+                 "to": "metrics", "via": "binding"},
                 {"agent_fed": false, "field": "/steps/3/inputs/dates", "from": "days",
                  "to": "aggregate", "via": "binding"},
                 {"agent_fed": false, "field": "/steps/4/when", "from": "aggregate",
@@ -1216,7 +1216,7 @@ pub(crate) mod cases {
         );
     }
 
-    /// The weekly observability triage fans `langfuse` out over the days `days` lists: each
+    /// The weekly error triage fans `events` out over the days `days` lists: each
     /// input an item fills reads as the step and output its list comes from, the agent
     /// routine's input from the aggregate's deliverable is listed too, and one Touch ID approves
     /// the flow with its two children that need no approval.
@@ -1230,11 +1230,11 @@ pub(crate) mod cases {
         assert_eq!(page.footer, strings::approve_flow_with_steps_footer(2));
         let expected = [
             "days.days \u{2190} days",
-            "langfuse.date \u{2190} days /days",
-            "langfuse.from \u{2190} days /days",
-            "langfuse.to \u{2190} days /days",
-            "posthog.from \u{2190} days /from",
-            "posthog.to \u{2190} days /to",
+            "events.date \u{2190} days /days",
+            "events.from \u{2190} days /days",
+            "events.to \u{2190} days /days",
+            "metrics.from \u{2190} days /from",
+            "metrics.to \u{2190} days /to",
             "aggregate.dates \u{2190} days /dates",
             "analyze.aggregate \u{2190} aggregate aggregate",
             "analyze.budget_usd \u{2190} budget_usd",
@@ -1279,7 +1279,7 @@ pub(crate) mod cases {
         assert_eq!(
             notes,
             [(
-                "posthog.from \u{2190} days /from".to_owned(),
+                "metrics.from \u{2190} days /from".to_owned(),
                 Some(strings::EDGE_FROM_AGENT.to_owned())
             )]
         );
@@ -1343,7 +1343,7 @@ pub(crate) mod cases {
         }
     }
 
-    /// The weekly observability triage approved at version 1, and then changed by its agent to
+    /// The weekly error triage approved at version 1, and then changed by its agent to
     /// add a schedule, which the runtime reports as `needs_review`.
     fn weekly_with_a_schedule_added() -> Rc<RefCell<World>> {
         use overcoil_protocol::ops::Approval;
@@ -1407,7 +1407,7 @@ pub(crate) mod cases {
         menu.icon.needs_you
     }
 
-    /// The owner's weekly observability triage, changed by its agent to add a schedule, waits
+    /// A weekly triage, changed by its agent to add a schedule, waits
     /// from the launch onward: the app's start, its first reads on the timer and a read the
     /// person asks for each leave a snapshot whose icon badge and Needs you agree, and once the
     /// runtime was read both show the flow, its row opening the changed page, which names the
@@ -1434,7 +1434,7 @@ pub(crate) mod cases {
 
         let waiting = support::waiting(&app);
         assert_eq!(waiting.len(), 1, "{waiting:?}");
-        assert_eq!(waiting[0].title, "Weekly observability triage");
+        assert_eq!(waiting[0].title, "Weekly error triage");
         assert_eq!(waiting[0].icon, WaitingIcon::Changed);
         app.dispatch(waiting[0].open.clone()).unwrap();
         assert!(badge_matches_needs_you(&app, "with the page open"));
@@ -1474,6 +1474,6 @@ pub(crate) mod cases {
         assert!(badge_matches_needs_you(&app, "once the runtime answers"));
         let waiting = support::waiting(&app);
         assert_eq!(waiting.len(), 1, "{waiting:?}");
-        assert_eq!(waiting[0].title, "Weekly observability triage");
+        assert_eq!(waiting[0].title, "Weekly error triage");
     }
 }

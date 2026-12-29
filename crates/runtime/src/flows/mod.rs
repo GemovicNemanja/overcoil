@@ -57,7 +57,8 @@
 //! past its boundary. The coordinator claims a pending instance only while fewer than the flow's
 //! `max_parallel` step runs are live, each fan-out item counted and services left out, and for
 //! an item while fewer than its fan-out's `max_parallel` are. A step run waits in `queued` behind
-//! a run of its command outside its flow instead of failing with `already_running`, and behind
+//! a run of its command outside its flow instead of failing with `already_running`, though not
+//! one inside another run of a flow the person allows several runs ([`runs_waited_for`]), and behind
 //! any other run sharing one of its `exclusive` names, of its own command too ([`exclusive`];
 //! `spec/policy/flows.md`, conflicts and `exclusive`).
 
@@ -103,12 +104,12 @@ use overcoil_store::artifacts::MarkedArtifact;
 use overcoil_store::catalogue::{NewRevision, RevisionOrigin};
 use overcoil_store::chain::{ChainRecord, Integrity, StoreError};
 use overcoil_store::flows::{
-    Begin, Capture, ClaimOutcome, ComposedFlow, DeadlineOutcome, EndingFlow, FlowCancelOutcome,
-    FlowClock, FlowDispatch, FlowDispatchDecision, FlowDispatchFacts, FlowEnd, FlowRecovery,
-    FlowRunRow, FlowSettleOutcome, HandOff, HandOffOutcome, Instance, InstanceRow, Lane, LeaseRow,
-    LockdownOutcome, NewInstance, NewOffer, NewStepRun, ParkedOn, Reading, RefusalReason,
-    Settlement, SkipReason, StepClaim, StepDispatchDecision, StepDispatchFacts, StepNext,
-    StepRunRow, StoppedBy, never,
+    Begin, Beside, Capture, ClaimOutcome, ComposedFlow, DeadlineOutcome, EndingFlow,
+    FlowCancelOutcome, FlowClock, FlowDispatch, FlowDispatchDecision, FlowDispatchFacts, FlowEnd,
+    FlowRecovery, FlowRunRow, FlowSettleOutcome, HandOff, HandOffOutcome, Instance, InstanceRow,
+    Lane, LeaseRow, LockdownOutcome, NewInstance, NewOffer, NewStepRun, ParkedOn, Reading,
+    RefusalReason, Settlement, SkipReason, StepClaim, StepDispatchDecision, StepDispatchFacts,
+    StepNext, StepRunRow, StoppedBy, never,
 };
 use overcoil_store::invocation::{ConfirmationPolicy, ConfirmationState, EligibilityBasis};
 use overcoil_store::open::Store;
@@ -215,6 +216,30 @@ pub(crate) fn raise(
         created_at: now,
         expires_at: now.saturating_add(lifetime),
     }
+}
+
+/// Of the runs of `child` ahead of a step run outside its flow run, `active_runs`, those the step
+/// run waits for (`spec/policy/flows.md`, conflicts and `exclusive`): none while the person
+/// allows the child several runs, and otherwise all but those inside another run of a flow the
+/// step run sits inside too, `beside`, while the person allows that flow several runs.
+pub(super) fn runs_waited_for<'a>(
+    records: &[ChainRecord],
+    child: &str,
+    active_runs: &'a [String],
+    beside: &Beside,
+) -> Vec<&'a String> {
+    let chain = ChainView::new(records);
+    if active_runs.is_empty() || chain.parallel_runs(child) {
+        return Vec::new();
+    }
+    active_runs
+        .iter()
+        .filter(|run| {
+            !beside
+                .get(*run)
+                .is_some_and(|flows| flows.iter().any(|flow| chain.parallel_runs(flow)))
+        })
+        .collect()
 }
 
 /// The checks a flow's own run passes after its gates: no other run of the flow is ahead of it,
@@ -2987,8 +3012,13 @@ fn decide_step(
     };
     // A step run waits behind a run of its command outside its flow run, rather than being
     // refused with `already_running`.
-    let parallel = ChainView::new(&facts.boundary.records).parallel_runs(child);
-    if !facts.boundary.active_runs.is_empty() && !parallel {
+    let ahead = runs_waited_for(
+        &facts.boundary.records,
+        child,
+        &facts.boundary.active_runs,
+        &facts.caller.beside,
+    );
+    if !ahead.is_empty() {
         return (StepDispatchDecision::Wait, None);
     }
     // And behind any other run holding one of its `exclusive` names, from any surface, of its own

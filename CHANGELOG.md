@@ -2,6 +2,22 @@
 
 The notes of each published version of Overcoil, newest first. Each version's section says what changed since the published version before it: what you can do now and what was fixed. Its GitHub release page shows the same notes.
 
+## 0.11.4 - 2026-12-28
+
+- A long step shows what it's doing right now and how long it has been running.
+- A command can run several times at once, if you allow it in the Commands window.
+- An offer stays in Needs you until it really starts.
+- The menu, results and notifications name the issue or item a run is for.
+- A command with several steps shows them while it runs, and what each one did.
+- Long reports in a result start collapsed, and you can expand them.
+- Copy details copies the whole result, with its steps and reports.
+- The running spinner is clearer, and windows have a thinner scrollbar.
+- The menu's Running, Needs you and Recent sections are separate, and each scrolls by itself.
+- A result shows its text in full, and links look like the rest of the window.
+- Pressing Run shows right there that the command is running, with a Stop button, and how it ended.
+- The menu's Running row lines up with the rows around it.
+- Deleting a command removes its schedule from the Schedules window.
+
 ## 0.11.1 - 2026-12-23
 
 - Editing a low-risk command no longer sends the high-risk flows that use it back to you for approval.

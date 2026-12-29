@@ -56,6 +56,15 @@ public struct SystemEffects: EffectPerformer {
                 try? await Task.sleep(nanoseconds: ms * 1_000_000)
                 store.send(.copiedEnded)
             }
+        case .sendRun(let commandId):
+            // The snapshot that shows the pressed Run's loader is published; the core asks the
+            // runtime next, after every call the person already made.
+            store.inOrder { await $0.perform(.window(act: .commandsSendRun(commandId: commandId))) }
+        case .endRunShownAfter(let ms):
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: ms * 1_000_000)
+                store.send(.runEndShown)
+            }
         case .openUrl(let url):
             // The core checked the address's form; the system opens the exact string in the
             // person's default browser, and the shell adds nothing to it.

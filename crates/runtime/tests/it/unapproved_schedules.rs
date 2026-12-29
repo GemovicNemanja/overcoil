@@ -18,10 +18,12 @@
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use overcoil_protocol::time::to_time;
 use overcoil_runtime::schedules::Decision;
 use overcoil_runtime::unapproved::NEEDED_WHEN_SCHEDULE;
+use overcoil_runtime::watching::Change;
 use overcoil_store::invocation::EligibilityBasis;
 use overcoil_store::keys::KeyItem;
 use overcoil_store::policy::Payload;
@@ -152,6 +154,60 @@ mod helpers {
         let decided = app.call(op, params, None).await;
         assert!(decided.ok, "{op}: {:?}", decided.error);
         evaluated(harness).await;
+    }
+
+    /// Deletes a command file, and waits until the runtime lists no schedule.
+    pub async fn remove(harness: &Harness, name: &str) {
+        std::fs::remove_file(harness.temp.root.join(format!("{name}.md"))).unwrap();
+        harness
+            .watcher
+            .report(vec![Change::At(harness.temp.root.clone())]);
+        wait_listed(harness, 0).await;
+        evaluated(harness).await;
+    }
+
+    /// Puts a deleted command file back, and waits until its schedule is listed. The missing
+    /// entry remembers the same revision, so serving the revision doesn't say the file was read.
+    pub async fn put_back(harness: &Harness, name: &str, bytes: &[u8]) {
+        harness.temp.write_command(name, bytes);
+        harness
+            .watcher
+            .report(vec![Change::At(harness.temp.root.clone())]);
+        wait_listed(harness, 1).await;
+        evaluated(harness).await;
+    }
+
+    /// Waits until `schedule.list` reports `count` schedules; the bound is one no healthy runtime
+    /// reaches.
+    async fn wait_listed(harness: &Harness, count: usize) {
+        tokio::time::timeout(Duration::from_secs(60), async {
+            while listed(harness).await.len() != count {
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+        })
+        .await
+        .unwrap_or_else(|_| panic!("the runtime never listed {count} schedules"));
+    }
+
+    /// The IDs `schedule.list` reports.
+    pub async fn listed(harness: &Harness) -> Vec<String> {
+        let mut client = harness.local().await;
+        let answer = client.call("schedule.list", json!({}), None).await;
+        assert!(answer.ok, "{:?}", answer.error);
+        answer.result.unwrap()["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["schedule_id"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    /// How many problems the runtime has recorded.
+    pub async fn problems(harness: &Harness) -> usize {
+        let mut client = harness.local().await;
+        let answer = client.call("problem.list", json!({}), None).await;
+        assert!(answer.ok, "{:?}", answer.error);
+        answer.result.unwrap()["items"].as_array().unwrap().len()
     }
 
     pub async fn pause(harness: &Harness, id: &str) {
@@ -517,9 +573,61 @@ async fn whatever_stops_the_command_stops_its_schedule() {
         evaluated(&harness).await;
         let found = settled(&harness);
         assert_eq!(found.len(), 2, "{what}: {found:?}");
-        assert_eq!(found[1], format!("08:00 blocked {reason}"), "{what}");
+        let outcome = if what == "archived" {
+            "skipped"
+        } else {
+            "blocked"
+        };
+        assert_eq!(found[1], format!("08:00 {outcome} {reason}"), "{what}");
         assert_eq!(fake.started().len(), 1, "{what}");
         assert_eq!(only(&harness), id, "{what}: held, never removed");
+        harness.stop().await;
+    }
+}
+
+/// A deleted command's schedule leaves the list, raises nothing while it is gone and keeps one
+/// record of what came due. With the file back it goes on from then, and one the person paused is
+/// still paused.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_deleted_commands_schedule_is_hidden_and_quiet_until_the_file_is_back() {
+    for paused in [false, true] {
+        let (mut harness, fake) = harness("2026-06-01T06:30:00Z");
+        let bytes = report(&json!([catching_up()]));
+        harness.temp.write_command(NAME, &bytes);
+        harness.start().await;
+        harness.advance_to(instant("2026-06-01T07:30:00Z"), 0).await;
+        let id = only(&harness);
+        if paused {
+            pause(&harness, &id).await;
+        }
+        let ran = fake.started().len();
+
+        remove(&harness, NAME).await;
+        for hour in ["08", "09", "10"] {
+            harness
+                .advance_to(instant(&format!("2026-06-01T{hour}:30:00Z")), 0)
+                .await;
+        }
+        assert_eq!(listed(&harness).await, Vec::<String>::new());
+        assert_eq!(problems(&harness).await, 0);
+        assert_eq!(fake.started().len(), ran);
+        if !paused {
+            assert_eq!(
+                settled(&harness),
+                [
+                    "07:00 dispatched",
+                    "08:00 10:00 skipped command_unavailable"
+                ]
+            );
+        }
+
+        put_back(&harness, NAME, &bytes).await;
+        assert_eq!(listed(&harness).await, std::slice::from_ref(&id));
+        let state = if paused { "paused" } else { "enabled" };
+        assert_eq!(standing(&harness, &id).await.0, json!(state));
+        assert_eq!(fake.started().len(), ran, "nothing is made up for");
+        harness.advance_to(instant("2026-06-01T11:30:00Z"), 0).await;
+        assert_eq!(fake.started().len(), ran + usize::from(!paused));
         harness.stop().await;
     }
 }

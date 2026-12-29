@@ -54,7 +54,7 @@ written one, so a `touch_id` command is `policy_not_allow_scoped`, as at the ver
 challenge's payload is the admission, whose full-file revision and executable digest bind the
 exact bytes the edit writes.
 
-**The runtime writes the file (b).** `ARCHITECTURE.md` §2.1 and `ENGINEERING.md` §4.2 give one runtime
+**The runtime writes the file (b).** `ARCHITECTURE.md` §2.1 and `AGENTS.md` §4.2 give one runtime
 execution and durable state, and the app has no writable roots (`spec/protocol/principals.md`).
 The runtime already serializes every managed write, checks the root's containment and the
 expected revision, records the revision with its writer and refreshes the catalogue; a write from
@@ -73,7 +73,7 @@ each flow's, in the order appended.
 removing entries stay the agent's edits and the version's tap. The timing is what a person
 changes most often and what the schedule schema can state completely in a form.
 
-### Against decision 0024 and `ENGINEERING.md` §4 principle 1
+### Against decision 0024 and `AGENTS.md` §4 principle 1
 
 - **One tap per change holds.** The edit is a change, and it takes exactly one Touch ID, which
   approves exactly the version it writes. Nothing runs from the new timing before that tap, and

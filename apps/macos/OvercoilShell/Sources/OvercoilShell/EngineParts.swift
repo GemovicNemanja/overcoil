@@ -213,12 +213,18 @@ struct EngineFooter<Buttons: View>: View {
     var note: String?
     var noteColor: Color?
     var noteWidth: CGFloat = EngineMetrics.footerNoteWidth
+    /// The note's own drawing, when its lines aren't broken by its width alone.
+    var alreadyRunning: AlreadyRunningView?
     let palette: EnginePalette
     @ViewBuilder let buttons: () -> Buttons
 
     var body: some View {
         HStack(spacing: 24) {
-            if let note, !note.isEmpty {
+            if let alreadyRunning {
+                EngineAlreadyRunningNote(view: alreadyRunning, palette: palette)
+                    .frame(maxWidth: noteWidth, alignment: .leading)
+                    .engineTransition(.state)
+            } else if let note, !note.isEmpty {
                 // Broken greedily, as the canvas breaks it: SwiftUI's own text would carry a word
                 // down to keep the last one company.
                 GreedyText(note, size: 12, multiple: EngineLeading.normal)
@@ -240,6 +246,31 @@ struct EngineFooter<Buttons: View>: View {
         .background(palette.surface)
         // The rule sits outside the padding, as the canvas's top border adds a point.
         .ruled(.top, palette.edge)
+    }
+}
+
+/// The footer's note for an offer whose command is already running: each sentence on its own line,
+/// a long title cut at its end so the first keeps to one.
+struct EngineAlreadyRunningNote: View {
+    let view: AlreadyRunningView
+    let palette: EnginePalette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                line(view.command).truncationMode(.tail)
+                line(view.runs).fixedSize()
+            }
+            line(view.both)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(view.command)\(view.runs) \(view.both)")
+    }
+
+    func line(_ words: String) -> some View {
+        Text(words)
+            .engineType(12, leading: EngineLeading.normal, color: palette.muted)
+            .lineLimit(1)
     }
 }
 
@@ -560,25 +591,29 @@ struct EngineWindowFrame<Content: View>: View {
 /// gives as its help or while a decision waits, it is drawn at 40 percent. Its help is its
 /// tooltip, drawn inside its window (`engineTooltip`), its name what a screen reader says, with
 /// the core's hint after it. The Commands, Secrets, Connections and Schedules windows' rows draw
-/// their own actions with it.
+/// their own actions with it. A Run just pressed takes no press and turns the loader at full
+/// strength, since it is at work rather than off.
 struct EngineIconButton: View {
     let view: RowIconButtonView
     let palette: EnginePalette
-    /// The menu's 24 point square with its 14 point glyph, as a running row's Stop draws it.
-    var compact = false
+    /// As a running row's Stop is drawn in the menu: neither fill nor edge until the pointer is on
+    /// it, then the raised fill, its glyph in the muted ink.
+    var bare = false
     let send: (Action) -> Void
+    @SwiftUI.State private var hovered = false
 
     static let side: CGFloat = 28
     static let glyphSize: CGFloat = 16
-    static let compactSide: CGFloat = 24
-    static let compactGlyphSize: CGFloat = 14
     static let offOpacity: Double = 0.4
 
     var isOn: Bool { view.action != nil && !view.off }
+    /// Whether it is drawn at full strength.
+    var isStrong: Bool { isOn || view.icon == .starting }
 
     static func glyph(_ icon: RowIcon) -> EngineGlyph {
         switch icon {
         case .run, .resume: return .play
+        case .starting: return .loader
         case .disable: return .minusCircle
         case .enable: return .circleCheck
         case .archive: return .archive
@@ -587,14 +622,25 @@ struct EngineIconButton: View {
         case .disconnect: return .unlink
         case .pause: return .pause
         case .stop: return .square
+        case .several: return .copy
         }
     }
 
     func glyphColor() -> Color {
+        if view.filled { return palette.actionText }
         switch view.icon {
         case .enable: return palette.ink
         case .delete: return palette.danger
-        default: return palette.body
+        default: return bare ? palette.muted : palette.body
+        }
+    }
+
+    @ViewBuilder var glyph: some View {
+        let glyph = EngineGlyphView(glyph: Self.glyph(view.icon), size: Self.glyphSize, color: glyphColor())
+        if view.icon == .starting {
+            glyph.engineSpinning()
+        } else {
+            glyph
         }
     }
 
@@ -602,22 +648,27 @@ struct EngineIconButton: View {
         Button {
             if let action = view.action { send(action) }
         } label: {
-            EngineGlyphView(glyph: Self.glyph(view.icon), size: compact ? Self.compactGlyphSize : Self.glyphSize,
-                            color: glyphColor())
-                // Pause turning to Resume, or Disable to Enable, crossfades in place.
+            glyph
+                // Pause turning to Resume, or Run to its loader and then to Stop, crossfades in place.
                 .engineCrossfade(view.icon)
-                .frame(width: compact ? Self.compactSide : Self.side, height: compact ? Self.compactSide : Self.side)
-                .background(RoundedRectangle(cornerRadius: EngineMetrics.radiusMedium).fill(palette.surface))
+                .frame(width: Self.side, height: Self.side)
+                .background(RoundedRectangle(cornerRadius: EngineMetrics.radiusMedium).fill(ground).engineStill())
                 .overlay(RoundedRectangle(cornerRadius: EngineMetrics.radiusMedium)
-                    .strokeBorder(palette.controlEdge, lineWidth: LineBox.border))
+                    .strokeBorder(bare || view.filled ? .clear : palette.controlEdge, lineWidth: LineBox.border))
                 .contentShape(RoundedRectangle(cornerRadius: EngineMetrics.radiusMedium))
         }
         .buttonStyle(EngineIconPressStyle())
         .disabled(!isOn)
-        .opacity(isOn ? 1 : Self.offOpacity)
+        .opacity(isStrong ? 1 : Self.offOpacity)
+        .onHover { hovered = $0 }
         .engineTooltip(view.help)
         .accessibilityLabel(view.label)
         .accessibilityHint(view.hint ?? "")
+    }
+
+    var ground: Color {
+        if view.filled { return palette.action }
+        return bare ? (hovered ? palette.raised : .clear) : palette.surface
     }
 }
 
@@ -848,7 +899,7 @@ struct EngineCanvasWidth: Layout {
 }
 
 /// The tallest a surface's canvas lets it grow: `EngineMetrics.windowMaxHeight` for every window,
-/// the menu's own bound for the menu (`EngineWindowPlacement.menuTallest`), and nil only where the
+/// the menu's own for the menu (`EngineWindowPlacement.menuTallest`), and nil only where the
 /// offscreen snapshots draw a long surface whole.
 private struct TallestKey: EnvironmentKey {
     static let defaultValue: CGFloat? = EngineMetrics.windowMaxHeight
@@ -881,18 +932,25 @@ extension View {
     }
 }
 
-/// A window's body between its title bar and its footer, or the menu's sections between its head
-/// and its foot rows: laid out whole while there is room for it, and otherwise the one thing that
-/// scrolls, when the surface stops at its bound (`engineCanvas(width:)`) or at the screen's
-/// (`EngineWindowPlacement`), so the footer and its buttons stay in view.
+/// A window's body between its title bar and its footer: laid out whole while there is room for
+/// it, and otherwise the one thing that scrolls, when the surface stops at its bound
+/// (`engineCanvas(width:)`) or at the screen's (`EngineWindowPlacement`), so the footer and its
+/// buttons stay in view. It scrolls with the menu's thin indicator over its edge and never with
+/// the system's bar, so its content keeps its width whatever macOS is set to.
 struct EngineScrollingBody<Content: View>: View {
     @ViewBuilder let content: () -> Content
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         ViewThatFits(in: .vertical) {
             EngineWholePoints { content() }
-            ScrollView(.vertical) {
-                content()
+            ScrollViewReader { proxy in
+                ScrollView(.vertical) {
+                    content()
+                        .environment(\.engineScroll, proxy)
+                        .engineIndicator(EngineGlassTokens.of(scheme).indicator)
+                }
+                .scrollIndicators(.never)
             }
         }
     }
@@ -916,32 +974,15 @@ struct EngineWholePoints: Layout {
     }
 }
 
-/// Lines of code or output kept as written: drawn whole while the widest fits the box, and
-/// otherwise scrolling across inside it, the box keeping its width.
-struct EngineWideLines<Content: View>: View {
-    @ViewBuilder let content: () -> Content
-
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            content()
-            ScrollView(.horizontal) {
-                content()
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-}
-
 /// Two views on one line, the first at the start and the second at the end, each one line cut
 /// short at its end when they don't both fit: each keeps its own width while both fit; otherwise
-/// the first, a Recent row's command, is cut short first and the second keeps its own width, down
-/// to `firstLeast` of the line for the first, past which the second is cut short too.
+/// the first, a Recent row's title, is cut short and the second keeps its own width. Only a second
+/// so long that the first would keep less than `firstLeast` is cut short too.
 struct EngineSharedLine: Layout {
     var spacing: CGFloat
 
-    /// The share of the line the first view keeps however long the second is.
-    static let firstLeast: CGFloat = 1.0 / 3.0
+    /// The width the first view keeps however long the second is.
+    static let firstLeast: CGFloat = 64
 
     func widths(_ subviews: Subviews, in width: CGFloat?) -> [CGFloat] {
         Self.widths(ideals: subviews.map { $0.sizeThatFits(.unspecified).width }, in: width, spacing: spacing)
@@ -952,7 +993,7 @@ struct EngineSharedLine: Layout {
         guard let width, ideals.count == 2 else { return ideals }
         let room = max(0, width - spacing)
         if ideals[0] + ideals[1] <= room { return ideals }
-        let least = min(ideals[0], room * firstLeast)
+        let least = min(ideals[0], room, firstLeast)
         let second = min(ideals[1], room - least)
         return [room - second, second]
     }

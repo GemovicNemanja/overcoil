@@ -476,15 +476,23 @@ struct EngineGlyphView: View {
     /// Draws Wonder's 20 point drawing at any size, where the glyph has one, as the canvas draws
     /// a Commands folder header's 16 point folder.
     var large = false
+    /// The spoke that leads while this is a spinner's loader (`engineSpinning()`).
+    @Environment(\.engineLeadSpoke) private var lead
 
     var body: some View {
+        let lead = glyph == .loader ? lead : nil
         let drawing = large ? glyph.large ?? glyph.drawing : glyph.drawing(size: size)
         Canvas { context, canvasSize in
             let scale = canvasSize.width / drawing.grid
             let transform = CGAffineTransform(scaleX: scale, y: scale)
             for part in drawing.parts {
                 let path = GlyphPath.parse(part.data).applying(transform)
-                if part.filled {
+                if let lead {
+                    // The glyph's own outline, a subpath a spoke, each at its strength.
+                    for (spoke, outline) in EngineSpokes.split(path).enumerated() {
+                        context.fill(outline, with: .color(color.opacity(EngineSpokes.strength(of: spoke, lead: lead))))
+                    }
+                } else if part.filled {
                     context.fill(path, with: .color(color))
                 }
                 if part.lineWidth > 0 {

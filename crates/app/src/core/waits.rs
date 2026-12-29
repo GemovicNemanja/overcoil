@@ -368,6 +368,8 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
         self.waits.asks.clear();
         self.waits.since.clear();
         self.waits.refresh_due = true;
+        // A Run pressed and not answered can be pressed again.
+        self.model.windows.starting.clear();
         self.rederive();
         // After the derivation, so the next action's snapshot, the one the shell reads next,
         // carries the line.

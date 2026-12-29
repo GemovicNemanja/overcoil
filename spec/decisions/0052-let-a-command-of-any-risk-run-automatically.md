@@ -59,7 +59,7 @@ things. The owner decided on 2026-12-17 to drop the tie.
   is `automatic` while its file's `risk` is `confirm` or `destructive` shows a notice under the
   summary, "Its file marks it destructive, and it runs without asking you, on its schedule too.",
   and leads its Details with a Risk row, "Destructive, as its file says". Both say what the author
-  wrote, never a verdict of the engine (`ENGINEERING.md` §4 principle 6). A low-risk command's page is
+  wrote, never a verdict of the engine (`AGENTS.md` §4 principle 6). A low-risk command's page is
   unchanged.
 - **What stays.** A destructive command always needs approval before it runs (`approval.md`,
   condition 7), and `approval.needed_when.risk_confirm` still decides the same for `confirm`. A

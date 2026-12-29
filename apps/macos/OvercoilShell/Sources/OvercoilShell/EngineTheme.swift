@@ -12,8 +12,7 @@ import SwiftUI
 /// The canvas's color tokens for one appearance: the Graphite pages' `graphite-light/*` tokens in
 /// light and their `graphite/*` tokens in dark, each stored under the token's own name. The roles
 /// the surfaces draw with (`pane`, `quiet`, `accent`, ...) are each one of those tokens, named in
-/// `spec/design/visual-system.md`, color roles. The paper tint has no Graphite token, and keeps
-/// its `oc/*` value in both appearances.
+/// `spec/design/visual-system.md`, color roles.
 struct EnginePalette: Equatable {
     // The Graphite tokens.
     /// The window's ground, under its panels.
@@ -48,12 +47,6 @@ struct EnginePalette: Equatable {
     let dangerBorder: Color
     let dangerFill: Color
     let onDanger: Color
-    // The paper tint, which the Graphite pages don't draw (visual-system.md, link buttons).
-    let paper: Color
-    let paperRule: Color
-    let paperLabel: Color
-    let paperBorder: Color
-    let paperInk: Color
     /// The window's shadow color, `0 24 48`.
     let windowShadow: Color
     /// The menu's shadow color, `0 18 40`.
@@ -83,11 +76,6 @@ struct EnginePalette: Equatable {
         dangerFill: Color(rgb: 0xB91C1C),
         // The light pages set the text on a destructive fill in `graphite/on-danger`.
         onDanger: Color(rgb: 0xFFFFFF),
-        paper: Color(rgb: 0xF8F6F1),
-        paperRule: Color(rgb: 0xD8CBA8),
-        paperLabel: Color(rgb: 0x6B5E45),
-        paperBorder: Color(rgb: 0xECE6D8),
-        paperInk: Color(rgb: 0x2C2A25),
         windowShadow: Color(rgb: 0x0F172A, opacity: 0.12),
         menuShadow: Color(rgb: 0x0F172A, opacity: 0.14),
         dark: false
@@ -114,11 +102,6 @@ struct EnginePalette: Equatable {
         dangerBorder: Color(rgb: 0xF43F5E, opacity: Double(0x52) / 255),
         dangerFill: Color(rgb: 0xBE123C),
         onDanger: Color(rgb: 0xFFFFFF),
-        paper: Color(rgb: 0xF8F6F1),
-        paperRule: Color(rgb: 0xD8CBA8),
-        paperLabel: Color(rgb: 0x6B5E45),
-        paperBorder: Color(rgb: 0xECE6D8),
-        paperInk: Color(rgb: 0x2C2A25),
         windowShadow: Color(rgb: 0x000000, opacity: 0.45),
         menuShadow: Color(rgb: 0x000000, opacity: 0.5),
         dark: true
@@ -242,9 +225,6 @@ enum EngineMetrics {
     /// (`spec/design/visual-system.md`, long content). `engineCanvas(width:)` stops every window
     /// here.
     static let windowMaxHeight: CGFloat = 800
-    /// The menu's tallest, lower than a window's: its sections scroll as one between its head and
-    /// its foot rows past it (`spec/design/visual-system.md`, the menu).
-    static let menuMaxHeight: CGFloat = 720
     /// What a window and the menu keep clear of the screen's visible frame, above and below, on a
     /// screen too low for their bound.
     static let screenMargin: CGFloat = 20
@@ -291,6 +271,9 @@ enum EngineMetrics {
     static let factDown: CGFloat = 16
     static let factGap: CGFloat = 12
     static let panelHeadingDown: CGFloat = 12
+    /// A shown file's heading, which holds Open: its padding above and below, and at Open's end.
+    static let fileHeadingDown: CGFloat = 10
+    static let fileHeadingEnd: CGFloat = 16
     /// The space between a property's label and its value.
     static let propertyGap: CGFloat = 24
     /// A label column the decision window's pages keep beside a field.

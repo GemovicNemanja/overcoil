@@ -1,19 +1,19 @@
 # macOS integration tests
 
-The opt-in tests that exercise macOS itself, such as real processes, launchd or other platform APIs that unit tests replace with fakes (`ENGINEERING.md` §6).
+The opt-in tests that exercise macOS itself, such as real processes, launchd or other platform APIs that unit tests replace with fakes (`AGENTS.md` §6).
 
 ## The convention
 
 - A macOS integration test lives in a module named `macos`, declared as `#[cfg(target_os = "macos")] mod macos { ... }`, and is marked `#[ignore]`.
 - `make test-macos` runs these tests by selecting the ignored tests whose path contains `macos::`. It refuses to run anywhere but macOS (`Makefile`).
-- The `macos` job in `.github/workflows/ci.yml` runs `make test-macos` on every push to `main`, on GitHub's `macos-latest` runner.
+- The `macos` job in `.github/workflows/ci.yml` runs `make test-macos` on every pull request and every push to `main`, on GitHub's `macos-latest` runner.
 - A quarantined test uses `#[ignore = "quarantined: <issue link>"]` outside any `macos` module, so neither `make test-macos` nor CI runs it.
 
 ## What may be a macOS integration test
 
 Every test in a `macos` module runs unattended in CI, and also on the development Mac in the owner's account whenever someone runs `make test-macos` there. So a test belongs in a `macos` module only when all of these hold:
 
-1. It passes on GitHub's `macos-latest` runner with nobody present: no Touch ID or password prompt, no permission such as Full Disk Access, and no build signed with the personal-team certificate, because CI builds are ad-hoc signed (`ARCHITECTURE.md` §2.3).
+1. It passes on GitHub's `macos-latest` runner with nobody present: no Touch ID or password prompt, no permission such as Full Disk Access, and no build signed with a certificate, because CI builds are ad-hoc signed (`ARCHITECTURE.md` §2.3).
 2. It shows no dialog or prompt.
 3. It leaves the Mac as it found it. It writes only inside temporary directories it creates and stops every process it starts, and it never adds, changes or removes a launchd job, login item, keychain item, privacy permission, system setting or file in the home folder. A keychain file the test creates in its own temporary directory, with the items in it, is one of those temporary files: the test deletes it through the keychain API, which also drops it from the keychain search list, and never reads or writes the login keychain.
 

@@ -8,10 +8,9 @@ through them. Together they close the loop in `ARCHITECTURE.md` §1.2: an agent'
 decision window, one tap approves it, it runs from the agent, Raycast, a Stream Deck key or a
 schedule, its result opens from a notification, and Fix with hands a failure back to the agent.
 
-The deliverable is the canvas page **Engine app (Graphite)** in the Overcoil Wonder file
-(`01a062fe-86fe-7bf2-bbea-f346ce1be02e`, page `9cc04d7c-e924-53cf-ace9-77aa40b657d0`), with every
-app surface's dark design on the page **Engine app (Graphite dark)**
-(`704314a2-86eb-5a3d-a9c6-e77836da3a86`) ([visual-system.md](visual-system.md#appearance)), in
+The deliverable is the canvas page **Engine app (Graphite)** in the owner's
+design canvas, with every
+app surface's dark design on the page **Engine app (Graphite dark)** ([visual-system.md](visual-system.md#appearance)), in
 Inter ([decision 0034](../decisions/0034-restyle-the-app-to-the-graphite-design-in-inter.md)). Each
 section below names the artboards it describes. Copy in quotation marks is the copy a screen shows,
 with the canvas's example names standing for real ones. A word the person reads for a contract
@@ -62,7 +61,7 @@ Each screen reads what the runtime reports and derives nothing it can't back.
 | Every schedule with its command, its timing, its state and its next due instant, and how many are on and how many paused | The Schedules window, and the count on the menu's Schedules | `schedule.list` and `schedule.show` (`timing`, `admission_generation`), and `command.list` and `root.list` for whether its command's file is gone |
 | The full-file revision an edited timing is saved against, and the flows whose pin of the command its save carries | The Schedules window's edit panel | `command.list` (`full_file_revision`) and `command.dependents` (`review_state`, `pin`) |
 | Each connected client, the capabilities it holds and the ones granted apart | The Connections window, and the count on the menu's Connections | `client.list` (`capabilities`, `capability_grants`) |
-| Recent runs, who asked for each, and how each ended | The menu's Recent, a result | `history.list` (`requested_by`), `run.status` and `result.get` |
+| Latest runs, who asked for each, how each stands and how it ended | The menu's Running and Recent, a command's row in the Commands window, a result | `history.list` (`requested_by`), `run.status` and `result.get` |
 | The saved secrets, when each was saved, and the commands whose files name each | The Secrets window | `secret.list` |
 | The settings file's values and problems | The menu, notifications | `runtime.status` |
 | Which agents are installed for Fix with, and the person's default terminal, detected at each use | A failed result's Fix with, setup's connect step | The app's own reading of the Mac ([fix-handoff.md](../policy/fix-handoff.md#targets)) |
@@ -257,38 +256,22 @@ The menu's Recent and a result always say who started a run, by its source alone
 | A detached run | "handed off by" and the title of the flow that handed it off |
 
 A run the record ties to none of these adds nothing; the line never guesses where a run came from.
-In a Recent row these words come last, after when the run ended and, for a run that didn't start,
-why.
+In a Recent row these words come last, after when the run ended. A run that didn't start has none
+there: its row says only that it didn't.
 
-### Why a run didn't start
+### A run made for one item
 
-A Recent row says why a run didn't start by its refusal's code, and for `not_approved` its
-`details.reason` ([errors.json](../protocol/errors.json)):
-
-| Refusal | Its words |
-|---|---|
-| `not_approved` with reason `client_not_allowed` | "agent not allowed" |
-| `not_approved`, any other reason | "needs approval" |
-| `command_disabled` | "turned off" |
-| `confirmation_declined` | "declined" |
-| `confirmation_expired` | "not confirmed in time" |
-| `integrity_lockdown` | "lockdown" |
-| `already_running` | "already running" |
-| `queue_full` | "queue full" |
-| `executable_not_found` | "program not found" |
-| `full_disk_access_missing` | "needs Full Disk Access" |
-| `volume_unavailable` | "drive not connected" |
-| `secret_unavailable` | "secret unavailable" |
-| `command_invalid`, `unsupported_format_version` | "file invalid" |
-| `command_unavailable` | "file unreadable" |
-| `identity_conflict` | "duplicate ID" |
-
-Any other refusal adds no words; its result says why.
+A flow can run or offer one command once for each item of a list, so several runs of it stand side
+by side. A run taken from such an offer, and a detached run a flow handed off for one item, is named
+by the item: `run.status`'s [`item_label`](../protocol/operations.md#where-a-run-came-from), at most
+80 characters, with its hidden characters [escaped](#escaped-characters) as an offer's row writes
+them. The label is the row's title in the menu and its result's heading, and its command's title
+stands beside it. No sensitive input ever gives one. Every other run is named by its command.
 
 ## Escaped characters
 
 The output log, wherever it shows (a run's [result](#run-result) and the whole log, and what Copy
-details carries), and what the [Run with Touch ID](#run-with-touch-id) page shows will run (its
+details carries), the text of a file a result shows, by the output log's rule, and what the [Run with Touch ID](#run-with-touch-id) page shows will run (its
 inputs, its target and the invocation), set apart every character that
 would draw as nothing or change how the text around it reads, by one rule. Each is written as an
 escape, drawn apart from the text around it where the text is a token or a log line, and escapes
@@ -350,7 +333,7 @@ says.
 
 ## The menu bar icon
 
-Artboards: **Menu Bar Icon Idle**, **Menu Bar Icon Running**, **Running Option C Flowing Coil**,
+Artboards: **Menu Bar Icon Idle**, **Menu Bar Icon Running**, **Menu Running Row**, **Running Option C Flowing Coil**,
 **Menu Bar Icon Needs You**.
 
 The icon is the app's home. Its three states:
@@ -388,6 +371,17 @@ the menu, and with the icon hidden there is no menu for either to open.
   says so under the chip's place: "This copy of Overcoil isn’t in the Applications folder, so it
   leaves the background item alone." The note names no path, since the installed copy may be in
   either folder, or nowhere yet.
+- **Running** (**Menu Running Row**): each run past its boundary, laid out as a Needs you row is, the spinner where its tile stands, with no fill behind it. Under
+  its title one line says how long it has run ("48s", "1m 12s"), after a flow's place among its
+  top-level steps ("Step 1 of 4 · 48s") or after "Stopping" for a run that is
+  [stopping](#run-outcomes) ("Stopping · 48s"). A run made for [one item](#a-run-made-for-one-item)
+  is titled by the item on one line, cut short at its end ("Invoice emails arrive too late"), and
+  its line starts with its command's title ("Resolve one issue · Step 1 of 4 · 48s"), which is cut
+  short before the step and the time are. Artboard **Menu Named Runs Dark**. A row opens the run's [result](#run-result), except
+  a stopping flow's while one of its clean-up steps is left, which opens the decision window at
+  [Skip clean-up](#skip-clean-up). At its end, a run that isn't stopping has Stop, an icon button
+  with the square and the tooltip "Stop", which asks [whether to stop it](#stopping-a-run) under its
+  row; a stopping run has none.
 - **Needs you · N:** one row per page waiting in the decision window, in the window's
   [order](#the-order-of-what-waits), each with its command's title and its
   [state words](#command-states) ("Needs secret slack_token", "Changed by Codex"); a row opens
@@ -401,23 +395,18 @@ the menu, and with the icon hidden there is no menu for either to open.
   every offer. Their tile is the neutral one with the play glyph. An offer whose command's file, or whose flow's, is gone has no row and no page
   ([flows.md](../policy/flows.md#offers)). Artboards **Menu Rows Offers Dark** and **Menu Rows
   Offers Light**.
-- **Running:** each run past its boundary with its elapsed time ("1m 12s") and a bar when it
-  reports progress; a flow shows its run with its step count ("Step 2 of 5", its place among its
-  top-level steps), and a run that is [stopping](#run-outcomes) says "Stopping" under its title. A
-  row opens the run's [result](#run-result), except a stopping flow's while one of its clean-up
-  steps is left, which opens the decision window at [Skip clean-up](#skip-clean-up). After its
-  time, a run that isn't stopping has Stop, an icon button with the square and the tooltip "Stop",
-  which asks [whether to stop it](#stopping-a-run) under its row; a stopping run has none.
 - **Recent:** the latest runs that ended, newest first, each with its mark, which says how it
   ended: a check for a run that succeeded, a red cross for one that failed, with its line in
   `danger`, and a grey cross for one a stop cancelled. Its line is when it ended in the
   [Recent form](#days-and-times) ("9:00"), then [who started it](#who-started-a-run) ("9:00 ·
   scheduled", "8:52 · Codex", "Fri · Claude Code", "Fri · manually"). A run that didn't start
   takes the failed row's red cross, and since nothing else tells the two apart, its line says
-  "didn't start" after the time and, when its refusal is one [below](#why-a-run-didnt-start)
-  names, why in a few words, before who started it ("16:10 · didn't start · needs approval").
-  The routine's summary is no part of the line: the run's [result](#run-result) shows it. A long
-  title is cut short at its end before the line is ([long content](visual-system.md#long-content)).
+  "didn't start" after the time and no more ("16:10 · didn't start"): its [result](#run-result)
+  says why and who started it. A run made for [one item](#a-run-made-for-one-item) is titled by the
+  item. The routine's summary is no part of the line: the result shows it. A long title is cut
+  short at its end and the line isn't ([long content](visual-system.md#long-content)). A Recent or
+  Running row's whole name, an item's label with its command after it, shows as its
+  [tooltip](visual-system.md#long-content) and is what a screen reader says.
   A row opens its [result](#run-result).
 - **Commands** with the number of rows under the folders' headers in the
   [Commands window](#the-commands-window), which it opens. It leaves out the archived commands,
@@ -442,9 +431,14 @@ the menu, and with the icon hidden there is no menu for either to open.
 
 The shortcuts of Settings and Quit sit at the row's end in a column 24 wide, aligned to its right.
 
-The menu is as tall as what it lists, up to 720, and never taller than the screen
-([long content](visual-system.md#long-content)). When Needs you, Running and Recent don't fit, they
-scroll as one region between the head and the rows from Commands down, which always show.
+Artboard: **Menu Separate Sections**. Running, Needs you and Recent stand in that order between the
+head and the rows from Commands down, which always show. A section with nothing in it is absent,
+its label and its rule with it. Each has a list of its own, which shows at most 3, 4 and 5 rows and
+scrolls past them under its label, and shows fewer on a low screen
+([long content](visual-system.md#long-content)). The label's count and the icon count everything
+that waits, in view or not. The arrow keys move through every row in the order shown, from one
+section into the next, and bring the row they reach into view in its own list. Each time the menu
+opens, every list is at its top.
 
 ### The stop question
 
@@ -479,13 +473,25 @@ the keyboard leaves it, as it does when a window it opened comes forward; every 
 until the person closes it, but the decision window, which closes itself once nothing waits
 ([the windows](visual-system.md#the-windows)).
 
+### A run's time so far
+
+A run under way says how long it has run in the menu's Running, on its
+[command's row](#a-commands-run-on-its-row) and in its [result](#run-result), and the time counts
+every second there, at the run's own second, so no number is skipped or shown twice. From an hour
+on it is said in hours and minutes and changes with the minute. It counts from the start the app
+already read, asking the runtime nothing, and only while a surface that shows one is on the
+screen: with the menu closed and no such window in sight, nothing counts.
+
 ### Stopping a run
 
-Artboards: **Menu Bar Menu Stop Question**, **Result Running**, **Result Running Stop Question**.
-Stop on a running row of the menu, or in the footer of a [result](#run-result) under way, asks
-first, in place: in the menu a box under the run's row in Running, and in the result a strip
-across the window above its footer, while the footer's Stop is hidden. The question is "Stop
-<command title>?" ("Stop Deploy staging?"), then "Overcoil stops it now. What it already did
+Artboards: **Menu Bar Menu Stop Question**, **Commands Running**, **Result Running**, **Result
+Running Stop Question**. Stop on a running row of the menu, on a command's row in the
+[Commands window](#the-commands-window) while a run of it is under way, or in the footer of a
+[result](#run-result) under way, asks first, in place: in the menu a box under the run's row in
+Running, in the Commands window a band under the command's row, as Remove asks under a folder's
+header, and in the result a strip across the window above its footer, while the footer's Stop is
+hidden. The question is "Stop
+<title>?" with the run's title as the row or the result shows it ("Stop Deploy staging?"), then "Overcoil stops it now. What it already did
 stays done.", with Cancel, which decides nothing, and Stop, on the danger fill. One question asks
 at a time, and it goes once its run ends.
 
@@ -497,8 +503,8 @@ for the run as the app principal, which holds `runs.cancel_all`, the same cancel
 [stopping](#run-outcomes) until its process group ends, then ends with the outcome its stop gave
 it, "Cancelled" for a run the stop ended. Skip clean-up names the person as the one who stopped it
 ("you stopped it 1 min ago"). A run that ended before the answer came stops nothing, and the
-question closes as it does for a stop the runtime recorded; a refusal is the result's footer line,
-and in the menu the question closes and the menu reads its runs again.
+question closes as it does for a stop the runtime recorded; a refusal is the footer line of the
+result or the Commands window, whichever asked, and in the menu the question closes and the menu reads its runs again.
 
 ## The decision window
 
@@ -663,7 +669,7 @@ monospaced face in `body`, wrapping, the input as `step.input` and, after an arr
 it: a flow input by its name ("scan.min_age_days ← min_age_days"), an earlier step's output,
 collection or deliverable by the step and its pointer or name ("caches.kinds ← scan
 /clearable_kinds"), a fan-out's item by the step and output its list comes from
-("langfuse.date ← days /days"), a readiness value as "the readiness of server" and a lease as "a
+("events.date ← days /days"), a readiness value as "the readiness of server" and a lease as "a
 lease of port". A row an agent's output decides, as `command.graph` marks it, ends with "from an
 agent" at 12 in `muted`. Approving the flow accepts every row: nothing on the page is ticked or
 chosen, and the grants the one Touch ID covers carry exactly these edges. A flow with no dynamic
@@ -696,7 +702,7 @@ change that makes a new version, or adds a button, has at least one badge. Then 
 diff in a panel headed by the file's name, monospaced at 12 medium in `ink`, with "Open file". The
 diff compares the whole file, frontmatter and body as the file reads, so every line that changed
 is in it, and shows it in hunks: each run of changed lines with one kept line before and after it,
-as the canvas draws `tags: [observability]` and `params:` around an added schedule. Two runs that
+as the canvas draws `tags: [reports]` and `params:` around an added schedule. Two runs that
 would leave a single kept line between their hunks share one hunk; between two hunks, a row with
 no mark holds "⋯" in `muted`, which a screen reader reads as "Unchanged lines left out", and no
 such row comes before the first hunk or after the last. Each line after its mark on `inset`,
@@ -842,7 +848,28 @@ the steps after it numbered. The footer says what skipping does ("Skipping step 
 clean-up.", or "Skips step 5." when no clean-up step is left) with "Skip step", the second
 choice, and "Run step". Opening raises the step's run, which asks for Touch
 ID when its child's run setting is `touch_id`. An offer shows the same way, with its child, its
-inputs and why it needs the person, and Dismiss beside Run.
+inputs and why it needs the person, and Dismiss beside Run. One a flow made for an item of a list is
+titled with the item, under "Fix issue · Weekly triage offers it", as [its row](#the-menu) names it.
+
+### An offer while its command runs
+
+Artboard: **Offer Already Running Dark**. A command that runs one at a time can't take a second offer
+while a run of it is active: the runtime answers `already_running` and
+[leaves the offer open](../policy/decisions.md#decisiontake_offer). The page then stays, and its footer
+says "<command title> is already running." over "Run both to allow several at once.", each [on a
+line of its own](visual-system.md#type), at 12 in `muted`, at most 270 wide. A title too long for the
+first line is cut at its end with an ellipsis, so the footer is always two lines. It has two buttons:
+
+- **Later,** the second choice, closes the window. The offer stays in Needs you.
+- **Run both** allows the command [several runs at once](#several-runs-at-once) and then takes the
+  offer again. It carries the Touch ID mark only while taking an offer asks for Touch ID, which is
+  asked first, so a dialog the person cancels changes nothing. A refusal of either decision is said
+  as [any other](#refused-decisions); when the second is refused, the command keeps allowing several.
+
+The page shows this footer from the start when the app already reads a queued, starting or running run
+of the command and the command doesn't allow several. Once that run ended, or the command allows
+several, the page has its ordinary footer again. An offer holding a sensitive input keeps its ordinary
+footer.
 
 ### Skip clean-up
 
@@ -1212,7 +1239,7 @@ A cancelled Touch ID dialog sends nothing, and a failed one says so on the same 
 
 ## The Commands window
 
-Artboards: **Commands Window**, **Commands Remove Folder** and, in light and dark, **Commands Window
+Artboards: **Commands Window**, **Commands Remove Folder**, **Commands Running**, **Commands Several Runs Dark** and, in light and dark, **Commands Window
 Low Risk**, which decides the note's words. "Commands" in the menu opens it,
 titled "Commands" ([decision 0027](../decisions/0027-place-what-the-main-window-held.md)).
 
@@ -1285,11 +1312,11 @@ either.
   command, by its `raycast_refusal` or, once `command.list` reports it, a `key_refusal` other than
   `button` ([stream-deck.md](../export/stream-deck.md#what-a-key-is)), is off and can't be
   turned on, and its help says why. A disabled command's switches work as any other's.
-- **The actions** sit at the row's end in a column 110 wide, each switch centred in a column 76
+- **The actions** sit at the row's end in a column 144 wide, each switch centred in a column 76
   wide, so the switches stay under their heads and a title and its line fit on one line: Run,
-  then Disable, or Enable on a disabled command, then Archive, each a square icon button ([visual-system.md](visual-system.md#buttons)), Wonder's play, minus-circle, circled check
+  then [Allow several runs at once](#several-runs-at-once), then Disable, or Enable on a disabled command, then Archive, each a square icon button ([visual-system.md](visual-system.md#buttons)), Wonder's play, copy, minus-circle, circled check
   and archive, whose name is its tooltip and what a
-  screen reader says: "Run now", "Disable", "Enable · asks for Touch ID" ("Enable" while
+  screen reader says: "Run now", "Allow several runs at once", "Disable", "Enable · asks for Touch ID" ("Enable" while
   `presence.enable_or_restore` is off) and "Archive". Disable
   and Archive take effect at once with no Touch ID; Enable takes Touch ID
   ([decisions.md](../policy/decisions.md#a-commands-lifecycle)). A command whose file says
@@ -1301,7 +1328,7 @@ either.
   ([gates.md](../policy/gates.md), the caller gate holding for the app principal). A `touch_id`
   command's run waits for the person, and its page opens in the decision window asking for Touch
   ID at once, as its Needs you row opens it ([Run with Touch ID](#run-with-touch-id)). Nothing else
-  opens: the run shows under Running and then Recent in the menu, a refusal is the window's line
+  opens: the run shows [on its row](#a-commands-run-on-its-row) and under Running and then Recent in the menu, a refusal is the window's line
   in `oc/attention`, and the window stays open; only Done closes it. Run is off, at 40 percent,
   with why as its tooltip and its hint, while the command is invalid, duplicate or unreachable,
   turned off or not approved (the row's line), or while its file declares an input with no default
@@ -1310,8 +1337,9 @@ either.
   it is open, again only for a file that changed. A Stream Deck key gives no input
   ([stream-deck.md](../export/stream-deck.md#what-a-key-is)), so the words never name it. A
   `touch_id` command's Run is said with "Asks for Touch ID" after its name.
+- **A command's run shows on its row**, as [below](#a-commands-run-on-its-row) says.
 - **A version waiting for approval** (`proposed` or `needs_review`, needing approval) has Review,
-  a small button on the action fill, and Archive, and neither Run nor Disable, since nothing runs
+  a small button on the action fill, and Archive, and no Run, Allow several runs at once or Disable, since nothing runs
   it until it is approved. Review opens the decision window at the command's page, as its Needs
   you row does, and decides nothing.
 - **An archived row** has the command's title, "Archived", the day it was archived in the Date
@@ -1325,6 +1353,61 @@ either.
 - **Every decision is the person's,** sent on the approval channel; Run is a run request, which
   decides nothing. A switch and Archive name the full-file revision the window shows, so a file
   changed since conflicts and the row shows it as it is now.
+
+### A command's run on its row
+
+Artboard: **Commands Running**. A command's row shows its runs whoever started them, the runs the
+menu lists: a flow's step is its flow's.
+
+- **The press.** From the moment Run is pressed until the runtime answers, its button shows the
+  loader in place of play and takes no second press. A refusal brings play back beside the window's
+  line.
+- **Under way.** While a run of the command is queued, starting or running, a line about it stands
+  in place of the row's own: the loader, then "Waiting to start" until it runs, "Running · 12s"
+  with its time so far, "Running · step 1 of 4 · 48s" for a flow, its place among its top-level
+  steps, or "Stopping · 48s" once a stop reached it. Of several the row shows the newest. A run
+  that waits for the person shows once it is confirmed.
+- **Stop** stands in Run's place, an icon button with the square and the tooltip "Stop", and asks
+  [whether to stop that run](#stopping-a-run) under the row. It stops a run that waits for a free
+  place too, which then never starts. While the run is stopping it stays, off, its tooltip
+  "Stopping". A version waiting for approval has no Run, so its row keeps Review and has no Stop:
+  the menu stops its run.
+- **The end.** A run that ends while the window is open says how for 6 seconds, in the
+  [row word](#run-outcomes) for its state: "Finished · took 7s" with a check, "Failed", "Timed out",
+  "Interrupted" or, for a queued run the gates refused, "Didn't start" with a red cross, or
+  "Cancelled" with a grey one. Pressing the line opens the run's [result](#run-result). Then the
+  row's own line returns. A run that ended before the window opened, and one that never got under
+  way, says nothing.
+
+The row's own line keeps its room under the run's, so nothing in the row moves and its height never
+changes; each change crossfades.
+
+### Several runs at once
+
+Artboard: **Commands Several Runs Dark**. A command runs one at a time until the person allows it
+several, with the button between Run and Disable on every row that has Run. Off, it is named "Allow
+several runs at once"; on, it is filled and named "Run one at a time". A press sends
+[`decision.command_settings`](../policy/decisions.md#decisioncommand_settings) at once, with no
+Touch ID and no question, whatever the settings file asks of presence. It works on a disabled
+command too, and what is running goes on.
+
+While it is on, a row with Run differs in these ways:
+
+- **The row's own line** is the ordinary one: at rest only the filled button and its tooltip say the
+  setting, so a row is as high with it on as off.
+- **Run stays Run** while runs of the command are under way, and starts another. The row has no
+  Stop: each run has its own row in the menu, with [Stop](#stopping-a-run). Turning the setting on
+  drops a stop question the row asks.
+- **Under way,** the line says how the one that runs does, "Running · 12s · several at once", without a
+  flow's step, which the menu says, or "Stopping" in place of "Running", or how many run, "2 running · several at once". One that
+  waits for a free place isn't counted; while none runs yet the line says "Waiting to start · several
+  at once". A run's time stays when both don't fit: from 10 minutes on, or from 1 minute for
+  "Stopping", the line leaves out "several at once" ("Running · 21h 49m").
+- **The press** shows the loader in Run's place until the runtime answers, as on any row.
+- **The end** of each run, whoever started it, says how for 6 seconds in place of the line about the
+  runs still under way, with the words, the mark and the press of any row and without "several at
+  once", so the person who started a run beside a longer one sees how it went. The newest end shows.
+  It gives way at once to a run asked for after it.
 
 ## The Connections window
 
@@ -1418,12 +1501,15 @@ and as the settings file says ([settings-file.md](../storage/settings-file.md#wh
 
 | Notification | Posted when | Says |
 |---|---|---|
-| Run finished | `when_a_run_finishes` is `all` and a run reaches an end | The command and its [row word](#run-outcomes), with the task word beside it when the run has a task outcome, and below them the routine's summary when it reported one, on one line and cut short past 200 characters with an ellipsis (a run that doesn't end well posts Run failed, without it) |
+| Run finished | `when_a_run_finishes` is `all` and a run reaches an end | The command, or for a run made for [one item](#a-run-made-for-one-item) the item's label as the title and then the command, and its [row word](#run-outcomes), with the task word beside it when the run has a task outcome, and below them the routine's summary when it reported one, on one line and cut short past 200 characters with an ellipsis (a run that doesn't end well posts Run failed, without it) |
 | Run failed | `when_a_run_finishes` is `all` or `failures` and a run doesn't end well | The command and how its run ended |
 | Needs you | `when_something_needs_you` is true and one of these joins the decision window: a run waiting for its confirmation, a flow's waiting step or offer, a new or changed command waiting for approval, a client's request, a client asking to connect, or a schedule an occurrence found blocked for review; one notification per page | What waits: the command, the flow, or for an approval the command and whether it is new or changed ([state words](#command-states)); for a request or a connection nothing a client claims, which its page shows |
 
 Integrity lockdown and missing Full Disk Access are posted whatever the file says. A notification
-never carries a run's inputs or output. A flow posts one notification for its own run, never one
+never carries a run's inputs or output, except the label of the one item a run was made for, which
+names it in its finish and findings notifications and in the one asking for its confirmation
+("“Invoice emails arrive too late” · Resolve one issue is waiting for your confirmation in
+Overcoil."). A flow posts one notification for its own run, never one
 per step, and a run never posts twice for one end. A notification carries no instruction
 of its own, such as "Click to…". Its click opens `overcoil://item/<item>`: a notification about one
 run, finished, failed or with findings, opens `overcoil://item/<run ID>` of that run, its
@@ -1476,9 +1562,13 @@ review included.
 
 ## Run result
 
-Artboards: **Result Success**, **Result Failure**, **Result Running**. A notification, a Recent or Running row or
+Artboards: **Result Success**, **Result Message**, **Result Flow**, **Result Flow Running**, **Result Long Step**, **Result Failure**, **Result Running**. A notification, a Recent or Running row or
 `app.open` opens a run's result in its own window, titled "Result".
 
+- **The back row,** first in the body, only for a step's result opened from the Steps panel of
+  its flow's: a chevron to the left and the flow's title. Pressing it shows the flow's result
+  again, from its top. In a flow inside a flow it leads out one level a press. A result opened any
+  other way, by Run again included, has none.
 - **The head:** the outcome chip with the [row word](#run-outcomes) ("Failed"), then when it
   started, [who started it](#who-started-a-run) and how long it ran: "took 14s" for a run that
   succeeded and "stopped after 31s" for any other ("Fri 9:00 · scheduled · stopped after 31s").
@@ -1486,8 +1576,10 @@ Artboards: **Result Success**, **Result Failure**, **Result Running**. A notific
   ("Running", or "Stopping" while it [stops](#run-outcomes)) and how long it has run so far, as
   that row says it ("9:00 · manually · 1m 12s"); the window reads it again as the menu does, and
   shows its result once it ends.
-- **The title** is the command's, and below it the routine's summary when it reported one, in the
-  paper treatment, apart from what Overcoil saw.
+- **The title** is the command's, or for a run made for [one item](#a-run-made-for-one-item) the
+  item's label, with the command's title then first in the head's line ("Resolve one issue · 12:18 ·
+  manually · took 12m"), and below it the routine's summary when it reported one, apart
+  from what Overcoil saw.
 - **The outcome pair** ([visual-system.md](visual-system.md#the-outcome-pair)) only when what the
   routine reports differs from what Overcoil saw: what Overcoil saw and what the routine reports,
   side by side, never merged. They differ when a run that succeeded reports its task incomplete or
@@ -1497,15 +1589,47 @@ Artboards: **Result Success**, **Result Failure**, **Result Running**. A notific
   the process outcome, so the pair never reads "No report". The core keeps the two facts apart
   either way.
 - **Output:** in the output treatment, with the exit code or signal, standard error lines in
-  `oc/output-error`, and the whole log one press away ("Show the whole log"). Output of 1 to 5
-  lines shows every line, with no "Show the whole log"; longer output shows its last 3 lines
-  first. Its header is "Last lines of output" while lines are left out, and "Output" once every
-  line shows, for a run that failed too. A run that succeeded shows it as "Output" with its size
-  ("18 lines"): open and whole when it wrote 1 to 5 lines, and folded, opened by a press, when it
-  wrote none or 6 or more. A run under way shows no output panel until it writes something. A
-  "Checks" panel captioned
+  `danger`, and a line wider than the panel wrapped inside it. Output of 1 to 12 lines shows every
+  line; longer output shows its last 12 lines first, since the newest matter there, over the
+  [row](visual-system.md#folded-text) that shows it whole ("Show all 240 lines") and folds it again
+  ("Show less"). Its header is "Last lines of output" while lines are left out, and "Output" once
+  every line shows, for a run that failed too. A run that succeeded shows it as "Output" with its size
+  ("18 lines"): open and whole when it wrote 1 to 12 lines, and folded, opened by a press, when it
+  wrote 13 or more. A run that wrote nothing shows no output panel, under way or once it
+  succeeded. One that ended any other way keeps the panel when its exit code, its signal or why
+  it didn't start is known, since that is the one clue: "Output", with it as the caption, over
+  "It printed nothing." in `muted`. No panel shows either for a run whose output is the text of a
+  file the window shows in full: every line on standard output, none lost, and the same text, line
+  feeds at the end aside. [Copy details](#what-copy-details-carries) carries how it ended. A "Checks"
+  panel captioned
   "2 of 2 passed" lists the routine's checks above it when it reported any.
-- **Files:** the deliverables and the routine's links, each opened through the operating system.
+- **Files:** the deliverables and the routine's links, each opened through the operating system
+  with its Open. A deliverable in the run's artifact directory that is text shows its
+  [whole text](visual-system.md#a-files-text) in the window, under the label the routine gave
+  it, or its name when it gave none; every other one is a [card](visual-system.md#file-cards), and so is each [link](visual-system.md#link-buttons).
+  - **Read through the runtime,** with `artifact.read`
+    ([operations.md](../protocol/operations.md#artifactread)), once the run has ended, never from
+    the disk. A file in an output folder isn't an artifact, so it keeps its card.
+  - **A long text is [folded](visual-system.md#folded-text).** In a flow's result, whose steps
+    follow, a text of up to 8 drawn lines, counted after wrapping, shows whole and a longer one its
+    first 6; in a command's own result, up to 20 whole and a longer one its first 16. Its row says
+    how many lines the file has ("Show all 41 lines", or "Show the whole line" for one that wraps)
+    and then "Show less". Each text keeps its own fold while the window shows the run, going into a
+    step and back included, and a result opened anew starts folded. Open always opens the file.
+  - **Text** is a whole file of valid UTF-8 that holds more than white space. Its extension
+    decides nothing.
+  - **At most 65,536 bytes** of files show in one window, taken in the result's order. A file
+    that would pass what is left keeps its card, and a later one that fits still shows.
+  - **Untrusted and inert.** The text is drawn as the characters the file holds, never as
+    Markdown, with no address in it pressable, its line breaks kept and its other control and its
+    invisible characters [escaped](#escaped-characters).
+  - **Never past redaction.** Overcoil redacts output and not files
+    ([run-directories.md](../results/run-directories.md#what-an-artifact-carries)), so no file's
+    text shows for a run that was given a value its output is redacted of, a saved secret or a
+    sensitive input, or whose record doesn't say which variables it was given. Its files keep
+    their cards.
+  - A file the runtime refuses to read, such as one whose content is no longer kept, keeps its card.
+
   An artifact is deleted or kept past its expiry only on a client's request the person answers
   ([Other pages](#other-pages)).
 - **A run that didn't start** shows no output: in its place, under the title where a summary
@@ -1513,14 +1637,87 @@ Artboards: **Result Success**, **Result Failure**, **Result Running**. A notific
   and Copy details carries it too. Its chip takes the failed tone's cross.
 - **A flow's run** has no output panel. Below its title show the [composed summary and
   links](../results/flows.md#the-flows-task-outcome-summary-links-and-outputs) as for a command.
-  Once the flow ends, name the first failed step in step-row order below the summary. Prefer
-  a concrete step or item to its enclosing scope or fan-out. A refused step keeps its place.
+  Show its steps from the moment it opens, and once it ends what they produced:
+  - **The files and links of the steps it keeps,** or of the steps its `result` names when it
+    keeps none, in step-row order: first the texts, then the cards and links, by the same rules
+    and the same bound for the window as a command's. A kept step that is a flow shows what that
+    flow shows. A link the flow's own links already hold shows once. An artifact the runtime no
+    longer holds has no card, so a step the flow doesn't keep shows only its links and its files
+    in an output folder: its artifacts are removed when the flow ends
+    ([flows.md](../results/flows.md#artifacts-and-keep)).
+  - **Steps,** a panel below them with the flow's top-level steps in step-row order
+    ([operations.md](../protocol/operations.md#step-rows)), the ones that haven't begun among them.
+    A scope that runs once gives its place to its services and then its inner steps, each a row as
+    any step's, so its own name never shows; a step inside it that never began settles as the scope
+    did. A step or a scope that runs once for each item is one row, a scope's titled by its first
+    service's or inner step's command. Each row has the step's title, how it stands and, once
+    it settled, its routine's summary when it reported one. While the flow is under way the panel's
+    caption counts the settled steps, skipped and offered ones included, "1 of 4 done"; it goes
+    once the flow ended. The rows never change places. Pressing a step whose run exists, one that
+    runs included, opens its run's result in the window, under the [back row](#run-result), which
+    leads to the flow as it stands by then. The menu's and the Commands window's "Step 1 of 5"
+    counts the same rows and names the first whose work is under way, or the one after those that
+    settled where none's is.
+  - **A running step's latest line** stands under its title until it settles: the last line its run
+    wrote to either stream that holds more than blanks, with terminal control sequences removed and
+    hidden characters [escaped](#escaped-characters), on one line cut short at its end. It is
+    output, redacted before it was stored, and a run whose output can't be read has none, nor has a
+    flow's or a row that stands for items. Once it is a minute old its age follows, never cut, "3
+    min ago" or "2 hours ago", counted from when the app saw the output come. A line that was
+    already there when the app first read the run has no age, since `run.output` doesn't say when
+    it was written. The app reads at most the run's last 8 chunks, in one `run.output`, as it reads
+    the window again and only when the run's record says it wrote more.
+  - **The version that runs** says which steps there are, which command each names, how often a poll checks and which it
+    keeps, not a file edited since: `command.graph` while its executable digest is the run's, and
+    otherwise the flow block of the run's revision. With neither there, the file as it is now is
+    all there is. A step whose artifacts outlived the flow shows them either way.
+
+    | A step not settled | Reads |
+    |---|---|
+    | Hasn't begun | "Not started" |
+    | Has a run under way, a service's included | "Running" and its time so far, "Running · 6s", "Running · 1h 1m" |
+    | Runs once for each item | "Running" and how many of them settled, "Running · 3 of 8" |
+    | Waits for its turn: a place, a lease, a run ahead of it | "Waiting to start" |
+    | Waits for the person, to open it or to confirm its run | "Waiting for you" |
+    | Polls, once a check went well and until the next one fails | "Checks every minute", "Checks every 30 seconds", "Checks every 5 minutes", from its `every_seconds`, with the mark of a step that hasn't started and nothing to open |
+    | Is between two attempts, the last of which failed | "Trying again" |
+    | Is being stopped | "Stopping" |
+
+    A step inside a scope that waits for the scope's services to be ready hasn't begun. A scope or
+    a fan-out waits once everything under way inside it waits for something but a poll's next
+    check, and is never "Waiting to start" while anything there runs. The time so far counts
+    each second as every running time does ([a run's time so far](#a-runs-time-so-far)).
+
+    | A settled step | Reads |
+    |---|---|
+    | Ran and didn't fail | "Finished" |
+    | Failed or was refused | "Failed" |
+    | Its run was cancelled | "Stopped" |
+    | Made an offer | "Offered to you" |
+    | Handed off its run | "Started as a run of its own" |
+    | `condition` | "Skipped, nothing to do" |
+    | `input_unavailable` | "Skipped, nothing to work on" |
+    | `stopped_by_failure` | "Skipped after a failure" |
+    | `flow_stopped` | "Didn’t run" |
+    | `flow_deadline` | "Skipped, the flow ran out of time" |
+    | `flow_interrupted` | "Skipped, the flow was interrupted" |
+    | `wait_expired` | "Skipped, the wait for you ended" |
+    | `person_skipped` | "Skipped by you" |
+    | `unattended` | "Skipped, the flow ran unattended" |
+    | `deduplicated` | "Skipped, already handed off" |
+    | `service_not_ready` | "Skipped, its service wasn’t ready" |
+    | Has no settlement | "Didn’t run" |
+
+  Once the flow ends, name the first failed step in step-row order below the summary too, by its
+  command's title as its row does ("“Fix the issue and open a pull request” failed: Exit code 1"),
+  with its row's number where another row has the same title ("“Send a message” (step 3) failed").
+  The name the flow's file gives a step shows only where its command has no title or name to show.
+  Prefer a concrete step or item to its enclosing scope or fan-out. A refused step keeps its place.
   Use the item's one-based number, never its value. Say when the step didn't start and quote
   the refusal or launch error. Otherwise use the recorded timeout, cancellation, interruption
   or unavailable outputs, then the child's reported summary, failed task or process exit.
   If only the row survives, keep the name and what its state establishes. Never infer a cause
-  from missing evidence. Copy details includes the same summary and failure line in place
-  of output. It carries no step inputs, output fields or logs.
+  from missing evidence.
 - **Run again**, an ordinary run request that asks for Touch ID when the command's run setting is
   `touch_id`, with the Touch ID mark then and the circular arrow otherwise, and **Copy details**.
   A run that ended offers it, and the window then follows the run it asked for: a run that
@@ -1542,6 +1739,40 @@ Artboards: **Result Success**, **Result Failure**, **Result Running**. A notific
 - **Stop**, a secondary button with the square before Done, for a run under way that isn't
   stopping: it asks [whether to stop it](#stopping-a-run) in a strip above the footer, and the
   footer then holds Copy details and Done alone.
+
+### What Copy details carries
+
+Everything the window can show, whole, as plain text that reads well in a chat, in the window's own
+words. A part with nothing to say is left out, and a blank line parts the others, in this order:
+
+1. The title, and for a run made for [one item](#a-run-made-for-one-item) its label before it on a
+   line of its own; then the row word, when the run started, [who started it](#who-started-a-run) and how
+   long it took, or has run so far; then "Run" and its ID. The day is in full and the time in the
+   Mac's time zone, "Finished · Dec 25, 2026 at 12:54 · manually · took 1m 24s", or in UTC, saying
+   so, where the zone isn't known. A run that didn't start adds why.
+2. The summary, and for a flow the first failed step and why. The outcome pair, while it shows.
+3. "Checks" with how many passed, each "Passed: <name>" or "Failed: <name>".
+4. "Steps", each numbered: its title, how it stands, and how long one that ran took, over its
+   summary. A flow under way says how each stands so far, a running one over its latest line. A step that failed adds why, its exit
+   code or signal when its process is what failed, and the last lines its run wrote, 40 at most. A
+   failed fan-out or scope names the ones that failed inside it, 20 at most, an item by its number
+   and never by its value.
+5. Each text the window shows, whole though it is folded there, under its heading.
+6. "Files": the path of each file that has a card.
+7. "Output" with how the process ended, over all of it; "It printed nothing." for a failure that
+   wrote nothing, and "The same as <heading> above." for output that is a file's text.
+8. "Links", each its label and its whole address.
+
+- **Redaction holds as in the window,** step by step: a file whose text the window doesn't show,
+  because its run was given a saved secret or a sensitive input among the reasons, is named by its
+  path and nothing of it is read. Output is the runtime's, redacted before it was stored.
+- **As written,** but for the characters [escaped](#escaped-characters) in output and in files.
+- **At most 262,144 bytes.** Only the lines of failed steps' output, of texts and of output are
+  cut to it, in that order of what gets the room, never the facts, the summaries, the steps, why
+  one failed, an exit code or a link. A text keeps its first lines and output its last, and the
+  text says how many are missing: "[12 lines left out]", "[12 earlier lines left out]".
+- **Nothing is sent anywhere.** The text goes on the pasteboard. What Fix with hands an agent is
+  its own package and prompt ([fix-handoff.md](../policy/fix-handoff.md)), and carries none of it.
 
 ### Fix with
 
@@ -2055,7 +2286,8 @@ The contracts decide. Each of these artboard details is illustrative until a con
   agents do, and whether it is on.
 - **The Commands window:** each row is announced as its title, its line, each switch with its
   button and whether it is on, and its actions; a switch or action that asks for Touch ID announces
-  it, as a Touch ID button does. A folder's shortened path and an archived row's line announce the
+  it, as a Touch ID button does. While a run's line stands in place of the row's own, the row says
+  the run's. A folder's shortened path and an archived row's line announce the
   folder's full path as their hint.
 - **The decision window:** each page is announced with "N of M", while more than one page waits,
   and its title; focus starts on the

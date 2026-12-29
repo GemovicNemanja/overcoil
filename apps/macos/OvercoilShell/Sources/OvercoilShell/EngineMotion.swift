@@ -1,5 +1,5 @@
-// The shell's motion (spec/design/visual-system.md, motion): five tokens and the spinner's
-// period, each with its Reduce Motion fallback, resolved from a look as the glass is. Every
+// The shell's motion (spec/design/visual-system.md, motion): five tokens, each with its
+// Reduce Motion fallback, beside the spinner's steps (`EngineSpinner.swift`), resolved from a look as the glass is. Every
 // animation, transition and content transition in the shell names a token here; no other file
 // names a spring, a curve or a duration. Springs carry what is interrupted on to its new target
 // with the velocity it had, so nothing waits for a motion to end before the person can act. What
@@ -64,10 +64,6 @@ enum EngineMotion {
     static let rise: CGFloat = 6
     /// How far something revealed in place comes from.
     static let drop: CGFloat = 4
-
-    /// One turn of the running loader, linear; still under Reduce Motion and while the shell's
-    /// clock is pinned, as in the snapshots.
-    static let spinPeriod: TimeInterval = 1.0
 
     /// The rate the selection's edges are stepped at, which the display link may lower.
     static let selectRate: Double = 120
@@ -160,6 +156,12 @@ enum EngineMotion {
         case .select, .state, .press:
             return fades
         }
+    }
+
+    /// Brings the view `anchor` names to the top of what `scroll` shows, on `reveal`.
+    @MainActor
+    static func scroll(_ scroll: ScrollViewProxy, to anchor: some Hashable, _ look: EngineMotionLook) {
+        withAnimation(animation(.reveal, look)) { scroll.scrollTo(anchor, anchor: .top) }
     }
 
     /// Whether a moving edge has settled on its target.
@@ -297,30 +299,11 @@ private struct EngineNumber<Value: Equatable>: ViewModifier {
     }
 }
 
-/// The running loader's turn: its angle at each frame the display draws, from the frame's own
-/// time, so it keeps its period whatever the frame rate.
-private struct EngineSpinning: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func body(content: Content) -> some View {
-        let still = EngineMotion.spinIsStill(EngineMotionLook(reduceMotion: reduceMotion))
-        TimelineView(.animation(minimumInterval: nil, paused: still)) { context in
-            content.rotationEffect(.degrees(still ? 0 : EngineMotion.spinAngle(at: context.date.timeIntervalSinceReferenceDate)))
-        }
-    }
-}
-
 extension EngineMotion {
     /// Whether the loader holds still: under Reduce Motion, and while the shell's clock is pinned,
     /// so a drawn image never depends on when it was drawn.
     static func spinIsStill(_ look: EngineMotionLook) -> Bool {
         look.reduceMotion || ShellClock.pinned != nil
-    }
-
-    /// The loader's angle, in degrees, `time` seconds into its turns.
-    static func spinAngle(at time: TimeInterval) -> Double {
-        let turn = time.truncatingRemainder(dividingBy: spinPeriod) / spinPeriod
-        return 360 * (turn < 0 ? turn + 1 : turn)
     }
 }
 
@@ -365,12 +348,6 @@ extension View {
         animation(pressed ? nil : EngineMotion.animation(.press, EngineMotionLook())) {
             $0.opacity(pressed ? EngineMotion.pressedOpacity : 1)
         }
-    }
-
-    /// Turns this view once every `EngineMotion.spinPeriod`, linear, while it is shown; still at
-    /// its drawn angle under Reduce Motion and while the shell's clock is pinned.
-    func engineSpinning() -> some View {
-        modifier(EngineSpinning())
     }
 
     /// Never animated, whatever changes around it: the elapsed time, output lines, focus and

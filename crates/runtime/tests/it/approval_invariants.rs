@@ -1,5 +1,5 @@
 //! Approvals live in the signed chain, never in the catalogue or the person's files
-//! (`ARCHITECTURE.md` §4.6, §8.3 and §10.2, `ENGINEERING.md` §4, file over app). Deleting every catalogue row
+//! (`ARCHITECTURE.md` §4.6, §8.3 and §10.2, `AGENTS.md` §4, file over app). Deleting every catalogue row
 //! while no runtime runs makes the next start rebuild the catalogue from the files, and every
 //! command lists as it did, the chain holds the same records and the approved command still runs
 //! on its approval. The command files alone, copied under a root registered in a fresh store with

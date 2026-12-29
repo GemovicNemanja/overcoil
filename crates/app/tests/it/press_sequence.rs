@@ -82,7 +82,7 @@ mod helpers {
 
 use helpers::*;
 
-/// The owner's morning: a version approved, a typed value saved through a `secret_add` request,
+/// Three decisions in a row: a version approved, a typed value saved through a `secret_add` request,
 /// another version approved, and then a fourth page's Approve and Connections' Allow.
 #[test]
 fn presses_after_three_decisions_still_ask_for_touch_id() {

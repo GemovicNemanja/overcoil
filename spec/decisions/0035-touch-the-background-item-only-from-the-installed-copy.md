@@ -17,7 +17,7 @@ On the owner's Mac on 2026-12-08, with 0.8.0 installed at `~/Applications/Overco
 unified log showed otherwise:
 
 1. Overcoil was opened from Spotlight, and Launch Services opened a build copy at
-   `~/overcoil-work/release-080/dist/build/Overcoil.app` instead of the installed app.
+   `~/src/release-080/dist/build/Overcoil.app` instead of the installed app.
 2. That copy's status read made `backgroundtaskmanagementd` move the item:
    `_bundleURLForAuditToken: updating item … identifier=2.dev.overcoil.app,
    url=~/Applications/Overcoil.app/ URL to: …/release-080/dist/build/Overcoil.app/`.

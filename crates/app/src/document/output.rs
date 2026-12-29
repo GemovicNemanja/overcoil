@@ -7,6 +7,7 @@
 //! becomes its own segment.
 
 use overcoil_protocol::envelope::{Chunk, Encoding, REDACTION_MARKER, Stream};
+use overcoil_protocol::escapes::is_invisible;
 
 use super::{Block, Document, Line, Segment, bounded};
 use crate::client::base64;
@@ -193,6 +194,116 @@ pub(crate) fn log_text(text: &str) -> String {
     .plain_text()
 }
 
+/// `text` with its line feeds kept, each line as the output log writes it.
+pub(crate) fn log_lines(text: &str) -> String {
+    text.split('\n')
+        .map(log_text)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The last line of `chunks` that holds more than blanks, of either stream, on one line: its
+/// terminal control sequences gone, a tab as a space and every other hidden character written as
+/// its escape. A carriage return starts its line again, as a progress line does. The chunks may
+/// start inside a line, which then shows from there.
+pub(crate) fn last_line(chunks: &[Chunk]) -> Option<String> {
+    let mut found: Option<(u64, String)> = None;
+    for stream in [Stream::Stdout, Stream::Stderr] {
+        let mut bytes: Vec<u8> = Vec::new();
+        // Where each chunk's bytes end, with its sequence number.
+        let mut ends: Vec<(usize, u64)> = Vec::new();
+        for chunk in chunks {
+            match chunk {
+                Chunk::Data {
+                    stream: of,
+                    seq,
+                    encoding,
+                    data,
+                    ..
+                } if *of == stream => {
+                    match encoding {
+                        Encoding::Utf8 => bytes.extend_from_slice(data.as_bytes()),
+                        Encoding::Base64 => {
+                            bytes.extend(base64::decode_standard(data).unwrap_or_default());
+                        }
+                    }
+                    ends.push((bytes.len(), *seq));
+                }
+                Chunk::Gap { stream: of, .. } if *of == stream => bytes.push(b'\n'),
+                Chunk::Data { .. } | Chunk::Gap { .. } => {}
+            }
+        }
+        let mut end = bytes.len();
+        for line in bytes.rsplit(|byte| matches!(byte, b'\n' | b'\r')) {
+            let text = without_sequences(&String::from_utf8_lossy(line)).replace('\t', " ");
+            let text = text.trim();
+            if !text.is_empty() {
+                let seq = ends
+                    .iter()
+                    .find(|(upto, _)| *upto >= end)
+                    .map_or(0, |(_, seq)| *seq);
+                if found.as_ref().is_none_or(|(held, _)| seq > *held) {
+                    found = Some((seq, escaped_text(&cut(text))));
+                }
+                break;
+            }
+            end = end.saturating_sub(line.len() + 1);
+        }
+    }
+    found.map(|(_, line)| line)
+}
+
+/// The most characters of a latest line the core gives, far more than its row shows.
+const LATEST_CHARACTERS: usize = 300;
+
+fn cut(text: &str) -> String {
+    if text.chars().count() <= LATEST_CHARACTERS {
+        return text.to_owned();
+    }
+    let mut kept: String = text.chars().take(LATEST_CHARACTERS - 1).collect();
+    kept.push('\u{2026}');
+    kept
+}
+
+/// `text` without its ECMA-48 control sequences: colors, cursor moves, and titles and links up to
+/// their end.
+fn without_sequences(text: &str) -> String {
+    let mut kept = String::with_capacity(text.len());
+    let mut rest = text.chars().peekable();
+    while let Some(ch) = rest.next() {
+        if ch != '\u{1b}' {
+            kept.push(ch);
+            continue;
+        }
+        match rest.next() {
+            Some('[') => {
+                for ch in rest.by_ref() {
+                    if ('\u{40}'..='\u{7e}').contains(&ch) {
+                        break;
+                    }
+                }
+            }
+            Some(']') => {
+                while let Some(ch) = rest.next() {
+                    if ch == '\u{7}' {
+                        break;
+                    }
+                    if ch == '\u{1b}' {
+                        rest.next_if_eq(&'\\');
+                        break;
+                    }
+                }
+            }
+            // A two-character escape, with an intermediate byte before its final one.
+            Some('\u{20}'..='\u{2f}') => {
+                rest.next();
+            }
+            _ => {}
+        }
+    }
+    kept
+}
+
 fn push_chars(
     valid: &str,
     escape_tab: bool,
@@ -252,47 +363,6 @@ fn close_segments(segments: &mut Vec<Segment>, text: &mut String, escaped: &mut 
 /// feeds are line breaks, so they never reach here.
 fn is_control(ch: char, escape_tab: bool) -> bool {
     ch.is_control() && (escape_tab || ch != '\t')
-}
-
-/// The code points outside the control characters that draw as nothing or change how the text
-/// around them reads: general category `Cf` and the `Default_Ignorable_Code_Point` property of
-/// Unicode 17.0, merged, with the line and paragraph separators U+2028 and U+2029. They hold the
-/// zero-width characters, the byte-order mark, the bidirectional marks, embeddings, overrides
-/// and isolates, the variation selectors and the tag characters; a bidirectional override can
-/// make an argument read in an order it doesn't hold.
-const INVISIBLE: [(char, char); 25] = [
-    ('\u{00ad}', '\u{00ad}'),
-    ('\u{034f}', '\u{034f}'),
-    ('\u{0600}', '\u{0605}'),
-    ('\u{061c}', '\u{061c}'),
-    ('\u{06dd}', '\u{06dd}'),
-    ('\u{070f}', '\u{070f}'),
-    ('\u{0890}', '\u{0891}'),
-    ('\u{08e2}', '\u{08e2}'),
-    ('\u{115f}', '\u{1160}'),
-    ('\u{17b4}', '\u{17b5}'),
-    ('\u{180b}', '\u{180f}'),
-    ('\u{200b}', '\u{200f}'),
-    ('\u{2028}', '\u{202e}'),
-    ('\u{2060}', '\u{206f}'),
-    ('\u{3164}', '\u{3164}'),
-    ('\u{fe00}', '\u{fe0f}'),
-    ('\u{feff}', '\u{feff}'),
-    ('\u{ffa0}', '\u{ffa0}'),
-    ('\u{fff0}', '\u{fffb}'),
-    ('\u{110bd}', '\u{110bd}'),
-    ('\u{110cd}', '\u{110cd}'),
-    ('\u{13430}', '\u{1343f}'),
-    ('\u{1bca0}', '\u{1bca3}'),
-    ('\u{1d173}', '\u{1d17a}'),
-    ('\u{e0000}', '\u{e0fff}'),
-];
-
-fn is_invisible(ch: char) -> bool {
-    !ch.is_ascii()
-        && INVISIBLE
-            .iter()
-            .any(|(low, high)| (*low..=*high).contains(&ch))
 }
 
 /// One item of both streams rendered together.

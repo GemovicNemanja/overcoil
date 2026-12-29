@@ -88,7 +88,7 @@ environment.agent_cli_version` from its own shell, with no press of the person's
 6. **Fail closed.** Where the disclaim call is missing, nothing starts: detection finds no login
    shell `PATH` and no bundled Codex, a press falls back to copying the prompt, the installer
    fails as one that didn't start, and a probe reports that its program didn't start. Nothing is
-   ever started under Overcoil's responsibility in its place (`ENGINEERING.md` §4 principle 7).
+   ever started under Overcoil's responsibility in its place (`AGENTS.md` §4 principle 7).
 7. **Approved runs and the approved run's Bash version probe keep the runtime's
    responsibility,** as 0008 and 0025 decided. `launchctl` and the shell's Launch Services calls
    stay as they are.

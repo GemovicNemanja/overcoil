@@ -1462,10 +1462,10 @@ fn a_flows_link_opens_its_own_waiting_step_or_offer() {
 fn an_import_is_a_page_saved_with_touch_id() {
     let world = shared();
     let home = support::SAMPLE_HOME;
-    let import = json!({"file": format!("{home}/Documents/Code/wonder-core/secrets.yaml"), "entries": [
-        {"slot": "langfuse_public_key", "key": "LANGFUSE_PUBLIC_KEY"},
-        {"slot": "langfuse_secret_key", "key": "LANGFUSE_SECRET_KEY"},
-        {"slot": "posthog_personal_api_key", "whole_file": true},
+    let import = json!({"file": format!("{home}/Documents/Code/harbor-core/secrets.yaml"), "entries": [
+        {"slot": "events_public_key", "key": "EVENTS_PUBLIC_KEY"},
+        {"slot": "events_secret_key", "key": "EVENTS_SECRET_KEY"},
+        {"slot": "metrics_personal_api_key", "whole_file": true},
     ]});
     {
         let mut world = world.borrow_mut();
@@ -1474,7 +1474,7 @@ fn an_import_is_a_page_saved_with_touch_id() {
             ClientRequestKind::SecretImport,
             import.clone(),
         )];
-        world.secrets = vec![saved_secret("posthog_personal_api_key")];
+        world.secrets = vec![saved_secret("metrics_personal_api_key")];
     }
     let mut app = support::core_at_home(&world);
     app.dispatch(Action::Refresh).unwrap();
@@ -1494,7 +1494,7 @@ fn an_import_is_a_page_saved_with_touch_id() {
             secrets.from.as_str(),
             secrets.from_code
         ),
-        ("From", "~/Documents/Code/wonder-core/secrets.yaml", true)
+        ("From", "~/Documents/Code/harbor-core/secrets.yaml", true)
     );
     assert_eq!(secrets.copied_from_label.as_deref(), Some("Copied from"));
     let rows: Vec<(&str, Option<&str>, bool, Option<&str>)> = secrets
@@ -1512,20 +1512,10 @@ fn an_import_is_a_page_saved_with_touch_id() {
     assert_eq!(
         rows,
         [
+            ("events_public_key", Some("EVENTS_PUBLIC_KEY"), true, None),
+            ("events_secret_key", Some("EVENTS_SECRET_KEY"), true, None),
             (
-                "langfuse_public_key",
-                Some("LANGFUSE_PUBLIC_KEY"),
-                true,
-                None
-            ),
-            (
-                "langfuse_secret_key",
-                Some("LANGFUSE_SECRET_KEY"),
-                true,
-                None
-            ),
-            (
-                "posthog_personal_api_key",
+                "metrics_personal_api_key",
                 Some("whole file"),
                 false,
                 Some("Replaces the saved value")
@@ -1615,14 +1605,14 @@ fn an_import_that_saved_some_entries_says_which_until_done() {
             "req_01j8x3n1b3c5d7e9f1g3h5j7k9",
             ClientRequestKind::SecretImport,
             json!({"file": "/tmp/secrets.yaml", "entries": [
-                {"slot": "langfuse_public_key", "key": "LANGFUSE_PUBLIC_KEY"},
-                {"slot": "langfuse_secret_key", "key": "LANGFUSE_SECRET_KEY"},
-                {"slot": "posthog_personal_api_key", "key": "POSTHOG_API_KEY"},
+                {"slot": "events_public_key", "key": "EVENTS_PUBLIC_KEY"},
+                {"slot": "events_secret_key", "key": "EVENTS_SECRET_KEY"},
+                {"slot": "metrics_personal_api_key", "key": "METRICS_API_KEY"},
             ]}),
         )];
         world.import_failures = vec![SecretImportFailure {
             entry: 2,
-            slot: "posthog_personal_api_key".to_owned(),
+            slot: "metrics_personal_api_key".to_owned(),
             reason: SecretImportReason::KeyNotFound,
         }];
     }
@@ -1907,7 +1897,7 @@ fn a_refused_challenge_leaves_approve_usable() {
     ));
 }
 
-/// The owner's sequence: a command with a profile and a required input, a value typed on the
+/// A sequence: a command with a profile and a required input, a value typed on the
 /// command line and another command, decided in a row. Each next page's press asks for Touch ID,
 /// and each answer sends its decision.
 #[test]
@@ -2134,8 +2124,8 @@ fn a_review_gives_a_schedules_next_run_as_an_instant() {
     assert!(row.values[0].next_line.is_empty());
 }
 
-/// A schedule whose missed run runs once, as the owner's weekly report and their five-minute
-/// check do: the timing and the long missed-run note beside it, with the next run under them,
+/// A schedule whose missed run runs once, as a weekly report and a five-minute check
+/// do: the timing and the long missed-run note beside it, with the next run under them,
 /// recorded for `make snapshots`, where the timing stays whole on its line whatever its length
 /// and the note wraps beside it.
 #[test]
@@ -2245,7 +2235,7 @@ fn a_review_shows_the_profiles_a_version_uses() {
     );
     assert!(row.values.iter().all(|value| value.note_tone.is_none()));
 
-    // The page as the owner reviews it: its profiles beside its secret, and its schedule's next
+    // The page as the person reviews it: its profiles beside its secret, and its schedule's next
     // run as the shell formats it.
     scheduled_daily(&world);
     for name in ["claude-code", "node-tools"] {

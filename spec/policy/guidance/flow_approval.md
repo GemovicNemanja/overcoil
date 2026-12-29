@@ -16,6 +16,6 @@
 
 **Offers.** An offer authorizes nothing. When the person takes it in the app, the child runs as an ordinary run by its own rules, never under the flow's grant. It stays open for the step's `offer_seconds`, 24 hours when the step leaves it out, outlives its flow, and closes when the child's approval changes, or its file when the child runs without approval. `offer_list` lists open offers and parked waiting steps.
 
-**Runs of the same command.** A step queues behind a run of its command outside its own flow run, and behind any run sharing an `exclusive` name. A run the person starts, an offer taken included, is refused with `already_running` while another run of the command is active, unless the person allows the command parallel runs in the app.
+**Runs of the same command.** A step queues behind a run of its command outside its own flow run, and behind any run sharing an `exclusive` name. A run the person starts is refused with `already_running` while another is active, unless they allow the command several runs in the app; then two runs of a flow wait on each other only for `exclusive`.
 
 **Decisions only the person makes,** in the app: approving a flow, re-acknowledging flows, taking or dismissing offers, opening or skipping waiting steps, letting a withdrawn requester's flows finish, and pausing or resuming a flow's schedule. Neither approval nor the verdict makes a flow, a step or an agent's output correct or safe.

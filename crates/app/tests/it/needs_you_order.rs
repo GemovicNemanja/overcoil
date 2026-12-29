@@ -7,7 +7,7 @@
 //! menu's rows, the window's pager and the page it moves on to after a decision all follow the one
 //! order.
 
-// Helpers in a cfg(test) module, so clippy reads them as test code (ENGINEERING.md §5).
+// Helpers in a cfg(test) module, so clippy reads them as test code (AGENTS.md §5).
 #[cfg(test)]
 mod cases {
     use crate::decision_window::helpers::{page_of, presence, refreshed, window};

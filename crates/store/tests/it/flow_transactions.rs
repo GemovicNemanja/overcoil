@@ -1099,17 +1099,13 @@ fn a_services_run_takes_no_place_in_the_running_limit_across_a_reopen() {
 #[test]
 fn a_hand_off_decides_from_the_detached_runs_and_offers() {
     let (_temp, mut store) = running_flow("hand-off");
-    let queued = |_: &_| RequestDecision::Queued;
+    let queued = |_: &_| Some(RequestDecision::Queued);
     for item in 0..8 {
         begin(&mut store, "fix", &[item], Begin::Pending);
     }
     let go = |store: &mut overcoil_store::open::Store, item, key: &str, offset, caps| {
         store
-            .hand_off(
-                &hand_off(FLOW, item, key, offset, caps),
-                |facts| Some(queued(facts)),
-                &mut never,
-            )
+            .hand_off(&hand_off(FLOW, item, key, offset, caps), queued, &mut never)
             .unwrap()
     };
     assert_eq!(

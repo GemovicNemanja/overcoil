@@ -56,7 +56,6 @@ use crate::digests;
 use crate::error;
 use crate::examples;
 use crate::gates::{self, Facts};
-use crate::notifications;
 use overcoil_protocol::decisions::{DECISION_VERIFY_PROPOSAL, DecisionVerifyProposalParams};
 
 use crate::ops::{
@@ -922,14 +921,14 @@ async fn request_inner(
                 .find(|(_, state)| *state == "awaiting_confirmation")
             {
                 shared
-                    .post_waiting_run(notifications::waiting_run(
+                    .post_waiting_run(
                         &run.run_id,
                         entry
                             .title
                             .as_deref()
                             .or(entry.name.as_deref())
                             .unwrap_or(&entry.path),
-                    ))
+                    )
                     .await;
             }
             shared.executor.notify_one();

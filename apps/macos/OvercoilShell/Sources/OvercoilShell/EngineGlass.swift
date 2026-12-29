@@ -41,6 +41,8 @@ struct EngineGlassTokens: Equatable {
     let edge: EngineGlassTint
     /// The 1 point light along the menu's top edge, inside its border, with `edge`.
     let highlight: EngineGlassTint
+    /// The indicator of a menu's list that scrolls.
+    let indicator: EngineGlassTint
     /// The Appearance switch's track.
     let controlTrack: EngineGlassPill
     /// The Appearance switch's chosen option.
@@ -50,6 +52,7 @@ struct EngineGlassTokens: Equatable {
         menu: EngineGlassTint(rgb: 0xFFFFFF, opacity: 0.58),
         edge: EngineGlassTint(rgb: 0xFFFFFF, opacity: 0.7),
         highlight: EngineGlassTint(rgb: 0xFFFFFF, opacity: 0.75),
+        indicator: EngineGlassTint(rgb: 0x0F172A, opacity: 0.28),
         controlTrack: EngineGlassPill(
             fill: EngineGlassTint(rgb: 0xFFFFFF, opacity: 0.28),
             edge: EngineGlassTint(rgb: 0xFFFFFF, opacity: 0.55),
@@ -68,6 +71,7 @@ struct EngineGlassTokens: Equatable {
         menu: EngineGlassTint(rgb: 0x1A1E26, opacity: 0.55),
         edge: EngineGlassTint(rgb: 0xFFFFFF, opacity: 0.14),
         highlight: EngineGlassTint(rgb: 0xFFFFFF, opacity: 0.12),
+        indicator: EngineGlassTint(rgb: 0xFFFFFF, opacity: 0.3),
         controlTrack: EngineGlassPill(
             fill: EngineGlassTint(rgb: 0xFFFFFF, opacity: 0.06),
             edge: EngineGlassTint(rgb: 0xFFFFFF, opacity: 0.14),

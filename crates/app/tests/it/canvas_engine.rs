@@ -190,7 +190,7 @@ pub(crate) mod samples {
             &world,
             "Fetch Slack feedback",
             Some(
-                "Reads new messages in #product-feedback since the last run and saves them as one Markdown file per day in your Feedback folder.",
+                "Reads new messages in #ideas since the last run and saves them as one Markdown file per day in your Feedback folder.",
             ),
         );
         decisions::naming_secret(&world, "slack_token");
@@ -921,16 +921,16 @@ pub(crate) mod samples {
             let mut request = decisions::pending_request(
                 "req_01j8x3n1b3c5d7e9f1g3h5j7k6",
                 ClientRequestKind::SecretImport,
-                json!({"file": format!("{}/Documents/Code/wonder-core/secrets.yaml", support::SAMPLE_HOME),
+                json!({"file": format!("{}/Documents/Code/harbor-core/secrets.yaml", support::SAMPLE_HOME),
                 "entries": [
-                    {"slot": "langfuse_public_key", "key": "LANGFUSE_PUBLIC_KEY"},
-                    {"slot": "langfuse_secret_key", "key": "LANGFUSE_SECRET_KEY"},
-                    {"slot": "posthog_personal_api_key", "key": "POSTHOG_API_KEY"},
+                    {"slot": "events_public_key", "key": "EVENTS_PUBLIC_KEY"},
+                    {"slot": "events_secret_key", "key": "EVENTS_SECRET_KEY"},
+                    {"slot": "metrics_personal_api_key", "key": "METRICS_API_KEY"},
                 ]}),
             );
             request.created_at = "2026-09-15T08:00:00.000Z".to_owned();
             held.requests = vec![request];
-            held.secrets = vec![decisions::saved_secret("posthog_personal_api_key")];
+            held.secrets = vec![decisions::saved_secret("metrics_personal_api_key")];
         }
         world
     }
@@ -944,7 +944,7 @@ pub(crate) mod samples {
         let DecisionBody::Secrets { secrets } = body(&app) else {
             panic!("a secrets page");
         };
-        assert_eq!(secrets.from, "~/Documents/Code/wonder-core/secrets.yaml");
+        assert_eq!(secrets.from, "~/Documents/Code/harbor-core/secrets.yaml");
         support::record_screen("engine-secret-import", &app);
     }
 
@@ -973,7 +973,7 @@ pub(crate) mod samples {
         let world = secret_import_world();
         world.borrow_mut().import_failures = vec![SecretImportFailure {
             entry: 2,
-            slot: "posthog_personal_api_key".to_owned(),
+            slot: "metrics_personal_api_key".to_owned(),
             reason: SecretImportReason::KeyNotFound,
         }];
         let mut app = support::core_at_home(&world);
@@ -1317,6 +1317,108 @@ pub(crate) mod samples {
         support::record_screen("engine-approve-flow-shown", &app);
     }
 
+    /// Lists six commands waiting for approval, after what the world lists.
+    fn six_waiting(world: &Rc<RefCell<World>>) {
+        let titles = [
+            "Clear developer caches",
+            "Summarize open pull requests",
+            "Fetch Slack feedback",
+            "Weekly metrics report",
+            "Deploy staging",
+            "Mark Slack messages as read",
+        ];
+        let mut held = world.borrow_mut();
+        let template = held.commands[0].clone();
+        let root = template.core.root.clone();
+        for (index, title) in titles.into_iter().enumerate() {
+            let mut command = support::titled(
+                &template,
+                &format!("c1a2b3c4-0000-4000-8000-0000000003{index:02}"),
+                &format!("waiting-{index:02}"),
+                title,
+                &root,
+            );
+            command.core.review_state = Some(ReviewState::NeedsReview);
+            command.core.needs_approval = Some(true);
+            command.core.disabled = false;
+            // The decision window reads each one's file.
+            let mut show = held.shows[0].clone();
+            show.core = command.core.clone();
+            held.shows.push(show);
+            held.commands.push(command);
+        }
+    }
+
+    /// Menu Separate Sections: a running flow, six commands waiting and five runs that ended, the
+    /// first of them under the question Stop asks too, then Recent alone and Needs you alone. The
+    /// label and the icon count all six, whatever the menu has room to show.
+    #[test]
+    fn menu_sections() {
+        use crate::cleanup::helpers as flow;
+        let world = flow::world();
+        flow::no_stop(&world);
+        six_waiting(&world);
+        let running = world.borrow().history[0].clone();
+        canvas_recent(&world);
+        {
+            let mut held = world.borrow_mut();
+            let last = held.history.last().unwrap().clone();
+            let mut fifth = held.runs[last.run_id.as_ref().unwrap()].clone();
+            fifth.run_id = "run_01j8x9a0b2c4d6e8f0g2h4j009".to_owned();
+            fifth.command.title = Some("Clear developer caches".to_owned());
+            fifth.command.id = "7c1e0d2a-4b3f-4e5a-9c8d-1f2e3a4b5c09".to_owned();
+            let mut entry = held.run_entry(&fifth.run_id, fifth.state, "");
+            entry.command_id = Some(fifth.command.id.clone());
+            held.runs.insert(fifth.run_id.clone(), fifth);
+            held.history.push(entry);
+            held.history.insert(0, running);
+            held.history_page = 50;
+        }
+        let mut app = refreshed(&world);
+        app.dispatch(Action::CloseDecisions).ok();
+        let menu = app.state().menu.clone().expect("the menu shows");
+        assert_eq!(
+            (menu.running.len(), menu.needs_you.len(), menu.recent.len()),
+            (1, 6, 5)
+        );
+        assert_eq!(
+            menu.needs_you_label.as_deref(),
+            Some("Needs you \u{b7} 6"),
+            "every one counts"
+        );
+        assert_eq!(menu.icon.label, strings::status_item_label(6, 1, 0));
+        support::record_screen("engine-menu-sections", &app);
+        app.dispatch(menu.running[0].stop.clone().unwrap().action.unwrap())
+            .unwrap();
+        assert!(
+            app.state().menu.clone().unwrap().running[0]
+                .stop_question
+                .is_some()
+        );
+        support::record_screen("engine-menu-sections-stop-question", &app);
+
+        let world = windows::world();
+        canvas_recent(&world);
+        world.borrow_mut().history_page = 50;
+        let app = refreshed(&world);
+        let menu = app.state().menu.clone().unwrap();
+        assert!(menu.running.is_empty() && menu.needs_you.is_empty());
+        assert_eq!((menu.running_label, menu.needs_you_label), (None, None));
+        assert_eq!(menu.recent.len(), 4);
+        support::record_screen("engine-menu-sections-recent", &app);
+
+        let world = windows::world();
+        six_waiting(&world);
+        world.borrow_mut().history.clear();
+        let mut app = refreshed(&world);
+        app.dispatch(Action::CloseDecisions).ok();
+        let menu = app.state().menu.clone().unwrap();
+        assert!(menu.running.is_empty() && menu.recent.is_empty());
+        assert_eq!((menu.running_label, menu.recent_label), (None, None));
+        assert_eq!(menu.needs_you.len(), 6);
+        support::record_screen("engine-menu-sections-needs-you", &app);
+    }
+
     /// Decision Skip Clean-up: the canvas's Release, which Codex stopped a minute ago, its first
     /// clean-up step running for 12 seconds and its second still to come, opened from its row in
     /// the menu's Running.
@@ -1505,7 +1607,7 @@ pub(crate) mod samples {
                 report: Some(json!({
                     "overcoil_result": 1,
                     "status": "complete",
-                    "summary": "Saved 12 new messages from #product-feedback.",
+                    "summary": "Saved 12 new messages from #ideas.",
                     "deliverables": [{
                         "path": format!("{}/Feedback/2026-11-24.md", support::SAMPLE_HOME),
                         "label": "Feedback"
@@ -1603,6 +1705,122 @@ pub(crate) mod samples {
         assert_eq!(window.copy_details.label, strings::COPIED);
         assert!(window.copy_details_copied);
         support::record_screen("engine-result-copied", &app);
+    }
+
+    /// A run that failed and printed nothing: the Output panel stays for its exit code.
+    #[test]
+    fn result_silent_failure() {
+        let world = windows::world();
+        titled(&world, "Prune worktrees", None);
+        windows::approved_automatic(&world);
+        windows::end_run(
+            &world,
+            &windows::Ending {
+                state: RunState::Failed,
+                started_at: "2026-09-15T07:00:00.000Z",
+                seconds: 2,
+                exit_code: 1,
+                report: None,
+                lines: &[],
+            },
+        );
+        let run_id = world.borrow().runs.keys().next().unwrap().clone();
+        let mut app = refreshed(&world);
+        app.dispatch(Action::CloseDecisions).ok();
+        app.dispatch(Action::from(WindowAction::OpenResult { run_id }))
+            .unwrap();
+        let output = app.state().result_window.clone().unwrap().output.unwrap();
+        assert_eq!(output.label, strings::RESULT_OUTPUT);
+        assert_eq!(
+            output.empty.as_deref(),
+            Some(strings::RESULT_PRINTED_NOTHING)
+        );
+        assert!(output.lines.is_empty() && output.fold.is_none());
+        assert_eq!(
+            output.exit.as_deref(),
+            Some("Exit code 1 \u{b7} this command accepts 0")
+        );
+        support::record_screen("engine-result-silent-failure", &app);
+    }
+
+    /// Result Message: a run whose file is its message, shown in full, with the link it reports;
+    /// its output is the same text, so no output panel. Then files that keep their cards, one at
+    /// the top of the artifact directory with no folder and one under it, and a long file line.
+    #[test]
+    fn result_message() {
+        let message = [
+            "Good morning. Three things need you today.",
+            "",
+            "1. Review pull request 100. It changes how sign-in retries after a timeout, and two people wait for it.",
+            "2. Answer the design question in #ideas about the empty state.",
+            "3. The nightly build failed once and passed on the retry. The log is at https://ci.example.com/builds/200.",
+            "",
+            "Nothing else changed overnight.",
+        ];
+        let lines: Vec<(&str, &str)> = message.iter().map(|line| ("stdout", *line)).collect();
+        let world = windows::world();
+        titled(&world, "Morning message", None);
+        windows::approved_automatic(&world);
+        let report = |files: serde_json::Value| {
+            json!({
+                "overcoil_result": 2,
+                "status": "complete",
+                "summary": "Wrote today\u{2019}s message.",
+                "deliverables": files,
+                "checks": [],
+                "findings": null,
+                "links": [{
+                    "label": "Pull request 100",
+                    "url": "https://code.example.com/acme/app/pull/100"
+                }],
+            })
+        };
+        let show = |files: serde_json::Value, lines: &[(&str, &str)]| {
+            windows::end_run(
+                &world,
+                &windows::Ending {
+                    state: RunState::Succeeded,
+                    started_at: "2026-09-15T07:00:00.000Z",
+                    seconds: 14,
+                    exit_code: 0,
+                    report: Some(report(files)),
+                    lines,
+                },
+            );
+            let run_id = world.borrow().runs.keys().next().unwrap().clone();
+            let mut app = support::core_at_home(&world);
+            app.dispatch(Action::Refresh).unwrap();
+            app.dispatch(Action::CloseDecisions).ok();
+            app.dispatch(Action::from(WindowAction::OpenResult { run_id }))
+                .unwrap();
+            app
+        };
+        windows::keep_artifact(&world, "message.md", message.join("\n").as_bytes());
+        windows::keep_artifact(&world, "chart.png", b"\x89PNG\r\n");
+        windows::keep_artifact(&world, "charts/week.png", b"\x89PNG\r\n");
+
+        let app = show(json!([{"path": "message.md", "label": "Message"}]), &lines);
+        let window = app.state().result_window.clone().unwrap();
+        assert_eq!(window.files[0].text.as_deref(), Some(&*message.join("\n")));
+        assert_eq!(window.links.len(), 1);
+        assert_eq!(window.output, None);
+        support::record_screen("engine-result-message", &app);
+
+        let app = show(
+            json!([
+                {"path": "chart.png", "label": "Chart"},
+                {"path": "charts/week.png", "label": "Week"}
+            ]),
+            &[(
+                "stdout",
+                "chart: drew 10 days from the saved numbers, and left out the days with none",
+            )],
+        );
+        let window = app.state().result_window.clone().unwrap();
+        assert!(window.files.iter().all(|file| file.text.is_none()));
+        assert_eq!(window.files[0].folder, "");
+        assert!(!window.output.unwrap().folded);
+        support::record_screen("engine-result-cards", &app);
     }
 
     /// Secrets Window: three saved secrets, one no command uses, under the add row; then Replace's
@@ -1939,6 +2157,127 @@ pub(crate) mod samples {
         );
         assert!(!question.confirm.touch_id);
         support::record_screen("engine-commands-remove-folder", &app);
+        app.dispatch(question.cancel.action).unwrap();
+
+        // Commands Several Runs: the first command allows several and runs twice, one waits for
+        // approval, Deploy staging runs one at a time, and the others allow several, one of them
+        // running for most of a day.
+        let ids: Vec<String> = window
+            .folders
+            .iter()
+            .flat_map(|folder| &folder.rows)
+            .map(|row| row.command_id.clone())
+            .collect();
+        let allow = |several: bool| {
+            for entry in &mut world.borrow_mut().commands {
+                let id = entry.core.id.as_ref();
+                if [&ids[0], &ids[3], &ids[4]].iter().any(|on| id == Some(*on)) {
+                    entry.core.allow_parallel_runs = several;
+                }
+            }
+        };
+        let kept = {
+            let mut held = world.borrow_mut();
+            // One page holds every run, as the runtime answers the menu's limit.
+            held.history_page = 50;
+            (held.runs.clone(), held.history.clone())
+        };
+        allow(true);
+        for run_id in [
+            "run_01j9t0a0b2c4d6e8f0g2h4j6s1",
+            "run_01j9t0a0b2c4d6e8f0g2h4j6s2",
+        ] {
+            crate::command_runs::helpers::add_of(&world, &ids[0], run_id, RunState::Running);
+        }
+        let long = "run_01j9t0a0b2c4d6e8f0g2h4j6s3";
+        crate::command_runs::helpers::add_of(&world, &ids[3], long, RunState::Running);
+        world.borrow_mut().runs.get_mut(long).unwrap().started_at =
+            Some("2026-09-14T10:12:00.000Z".to_owned());
+        app.dispatch(Action::Refresh).unwrap();
+        let shown = app.state().commands_window.clone().unwrap();
+        let states: Vec<(String, Option<bool>)> = shown
+            .folders
+            .into_iter()
+            .flat_map(|folder| folder.rows)
+            .map(|row| {
+                (
+                    row.run_line.map_or(row.line, |line| line.words),
+                    row.several.map(|several| several.filled),
+                )
+            })
+            .collect();
+        let state = |words: &str, on| (words.to_owned(), on);
+        assert_eq!(
+            states,
+            [
+                state("2 running \u{b7} several at once", Some(true)),
+                state("Waiting for your approval \u{b7} version 4", None),
+                state("Touch ID on every run", Some(false)),
+                state("Running \u{b7} 21h 49m", Some(true)),
+                state("Turned off", Some(true)),
+            ]
+        );
+        support::record_screen("engine-commands-several", &app);
+        allow(false);
+        {
+            let mut held = world.borrow_mut();
+            (held.runs, held.history) = kept;
+        }
+        app.dispatch(Action::Refresh).unwrap();
+
+        // Commands Running: the first command runs with Stop in Run's place, Deploy staging's Run
+        // was just pressed, one run finished and one failed.
+        use crate::command_runs::helpers::{add_of, becomes};
+        let runs = [
+            "run_01j9t0a0b2c4d6e8f0g2h4j6r1",
+            "run_01j9t0a0b2c4d6e8f0g2h4j6r2",
+            "run_01j9t0a0b2c4d6e8f0g2h4j6r3",
+        ];
+        add_of(&world, &ids[0], runs[0], RunState::Running);
+        add_of(&world, &ids[3], runs[1], RunState::Running);
+        add_of(&world, &ids[4], runs[2], RunState::Running);
+        app.dispatch(Action::RefreshPending).unwrap();
+        let ended = Some("2026-09-15T08:00:55.000Z");
+        becomes(&world, runs[1], RunState::Succeeded, ended);
+        becomes(&world, runs[2], RunState::Failed, ended);
+        app.dispatch(Action::RefreshPending).unwrap();
+        app.dispatch(Action::from(WindowAction::CommandsRun {
+            command_id: ids[2].clone(),
+        }))
+        .unwrap();
+        let rows = |app: &support::Core| -> Vec<(Option<String>, Option<RowIcon>)> {
+            let window = app.state().commands_window.clone().unwrap();
+            window
+                .folders
+                .into_iter()
+                .flat_map(|folder| folder.rows)
+                .map(|row| {
+                    (
+                        row.run_line.map(|line| line.words),
+                        row.run.map(|run| run.icon),
+                    )
+                })
+                .collect()
+        };
+        assert_eq!(
+            rows(&app),
+            [
+                (Some("Running \u{b7} 12s".to_owned()), Some(RowIcon::Stop)),
+                (None, None),
+                (None, Some(RowIcon::Starting)),
+                (
+                    Some("Finished \u{b7} took 7s".to_owned()),
+                    Some(RowIcon::Run)
+                ),
+                (Some("Failed".to_owned()), Some(RowIcon::Run)),
+            ]
+        );
+        support::record_screen("engine-commands-running", &app);
+        app.dispatch(Action::from(WindowAction::CommandsStopRun {
+            run_id: runs[0].to_owned(),
+        }))
+        .unwrap();
+        support::record_screen("engine-commands-stop-question", &app);
     }
 
     /// Connections Window Agent Grants: Claude Code with its scheduled-runs grant and allowed to

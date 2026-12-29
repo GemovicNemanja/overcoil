@@ -67,16 +67,6 @@ public enum Theme {
     /// A secondary button's border, a field's, the waiting box's and the context note's rule.
     public static let controlBorder = Color(rgb: 0xD6D6DC)
 
-    // MARK: The paper tint, for the file's and the routine's own words
-
-    public static let paper = Color(rgb: 0xF8F6F1)
-    /// The quote's left edge.
-    public static let paperRule = Color(rgb: 0xD8CBA8)
-    /// Around a paper panel and an outcome card.
-    public static let paperBorder = Color(rgb: 0xECE6D8)
-    public static let paperLabel = Color(rgb: 0x6B5E45)
-    public static let paperInk = Color(rgb: 0x2C2A25)
-
     // MARK: Tones
 
     /// The text of a done, on or approved state, and the runtime's dot while it runs.

@@ -119,5 +119,5 @@ never replayed.
   offers, parked flows, step rows and attempt records. Each needs its spec, migration and
   invariants before it is built.
 - **`ARCHITECTURE.md` changes in the same pull request:** composition leaves §12 and gains §3.10 and
-  §4.9; §4.2, §4.4, §4.5, §5.5, §6, §7 and §13 say how flows meet the gates, restarts, nested
+  §4.9; §4.2, §4.4, §4.5, §5.5, §6 and §7 say how flows meet the gates, restarts, nested
   runs, scheduling and results.

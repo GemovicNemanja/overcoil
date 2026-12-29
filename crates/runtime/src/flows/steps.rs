@@ -310,11 +310,24 @@ impl Facts {
                     }
                 }
                 "queued" => {
-                    let mut waits_for: Vec<String> = store
+                    let outside: Vec<String> = store
                         .runs_ahead(&step_run.run_id)?
                         .into_iter()
                         .filter(|run_id| !own.contains(&run_id.as_str()))
                         .collect();
+                    let mut waits_for: Vec<String> = if outside.is_empty() {
+                        Vec::new()
+                    } else {
+                        super::runs_waited_for(
+                            &store.records()?,
+                            &row.command_id,
+                            &outside,
+                            &store.beside(&step_run.run_id, &outside)?,
+                        )
+                        .into_iter()
+                        .cloned()
+                        .collect()
+                    };
                     // The other runs holding one of its `exclusive` names, each named once.
                     let names = store
                         .revision_source(&row.command_id, &row.full_file_revision)?
@@ -1332,8 +1345,8 @@ mod tests {
         let cases = [
             (json!("Repository 1"), Some("Repository 1")),
             (
-                json!("  wonder-core\n\t api \u{7}x "),
-                Some("wonder-core api x"),
+                json!("  harbor-core\n\t api \u{7}x "),
+                Some("harbor-core api x"),
             ),
             (json!(482), Some("482")),
             (json!(true), Some("true")),

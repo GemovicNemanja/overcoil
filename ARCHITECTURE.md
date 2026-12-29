@@ -6,9 +6,12 @@ tested. The specifications under [`spec/`](spec/README.md) hold the exact contra
 decision records under [`spec/decisions/`](spec/decisions/README.md) the reasoning behind each
 seam.
 
+This document describes what exists, and changes in the pull request that changes it.
+[`AGENTS.md`](AGENTS.md) holds the rules for working on it.
+
 Section numbers are stable: the code, the specifications and the decision records cite them as
-`ARCHITECTURE.md` §4.3 and the like. Sections 11 and 13 cover delivery and are not part of this
-document, so the numbering skips them.
+`ARCHITECTURE.md` §4.3 and the like, so a section is never renumbered. The numbering skips 11,
+which is not in use.
 
 ## 1. Product
 
@@ -63,7 +66,6 @@ Overcoil provides:
 - The settings file `~/Overcoil/overcoil.yaml` for the person's preferences (§8.6).
 - The app as the menu bar, one decision window, a result view with Fix with, the Secrets window and first-run setup (§9.1).
 - An Overcoil Stream Deck plugin (§9.8).
-
 
 Out of scope (§12): other runners (URL, HTTP, Shortcuts, AppleScript, keystrokes, MCP tool calls), event triggers, remote execution, a global search bar, editor plugins, command packs, general sync, teams, and Windows or Linux execution.
 
@@ -364,8 +366,6 @@ Missing, corrupt or unverifiable policy fails closed. Each command has one curre
 
 ### 4.3 Approval and the run setting
 
-
-
 Every new or behaviorally changed command starts as a proposal, unless it needs no approval (below). One Touch ID approves it: the admission binds the command ID, executable digest, its run setting and its schedules, the saved secrets it uses, and the profile and configuration revisions it relies on, and it is never asked about again until it changes. Rejection stores a note the agent can read. A flow's approval also pins each child and derives each step's grant from the child (§4.9). Approval doesn't mean the code is correct or sandboxed. `spec/policy/approval.md` is the contract.
 
 | Run setting | Behavior |
@@ -620,8 +620,6 @@ These are starting values; the contracts' fixtures may adjust them. Each one a p
 
 ## 6. Scheduling
 
-
-
 - **Forms:** one-time; fixed interval with a saved anchor; daily or weekly calendar times in an explicit time zone.
 - **A schedule lives in the command file,** as an entry of its `schedule` member (§3.3): timing and time zone, saved non-sensitive inputs, missed-run policy and overlap choice, in the proposal grammar.
   The runtime keeps each one's stable ID and revision, its pause state and the basis for its eligibility. Changed command defaults never change saved inputs.
@@ -744,7 +742,6 @@ reports/
 - External editors can save at any time. The runtime detects the change and keeps observed revisions where possible. An invalid current file never falls back to a cached valid version.
 - Archive and delete are recoverable through a tombstone that keeps the prior revision and revocation history. Uninstall never removes user command files.
 
-
 ### 8.3 Durable state
 
 | Category | Authority and recovery |
@@ -849,7 +846,6 @@ Release requirements:
 
 ### 9.3 MCP server
 
-
 - **A small, generic tool set:**
   - discover capabilities and authoring guidance, including agent CLI recipes and Bash 5 notes
   - list and get commands, paginated, with source on demand
@@ -939,7 +935,6 @@ Automated importers are out of scope (§12).
 
 A zero exit code never counts as proof that a task worked; tests check actual outcomes.
 
-
 ### 10.2 Required invariants
 
 **Approval and policy**
@@ -1016,8 +1011,9 @@ Parser and binding property tests cover whitespace, empty values, Unicode, newli
 - Target: at least 90% task success within two repair attempts, reported with the task count, models and versions, and failure categories.
 - Protocol compatibility is tested separately from model quality.
 
-### 10.4 macOS test setup (no paid services)
+### 10.4 Where tests run
 
+- **CI** runs on every pull request and every push to `main`, on GitHub's hosted runners: the repository checks, formatting, lint and every portable test on Linux, and the build, the tests, the macOS integration tests and the app's own on macOS. It holds no certificate (§2.3).
 - **A real account on the development Mac**, walked from no Overcoil state and returned to it by the uninstall's opt-in removal of Overcoil's data. Covers install, first run, the Full Disk Access flow, notifications, agent connection, update and uninstall. A walk touches only Overcoil's own state, never the account's personal data; nothing needs a second account on the Mac.
 - **Free macOS VMs on Apple Silicon** (UTM, or Tart, which is free on personal computers), with snapshots. Covers install and update from a clean state, login and logout, older supported macOS versions, installing the personal-team-signed build on another "device", and whatever needs another user, a Mac without developer tools, a test Apple Account or a destructive change. Apple's macOS license allows two additional macOS VM instances per Mac for development and testing.
 - **Physical-Mac checklist.** VMs can't cover Touch ID (use the password fallback there) or realistic sleep and wake, so those run on the physical Mac from a written checklist.

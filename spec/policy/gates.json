@@ -40,7 +40,7 @@
   "boundary_checks": [
     {
       "check": "conflict",
-      "fact": "The command has no other run ahead of this one, past the boundary or waiting and recorded before it, unless its current command_settings record allows parallel runs. A flow's step run waits in queued behind such a run outside its flow run instead of being refused (flows.md).",
+      "fact": "The command has no other run ahead of this one, past the boundary or waiting and recorded before it, unless its current command_settings record allows parallel runs. A flow's step run waits in queued behind such a run outside its flow run instead of being refused, except one inside another run of a flow that allows parallel runs and that the step run sits inside too (flows.md). Taking an offer refused by this check records no run and leaves the offer open (decisions.md).",
       "code": "already_running",
       "when": "in_transaction"
     },

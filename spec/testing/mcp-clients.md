@@ -1,6 +1,6 @@
 # MCP client check
 
-The owner's walk that observes a real MCP host in front of `overcoil mcp`: the compatibility client of [`spec/mcp/clients.md`](../mcp/clients.md) before every beta (`ARCHITECTURE.md` §9.3), and either client whenever its version changes.
+The owner's walk that observes a real MCP host in front of `overcoil mcp`: the compatibility client of [`spec/mcp/clients.md`](../mcp/clients.md) before a release that changes the MCP server (`ARCHITECTURE.md` §9.3), and either client whenever its version changes.
 
 The automated side plays each host as `clients.md` records it, without the host: `crates/cli/tests/it/mcp_clients.rs` drives `overcoil mcp` with the recorded revision and `clientInfo`, reading the tool list the way the host was seen to read it, through negotiation, the tool list, paging, the MCP layer's faults and the first-connection enrollment. This walk is what those tests can't show: what the host itself sends and does with the answers. Nothing in `make check`, CI or the test suite starts a host. In a pass, the owner approves the connection.
 

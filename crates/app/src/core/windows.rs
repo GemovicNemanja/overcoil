@@ -9,7 +9,7 @@
 //! schedules and disconnecting a client ask once whether the flows they started stop or finish,
 //! while any runs.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use overcoil_format::{Button, RunSetting};
 use overcoil_protocol::decisions::{
@@ -20,7 +20,7 @@ use overcoil_protocol::ops::{
     Appearance, Capability, CatalogueState, ClientEntry, ClientKind, CommandCore, CommandEntry,
     EnableRefusal, EnrollmentState, HistoryEntry, HistoryListParams, InvocationParams, Page,
     RaycastRefusalReason, RequesterKind, ReviewState, RootEntry, Run, RunPolicy, RunState,
-    StepLane, SubjectKind,
+    SubjectKind,
 };
 use overcoil_protocol::presence::{
     PRESENCE_ASSERTION_VERSION, PresenceAssertion, PresenceDecision,
@@ -36,11 +36,10 @@ use super::channel::{
 };
 use super::copied::{CopiedControl, RaycastFolderPlace};
 use super::error::ActionError;
-use super::flow_run::{Graph, Shape};
 use super::low_risk::Asks;
 use super::model::{
-    Model, PauseModel, ResultWindowModel, RunningFlowModel, StopKind, StopModel, ValueWait,
-    WindowKind, WindowPress,
+    CameFrom, Model, PauseModel, ResultWindowModel, RunningFlowModel, StopKind, StopModel,
+    ValueWait, WindowKind, WindowPress,
 };
 use super::state::{
     AgentHost, AppWindow, AppearanceChoice, AppearanceOptionView, AppearanceSwitchView,
@@ -48,11 +47,11 @@ use super::state::{
     CommandsWindowView, ConnectionRowView, ConnectionsWindowView, DecisionPage, Effect,
     FailureCause, FolderGroupView, GrantLineView, MenuChipView, MenuIconView, MenuItemRowView,
     MenuRecentView, MenuRunView, MenuShortcut, MenuView, Notice, OutputEntry, PresenceResult,
-    ResultCheckView, ResultFileView, ResultOutputView, ResultWindowView, RowIcon,
-    RowIconButtonView, RowTone, ScheduleRowView, SchedulesFooterGlyph, SchedulesNoteGlyph,
-    SchedulesWindowView, SecretAddView, SecretFieldView, SecretRowView, SecretsWindowView,
-    SetupToolCardView, StatusPart, StopQuestionView, TimeStyle, Tone, WindowButtonView,
-    WindowQuestionView, WordmarkView,
+    ResultBackView, ResultCheckView, ResultFileView, ResultFoldView, ResultOutputView,
+    ResultWindowView, RowIcon, RowIconButtonView, RowTone, ScheduleRowView, SchedulesFooterGlyph,
+    SchedulesNoteGlyph, SchedulesWindowView, SecretAddView, SecretFieldView, SecretRowView,
+    SecretsWindowView, SetupToolCardView, StatusPart, StopQuestionView, TimeStyle, Tone,
+    WindowButtonView, WindowQuestionView, WordmarkView,
 };
 use super::status::{time, words};
 use super::{Action, AppCore, WindowAction, labels, result, running_flows, strings};
@@ -64,10 +63,14 @@ const RUNNING_MOST: usize = 5;
 /// How many history entries the menu reads for both, newest first.
 const HISTORY_READ: u64 = 50;
 /// How many lines of output a result shows before the whole log.
-const RESULT_TAIL_LINES: usize = 3;
+const RESULT_TAIL_LINES: usize = 12;
 /// The most lines of output a result shows whole, and a run that succeeded shows open; more
 /// start with the last lines, folded when the run succeeded.
-const RESULT_OPEN_LINES: u64 = 5;
+const RESULT_OPEN_LINES: u64 = 12;
+/// The most drawn lines of a file's text that show whole, and how many a longer one shows first:
+/// in a flow's result, where its steps follow, and in a command's own.
+const FLOW_TEXT_LINES: (usize, usize) = (8, 6);
+const RESULT_TEXT_LINES: (usize, usize) = (20, 16);
 
 // The menu.
 
@@ -334,7 +337,7 @@ fn entry_title(model: &Model, entry: &HistoryEntry) -> String {
 }
 
 /// Whether the menu lists the run: a step run is its flow's, which the menu lists instead.
-fn listed(model: &Model, entry: &HistoryEntry) -> bool {
+pub(super) fn listed(model: &Model, entry: &HistoryEntry) -> bool {
     let Some(run_id) = entry.run_id.as_deref() else {
         return false;
     };
@@ -347,6 +350,20 @@ fn listed(model: &Model, entry: &HistoryEntry) -> bool {
     }
 }
 
+/// The label of the one item a run was made for, which names it in place of its command: each
+/// control and invisible character in it, which a step wrote, as its escape, as an offer's row
+/// shows it. None for every other run.
+pub(super) fn run_label(run: &Run) -> Option<String> {
+    run.item_label
+        .as_deref()
+        .map(crate::document::output::escaped_text)
+}
+
+/// What heads a run's result: its item's label, or its command's title.
+pub(super) fn heading(run: &super::model::RunModel) -> String {
+    run_label(&run.run).unwrap_or_else(|| run.title.clone())
+}
+
 fn running_row(model: &Model, entry: &HistoryEntry) -> Option<MenuRunView> {
     if !listed(model, entry) {
         return None;
@@ -355,12 +372,11 @@ fn running_row(model: &Model, entry: &HistoryEntry) -> Option<MenuRunView> {
     let record = model.windows.records.get(&run_id).and_then(Option::as_ref);
     let elapsed = record
         .and_then(|run| run.started_at.as_deref())
-        .and_then(|started| result::elapsed_seconds(started, model.now))
-        .map(strings::short_duration);
+        .and_then(|started| result::elapsed_seconds(started, model.now));
     // A flow that is stopping says so in place of its step; while a clean-up step is left its
     // row opens the clean-up's page, and otherwise its result as any run's.
     let stopping = record.is_some_and(super::cleanup::stopping);
-    let steps = if stopping {
+    let first = if stopping {
         Some(strings::STOPPING.to_owned())
     } else {
         model
@@ -380,12 +396,21 @@ fn running_row(model: &Model, entry: &HistoryEntry) -> Option<MenuRunView> {
             run_id: run_id.clone(),
         })
     };
-    let title = entry_title(model, entry);
+    let command = entry_title(model, entry);
+    let label = record.and_then(run_label);
+    let title = label.clone().unwrap_or_else(|| command.clone());
     let (stop, stop_question) = super::stop_run::menu_parts(model, record, &title);
+    let line = strings::engine_menu_running_line(first, elapsed);
+    let help = strings::run_name(label.as_deref(), &command);
     Some(MenuRunView {
+        accessibility_label: strings::spoken_row(&help, line.as_deref()),
+        help,
+        line: match (&label, line) {
+            (Some(_), Some(line)) => Some(strings::after_command(&line)),
+            (_, line) => line,
+        },
+        command: label.map(|_| command),
         title,
-        elapsed,
-        steps,
         open,
         run_id,
         stop,
@@ -407,31 +432,22 @@ fn recent_row(model: &Model, entry: &HistoryEntry) -> Option<MenuRecentView> {
             .unwrap_or(&entry.at),
         TimeStyle::ClockOrShortDay,
     )];
-    // A run that didn't start says so and why in a few words, since it shares the red cross
-    // with one that failed and nothing else tells the two apart; every other run's mark says how
-    // it ended, so its line says nothing of how. Then who started it, last. The routine's summary
-    // stays in the result window and the finish notification, where a long one has room.
+    // A run that didn't start says only that, since it shares the red cross with one that failed
+    // and nothing else tells the two apart: why is its result's. Every other run's mark says how
+    // it ended, so its line says nothing of how but who started it. The routine's summary stays
+    // in the result window and the finish notification, where a long one has room.
     if state == RunState::Rejected {
         line.push(words(strings::SOURCE_SEPARATOR));
         line.push(words(strings::RECENT_DIDNT_START));
-        let rejection = record.and_then(|run| run.rejection.as_ref());
-        let code = rejection
-            .map(|rejection| rejection.code.as_str())
-            .or(entry.rejection_code.as_deref());
-        let reason = rejection
-            .and_then(|rejection| rejection.details.get("reason"))
-            .and_then(Json::as_str);
-        if let Some(why) = code.and_then(|code| labels::refusal_words(code, reason)) {
-            line.push(words(strings::SOURCE_SEPARATOR));
-            line.push(words(why));
-        }
-    }
-    if let Some(who) = record.and_then(|run| who_started(model, run)) {
+    } else if let Some(who) = record.and_then(|run| who_started(model, run)) {
         line.push(words(strings::SOURCE_SEPARATOR));
         line.push(words(who));
     }
+    let command = entry_title(model, entry);
+    let label = record.and_then(run_label);
     Some(MenuRecentView {
-        title: entry_title(model, entry),
+        help: strings::run_name(label.as_deref(), &command),
+        title: label.unwrap_or(command),
         word: word.to_owned(),
         tone: outcome_tone(state),
         line,
@@ -533,6 +549,7 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
             WindowAction::AnswerStopQuestion { finish } => self.answer_stop_question(finish),
             WindowAction::CancelStopQuestion => self.cancel_stop_question(),
             WindowAction::MenuStopRun { run_id } => self.menu_stop_run(run_id),
+            WindowAction::CommandsStopRun { run_id } => self.commands_stop_run(run_id),
             WindowAction::ResultStopRun => self.result_stop_run(),
             WindowAction::ConfirmStopRun => self.confirm_stop_run(),
             WindowAction::CancelStopRun => self.cancel_stop_run(),
@@ -540,11 +557,14 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
                 self.asked = Some(AppWindow::Result);
                 self.open_result(&run_id)
             }
+            WindowAction::OpenStepResult { run_id } => self.open_step_result(&run_id),
+            WindowAction::ResultBack => self.result_back(),
             WindowAction::CloseResult => self.close_result(),
             WindowAction::ResultRunAgain => self.result_run_again(),
             WindowAction::CopyResultDetails => self.copy_result_details(),
             WindowAction::CopyResultLink { url } => self.copy_result_link(url),
             WindowAction::ToggleResultLog => self.toggle_result_log(),
+            WindowAction::ToggleResultText { path } => self.toggle_result_text(path),
             WindowAction::EditFixNote { text } => self.edit_fix_note(text),
             WindowAction::FixWith { target } => self.fix_with(target),
             WindowAction::CopyFixPrompt => self.copy_fix_prompt(),
@@ -575,7 +595,12 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
                 raycast,
                 on,
             } => self.commands_set_button(&command_id, raycast, on),
-            WindowAction::CommandsRun { command_id } => self.commands_run(&command_id),
+            WindowAction::CommandsRun { command_id } => self.commands_run(command_id),
+            WindowAction::CommandsSendRun { command_id } => self.commands_send_run(&command_id),
+            WindowAction::CommandsAllowSeveral {
+                command_id,
+                several,
+            } => self.commands_allow_several(&command_id, several),
             WindowAction::CommandsDisable { command_id } => {
                 self.commands_lifecycle(&command_id, Lifecycle::Disable)
             }
@@ -643,8 +668,13 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
             None => Vec::new(),
         };
         let mut records = std::mem::take(&mut self.model.windows.records);
+        let were_under_way: BTreeSet<String> = records
+            .values()
+            .flatten()
+            .filter(|run| super::command_runs::under_way(run))
+            .map(|run| run.run_id.clone())
+            .collect();
         let mut flow_steps = BTreeMap::new();
-        let mut flows = BTreeMap::new();
         let mut runs: Vec<HistoryEntry> = Vec::new();
         for entry in entries {
             let Some(run_id) = entry.run_id.clone() else {
@@ -675,27 +705,18 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
                 let read = self.windows_record(&parent.run_id)?;
                 records.insert(parent.run_id.clone(), read);
             }
-            if record.state == RunState::Running
-                && record.flow.is_some()
-                && let Some(flow) = self.read_flow(&record)?
-            {
-                let shape = Shape::new(match &flow.graph {
-                    Graph::Read(graph) => Some(graph.as_ref()),
-                    Graph::Unserved | Graph::Unread => None,
-                });
-                let top: Vec<_> = flow
-                    .steps
-                    .iter()
-                    .filter(|row| row.items.is_empty() && shape.scope_of(&row.step).is_none())
-                    .collect();
-                if !top.is_empty() {
-                    let settled = top
-                        .iter()
-                        .filter(|row| row.lane == StepLane::Settled)
-                        .count();
-                    flow_steps.insert(run_id.clone(), ((settled + 1).min(top.len()), top.len()));
+            if record.state == RunState::Running && record.flow.is_some() {
+                let held = self.model.windows.flows.remove(&run_id);
+                let read = self.read_shown_flow(&record, held.as_ref());
+                if let (Err(_), Some(held)) = (&read, held) {
+                    self.model.windows.flows.insert(run_id.clone(), held);
                 }
-                flows.insert(run_id.clone(), flow);
+                if let Some(flow) = read? {
+                    if let Some(place) = flow.place(&record, self.config.clock.now()) {
+                        flow_steps.insert(run_id.clone(), place);
+                    }
+                    self.model.windows.flows.insert(run_id.clone(), flow);
+                }
             }
             runs.push(entry);
         }
@@ -715,10 +736,23 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
         let windows = &mut self.model.windows;
         windows.runs = runs;
         windows.records = records;
+        windows.flows.retain(|run_id, _| {
+            let record = windows.records.get(run_id).and_then(Option::as_ref);
+            record.is_some_and(|run| run.state == RunState::Running)
+        });
         windows.flow_steps = flow_steps;
-        windows.flows = flows;
+        let shown = windows
+            .result
+            .as_ref()
+            .and_then(|open| open.run.flow.as_ref());
+        windows.output_seen.retain(|run_id, _| {
+            let mut flows = windows.flows.values().chain(shown);
+            flows.any(|flow| flow.runs.contains_key(run_id))
+        });
         windows.secrets = secrets;
         windows.menu_read = true;
+        self.note_run_ends(&were_under_way);
+        let windows = &mut self.model.windows;
         if let Some(open) = windows
             .result
             .as_ref()
@@ -728,7 +762,17 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
                 .as_ref()
                 .is_some_and(|open| !result::ended(open.run.run.state))
         {
-            let run = self.read_run(&open)?;
+            let held = self
+                .model
+                .windows
+                .result
+                .as_mut()
+                .and_then(|open| open.run.flow.take());
+            let read = self.read_run(&open, held.as_ref());
+            if let (Err(_), Some(window)) = (&read, self.model.windows.result.as_mut()) {
+                window.run.flow = held;
+            }
+            let run = read?;
             let now = self.config.clock.now();
             if let Some(window) = self.model.windows.result.as_mut() {
                 // Run again takes Stop's place once the run ends; it waits a second first.
@@ -740,11 +784,12 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
         }
         self.follow_run_again()?;
         self.settle_stop_run();
+        self.settle_offer_behind()?;
         self.follow_cleanup()
     }
 
     /// A run's record for the menu; none when the runtime refuses it.
-    fn windows_record(&mut self, run_id: &str) -> Result<Option<Run>, ActionError> {
+    pub(super) fn windows_record(&mut self, run_id: &str) -> Result<Option<Run>, ActionError> {
         match ops::run_status(&mut self.client, run_id) {
             Ok(status) => Ok(Some(status.run)),
             Err(ClientError::Refused(_)) => Ok(None),
@@ -988,7 +1033,7 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
 
     /// Opens a run's result in its window.
     pub(super) fn open_result(&mut self, run_id: &str) -> Result<(), ActionError> {
-        let run = self.read_run(run_id)?;
+        let run = self.read_run(run_id, None)?;
         let failed = {
             let record = &run.run;
             let task = run
@@ -1006,6 +1051,8 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
             fix_handing: None,
             follows: None,
             again_from: None,
+            came_from: Vec::new(),
+            unfolded: BTreeSet::new(),
         });
         self.model.windows.refusal = None;
         // Fix with names what is on this Mac now, so a failed run's window asks again.
@@ -1014,6 +1061,33 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
         }
         // Run again's Touch ID mark, for a command that runs without approval, is its file's.
         self.read_run_settings()
+    }
+
+    /// Opens a step's result from its flow's, which the back row then leads to.
+    fn open_step_result(&mut self, run_id: &str) -> Result<(), ActionError> {
+        let open = self.result_mut()?;
+        let mut came_from = open.came_from.clone();
+        came_from.push(CameFrom {
+            run_id: open.run.run.run_id.clone(),
+            title: heading(&open.run),
+            unfolded: open.unfolded.clone(),
+        });
+        self.open_result(run_id)?;
+        self.result_mut()?.came_from = came_from;
+        Ok(())
+    }
+
+    /// Shows the flow's result this step's was opened from, one level a press.
+    fn result_back(&mut self) -> Result<(), ActionError> {
+        let mut came_from = self.result_mut()?.came_from.clone();
+        let Some(flow) = came_from.pop() else {
+            return Ok(());
+        };
+        self.open_result(&flow.run_id)?;
+        let open = self.result_mut()?;
+        open.came_from = came_from;
+        open.unfolded = flow.unfolded;
+        Ok(())
     }
 
     pub(super) fn close_result(&mut self) -> Result<(), ActionError> {
@@ -1034,16 +1108,25 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
         Ok(())
     }
 
+    /// A long text's row: shows it whole, or its first lines again.
+    pub(super) fn toggle_result_text(&mut self, path: String) -> Result<(), ActionError> {
+        let open = self.result_mut()?;
+        if !open.unfolded.remove(&path) {
+            open.unfolded.insert(path);
+        }
+        Ok(())
+    }
+
     pub(super) fn edit_fix_note(&mut self, text: String) -> Result<(), ActionError> {
         self.result_mut()?.note = text;
         Ok(())
     }
 
     pub(super) fn copy_result_details(&mut self) -> Result<(), ActionError> {
-        let (run_id, text) = {
-            let open = self.result_mut()?;
-            (open.run.run.run_id.clone(), details_text(&open.run))
-        };
+        let run_id = self.result_mut()?.run.run.run_id.clone();
+        let outputs = self.read_failed_outputs();
+        let text = super::details::text(&self.model, &outputs, self.config.time_zone.as_deref())
+            .ok_or(ActionError::NoResultOpen)?;
         self.copy_from(CopiedControl::ResultDetails { run_id }, text);
         Ok(())
     }
@@ -1162,7 +1245,15 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
     // The windows.
 
     pub(super) fn open_window(&mut self, kind: WindowKind) -> Result<(), ActionError> {
-        self.read_windows_now()?;
+        if kind == WindowKind::Commands {
+            // Its rows say which commands run now, so it reads the runs as well.
+            self.read_windows()?;
+            if !self.model.windows.commands_open {
+                self.pass_over_run_ends();
+            }
+        } else {
+            self.read_windows_now()?;
+        }
         // The window lists the schedules as the runtime holds them now.
         if kind == WindowKind::Schedules {
             self.read_schedules()?;
@@ -1223,6 +1314,14 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
             WindowKind::Commands => {
                 windows.commands_open = false;
                 windows.removing_root = None;
+                windows.ends_seen.clear();
+                if windows
+                    .stop_run
+                    .as_ref()
+                    .is_some_and(|ask| ask.at == super::model::StopRunPlace::Commands)
+                {
+                    windows.stop_run = None;
+                }
             }
             WindowKind::Connections => windows.connections_open = false,
             WindowKind::Result => {
@@ -1328,7 +1427,7 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
         )
     }
 
-    fn command_entry(&self, command_id: &str) -> Result<CommandEntry, ActionError> {
+    pub(super) fn command_entry(&self, command_id: &str) -> Result<CommandEntry, ActionError> {
         self.model
             .commands
             .iter()
@@ -1380,40 +1479,6 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
             }))),
             touch_id,
         )
-    }
-
-    /// Run now: `run.request` as the app with no input, so each input takes its declared
-    /// default, as a Stream Deck key asks. A run that waits for Touch ID opens its page in the
-    /// decision window, which asks at once as a Needs you row does; any other run shows in the
-    /// menu, and nothing else opens. A refusal is the window's line, and the window stays open.
-    pub(super) fn commands_run(&mut self, command_id: &str) -> Result<(), ActionError> {
-        self.window_idle()?;
-        let entry = self.command_entry(command_id)?;
-        if run_off_reason(&self.model, &entry).is_some() {
-            return Err(ActionError::NotRunnable(command_id.to_owned()));
-        }
-        self.model.windows.refusal = None;
-        let params = InvocationParams {
-            command: command_id.to_owned(),
-            inputs: overcoil_protocol::ops::Inputs::new(),
-            expected_schema_digest: entry.core.schema_digest.clone(),
-        };
-        let request_id = self.next_request_id();
-        match ops::run_request(&mut self.client, &params, request_id) {
-            Ok(requested) if requested.state == RunState::AwaitingConfirmation => {
-                self.refresh()?;
-                self.asked = Some(AppWindow::Decisions);
-                self.open_run_page(DecisionPage::Run {
-                    run_id: requested.run_id,
-                })
-            }
-            Ok(_) => self.refresh(),
-            Err(ClientError::Refused(error)) => {
-                self.model.windows.refusal = Some((WindowKind::Commands, error.message.clone()));
-                Ok(())
-            }
-            Err(error) => Err(error.into()),
-        }
     }
 
     /// Reads what the Commands window says of each file that only the file says: the inputs
@@ -1550,6 +1615,24 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
         self.press(
             WindowKind::Commands,
             WindowPress::Decision(Box::new(Decision::Lifecycle(decision))),
+            true,
+        )
+    }
+
+    /// Allow several runs at once, or Run one at a time: `decision.command_settings`, which takes
+    /// no Touch ID and asks nothing (`spec/policy/decisions.md`).
+    pub(super) fn commands_allow_several(
+        &mut self,
+        command_id: &str,
+        several: bool,
+    ) -> Result<(), ActionError> {
+        self.command_entry(command_id)?;
+        self.press(
+            WindowKind::Commands,
+            WindowPress::Decision(Box::new(Decision::Lifecycle(LifecycleDecision::Settings {
+                command_id: command_id.to_owned(),
+                allow_parallel_runs: several,
+            }))),
             true,
         )
     }
@@ -2035,7 +2118,7 @@ pub(super) fn asks_every_run(model: &Model, core: &CommandCore) -> bool {
 /// not valid, turned off or not approved, and the words for inputs with no default while its
 /// file declares one, which name Raycast only while it can take the command and never Stream
 /// Deck, whose key gives no input; none while it can run from the window.
-fn run_off_reason(model: &Model, entry: &CommandEntry) -> Option<String> {
+pub(super) fn run_off_reason(model: &Model, entry: &CommandEntry) -> Option<String> {
     let core = &entry.core;
     let approved = core.review_state == Some(ReviewState::Approved);
     if core.catalogue_state != CatalogueState::Valid
@@ -2061,7 +2144,11 @@ fn run_off_reason(model: &Model, entry: &CommandEntry) -> Option<String> {
 
 /// A Commands row's Run: on with "Run now", asking for Touch ID when its run setting is
 /// `touch_id`, or off with why.
-fn run_button(model: &Model, entry: &CommandEntry, command_id: &str) -> RowIconButtonView {
+pub(super) fn run_button(
+    model: &Model,
+    entry: &CommandEntry,
+    command_id: &str,
+) -> RowIconButtonView {
     let reason = run_off_reason(model, entry);
     let touch_id = reason.is_none() && asks_every_run(model, &entry.core);
     RowIconButtonView {
@@ -2078,6 +2165,7 @@ fn run_button(model: &Model, entry: &CommandEntry, command_id: &str) -> RowIconB
         touch_id,
         hint: reason.or_else(|| touch_id.then(|| strings::ASKS_FOR_TOUCH_ID.to_owned())),
         off: window_busy(&model.windows.stage),
+        filled: false,
     }
 }
 
@@ -2098,6 +2186,7 @@ pub(super) fn icon_button(
         touch_id,
         hint: touch_id.then(|| strings::ASKS_FOR_TOUCH_ID.to_owned()),
         off: window_busy(stage),
+        filled: false,
     }
 }
 
@@ -2134,50 +2223,6 @@ fn again_inputs(model: &Model, run: &Run) -> Option<(String, overcoil_protocol::
             Some((command, inputs))
         }
     }
-}
-
-/// What Copy details carries: the command, how the run ended and when, and its output; for a
-/// flow's run, which has no output of its own, its summary and its first failed step and why.
-fn details_text(run: &super::model::RunModel) -> String {
-    let record = &run.run;
-    let (word, _) = labels::run_words(
-        record,
-        record
-            .rejection
-            .as_ref()
-            .map(|rejection| rejection.code.as_str()),
-    );
-    let mut text = format!("{}\n{word}", run.title);
-    // A run that never started carries why, as the window says it.
-    if let Some(rejection) = record
-        .rejection
-        .as_ref()
-        .filter(|_| record.state == RunState::Rejected)
-    {
-        text.push_str(&format!("\n{}", rejection.message));
-    }
-    if let Some(started) = &record.started_at {
-        text.push_str(&format!("\n{started}"));
-    }
-    if record.flow.is_some() {
-        for line in run
-            .result
-            .as_ref()
-            .and_then(result::reported)
-            .and_then(result::summary)
-            .into_iter()
-            .chain(run.failed_step.clone())
-        {
-            text.push_str(&format!("\n\n{line}"));
-        }
-        return text;
-    }
-    if let Some(exit) = result::exit_line(record) {
-        text.push_str(&format!("\n{exit}"));
-    }
-    text.push_str("\n\n");
-    text.push_str(&result::output_text(run));
-    text
 }
 
 // The windows' views.
@@ -2658,6 +2703,7 @@ fn as_icon(icon: RowIcon, button: WindowButtonView) -> RowIconButtonView {
         touch_id: button.touch_id,
         hint: button.touch_id_label,
         off: button.off,
+        filled: false,
     }
 }
 
@@ -2858,8 +2904,26 @@ pub(crate) fn commands_window(model: &Model) -> Option<CommandsWindowView> {
             }
         };
         // A version waiting for approval runs nothing until it is approved, so its row offers
-        // Review in place of Run and Disable.
+        // Review in place of Run, Allow several runs at once and Disable.
         let waits = !entry.core.disabled && super::decision::command_waits(entry);
+        let allows_several = super::command_runs::row_several(entry);
+        let several = (!waits).then(|| RowIconButtonView {
+            filled: allows_several,
+            ..icon_button(
+                RowIcon::Several,
+                if allows_several {
+                    strings::COMMANDS_WINDOW_ONE_AT_A_TIME
+                } else {
+                    strings::COMMANDS_WINDOW_ALLOW_SEVERAL
+                },
+                Action::from(WindowAction::CommandsAllowSeveral {
+                    command_id: command_id.clone(),
+                    several: !allows_several,
+                }),
+                false,
+                stage,
+            )
+        });
         let review = waits.then(|| review_button(&command_id));
         let lifecycle = if waits {
             None
@@ -2906,14 +2970,19 @@ pub(crate) fn commands_window(model: &Model) -> Option<CommandsWindowView> {
                 folders.len() - 1
             }
         };
+        let runs = super::command_runs::row_parts(model, entry, &command_id, &title);
         folders[group].2.push(CommandRowView {
             title,
             line,
+            run_line: runs.line,
             attention,
             dimmed: entry.core.disabled,
             raycast: switch(true),
             deck: switch(false),
-            run: (!waits).then(|| run_button(model, entry, &command_id)),
+            // A waiting version's row has no Run, so no Stop in its place; the menu has it.
+            run: (!waits).then_some(runs.button),
+            stop_question: runs.stop_question.filter(|_| !waits),
+            several,
             review,
             lifecycle,
             archive: entry.core.full_file_revision.is_some().then(|| {
@@ -3326,33 +3395,22 @@ pub(crate) fn result_window(model: &Model) -> Option<ResultWindowView> {
             .map(|rejection| rejection.code.as_str()),
     );
     let mut line = Vec::new();
+    // A heading that is an item's label leaves the command to the line.
+    if run_label(record).is_some() {
+        line.push(words(run.title.clone()));
+    }
     if let Some(started) = &record.started_at {
+        if !line.is_empty() {
+            line.push(words(strings::SOURCE_SEPARATOR));
+        }
         line.push(time(started, TimeStyle::Clock));
     }
     if let Some(who) = who_started_result(model, run) {
         push_part(&mut line, words(who));
     }
-    let lasted = match (&record.started_at, &record.ended_at) {
-        (Some(started), Some(ended)) => overcoil_protocol::time::parse_time(ended)
-            .zip(overcoil_protocol::time::parse_time(started))
-            .and_then(|(ended, started)| u64::try_from(ended - started).ok())
-            .map(|ms| ms / 1000),
-        (Some(started), None) => result::elapsed_seconds(started, model.now),
-        _ => None,
-    };
-    // A run under way says how long it has run so far, as its row in the menu's Running does.
     let running = matches!(record.state, RunState::Starting | RunState::Running);
-    if let Some(seconds) = lasted.filter(|_| result::ended(record.state)) {
-        push_part(
-            &mut line,
-            words(if record.state == RunState::Succeeded {
-                strings::result_took(seconds)
-            } else {
-                strings::result_stopped_after(seconds)
-            }),
-        );
-    } else if let Some(seconds) = lasted.filter(|_| running) {
-        push_part(&mut line, words(strings::short_duration(seconds)));
+    if let Some(lasted) = lasted_words(record, model.now) {
+        push_part(&mut line, words(lasted));
     }
     let report = run.result.as_ref().and_then(result::reported);
     let summary = report.and_then(result::summary);
@@ -3372,36 +3430,53 @@ pub(crate) fn result_window(model: &Model) -> Option<ResultWindowView> {
         .collect();
     // Each deliverable opens the file the runtime resolved it to, never the string as the routine
     // wrote it, which may be relative to the run's artifact directory.
-    let diagnostics = run
-        .result
-        .as_ref()
-        .map_or(&[][..], |result| result.result_diagnostics.as_slice());
-    let files = report
-        .and_then(|report| report.get("deliverables"))
-        .and_then(Json::as_array)
-        .into_iter()
-        .flatten()
-        .enumerate()
-        .filter_map(|(index, item)| {
-            let written = item.get("path").and_then(Json::as_str)?;
-            let file = result::deliverable(
-                &model.support,
-                &record.run_id,
-                written,
-                result::deliverable_refused(diagnostics, index),
-            )?;
+    let mut files: Vec<ResultFileView> = run
+        .shown
+        .files
+        .iter()
+        .map(|(file, text)| {
             let (folder, name) = match file.shown.rsplit_once('/') {
                 Some((folder, name)) => (folder.to_owned(), name.to_owned()),
                 None => (String::new(), file.shown.clone()),
             };
-            Some(ResultFileView {
+            // The panel's heading is what the routine calls the file; a card names the file.
+            let name = match text {
+                Some(_) => file.heading().to_owned(),
+                None => name,
+            };
+            ResultFileView {
                 name,
                 folder: home_relative(model, &folder),
                 open_label: strings::RESULT_OPEN.to_owned(),
-                open: Effect::OpenPath { path: file.open },
-            })
+                open: Effect::OpenPath {
+                    path: file.open.clone(),
+                },
+                fold: text.as_ref().map(|text| {
+                    let lines = text.split('\n').count();
+                    let (whole, first) = if record.flow.is_some() {
+                        FLOW_TEXT_LINES
+                    } else {
+                        RESULT_TEXT_LINES
+                    };
+                    fold_view(
+                        open.unfolded.contains(&file.open),
+                        lines,
+                        whole,
+                        first,
+                        WindowAction::ToggleResultText {
+                            path: file.open.clone(),
+                        },
+                    )
+                }),
+                text: text.clone(),
+            }
         })
         .collect();
+    // A flow's steps' texts come first, then the files with cards.
+    if record.flow.is_some() {
+        files.sort_by_key(|file| file.text.is_none());
+    }
+    let links = result::shown_links(model, run);
     let task_outcome = run
         .result
         .as_ref()
@@ -3412,11 +3487,11 @@ pub(crate) fn result_window(model: &Model) -> Option<ResultWindowView> {
     // A run that never started has no output to show; the runtime's refusal says why in its
     // place, and Run again shows only where asking again could start it.
     let refused = (record.state == RunState::Rejected).then_some(record.rejection.as_ref());
-    // A run under way shows its output once it has written some. A flow's run starts no process
-    // of its own, so it has none: its steps' runs wrote what there is.
+    // A flow's run starts no process of its own, so it has no output: its steps' runs wrote what
+    // there is.
     let output = (refused.is_none() && record.flow.is_none())
-        .then(|| output_view(open))
-        .filter(|view| result::ended(record.state) || view.empty.is_none());
+        .then(|| output_view(open, &files))
+        .flatten();
     let refusal_code = refused.flatten().map(|rejection| rejection.code.as_str());
     let refusal_reason = refused
         .flatten()
@@ -3438,15 +3513,25 @@ pub(crate) fn result_window(model: &Model) -> Option<ResultWindowView> {
         .iter()
         .find(|entry| entry.core.id.as_deref() == Some(record.command.id.as_str()))
         .is_some_and(|entry| asks_every_run(model, &entry.core));
-    let (stop, stop_question) = super::stop_run::result_parts(model, record, &run.title);
+    let steps = run
+        .flow
+        .as_ref()
+        .map(|flow| flow.step_views(model, record))
+        .unwrap_or_default();
+    let (stop, stop_question) = super::stop_run::result_parts(model, record, &heading(run));
     Some(ResultWindowView {
         window_title: strings::RESULT_WINDOW_TITLE.to_owned(),
         run_id: record.run_id.clone(),
+        back: open.came_from.last().map(|flow| ResultBackView {
+            label: flow.title.clone(),
+            accessibility_label: strings::result_back(&flow.title),
+            action: Action::from(WindowAction::ResultBack),
+        }),
         chip: word.to_owned(),
         chip_tone: outcome_tone(record.state),
         running,
         line,
-        title: run.title.clone(),
+        title: heading(run),
         summary,
         failed_step: run.failed_step.clone(),
         outcome: task_outcome
@@ -3463,9 +3548,10 @@ pub(crate) fn result_window(model: &Model) -> Option<ResultWindowView> {
         checks,
         output,
         files,
-        links: report
-            .map(|report| result::link_buttons(model, &record.run_id, report))
-            .unwrap_or_default(),
+        links,
+        steps_title: (!steps.is_empty()).then(|| strings::RESULT_STEPS.to_owned()),
+        steps_progress: run.flow.as_ref().and_then(|flow| flow.progress(record)),
+        steps,
         didnt_start: refused.map(|rejection| {
             rejection.map_or_else(
                 || strings::RESULT_DIDNT_START.to_owned(),
@@ -3504,6 +3590,24 @@ pub(crate) fn result_window(model: &Model) -> Option<ResultWindowView> {
     })
 }
 
+/// How long a run took, "took 14s" or "stopped after 31s", or how long one under way has run so
+/// far, as its row in the menu's Running says it; none for one that hasn't started.
+pub(super) fn lasted_words(record: &Run, now: i64) -> Option<String> {
+    let started = record.started_at.as_deref()?;
+    if result::ended(record.state) {
+        let ended = overcoil_protocol::time::parse_time(record.ended_at.as_deref()?)?;
+        let seconds = result::elapsed_seconds(started, ended)?;
+        return Some(if record.state == RunState::Succeeded {
+            strings::result_took(seconds)
+        } else {
+            strings::result_stopped_after(seconds)
+        });
+    }
+    matches!(record.state, RunState::Starting | RunState::Running)
+        .then(|| result::elapsed_seconds(started, now).map(strings::short_duration))
+        .flatten()
+}
+
 fn push_part(line: &mut Vec<StatusPart>, part: StatusPart) {
     if !line.is_empty() {
         line.push(words(strings::SOURCE_SEPARATOR));
@@ -3513,7 +3617,7 @@ fn push_part(line: &mut Vec<StatusPart>, part: StatusPart) {
 
 /// Who started the result's run: the menu's words, with a detached run's flow as the result
 /// read it.
-fn who_started_result(model: &Model, run: &super::model::RunModel) -> Option<String> {
+pub(super) fn who_started_result(model: &Model, run: &super::model::RunModel) -> Option<String> {
     if let Some(flow) = &run.handed_off_by {
         return Some(strings::who_line_handed_off_by(flow));
     }
@@ -3532,9 +3636,52 @@ pub(crate) fn home_relative(model: &Model, folder: &str) -> String {
     }
 }
 
-fn output_view(open: &ResultWindowModel) -> ResultOutputView {
+/// The row under a text that is long, or that shows whole though it is.
+fn fold_view(
+    open: bool,
+    lines: usize,
+    whole: usize,
+    first: usize,
+    action: WindowAction,
+) -> ResultFoldView {
+    ResultFoldView {
+        open,
+        label: if open {
+            strings::RESULT_SHOW_LESS.to_owned()
+        } else {
+            strings::result_show_all(lines)
+        },
+        state: if open {
+            strings::RESULT_FOLD_EXPANDED
+        } else {
+            strings::RESULT_FOLD_COLLAPSED
+        }
+        .to_owned(),
+        action: Action::from(action),
+        whole_lines: u32::try_from(whole).unwrap_or(u32::MAX),
+        first_lines: u32::try_from(first).unwrap_or(u32::MAX),
+    }
+}
+
+/// The output's panel; none when the run wrote nothing but the text of a file shown in full, and
+/// when it wrote nothing at all, unless it ended without succeeding: how its process ended is
+/// then the one thing to go by.
+fn output_view(open: &ResultWindowModel, files: &[ResultFileView]) -> Option<ResultOutputView> {
     let run = &open.run;
     let (entries, count) = result::output_entries(&run.chunks, "");
+    let repeats = files
+        .iter()
+        .filter_map(|file| file.text.as_deref())
+        .any(|text| result::output_repeats(&entries, text));
+    let exit = result::exit_line(&run.run);
+    let silent = entries.is_empty();
+    let failed_silently = silent
+        && result::ended(run.run.state)
+        && run.run.state != RunState::Succeeded
+        && exit.is_some();
+    if repeats || (silent && !failed_silently) {
+        return None;
+    }
     let lines_in = |entries: &[OutputEntry]| {
         entries
             .iter()
@@ -3542,7 +3689,7 @@ fn output_view(open: &ResultWindowModel) -> ResultOutputView {
             .count()
     };
     let total = lines_in(&entries);
-    let short = (1..=RESULT_OPEN_LINES).contains(&count);
+    let short = count <= RESULT_OPEN_LINES;
     let shown: Vec<OutputEntry> = if open.whole || short {
         entries
     } else {
@@ -3550,7 +3697,7 @@ fn output_view(open: &ResultWindowModel) -> ResultOutputView {
         entries.into_iter().skip(skip).collect()
     };
     let left_out = total > lines_in(&shown);
-    ResultOutputView {
+    Some(ResultOutputView {
         // "Last lines" only while some are left out: output shown whole is the output.
         label: if !left_out || run.run.state == RunState::Succeeded {
             strings::RESULT_OUTPUT
@@ -3558,22 +3705,23 @@ fn output_view(open: &ResultWindowModel) -> ResultOutputView {
             strings::RESULT_LAST_LINES
         }
         .to_owned(),
-        exit: result::exit_line(&run.run),
+        exit,
         size: strings::result_lines(count),
         folded: run.run.state == RunState::Succeeded && !short,
-        whole: (left_out || open.whole).then(|| WindowButtonView {
-            label: strings::RESULT_WHOLE_LOG.to_owned(),
-            action: Action::from(WindowAction::ToggleResultLog),
-            touch_id: false,
-            touch_id_label: None,
-            off: false,
+        fold: (left_out || open.whole).then(|| {
+            let whole = usize::try_from(RESULT_OPEN_LINES).unwrap_or(RESULT_TAIL_LINES);
+            fold_view(
+                open.whole,
+                total,
+                whole,
+                RESULT_TAIL_LINES,
+                WindowAction::ToggleResultLog,
+            )
         }),
-        empty: shown
-            .is_empty()
-            .then(|| strings::RESULT_NO_OUTPUT.to_owned()),
+        empty: silent.then(|| strings::RESULT_PRINTED_NOTHING.to_owned()),
         lines: shown,
         stderr_label: strings::STDERR_MARK.to_owned(),
-    }
+    })
 }
 
 #[cfg(test)]

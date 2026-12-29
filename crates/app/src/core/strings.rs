@@ -1304,7 +1304,7 @@ pub fn status_item_label(needs_you: u64, running: u64, serving: u64) -> String {
 
 pub const COPY_LINK: &str = "Copy link";
 
-/// "Pull request 4821, opens code.example.com": the label, then where the link goes.
+/// "Pull request 100, opens code.example.com": the label, then where the link goes.
 pub fn link_accessibility(label: &str, host: &str) -> String {
     format!("{label}, opens {host}")
 }
@@ -1407,7 +1407,7 @@ pub fn edge_from(step: &str, input: &str, by: &str) -> String {
 /// A flow whose run the app couldn't read, where its title would be.
 pub const A_FLOW: &str = "a flow";
 
-/// "Step 1 of Deploy wonder-core", or "A step of Deploy wonder-core" when its graph gives the
+/// "Step 1 of Deploy harbor-core", or "A step of Deploy harbor-core" when its graph gives the
 /// step no number.
 pub fn step_of_flow(number: &str, flow: &str) -> String {
     if number.is_empty() {
@@ -1970,6 +1970,12 @@ pub fn offers_left(count: usize) -> String {
 pub fn offers_left_asked(flow: &str) -> String {
     format!("{flow} offers them")
 }
+/// After the command's title, in an offer's footer while a run of its command is active and the
+/// command runs one at a time, and the footer's second line.
+pub const OFFER_ALREADY_RUNNING: &str = " is already running.";
+pub const OFFER_RUN_BOTH: &str = "Run both to allow several at once.";
+pub const LATER: &str = "Later";
+pub const RUN_BOTH: &str = "Run both";
 pub const OFFER_FOOTER: &str = "Runs once, as you.\nDismissing it runs nothing.";
 
 // A stopped flow's clean-up (`spec/design/core-screens.md`, Skip clean-up).
@@ -2702,27 +2708,10 @@ pub const ENGINE_MENU_RECENT: &str = "Recent";
 pub const ENGINE_MENU_COMMANDS: &str = "Commands";
 pub const ENGINE_MENU_SECRETS: &str = "Secrets";
 pub const ENGINE_MENU_CONNECTIONS: &str = "Connections";
-/// A refused run's word in the menu's Recent, after when it was refused: "16:10 · didn't start
-/// · needs approval". Only a refused run says how it ended there, since it shares the red cross
+/// A refused run's word in the menu's Recent, after when it was refused: "16:10 · didn't start".
+/// Only a refused run says how it ended there, since it shares the red cross
 /// with a failed one.
 pub const RECENT_DIDNT_START: &str = "didn\u{2019}t start";
-// Why a run didn't start, in a few words after it in the menu's Recent
-// (`spec/design/core-screens.md`, the menu), by its refusal's code and reason.
-pub const REFUSED_NEEDS_APPROVAL: &str = "needs approval";
-pub const REFUSED_AGENT_NOT_ALLOWED: &str = "agent not allowed";
-pub const REFUSED_TURNED_OFF: &str = "turned off";
-pub const REFUSED_DECLINED: &str = "declined";
-pub const REFUSED_NOT_CONFIRMED: &str = "not confirmed in time";
-pub const REFUSED_LOCKDOWN: &str = "lockdown";
-pub const REFUSED_ALREADY_RUNNING: &str = "already running";
-pub const REFUSED_QUEUE_FULL: &str = "queue full";
-pub const REFUSED_PROGRAM_NOT_FOUND: &str = "program not found";
-pub const REFUSED_FULL_DISK_ACCESS: &str = "needs Full Disk Access";
-pub const REFUSED_DRIVE: &str = "drive not connected";
-pub const REFUSED_SECRET: &str = "secret unavailable";
-pub const REFUSED_FILE_INVALID: &str = "file invalid";
-pub const REFUSED_FILE_UNREADABLE: &str = "file unreadable";
-pub const REFUSED_DUPLICATE_ID: &str = "duplicate ID";
 pub const ENGINE_MENU_SCHEDULES: &str = "Schedules";
 /// The count beside Schedules: "2 active · 1 paused", each part only when above zero, and none
 /// while no schedule is on or paused.
@@ -2748,6 +2737,40 @@ pub const ENGINE_MENU_QUIT_KEY: &str = "\u{2318}Q";
 /// A running flow's place among its top-level steps: "Step 2 of 5".
 pub fn engine_menu_step_of(at: usize, of: usize) -> String {
     format!("Step {at} of {of}")
+}
+
+/// The line under a running run's title in the menu: "Step 2 of 5 · 1m 12s" for a flow, "1m 12s"
+/// for any other run, and its first part "Stopping" for a run a stop reached; none before there is
+/// anything to say.
+pub fn engine_menu_running_line(first: Option<String>, elapsed: Option<u64>) -> Option<String> {
+    let parts: Vec<String> = first
+        .into_iter()
+        .chain(elapsed.map(short_duration))
+        .collect();
+    (!parts.is_empty()).then(|| parts.join(SOURCE_SEPARATOR))
+}
+
+/// What follows the command's title in the line of a run titled by its item:
+/// " · Step 1 of 4 · 48s".
+pub fn after_command(line: &str) -> String {
+    format!("{SOURCE_SEPARATOR}{line}")
+}
+
+/// A run's whole name: its command's title, after the label of the item it was made for when it
+/// has one, "Invoice emails arrive too late · Resolve one issue".
+pub fn run_name(label: Option<&str>, command: &str) -> String {
+    match label {
+        Some(label) => format!("{label}{SOURCE_SEPARATOR}{command}"),
+        None => command.to_owned(),
+    }
+}
+
+/// A row as a screen reader says it: its name, then its line.
+pub fn spoken_row(name: &str, line: Option<&str>) -> String {
+    match line {
+        Some(line) => format!("{name}, {line}"),
+        None => name.to_owned(),
+    }
 }
 
 /// A short duration, as the menu and a result say it: "14s", "1m 12s", "2h 5m".
@@ -3024,6 +3047,35 @@ pub const COMMANDS_WINDOW_ADD_FOLDER: &str = "Add folder";
 pub const REVIEW: &str = "Review";
 /// A command row's Run button: its tooltip and the name a screen reader says.
 pub const COMMANDS_WINDOW_RUN: &str = "Run now";
+/// The button that lets a command run several times at once, while it is off and while it is on.
+pub const COMMANDS_WINDOW_ALLOW_SEVERAL: &str = "Allow several runs at once";
+pub const COMMANDS_WINDOW_ONE_AT_A_TIME: &str = "Run one at a time";
+/// The end of the line about the runs under way of a command the person allows several: "2 running ·
+/// several at once".
+pub fn commands_window_several(line: &str) -> String {
+    format!("{line}{SOURCE_SEPARATOR}several at once")
+}
+/// How many runs of such a command run: "2 running".
+pub fn commands_window_running(count: usize) -> String {
+    format!("{count} running")
+}
+/// A command row's line while a run of it is under way: "Running · 12s", "Running · step 1 of 4 ·
+/// 48s" for a flow, and `word` "Stopping" once a stop reached it.
+pub fn commands_window_under_way(
+    word: &str,
+    step: Option<(usize, usize)>,
+    elapsed: Option<u64>,
+) -> String {
+    let mut line = word.to_owned();
+    if let Some((at, of)) = step {
+        line.push_str(&format!("{SOURCE_SEPARATOR}step {at} of {of}"));
+    }
+    if let Some(seconds) = elapsed {
+        line.push_str(SOURCE_SEPARATOR);
+        line.push_str(&short_duration(seconds));
+    }
+    line
+}
 /// Run's tooltip while an input has no default, which a run from the window can not give, and
 /// Raycast can: a Stream Deck key gives no input either, so it isn't named.
 pub const COMMANDS_WINDOW_NEEDS_INPUTS: &str = "Needs inputs: run it from your agent or Raycast";
@@ -3164,8 +3216,101 @@ pub fn result_lines(count: u64) -> String {
         format!("{count} lines")
     }
 }
-pub const RESULT_WHOLE_LOG: &str = "Show the whole log";
-pub const RESULT_NO_OUTPUT: &str = "No output";
+/// The panel of a flow's steps, and how each settled (`spec/design/core-screens.md`, run result).
+pub const RESULT_STEPS: &str = "Steps";
+pub const RESULT_STEP_FINISHED: &str = "Finished";
+pub const RESULT_STEP_OFFERED: &str = "Offered to you";
+pub const RESULT_STEP_HANDED_OFF: &str = "Started as a run of its own";
+pub const RESULT_STEP_DIDNT_RUN: &str = "Didn\u{2019}t run";
+/// How a step of a flow under way stands, beside the run outcomes' words.
+pub const RESULT_STEP_NOT_STARTED: &str = "Not started";
+pub const RESULT_STEP_TRYING_AGAIN: &str = "Trying again";
+/// How a poll stands between two checks: "Checks every minute", "Checks every 30 seconds".
+pub fn checks_every(seconds: u64) -> String {
+    match seconds {
+        3600 => "Checks every hour".to_owned(),
+        60 => "Checks every minute".to_owned(),
+        _ if seconds.is_multiple_of(60) => format!("Checks every {} minutes", seconds / 60),
+        _ => format!("Checks every {seconds} seconds"),
+    }
+}
+/// How long ago a running step wrote its latest line: "3 min ago", "2 hours ago".
+pub fn minutes_ago(minutes: u64) -> String {
+    match minutes / 60 {
+        0 => format!("{minutes} min ago"),
+        1 => "1 hour ago".to_owned(),
+        hours => format!("{hours} hours ago"),
+    }
+}
+/// "1 of 4 done", the steps panel's caption while the flow is under way.
+pub fn result_steps_done(settled: usize, of: usize) -> String {
+    format!("{settled} of {of} done")
+}
+/// "3 of 8", how far a step that runs once for each item is.
+pub fn result_items_done(done: usize, of: usize) -> String {
+    format!("{done} of {of}")
+}
+/// Why a step was skipped, by its reason (`spec/protocol/operations.md`, step reasons).
+pub fn result_step_skipped(reason: Option<&str>) -> &'static str {
+    match reason {
+        Some("condition") => "Skipped, nothing to do",
+        Some("input_unavailable") => "Skipped, nothing to work on",
+        Some("stopped_by_failure") => "Skipped after a failure",
+        Some("flow_stopped") => RESULT_STEP_DIDNT_RUN,
+        Some("flow_deadline") => "Skipped, the flow ran out of time",
+        Some("flow_interrupted") => "Skipped, the flow was interrupted",
+        Some("wait_expired") => "Skipped, the wait for you ended",
+        Some("person_skipped") => "Skipped by you",
+        Some("unattended") => "Skipped, the flow ran unattended",
+        Some("deduplicated") => "Skipped, already handed off",
+        Some("service_not_ready") => "Skipped, its service wasn\u{2019}t ready",
+        _ => STEP_SKIPPED,
+    }
+}
+pub const RESULT_PRINTED_NOTHING: &str = "It printed nothing.";
+/// The back row to a screen reader: "Back to Daily morning cleanup".
+pub fn result_back(flow: &str) -> String {
+    format!("Back to {flow}")
+}
+/// The row under a long text or output while it is folded, with the text's own lines.
+pub fn result_show_all(lines: usize) -> String {
+    match lines {
+        1 => "Show the whole line".to_owned(),
+        _ => format!("Show all {lines} lines"),
+    }
+}
+pub const RESULT_SHOW_LESS: &str = "Show less";
+pub const RESULT_FOLD_COLLAPSED: &str = "Collapsed";
+pub const RESULT_FOLD_EXPANDED: &str = "Expanded";
+
+// Copy details (`spec/design/core-screens.md`, what Copy details carries).
+
+/// "Run run_01...".
+pub fn details_run(run_id: &str) -> String {
+    format!("Run {run_id}")
+}
+/// A check in Copy details, which has no mark: "Passed: tests".
+pub fn details_check(name: &str, ok: bool) -> String {
+    format!("{}: {name}", if ok { "Passed" } else { "Failed" })
+}
+pub const DETAILS_FILES: &str = "Files";
+pub const DETAILS_LINKS: &str = "Links";
+/// Output that is the text of a file above it.
+pub fn details_output_repeats(file: &str) -> String {
+    format!("The same as {file} above.")
+}
+/// In place of the lines a bound left out, before the last lines or after the first.
+pub fn details_lines_left_out(lines: usize, earlier: bool) -> String {
+    let earlier = if earlier { "earlier " } else { "" };
+    let noun = if lines == 1 { "line" } else { "lines" };
+    format!("[{lines} {earlier}{noun} left out]")
+}
+/// The failed items a step has past the ones listed.
+pub fn details_more_failed(more: usize) -> String {
+    format!("[{more} more failed]")
+}
+/// The text of the zone when the Mac's isn't known.
+pub const DETAILS_UTC: &str = "UTC";
 /// Why a run didn't start when its record holds no refusal to quote.
 pub const RESULT_DIDNT_START: &str = "Overcoil refused this run before it started.";
 pub const RESULT_OPEN: &str = "Open";
@@ -3175,10 +3320,12 @@ pub const STEP_INTERRUPTED: &str = "the run was interrupted and its outcome is u
 pub const STEP_OUTPUTS_MISSING: &str = "the required outputs were unavailable.";
 pub const STEP_TASK_FAILED: &str = "the task failed.";
 
-/// Shared by the result window and Copy details. A missing reason leaves just the step,
-/// its outcome and the item number when it ran as part of a fan-out.
+/// Shared by the result window and Copy details: "“Clear old caches” failed: ...". `number` is
+/// its row's, when another row has its title. A missing reason leaves just the step, its outcome
+/// and the item number when it ran as part of a fan-out.
 pub fn result_step_failed(
-    step: &str,
+    title: &str,
+    number: Option<usize>,
     item: Option<&str>,
     started: bool,
     reason: Option<&str>,
@@ -3189,10 +3336,11 @@ pub fn result_step_failed(
         "didn\u{2019}t start"
     };
     let on = item.map(|item| format!(" on {item}")).unwrap_or_default();
-    let step = quoted(step);
+    let number = number.map(|number| format!(" (step {number})"));
+    let step = format!("{}{}", quoted(title), number.unwrap_or_default());
     match reason.map(str::trim).filter(|reason| !reason.is_empty()) {
-        Some(reason) => format!("Step {step} {how}{on}: {reason}"),
-        None => format!("Step {step} {how}{on}."),
+        Some(reason) => format!("{step} {how}{on}: {reason}"),
+        None => format!("{step} {how}{on}."),
     }
 }
 /// Why a step was refused before it requested a run, by its reason

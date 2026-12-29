@@ -537,7 +537,8 @@ final class EngineWindowsTests: ShellTestCase {
     }
 
     /// Every row action the core draws as an icon button, in the order the glyph test reads them.
-    static let everyIcon: [RowIcon] = [.run, .disable, .enable, .archive, .replace, .delete, .disconnect, .edit, .pause, .resume]
+    static let everyIcon: [RowIcon] = [.run, .disable, .enable, .archive, .replace, .delete, .disconnect, .edit, .pause, .resume,
+                                     .stop, .starting, .several]
 
     func testARowsIconButtonsAre28SquareAndKeepTheSwitchesUnderTheirHeads() throws {
         // Each icon button is 28 square in both palettes, whatever its glyph, on or off.
@@ -553,9 +554,10 @@ final class EngineWindowsTests: ShellTestCase {
         XCTAssertEqual(EngineIconButton.side, 28)
         XCTAssertEqual(EngineIconButton.glyphSize, 16)
         // Wonder's shapes: play, the minus circle, the circled check, the archive box, the pencil,
-        // delete, unlink, pause and play.
+        // delete, unlink, pause, play, Stop's square, a pressed Run's loader and several's copy.
         XCTAssertEqual(Self.everyIcon.map(EngineIconButton.glyph),
-                       [.play, .minusCircle, .circleCheck, .archive, .pencil, .delete, .unlink, .pencil, .pause, .play])
+                       [.play, .minusCircle, .circleCheck, .archive, .pencil, .delete, .unlink, .pencil, .pause, .play,
+                        .square, .loader, .copy])
         // Enable's glyph is in the ink, Delete's in the danger ink, every other in the body ink.
         for palette in [EnginePalette.light, .dark] {
             for icon in Self.everyIcon {
@@ -575,14 +577,15 @@ final class EngineWindowsTests: ShellTestCase {
         XCTAssertTrue(EngineIconButton(view: iconButton(.archive, "Archive"), palette: .light, send: { _ in }).isOn)
         XCTAssertEqual(EngineIconButton.offOpacity, 0.4)
 
-        // Every set of actions fits the 156 point column the header keeps, so the Raycast and Deck
-        // switches stay under their heads whichever a row has; three icon buttons are 6 apart.
+        // Every set of actions fits the 144 point column the header keeps, so the Raycast and Deck
+        // switches stay under their heads whichever a row has; the icon buttons are 6 apart.
         let store = try store()
         let switchOff = ButtonSwitchView(on: false, touchId: false, touchIdLabel: nil, toggle: .refresh, help: nil)
         func row(review: WindowButtonView?, run: RowIconButtonView?, lifecycle: RowIconButtonView?) -> CommandRowView {
             CommandRowView(commandId: "c", title: "A command", line: "A line", attention: false, dimmed: false,
                            raycast: switchOff, deck: switchOff, review: review, run: run, lifecycle: lifecycle,
-                           archive: iconButton(.archive, "Archive"))
+                           archive: iconButton(.archive, "Archive"),
+                           several: run == nil ? nil : iconButton(.several, "Allow several runs at once"))
         }
         let rows = [
             row(review: nil, run: iconButton(.run, "Run now"), lifecycle: iconButton(.disable, "Disable")),
@@ -601,19 +604,68 @@ final class EngineWindowsTests: ShellTestCase {
             stage: .deciding, refusal: nil, done: button("Done")
         )
         let screen = CommandsWindowScreen(window: window, store: store)
-        XCTAssertEqual(CommandsWindowScreen.actionsColumn, 110)
+        XCTAssertEqual(CommandsWindowScreen.actionsColumn, 144)
         let widths = rows.map { drawn(screen.rowActions($0)).width }
-        XCTAssertEqual(widths[0], 28 * 3 + 6 * 2, accuracy: 0.5)
+        XCTAssertEqual(widths[0], 28 * 4 + 6 * 3, accuracy: 0.5)
         for width in widths {
             XCTAssertLessThanOrEqual(width, CommandsWindowScreen.actionsColumn)
         }
         XCTAssertEqual(CommandsWindowScreen.iconButtons(rows[2]).map(\.icon), [.archive])
-        XCTAssertEqual(CommandsWindowScreen.iconButtons(rows[1]).map(\.icon), [.run, .enable, .archive])
+        XCTAssertEqual(CommandsWindowScreen.iconButtons(rows[1]).map(\.icon), [.run, .several, .enable, .archive])
         // A schedule's row ends with Edit timing, then Pause or Resume.
         let schedule = ScheduleRowView(scheduleId: "s", title: "A schedule", line: [], button: iconButton(.resume, "Resume"),
                                        edit: iconButton(.edit, "Edit timing"))
         XCTAssertEqual(SchedulesWindowScreen.iconButtons(schedule).map(\.icon), [.edit, .resume])
         XCTAssertEqual(OffscreenRendererCount.windows(), 0)
+    }
+
+    /// Every line about runs under way that says several fits a row's text column, so it is never
+    /// cut: the widest of each is at the last second before the core leaves the words out.
+    func testALineThatSaysSeveralFitsItsColumn() {
+        // The 640 window less its padding and edges, the row's padding, the switches, the actions
+        // and the gaps between them.
+        let column: CGFloat = 640 - 48 - 2 - 40 - 2 * 76 - CommandsWindowScreen.actionsColumn - 3 * 12
+        XCTAssertEqual(column, 218)
+        for words in ["Running \u{b7} 9m 59s \u{b7} several at once", "Stopping \u{b7} 59s \u{b7} several at once",
+                      "Waiting to start \u{b7} several at once", "88 running \u{b7} several at once"] {
+            let line = CommandRunLineView(runId: "r", mark: .running, words: words, open: nil)
+            XCTAssertLessThanOrEqual(drawn(EngineCommandRunLine(line: line, palette: .light, send: { _ in })).width, column, words)
+        }
+    }
+
+    /// The footer of an offer whose command is already running is two lines whatever the title's
+    /// length, within its 270, the second sentence whole.
+    func testAnAlreadyRunningFooterIsTwoLines() {
+        func note(_ command: String) -> NSSize {
+            let view = AlreadyRunningView(command: command, runs: " is already running.",
+                                          both: "Run both to allow several at once.")
+            return drawn(EngineAlreadyRunningNote(view: view, palette: .light).frame(maxWidth: 270, alignment: .leading)
+                .frame(width: 270))
+        }
+        let short = note("Resolve one issue")
+        XCTAssertEqual(short.height, 36, accuracy: 0.5)
+        XCTAssertEqual(note(String(repeating: "A long command title ", count: 6)), short)
+        let second = EngineAlreadyRunningNote(
+            view: AlreadyRunningView(command: "", runs: "", both: "Run both to allow several at once."), palette: .light)
+        XCTAssertLessThanOrEqual(drawn(second).width, 270)
+    }
+
+    /// Allow several runs at once fills while it is on, its glyph in the action's own ink, and is
+    /// drawn as every other icon button while it is off.
+    func testASettingThatIsOnFillsItsIconButton() {
+        for palette in [EnginePalette.light, .dark] {
+            let off = iconButton(.several, "Allow several runs at once")
+            let on = RowIconButtonView(icon: .several, label: "Run one at a time", help: "Run one at a time",
+                                       action: .refresh, touchId: false, hint: nil, off: false, filled: true)
+            func button(_ view: RowIconButtonView) -> EngineIconButton {
+                EngineIconButton(view: view, palette: palette, send: { _ in })
+            }
+            XCTAssertEqual(button(on).ground, palette.action)
+            XCTAssertEqual(button(on).glyphColor(), palette.actionText)
+            XCTAssertEqual(button(off).ground, palette.surface)
+            XCTAssertEqual(button(off).glyphColor(), palette.body)
+            XCTAssertEqual(drawn(button(on)), NSSize(width: 28, height: 28))
+        }
     }
 
     func testANoticeLedByItsGlyphIsSixLessDownOnEachSide() {

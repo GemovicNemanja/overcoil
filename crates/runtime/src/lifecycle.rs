@@ -354,7 +354,8 @@ pub(crate) fn disable_payload(decision: &DisableCommandDecision) -> Payload {
     })
 }
 
-/// `decision.command_settings`: a `command_settings` record with the person's choice.
+/// `decision.command_settings`: a `command_settings` record with the person's choice. The
+/// executor then looks at the queue again, since a run waiting behind another may no longer.
 pub(crate) async fn settings(
     shared: &Arc<Shared>,
     params: &Map<String, Value>,
@@ -382,6 +383,7 @@ pub(crate) async fn settings(
         })
         .await
         .map_err(internal)??;
+    shared.executor.notify_one();
     to_map(&result)
 }
 

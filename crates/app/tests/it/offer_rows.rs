@@ -2,7 +2,7 @@
 //! by the item it was made for, at most three a flow and then one row for the rest, while the
 //! section, the icon and the decision window's pager count every offer.
 
-// Helpers in a cfg(test) module, so clippy reads them as test code (ENGINEERING.md §5).
+// Helpers in a cfg(test) module, so clippy reads them as test code (AGENTS.md §5).
 #[cfg(test)]
 mod cases {
     use std::cell::RefCell;

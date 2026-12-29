@@ -63,7 +63,7 @@
     },
     "app.result_tail_lines": {
       "default": 3,
-      "description": "How many of a run’s last output lines its result shows above Show the whole log.",
+      "description": "How many of a run’s last output lines its result shows before they are all shown.",
       "maximum": 50,
       "minimum": 0,
       "type": "integer"

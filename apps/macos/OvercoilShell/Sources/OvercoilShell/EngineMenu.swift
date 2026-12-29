@@ -435,11 +435,11 @@ struct EngineIconTile: View {
 
 // MARK: The menu
 
-/// The menu: 368 wide in glass (`engineGlassMenu`) and no taller than 720 or the screen less its margins, its
-/// head over a rule, then Needs you, Running and Recent, which scroll as one region when the menu
-/// is at its tallest, and the rows that open the windows, switch the appearance, open the
-/// settings file and quit, each section under a rule but the one the
-/// head's rule opens. The arrow keys move between rows and Return presses the focused one;
+/// The menu: 368 wide in glass (`engineGlassMenu`) and no taller than the screen less its margins,
+/// its head over a rule, then Running, Needs you and Recent, each a list of its own that scrolls
+/// past a few rows (`EngineMenuSections`), and the rows that open the windows, switch the
+/// appearance, open the settings file and quit, each section under a rule but the one the head's
+/// rule opens. The arrow keys move between rows and Return presses the focused one;
 /// the menu opens with no row focused, whatever was focused when it last closed.
 public struct EngineMenuScreen: View {
     let menu: MenuView
@@ -459,6 +459,8 @@ public struct EngineMenuScreen: View {
     /// motion that was under way as the panel closed, of which SwiftUI runs no further frame, is
     /// dropped and its rows stand where a menu laid out fresh puts them.
     @SwiftUI.State private var closings = 0
+    /// The heights of each section's rows, which their layouts share.
+    @SwiftUI.State private var heights = EngineMenuSection.allCases.reduce(into: [:]) { $0[$1] = EngineRowHeights() }
 
     public init(menu: MenuView, store: ShellStore) {
         self.init(menu: menu, store: store, screens: nil)
@@ -476,7 +478,7 @@ public struct EngineMenuScreen: View {
         let tallest = EngineWindowPlacement.menuTallest(screens: screens ?? NSScreen.screens.map(\.visibleFrame))
         EngineMenuStack(tallest: tallest) {
             head
-            if !menu.needsYou.isEmpty || !menu.running.isEmpty || !menu.recent.isEmpty {
+            if !shownSections.isEmpty {
                 sections
             }
             footer
@@ -506,8 +508,8 @@ public struct EngineMenuScreen: View {
     /// Every row's key and its action, in the order they are drawn.
     var rows: [(key: String, action: Action)] {
         var rows: [(key: String, action: Action)] = []
-        for row in menu.needsYou { rows.append((Self.needsKey(row), row.open)) }
         for row in menu.running { rows.append(("running-\(row.runId)", row.open)) }
+        for row in menu.needsYou { rows.append((Self.needsKey(row), row.open)) }
         for row in menu.recent { rows.append(("recent-\(row.runId)", row.open)) }
         for (key, item) in itemRows { rows.append((key, item.action)) }
         return rows
@@ -536,12 +538,17 @@ public struct EngineMenuScreen: View {
     }
 
     func move(by step: Int) -> KeyPress.Result {
-        let keys = rows.map(\.key)
-        guard !keys.isEmpty else { return .ignored }
-        let index = focused.flatMap { keys.firstIndex(of: $0) }
-        let next = index.map { min(max($0 + step, 0), keys.count - 1) } ?? (step > 0 ? 0 : keys.count - 1)
-        focused = keys[next]
+        guard let next = Self.next(from: focused, by: step, in: rows.map(\.key)) else { return .ignored }
+        focused = next
         return .handled
+    }
+
+    /// The row an arrow key reaches from `key`: the next in the order shown, whatever its section,
+    /// staying at the first and the last; from none, the first going down and the last going up.
+    static func next(from key: String?, by step: Int, in keys: [String]) -> String? {
+        guard !keys.isEmpty else { return nil }
+        let index = key.flatMap { keys.firstIndex(of: $0) }
+        return keys[index.map { min(max($0 + step, 0), keys.count - 1) } ?? (step > 0 ? 0 : keys.count - 1)]
     }
 
     func pressFocused() -> KeyPress.Result {
@@ -578,22 +585,86 @@ public struct EngineMenuScreen: View {
 
     // MARK: Sections
 
-    /// Needs you, Running and Recent: one region between the head and the foot rows, laid out
-    /// whole while the menu has room and otherwise scrolling as one, so the head and the foot rows
-    /// stay where they are. A row the arrow keys reach scrolls into view.
+    /// The sections that hold anything, in the order they show.
+    var shownSections: [EngineMenuSection] {
+        [(EngineMenuSection.running, menu.running.isEmpty), (.needsYou, menu.needsYou.isEmpty), (.recent, menu.recent.isEmpty)]
+            .filter { !$0.1 }.map(\.0)
+    }
+
+    /// Running, Needs you and Recent between the head and the foot rows, each with a list of its
+    /// own. Only on a screen too low for a row of each do they scroll together as one list. A row
+    /// the arrow keys reach scrolls into view in its list, and so does a question Stop opens.
     var sections: some View {
         ScrollViewReader { scroller in
-            EngineScrollingBody {
-                VStack(alignment: .leading, spacing: 0) {
-                    if !menu.needsYou.isEmpty { needsYou.engineTransition(.list) }
-                    if !menu.running.isEmpty { running.engineTransition(.list) }
-                    if !menu.recent.isEmpty { recent.engineTransition(.list) }
+            ViewThatFits(in: .vertical) {
+                EngineMenuSections {
+                    ForEach(shownSections, id: \.self) { section in
+                        self.section(section, scrolls: true)
+                            .engineTransition(.list)
+                            .layoutValue(key: EngineMenuSectionList.self,
+                                         value: EngineMenuSectionList.List(section: section, heights: rowHeights(section)))
+                    }
                 }
                 .engineAnimates(.list, value: shownRows)
+                EngineMenuList(tint: EngineGlassTokens.of(scheme).indicator) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(shownSections, id: \.self) { section in
+                            self.section(section, scrolls: false).engineTransition(.list)
+                        }
+                    }
+                    .engineAnimates(.list, value: shownRows)
+                }
             }
             .onChange(of: focused) { _, key in
                 if let key { scroller.scrollTo(key) }
             }
+            .onChange(of: menu.running.first { $0.stopQuestion != nil }?.runId) { _, asked in
+                if let asked { scroller.scrollTo(Self.questionKey(asked)) }
+            }
+        }
+    }
+
+    func rowHeights(_ section: EngineMenuSection) -> EngineRowHeights {
+        heights[section] ?? EngineRowHeights()
+    }
+
+    static func questionKey(_ runId: String) -> String {
+        "question-\(runId)"
+    }
+
+    /// A section: its label, which stays put, over its list, 8 above the one and below the other,
+    /// under a rule unless it is the first. The rows are 8 in from the menu's edges and the list
+    /// as wide as the menu, so its indicator stands between them and the edge.
+    func section(_ section: EngineMenuSection, scrolls: Bool) -> some View {
+        let spacing: CGFloat = section == .recent ? 0 : 2
+        // The whole region measures its rows apart, so the lists' own heights stay theirs.
+        let rows = EngineMenuRows(spacing: spacing, heights: scrolls ? rowHeights(section) : EngineRowHeights()) {
+            switch section {
+            case .running: running
+            case .needsYou: needsYou
+            case .recent: recent
+            }
+        }
+        return VStack(alignment: .leading, spacing: spacing) {
+            if let title = title(section) {
+                listLabel(title).padding(.horizontal, 8)
+            }
+            if scrolls {
+                EngineMenuList(tint: EngineGlassTokens.of(scheme).indicator) { rows }
+            } else {
+                rows
+            }
+        }
+        .engineAnimates(.reveal, value: menu.running.map { $0.stopQuestion != nil })
+        .padding(.vertical, 8)
+        .ruled(.top, rule(after: shownSections.first != section))
+    }
+
+    func title(_ section: EngineMenuSection) -> String? {
+        switch section {
+        case .running: menu.runningLabel
+        case .needsYou: menu.needsYouLabel
+        case .recent: menu.recentLabel
         }
     }
 
@@ -605,7 +676,7 @@ public struct EngineMenuScreen: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    /// A Needs you or Recent label, 8 across, 4 above and 6 below inside its section's padding.
+    /// A Needs you, Running or Recent label, 8 across, 4 above and 6 below inside its section's padding.
     func listLabel(_ text: String) -> some View {
         label(text)
             .padding(.horizontal, 8)
@@ -613,76 +684,85 @@ public struct EngineMenuScreen: View {
             .padding(.bottom, 6)
     }
 
-    var needsYou: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            if let title = menu.needsYouLabel {
-                listLabel(title)
-            }
-            ForEach(menu.needsYou, id: \.page) { row in
-                EngineMenuRow(key: Self.needsKey(row), focused: $focused, palette: palette, action: { store.send(row.open) }) {
-                    HStack(spacing: 12) {
-                        EngineWaitingTile(icon: row.icon, palette: palette)
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(row.title).engineType(13, .medium, color: palette.ink)
-                            if !row.words.isEmpty {
-                                Text(row.words).engineType(12, color: palette.muted)
-                            }
+    @ViewBuilder var needsYou: some View {
+        ForEach(menu.needsYou, id: \.page) { row in
+            EngineMenuRow(key: Self.needsKey(row), focused: $focused, palette: palette, action: { store.send(row.open) }) {
+                HStack(spacing: 12) {
+                    EngineWaitingTile(icon: row.icon, palette: palette)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(row.title).engineType(13, .medium, color: palette.ink)
+                        if !row.words.isEmpty {
+                            Text(row.words).engineType(12, color: palette.muted)
                         }
-                        Spacer(minLength: 0)
-                        EngineGlyphView(glyph: .chevronRight, size: 16, color: palette.muted)
                     }
-                    .padding(8)
+                    Spacer(minLength: 0)
+                    EngineGlyphView(glyph: .chevronRight, size: 16, color: palette.muted)
                 }
-                .engineTransition(.list)
+                .padding(8)
             }
+            .padding(.horizontal, 8)
+            .engineTransition(.list)
         }
-        .padding(8)
     }
 
-    /// Running: each run's open ring, its command at 13 medium in the body ink, a flow's place
-    /// among its steps or "Stopping" under it, and its time so far at the end, then Stop, 10
-    /// after it, a button of its own beside the row's; the question Stop asks sits under the row.
-    var running: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let title = menu.runningLabel { label(title) }
-            ForEach(menu.running, id: \.runId) { row in
-                HStack(alignment: .center, spacing: 10) {
-                    EngineMenuRow(key: "running-\(row.runId)", focused: $focused, palette: palette, action: { store.send(row.open) }) {
-                        HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            HStack(alignment: .top, spacing: 10) {
-                                // Centred on the title's line box, as the canvas centres it.
-                                EngineGlyphView(glyph: .loader, size: 16, color: palette.muted)
-                                    .engineSpinning()
-                                    .frame(height: 13 * EngineLeading.standard)
-                                VStack(alignment: .leading, spacing: 0) {
-                                    Text(row.title).engineType(13, .medium, color: palette.body)
-                                    if let steps = row.steps {
-                                        Text(steps).engineType(12, color: palette.muted)
-                                    }
-                                }
+    /// Running: each run laid out as a Needs you row is, the spinner where its tile is, its command over the
+    /// core's line, a flow's place among its steps or "Stopping" and its time so far. Stop, a button
+    /// of its own over the row's, is centred on the whole row, its glyph under the other rows'
+    /// chevrons; the question it asks sits under the row, 16 from the menu's edges.
+    @ViewBuilder var running: some View {
+        ForEach(menu.running, id: \.runId) { row in
+            EngineMenuRow(key: "running-\(row.runId)", focused: $focused, palette: palette, action: { store.send(row.open) }) {
+                HStack(spacing: 12) {
+                    EngineRunningMark(palette: palette)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(row.title).engineType(13, .medium, color: palette.ink)
+                            .lineLimit(row.command == nil ? nil : 1)
+                        // A run titled by its item has its command first in its line, cut short
+                        // before the step and the time are.
+                        HStack(spacing: 0) {
+                            if let command = row.command {
+                                Text(command).engineType(12, color: palette.muted).lineLimit(1)
                             }
-                            Spacer(minLength: 0)
-                            if let elapsed = row.elapsed {
-                                Text(elapsed).engineType(12, color: palette.muted).engineStill()
+                            if let line = row.line {
+                                Text(line).monospacedDigit().engineType(12, color: palette.muted).engineStill()
+                                    .fixedSize(horizontal: row.command != nil, vertical: false)
+                                    .layoutPriority(1)
                             }
                         }
                     }
-                    if let stop = row.stop {
-                        EngineIconButton(view: stop, palette: palette, compact: true) { store.send($0) }
+                    Spacer(minLength: 0)
+                    if row.stop != nil {
+                        Color.clear.frame(width: EngineIconButton.glyphSize, height: 1)
                     }
                 }
-                .engineTransition(.list)
-                if let question = row.stopQuestion {
-                    EngineStopRunQuestion(question: question, place: .menu, palette: palette) { store.send($0) }
-                        .engineTransition(.reveal)
+                .padding(8)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(row.accessibilityLabel)
+            }
+            .engineTooltip(row.help)
+            .overlay(alignment: .trailing) {
+                if let stop = row.stop {
+                    EngineIconButton(view: stop, palette: palette, bare: true) { store.send($0) }
+                        .padding(.trailing, Self.stopInset)
                 }
             }
+            .padding(.horizontal, 8)
+            .engineTransition(.list)
+            if let question = row.stopQuestion {
+                EngineStopRunQuestion(question: question, place: .menu, palette: palette) { store.send($0) }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 4)
+                    .padding(.bottom, 8)
+                    .id(Self.questionKey(row.runId))
+                    .engineTransition(.reveal)
+                    .layoutValue(key: EngineBesideRows.self, value: true)
+            }
         }
-        .engineAnimates(.reveal, value: menu.running.map { $0.stopQuestion != nil })
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .ruled(.top, rule(after: !menu.needsYou.isEmpty))
     }
+
+    /// How far a running row's Stop is in from the row's end: its glyph, centred in it, ends 8 in,
+    /// where a Needs you row's chevron does.
+    static let stopInset: CGFloat = 8 - (EngineIconButton.side - EngineIconButton.glyphSize) / 2
 
     /// The rule over a section, which the head's own rule stands for when nothing comes between.
     func rule(after sections: Bool) -> Color? {
@@ -695,36 +775,31 @@ public struct EngineMenuScreen: View {
         tone == .failure ? palette.danger : palette.muted
     }
 
-    var recent: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let title = menu.recentLabel {
-                listLabel(title)
-            }
-            ForEach(menu.recent, id: \.runId) { row in
-                EngineMenuRow(key: "recent-\(row.runId)", focused: $focused, palette: palette, action: { store.send(row.open) }) {
-                    HStack(spacing: 12) {
-                        EngineOutcomeMark(tone: row.tone, palette: palette)
-                        // The title and its line share the row, each cut short at its end when
-                        // both don't fit; the whole line is the result's.
-                        EngineSharedLine(spacing: 12) {
-                            Text(row.title)
-                                .engineType(13, color: palette.body)
-                                .lineLimit(1)
-                            EngineLine.text(row.line, size: 12, color: Self.lineColor(row.tone, palette), palette: palette)
-                                .engineType(12, color: Self.lineColor(row.tone, palette))
-                                .lineLimit(1)
-                        }
+    @ViewBuilder var recent: some View {
+        ForEach(menu.recent, id: \.runId) { row in
+            EngineMenuRow(key: "recent-\(row.runId)", focused: $focused, palette: palette, action: { store.send(row.open) }) {
+                HStack(spacing: 12) {
+                    EngineOutcomeMark(tone: row.tone, palette: palette)
+                    // The title and its line share the row: the title is cut short at its end
+                    // while the line keeps its own width.
+                    EngineSharedLine(spacing: 12) {
+                        Text(row.title)
+                            .engineType(13, color: palette.body)
+                            .lineLimit(1)
+                        EngineLine.text(row.line, size: 12, color: Self.lineColor(row.tone, palette), palette: palette)
+                            .engineType(12, color: Self.lineColor(row.tone, palette))
+                            .lineLimit(1)
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 6)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel([row.title, row.word, StatusLine.plain(row.line)].joined(separator: ", "))
                 }
-                .engineTransition(.list)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel([row.help, row.word, StatusLine.plain(row.line)].joined(separator: ", "))
             }
+            .engineTooltip(row.help)
+            .padding(.horizontal, 8)
+            .engineTransition(.list)
         }
-        .padding(8)
-        .ruled(.top, rule(after: !menu.needsYou.isEmpty || !menu.running.isEmpty))
     }
 
     var footer: some View {
@@ -738,7 +813,7 @@ public struct EngineMenuScreen: View {
             item("quit", menu.quit, glyph: .logOut)
         }
         .padding(8)
-        .ruled(.top, rule(after: !menu.needsYou.isEmpty || !menu.running.isEmpty || !menu.recent.isEmpty))
+        .ruled(.top, rule(after: !shownSections.isEmpty))
     }
 
     /// A foot row: 32 high, its 16 point glyph in the muted ink 10 before its label at 13 in the
@@ -763,7 +838,7 @@ public struct EngineMenuScreen: View {
 /// The menu's head, its sections and its foot rows, top to bottom, as tall as the three while
 /// that is no taller than `tallest` and otherwise `tallest`, the sections alone giving way,
 /// whatever height it is offered. The menu bar's panel keeps the size it was first laid out at
-/// and grows only to the least its content needs; laid out as a stack, the sections' scroll view
+/// and grows only to the least its content needs; laid out as a stack, a scroll view
 /// needs no height, so a Needs you that arrived after the panel was sized, as it does when the
 /// app starts before the runtime answers, got none, and the menu showed only its head and its
 /// foot rows under a badged icon. Measured this way, the menu needs its whole height at any
@@ -771,18 +846,16 @@ public struct EngineMenuScreen: View {
 struct EngineMenuStack: Layout {
     let tallest: CGFloat?
 
-    /// Each part's height at `width`: the head's and the foot rows' their own, and the sections'
-    /// their own while the menu, no taller than `tallest` or `room`, has it, and otherwise what is
-    /// left between the two.
+    /// Each part's height at `width`: the head's and the foot rows' their own, and what the sections
+    /// take of the room `tallest` or `room` leaves between the two.
     func heights(width: CGFloat?, room: CGFloat?, subviews: Subviews) -> [CGFloat] {
         var heights = subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }
-        guard heights.count > 2, let head = heights.first, let foot = heights.last else { return heights }
+        guard heights.count == 3, let head = heights.first, let foot = heights.last else { return heights }
         let bound = [tallest, room].compactMap { $0 }.min() ?? .infinity
-        var left = max(0, bound - head - foot)
-        for index in 1..<(heights.count - 1) {
-            heights[index] = min(heights[index], left)
-            left -= heights[index]
-        }
+        // The sections answer what they show in the room between the two, at most that room, which
+        // is a whole number of rows of each and so may be less.
+        let left = max(0, bound - head - foot)
+        heights[1] = min(left, subviews[1].sizeThatFits(ProposedViewSize(width: width, height: left)).height)
         return heights
     }
 
@@ -1212,6 +1285,20 @@ struct EngineWaitingTile: View {
         case .warning: return (.warning, palette.warnBg, palette.warn)
         case .settings: return (.settings, palette.warnBg, palette.warn)
         }
+    }
+}
+
+/// A Running row's spinner: the loader at 18 in the ink, with no fill behind it, centred in the 28
+/// square a Needs you row's tile takes, so the titles line up.
+struct EngineRunningMark: View {
+    let palette: EnginePalette
+
+    static let glyphSize: CGFloat = 18
+
+    var body: some View {
+        EngineGlyphView(glyph: .loader, size: Self.glyphSize, color: palette.ink)
+            .engineSpinning()
+            .frame(width: 28, height: 28)
     }
 }
 

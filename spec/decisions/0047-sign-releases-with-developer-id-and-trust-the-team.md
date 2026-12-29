@@ -155,7 +155,7 @@ what the program's membership already decides.
   before the bundle goes, and with `--remove-data` removing the keychain items with the support
   directory, has to come from the cask's own uninstall and zap steps; `spec/storage/layout.md`
   lists what `--remove-data` removes.
-- **What changed with it.** `ARCHITECTURE.md` §2.3 and §13.1; `spec/protocol/transport.md`, approval
+- **What changed with it.** `ARCHITECTURE.md` §2.3; `spec/protocol/transport.md`, approval
   channel; `spec/storage/layout.md`, the keychain and installing; `spec/policy/chain.md`, key and
   head; `spec/testing/matrix.md`, `owner-account.md` and `virtual-machines.md`;
   `scripts/sign-lib.sh`, `sign-app.sh`, `build-release.sh`, `bundle-checks.sh`, `install.sh`

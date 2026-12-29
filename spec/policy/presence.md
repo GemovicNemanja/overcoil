@@ -82,7 +82,7 @@ Otherwise the runtime refuses with `presence_required` ([errors.json](errors.jso
 - **The assertion says that the app backend authenticated the person.** The runtime cannot observe the authentication itself; what makes the statement worth anything is that only a process whose code signature matches Overcoil's app can reach the approval endpoint at all ([transport.md](../protocol/transport.md#approval-channel)). The challenge and fingerprint add that the statement covers this decision and no other.
 - **A program with macOS Accessibility permission can operate the window like a person** (`ARCHITECTURE.md` §4.1). It cannot supply a fingerprint or the account password, which is why these decisions sit behind LocalAuthentication rather than behind a button.
 - **Without presence, a decision shows only where it came from.** The approval channel proves that the app sent it, so no agent tool, command-line command or shim made it. It can't tell a person's press from a program's. The ordinary in-app decisions above carry that guarantee and no more.
-- **No other surface has a path here.** There is no flag, environment variable, credential or request member on the protocol endpoint that carries a presence assertion, in any build that can ship (`ENGINEERING.md` §4).
+- **No other surface has a path here.** There is no flag, environment variable, credential or request member on the protocol endpoint that carries a presence assertion, in any build that can ship (`AGENTS.md` §4).
 
 The LocalAuthentication call itself, and the keychain protection that keeps the chain key to Overcoil's signed executables, are platform work recorded in [`spec/decisions/`](../decisions/README.md).
 

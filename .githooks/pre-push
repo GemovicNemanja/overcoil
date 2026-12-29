@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Refuses a push that would make something private public: what it reads is every commit the remote
+# lacks, each version of each file included, the name of each branch and tag, and an annotated tag's
+# message and tagger (AGENTS.md §9). Git gives the remote's name and address as arguments and one
+# line for each ref on standard input. Never bypass it with --no-verify.
+set -euo pipefail
+
+root="$(git rev-parse --show-toplevel)"
+check="$root/scripts/check-private.sh"
+remote="$1"
+ok=0
+
+# A push to a plain address knows a remote only by it. One nobody configured has no refs here to
+# compare with, so all of the history is read.
+if ! git config --get "remote.$remote.url" >/dev/null; then
+  while IFS= read -r name; do
+    if [ -n "$name" ] && [ "$(git remote get-url --push "$name")" = "$2" ]; then remote="$name"; break; fi
+  done <<<"$(git remote)"
+fi
+
+while read -r _ new ref old; do
+  # A deletion publishes nothing.
+  case "$new" in *[!0]*) ;; *) continue ;; esac
+
+  name="${ref#refs/heads/}"
+  name="${name#refs/tags/}"
+  printf '%s\n' "$name" | "$check" --text - || {
+    # Not repeated, as the check repeats no word of the list.
+    echo "pre-push: the name of a branch or a tag is refused" >&2
+    ref="that branch or tag"
+    ok=1
+  }
+
+  # An annotated tag can point at another.
+  object="$new"
+  while [ "$(git cat-file -t "$object")" = tag ]; do
+    git cat-file tag "$object" | "$check" --text - || { echo "pre-push: the message of $ref is refused" >&2; ok=1; }
+    object="$(git cat-file tag "$object" | sed -n '1s/^object //p')"
+  done
+  if [ "$(git cat-file -t "$object")" != commit ]; then
+    echo "pre-push: $ref names no commit, so what it holds can't be read" >&2
+    ok=1
+    continue
+  fi
+
+  # What the remote had when this clone last heard, and the ref's own value, which git just read.
+  have=("--remotes=$remote")
+  case "$old" in
+    *[!0]*) if git cat-file -e "$old" 2>/dev/null; then have+=("$old"); fi ;;
+  esac
+  git rev-list --reverse "$object" --not "${have[@]}" | "$check" --commits || {
+    echo "pre-push: $ref brings something this repository must not hold; build the commits again without it" >&2
+    ok=1
+  }
+done
+exit "$ok"

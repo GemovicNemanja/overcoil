@@ -776,6 +776,52 @@
       }
     },
     {
+      "name": "a-run-inside-another-run-of-a-flow-that-allows-several",
+      "covers": "a step doesn't wait for a run of its command inside another run of its flow while the person allows the flow several runs",
+      "input": {
+        "json": {
+          "world": {
+            "base": "step-boundary",
+            "edits": [
+              {
+                "set": "/conflict",
+                "value": "another_run_of_a_flow_that_allows_several"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "dispatch",
+        "gate": null,
+        "code": null,
+        "reason": null
+      }
+    },
+    {
+      "name": "a-run-inside-another-run-of-a-flow-that-runs-one-at-a-time",
+      "covers": "a step waits for a run of its command inside another run of its flow once the flow runs one at a time again",
+      "input": {
+        "json": {
+          "world": {
+            "base": "step-boundary",
+            "edits": [
+              {
+                "set": "/conflict",
+                "value": "another_run_of_the_flow"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "outcome": "queue",
+        "gate": "conflict",
+        "code": null,
+        "reason": null
+      }
+    },
+    {
       "name": "a-run-of-the-same-command-inside-the-flow",
       "covers": "a flow's own runs of one command don't conflict",
       "input": {

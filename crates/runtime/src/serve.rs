@@ -50,7 +50,7 @@ pub struct Config {
     pub bash_dir: Option<PathBuf>,
     /// Identifies and verifies every peer of the approval endpoint. The binary takes the
     /// platform's from [`crate::platform::peer_verifier`]; a test substitutes one behind this
-    /// interface, which is the only way a test reaches the endpoint (`ENGINEERING.md` section 4).
+    /// interface, which is the only way a test reaches the endpoint (`AGENTS.md` section 4).
     pub peer_verifier: Arc<dyn PeerVerifier>,
     /// Posts the notifications of `ARCHITECTURE.md` section 9.5. The binary takes the platform's from
     /// [`crate::platform::notifications`]; a test substitutes one that records, so no test

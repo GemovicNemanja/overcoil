@@ -137,7 +137,7 @@ mod tests {
             "/Users/someone/src/overcoil/dist/build/Overcoil.app",
             "/Users/someone/src/overcoil/dist/Overcoil-0123456789ab/Overcoil.app",
             "/Users/someone/Code/overcoil/apps/macos/build/Overcoil.app",
-            "/Users/someone/overcoil-work/feat-x/apps/macos/build/Overcoil.app/",
+            "/Users/someone/worktrees/feat-x/apps/macos/build/Overcoil.app/",
         ] {
             let judged = placement(Path::new(build), Some(home));
             assert!(

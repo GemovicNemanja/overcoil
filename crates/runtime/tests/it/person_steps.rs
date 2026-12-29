@@ -216,6 +216,18 @@ mod helpers {
         client
     }
 
+    /// The person allows the command several runs at once.
+    pub async fn allow_several(app: &mut Client, command_id: &str) {
+        let allowed = app
+            .call(
+                "decision.command_settings",
+                json!({"command_id": command_id, "allow_parallel_runs": true}),
+                None,
+            )
+            .await;
+        assert!(allowed.ok, "{:?}", allowed.error);
+    }
+
     /// Requests the flow `id` as the built-in principal, answering its run's ID once it queued.
     pub async fn request(temp: &Temp, running: &Running, id: &str, request_id: &str) -> String {
         let (run_id, state) = running
@@ -425,6 +437,9 @@ const UNATTENDED_OFFERS_DRIVEN_BY_HAND: &[&str] = &[
     "an-offer-outlives-its-flow",
     "an-offer-taken",
     "an-offer-taken-twice",
+    "an-offer-while-its-child-runs",
+    "an-offer-once-its-childs-run-ended",
+    "an-offer-while-its-child-allows-several-runs",
     "an-offer-at-the-last-second-of-its-lifetime",
     "an-offer-one-second-past-its-lifetime",
     "an-offer-that-outlives-24-hours",
@@ -542,6 +557,7 @@ mod cases {
         })
         .await;
         let mut refusal: Option<String> = None;
+        let mut child_run: Option<String> = None;
         for (index, event) in events.iter().enumerate() {
             clock.0.store(
                 began + event["at"].as_i64().unwrap() * 1_000,
@@ -603,6 +619,28 @@ mod cases {
                     let decided = app_client.call(op, params, None).await;
                     refusal = decided.error.map(|error| error.code);
                 }
+                "child_runs" => {
+                    let requested = client
+                        .call(
+                            "run.request",
+                            json!({"command": child_file.1, "inputs": {}, "expected_schema_digest": null}),
+                            Some("c-1"),
+                        )
+                        .await;
+                    assert!(requested.ok, "{name}: {:?}", requested.error);
+                    let run_id = requested.result.unwrap()["run_id"]
+                        .as_str()
+                        .unwrap()
+                        .to_owned();
+                    client.wait_until_running(&run_id).await;
+                    child_run = Some(run_id);
+                }
+                "child_run_ends" => {
+                    std::fs::write(file(&temp, "go"), b"").unwrap();
+                    let ended = client.wait_for_run(child_run.as_deref().unwrap()).await;
+                    assert_eq!(ended["state"], "succeeded", "{name}");
+                }
+                "allow_several" => allow_several(&mut app_client, child_file.1).await,
                 "child_changed" => {
                     approve(
                         &temp,
@@ -1905,6 +1943,215 @@ async fn taking_an_offer_whose_child_became_a_flow_records_its_refused_run() {
         )
         .unwrap();
     assert_eq!(taken_by.as_deref(), Some(run_id.as_str()));
+    running.stop().await;
+}
+
+/// `spec/policy/decisions.md`, `decision.take_offer`, while a run of the child is ahead: of two
+/// offers of one child taken at once, one runs it and the other is `already_running` naming that
+/// run, with no run recorded and its offer still open; once that run ended the offer is taken as
+/// before. The same for a command and for a sub-flow, whose request takes its own path.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn two_offers_taken_at_once_run_one_and_leave_the_other_open() {
+    for sub_flow in [false, true] {
+        let temp = Temp::new();
+        let mut store = temp.open_store();
+        temp.register_root(&mut store);
+        let held_child = approve(
+            &temp,
+            &mut store,
+            "remove",
+            &held(&temp, "0331", "remove", "go"),
+            None,
+        );
+        let (offered, named) = if sub_flow {
+            let pin = approve(
+                &temp,
+                &mut store,
+                "sub",
+                &flow(
+                    PROBE,
+                    "resolve",
+                    86_400,
+                    &format!("steps:\n{}", step("remove", "0331", "")),
+                ),
+                Some((
+                    vec![held_child],
+                    vec![grant("remove", "0331", Policy::AllowScoped)],
+                )),
+            );
+            (pin, format!("flow: {{id: \"{PROBE}\"}}"))
+        } else {
+            (
+                held_child,
+                format!("command: {{id: \"{}\"}}", child_id("0331")),
+            )
+        };
+        let child = offered.command_id.clone();
+        approve(
+            &temp,
+            &mut store,
+            "flow",
+            &flow(
+                FLOW,
+                "triage",
+                86_400,
+                &format!(
+                    "steps:\n  - id: offers\n    {named}\n    for_each: {{over: {{literal: [a, \
+                     b]}}, as: item, max_items: 2, max_parallel: 2}}\n    inputs: {{word: \
+                     {{each: item, path: \"\"}}}}\n    person: offer\n"
+                ),
+            ),
+            Some((vec![offered], Vec::new())),
+        );
+        drop(store);
+
+        let clock = Arc::new(FakeClock(AtomicI64::new(NOW_MS)));
+        let notifier = FakeNotifier::with(NotificationState::Authorized);
+        let running = start_with(&temp, &clock, &notifier).await;
+        let mut client = local(&temp, &running).await;
+        let flow_run = request(&temp, &running, FLOW, "f-1").await;
+        assert_eq!(client.wait_for_run(&flow_run).await["state"], "succeeded");
+        let offers = |state: &str| -> Vec<String> {
+            let db = db(&temp);
+            let mut statement = db
+                .prepare("SELECT offer_id FROM offers WHERE state = ?1 ORDER BY rowid")
+                .unwrap();
+            statement
+                .query_map([state], |row| row.get(0))
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap()
+        };
+        let runs_of_child = || -> i64 {
+            db(&temp)
+                .query_row(
+                    "SELECT count(*) FROM runs WHERE command_id = ?1",
+                    [&child],
+                    |row| row.get(0),
+                )
+                .unwrap()
+        };
+        let open = offers("open");
+        assert_eq!(open.len(), 2);
+        let take = |offer_id: &str| json!({"offer_id": offer_id, "sensitive_inputs": {}});
+
+        let mut first_app = app(&running).await;
+        let mut second_app = app(&running).await;
+        let (first, second) = tokio::join!(
+            first_app.call("decision.take_offer", take(&open[0]), None),
+            second_app.call("decision.take_offer", take(&open[1]), None),
+        );
+        let (taken, refused, left) = if first.ok {
+            (first, second, &open[1])
+        } else {
+            (second, first, &open[0])
+        };
+        assert!(taken.ok, "{:?}", taken.error);
+        let run_id = taken.result.unwrap()["run_id"].as_str().unwrap().to_owned();
+        let refused = refused.error.expect("the second take is refused");
+        assert_eq!(refused.code, "already_running");
+        assert_eq!(
+            Value::Object(refused.details.clone()),
+            json!({"active_run_id": run_id}),
+            "the refusal names the run ahead and none of its own"
+        );
+        assert_eq!(offers("open"), std::slice::from_ref(left));
+        assert_eq!(runs_of_child(), 1, "the refused take recorded no run");
+        let waiting = first_app
+            .call("offer.list", json!({}), None)
+            .await
+            .result
+            .unwrap();
+        assert_eq!(waiting["items"][0]["offer_id"], left.as_str());
+
+        // Once that run ended the offer is taken as any open one.
+        std::fs::write(file(&temp, "go"), b"").unwrap();
+        assert_eq!(client.wait_for_run(&run_id).await["state"], "succeeded");
+        let taken = first_app
+            .call("decision.take_offer", take(left), None)
+            .await;
+        assert!(taken.ok, "{:?}", taken.error);
+        let run_id = taken.result.unwrap()["run_id"].as_str().unwrap().to_owned();
+        assert_eq!(client.wait_for_run(&run_id).await["state"], "succeeded");
+        assert_eq!(offers("open"), Vec::<String>::new());
+        assert_eq!(runs_of_child(), 2);
+        running.stop().await;
+    }
+}
+
+/// Any gate's refusal but a run ahead still takes the offer: a disabled child's run is recorded
+/// `rejected` and the offer is `taken`, even while another run of the child is active.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn another_gates_refusal_still_takes_the_offer_beside_a_run_of_its_child() {
+    let temp = Temp::new();
+    let mut store = temp.open_store();
+    temp.register_root(&mut store);
+    let offered = approve(
+        &temp,
+        &mut store,
+        "remove",
+        &held(&temp, "0331", "remove", "go"),
+        None,
+    );
+    approve(
+        &temp,
+        &mut store,
+        "flow",
+        &flow(
+            FLOW,
+            "release",
+            86_400,
+            &format!("steps:\n{}", step("remove", "0331", "    person: offer\n")),
+        ),
+        Some((vec![offered], Vec::new())),
+    );
+    drop(store);
+    let clock = Arc::new(FakeClock(AtomicI64::new(NOW_MS)));
+    let notifier = FakeNotifier::with(NotificationState::Authorized);
+    let running = start_with(&temp, &clock, &notifier).await;
+    let mut client = local(&temp, &running).await;
+    let mut app_client = app(&running).await;
+    let flow_run = request(&temp, &running, FLOW, "f-1").await;
+    assert_eq!(client.wait_for_run(&flow_run).await["state"], "succeeded");
+    let (offer_id, _) = offer_of(&temp, &flow_run, "remove").unwrap();
+    let requested = client
+        .call(
+            "run.request",
+            json!({"command": child_id("0331"), "inputs": {}, "expected_schema_digest": null}),
+            Some("c-1"),
+        )
+        .await;
+    assert!(requested.ok, "{:?}", requested.error);
+    let active = requested.result.unwrap()["run_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    client.wait_until_running(&active).await;
+    // The record alone, as a disable that leaves active runs alone appends it.
+    temp.open_store()
+        .append(
+            Payload::CommandDisable(overcoil_store::policy::CommandDisable {
+                command_id: child_id("0331"),
+                disabled: true,
+            }),
+            NOW_MS,
+        )
+        .unwrap();
+    let refused = app_client
+        .call(
+            "decision.take_offer",
+            json!({"offer_id": offer_id, "sensitive_inputs": {}}),
+            None,
+        )
+        .await
+        .error
+        .unwrap();
+    assert_eq!(refused.code, "command_disabled");
+    let rejected = refused.details["run_id"].as_str().unwrap();
+    assert_eq!(run_state(&temp, rejected), "rejected");
+    assert_eq!(offer_of(&temp, &flow_run, "remove").unwrap().1, "taken");
+    std::fs::write(file(&temp, "go"), b"").unwrap();
+    client.wait_for_run(&active).await;
     running.stop().await;
 }
 

@@ -2,7 +2,7 @@
 
 A decision record captures one architectural decision and the reasoning behind it, so a later reader can tell a considered trade-off from an accident. Feasibility spikes record their findings and their go or fallback decision here as well.
 
-A record that changes planned or specified behavior updates `ARCHITECTURE.md` or the owning spec in the same pull request, so they never disagree.
+A record that changes described or specified behavior updates `ARCHITECTURE.md` or the owning spec in the same pull request, so they never disagree. **Every new record is gated** (`AGENTS.md` §7): the owner signs off before it merges.
 
 ## Index
 
@@ -74,17 +74,18 @@ A record that changes planned or specified behavior updates `ARCHITECTURE.md` or
 | [0068](0068-remember-the-version-a-schedule-runs-on-without-approval.md) | Remember the version a schedule runs on without approval | Proposed. Keep the digest of the version a schedule last ran on without approval in the store, so an unchanged schedule keeps its missed-run policy over a restart and any change starts it again from now |
 | [0069](0069-approve-a-low-risk-sub-flow-with-its-flow.md) | Approve a low-risk sub-flow with its flow | Proposed. A flow's one tap also approves each sub-flow that needs no approval, with the commands below it that need none, each as its own admission; a high-risk command below it is approved on its own page first. Supersedes 0033 in part |
 | [0070](0070-keep-a-flows-approval-when-a-low-risk-command-it-runs-changes.md) | Keep a flow's approval when a low-risk command it runs changes | Proposed. A flow's pin holds while its child is as approved, or, in a flow that needs approval, while the changed child needs none as its file is now; such a child's steps run without approval on the captured source, a high-risk command below it needs its own approval, and the admission's format stays. Supersedes 0013, 0033 and 0069 in part |
+| [0071](0071-let-the-runs-a-person-allows-side-by-side-run.md) | Let the runs a person allows side by side run | Proposed. Taking an offer while a run of its command is ahead requests nothing and leaves the offer open, and while the person allows a flow several runs, its steps don't wait for the same commands inside another run of it; a run outside the flow, a detached run and an `exclusive` name are still waited for |
 
-Each record adds its row in the pull request that creates it, in number order. The public repository leaves out the records about parts no release includes, so its index skips their numbers.
+Each record adds its row in the pull request that creates it, in number order. A number the index skips belongs to a record about a part no release includes, which arrives with that part.
 
 ## When to write one
 
 Write a record when a later contributor couldn't re-derive the decision from the code alone:
 
-- A feasibility spike reaches its go or fallback decision.
+- A feasibility spike, a throwaway prototype that answers whether something can work at all, reaches its go or fallback decision.
 - A choice is made between live alternatives: a framework, dependency, platform mechanism or supported version.
 - A seam changes: what a module owns or may depend on, a cross-module contract, the local protocol, or a persisted or signed format.
-- An exception to an architecture principle in `ENGINEERING.md` §4 is needed.
+- An exception to an architecture principle in `AGENTS.md` §4 is needed.
 - An earlier record is reversed.
 
 Routine work doesn't need one: implementing behavior a spec already defines, adding tests, or fixing a bug. If a pull request description is arguing for a design, that argument belongs in a record.
@@ -119,7 +120,7 @@ What this buys, what it costs, what it forecloses, and which `ARCHITECTURE.md` o
 required. Name the downsides; a record without costs is a decision nobody examined.
 ```
 
-Keep a record under about 200 lines. Put raw logs, scripts and long measurements in the spike's folder under `spikes/<slug>/` and link to them. Spike folders stay out of the public repository, so there a record's links into them lead nowhere and the record itself carries what was observed. The release walk's procedures under `spec/testing/`, the matrix and its checklists and runbooks, stay out of it as well, though records cite them by path.
+Keep a record under about 200 lines, and let it carry what was observed. A spike's code, raw logs and long measurements stay out of the repository, since they come from a real Mac. Earlier records name such folders as `spikes/<slug>/`, the maintainer's release checklists as files under `spec/testing/`, and the delivery plan by its section: they are kept privately, and the names stay in the records because a record isn't rewritten.
 
 ## Immutability
 

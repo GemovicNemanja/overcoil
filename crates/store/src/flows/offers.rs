@@ -31,6 +31,8 @@ pub struct NewOffer {
 pub enum TakeOutcome {
     /// No offer has the ID, or it is no longer open; nothing was written.
     NotOpen,
+    /// The decision left the offer open: no run was recorded and nothing was written.
+    LeftOpen,
     /// The request transaction's outcome. A created run took the offer in the same commit; a
     /// replay names the run that took it.
     Request(RequestOutcome),
@@ -132,13 +134,15 @@ impl Store {
     /// principal's run of the offer's child, and, when it creates the run, the offer `taken` in
     /// the same commit, with `closed_at` the request's instant and the run in `taken_run_id`. An
     /// offer that isn't open takes nothing, though a request ID already used is replayed or
-    /// conflicts as for any request.
+    /// conflicts as for any request. `decide` answers none when the facts it reads say the offer
+    /// is to stay open: the transaction then writes nothing and answers
+    /// [`TakeOutcome::LeftOpen`].
     pub fn take_offer(
         &mut self,
         offer_id: &str,
         request: &Request,
         run: &NewRun,
-        decide: impl FnOnce(&RequestFacts) -> RequestDecision,
+        decide: impl FnOnce(&RequestFacts) -> Option<RequestDecision>,
         crash: &mut dyn FnMut(FlowPoint) -> bool,
     ) -> Result<TakeOutcome, StoreError> {
         let tx = self
@@ -160,8 +164,12 @@ impl Store {
                 return Ok(TakeOutcome::NotOpen);
             }
         }
-        let (outcome, change) =
-            request_in(&tx, &*self.keys, &mut self.lockdown, request, run, decide)?;
+        let Some((outcome, change)) =
+            request_in(&tx, &*self.keys, &mut self.lockdown, request, run, decide)?
+        else {
+            // Dropping the transaction rolls back the run row written before the decision.
+            return Ok(TakeOutcome::LeftOpen);
+        };
         let Some(change) = change else {
             return Ok(TakeOutcome::Request(outcome));
         };

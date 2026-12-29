@@ -168,7 +168,7 @@ copies.**
 - **`ARCHITECTURE.md` §2.5, `spec/policy/approval.md`, `spec/storage/layout.md` and the `protocol` area's
   checks change** with this record: the disclaimed spawn names the command's bundle, the layout
   gains `<support>/bash/commands/` and the uninstall's reset, and `runtime.privacy_grants` joins the
-  runtime's checks as a probe. `ARCHITECTURE.md` §11.8 gains the ticket that builds it and the sandbox
+  runtime's checks as a probe. The delivery plan gains the ticket that builds it and the sandbox
   spike.
 - **The person's privacy settings gain at most one entry per command** that asks for something,
   named by the command rather than `bash` if the runbook confirms what the dialog shows, and

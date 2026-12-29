@@ -936,9 +936,14 @@ impl Temp {
         }
     }
 
-    /// Writes a command file into the root and returns its bytes.
+    /// Puts a command file into the root whole and returns its bytes: written beside the root and
+    /// renamed into place, as editors save, so a runtime that reads at any moment finds the old
+    /// bytes or the new ones, never an empty or partly written file.
     pub fn write_command(&self, name: &str, bytes: &[u8]) -> Vec<u8> {
-        fs::write(self.root.join(format!("{name}.md")), bytes).unwrap();
+        let path = self.root.join(format!("{name}.md"));
+        let whole = self.root.with_extension("writing");
+        fs::write(&whole, bytes).unwrap();
+        fs::rename(&whole, &path).unwrap();
         bytes.to_vec()
     }
 

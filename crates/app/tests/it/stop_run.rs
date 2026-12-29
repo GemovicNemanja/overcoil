@@ -93,7 +93,7 @@ fn a_running_row_asks_before_it_stops() {
     let (world, mut app) = running();
     let row = running_row(&app, DEPLOY).expect("Deploy staging runs");
     assert_eq!(row.title, "Deploy staging");
-    assert_eq!(row.elapsed.as_deref(), Some("1m 12s"));
+    assert_eq!(row.line.as_deref(), Some("1m 12s"));
     let stop = row.stop.expect("Stop");
     assert_eq!(stop.icon, RowIcon::Stop);
     assert_eq!(stop.label, strings::STOP_RUN);
@@ -158,7 +158,7 @@ fn stop_cancels_the_run_with_no_touch_id_and_the_row_reads_stopping() {
     assert!(world.borrow().decisions.is_empty(), "no decision");
 
     let row = running_row(&app, DEPLOY).expect("still under way");
-    assert_eq!(row.steps.as_deref(), Some(strings::STOPPING));
+    assert_eq!(row.line.as_deref(), Some("Stopping \u{b7} 1m 12s"));
     assert_eq!(row.stop, None, "a stopping run has no Stop");
     assert_eq!(row.stop_question, None);
     assert_eq!(
@@ -347,7 +347,7 @@ fn a_flow_the_person_stops_cleans_up_and_names_the_person() {
     }
     let mut app = cleanup::refreshed(&world);
     let row = cleanup::row(&app);
-    assert_ne!(row.steps.as_deref(), Some(strings::STOPPING));
+    assert!(!cleanup::says_stopping(&row), "{row:?}");
     app.dispatch(row.stop.expect("Stop").action.unwrap())
         .unwrap();
     app.dispatch(act(WindowAction::ConfirmStopRun)).unwrap();
@@ -358,7 +358,7 @@ fn a_flow_the_person_stops_cleans_up_and_names_the_person() {
     );
 
     let row = cleanup::row(&app);
-    assert_eq!(row.steps.as_deref(), Some(strings::STOPPING));
+    assert!(cleanup::says_stopping(&row), "{row:?}");
     assert_eq!(row.stop, None);
     app.dispatch(row.open).unwrap();
     let page = cleanup::cleanup_page(&app);
@@ -403,6 +403,29 @@ fn samples() {
     assert!(running_row(&app, DEPLOY).unwrap().stop_question.is_some());
     support::record_screen("engine-menu-stop-question", &app);
     crate::decision_window::helpers::no_straight_apostrophes(&app);
+
+    // Menu Running Row: a flow with its step beside a command that isn't one.
+    let world = crate::cleanup::helpers::world();
+    crate::cleanup::helpers::no_stop(&world);
+    deploying(&world);
+    let app = refreshed(&world);
+    let lines: Vec<Option<String>> = app
+        .state()
+        .menu
+        .clone()
+        .unwrap()
+        .running
+        .into_iter()
+        .map(|row| row.line)
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            Some("1m 12s".to_owned()),
+            Some("Step 3 of 5 \u{b7} 59m".to_owned())
+        ]
+    );
+    support::record_screen("engine-menu-running-row", &app);
 
     let (_, mut app) = running();
     app.dispatch(act(WindowAction::OpenResult {

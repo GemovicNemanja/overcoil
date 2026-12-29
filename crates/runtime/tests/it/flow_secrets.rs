@@ -674,7 +674,7 @@ async fn a_step_whose_slot_cannot_resolve_or_is_not_granted_fails_closed() {
     world.stop().await;
 }
 
-/// A flow hands a sub-flow off detached, as the owner's triage hands each issue to its fix: the
+/// A flow hands a sub-flow off detached, as a triage hands each issue to its fix: the
 /// sub-flow's step receives the value its child's approval grants, and the detached run's output,
 /// result and flow result hold only the marker, as the parent's report holds no value.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

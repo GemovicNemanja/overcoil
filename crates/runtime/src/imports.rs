@@ -894,7 +894,7 @@ defaults: &defaults
   public_key: pk-test-base-1111   # overridden below
   region: eu-west-1
   enabled: yes
-langfuse:
+events:
   <<: *defaults
   public_key: "pk-test-0000"
   secret_key: 'sk-test-0000'
@@ -927,10 +927,10 @@ list: [pk-test-0000]
     #[test]
     fn yaml_reads_a_real_config_file_for_its_values() {
         let yaml = |key: &str| one("/config.yaml", key, CONFIG.as_bytes());
-        assert_eq!(yaml("langfuse.public_key").unwrap(), "pk-test-0000");
-        assert_eq!(yaml("langfuse.secret_key").unwrap(), "sk-test-0000");
+        assert_eq!(yaml("events.public_key").unwrap(), "pk-test-0000");
+        assert_eq!(yaml("events.secret_key").unwrap(), "sk-test-0000");
         // Merged keys sit behind the mapping's own, and an alias stands for its anchor's node.
-        assert_eq!(yaml("langfuse.region").unwrap(), "eu-west-1");
+        assert_eq!(yaml("events.region").unwrap(), "eu-west-1");
         assert_eq!(yaml("production.public_key").unwrap(), "pk-test-base-1111");
         assert_eq!(yaml("production.extra").unwrap(), "1");
         assert_eq!(yaml("same.public_key").unwrap(), "pk-test-base-1111");
@@ -948,13 +948,13 @@ list: [pk-test-0000]
         assert_eq!(yaml("hex").unwrap(), "0x1F");
         assert_eq!(yaml("version").unwrap(), "1.50");
         assert_eq!(yaml("bool").unwrap(), "True");
-        assert_eq!(yaml("langfuse.enabled").unwrap(), "yes");
+        assert_eq!(yaml("events.enabled").unwrap(), "yes");
         // A core-schema tag changes nothing; any other gives no value.
         assert_eq!(yaml("tagged").unwrap(), "sk-test-0000");
         assert_eq!(yaml("vault"), Err(Reason::ValueNotText));
-        assert_eq!(yaml("langfuse.host"), Err(Reason::ValueEmpty));
+        assert_eq!(yaml("events.host"), Err(Reason::ValueEmpty));
         assert_eq!(yaml("list"), Err(Reason::ValueNotScalar));
-        assert_eq!(yaml("langfuse"), Err(Reason::ValueNotScalar));
+        assert_eq!(yaml("events"), Err(Reason::ValueNotScalar));
         // A key that holds a dot can't be named by a key path.
         assert_eq!(yaml("quoted.key"), Err(Reason::KeyNotFound));
     }
@@ -975,9 +975,9 @@ list: [pk-test-0000]
 
     #[test]
     fn a_missing_key_is_named_by_the_request_s_key_path() {
-        let message = refusal("/config.yaml", "langfuse.public", CONFIG.as_bytes());
+        let message = refusal("/config.yaml", "events.public", CONFIG.as_bytes());
         assert!(
-            message.contains("has no \u{2018}public\u{2019} under \u{2018}langfuse\u{2019}"),
+            message.contains("has no \u{2018}public\u{2019} under \u{2018}events\u{2019}"),
             "{message}"
         );
         let message = refusal("/config.yaml", "absent.public_key", CONFIG.as_bytes());
@@ -1004,8 +1004,8 @@ list: [pk-test-0000]
 
     #[test]
     fn a_malformed_file_is_refused_with_its_line_and_column() {
-        let text = "langfuse:\n  public_key: pk-test-0000\n  secret_key: \"sk-test-0000\n";
-        let message = refusal("/config.yaml", "langfuse.public_key", text.as_bytes());
+        let text = "events:\n  public_key: pk-test-0000\n  secret_key: \"sk-test-0000\n";
+        let message = refusal("/config.yaml", "events.public_key", text.as_bytes());
         assert!(
             message.contains("isn\u{2019}t valid YAML at line"),
             "{message}"
@@ -1112,7 +1112,7 @@ list: [pk-test-0000]
         let decision = decision(
             "/config.yaml",
             vec![
-                SecretImportEntry::key("fake_one", "langfuse.absent"),
+                SecretImportEntry::key("fake_one", "events.absent"),
                 SecretImportEntry::key("fake_two", "vault"),
             ],
         );

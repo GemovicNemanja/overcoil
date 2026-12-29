@@ -320,15 +320,15 @@ final class LiveMotionFrameTests: XCTestCase {
     static func unfolded(_ result: ResultWindowView) -> ResultWindowView {
         let output = result.output.map {
             ResultOutputView(label: $0.label, exit: $0.exit, size: $0.size, folded: false, lines: $0.lines,
-                             whole: $0.whole, empty: $0.empty, stderrLabel: $0.stderrLabel)
+                             fold: $0.fold, empty: $0.empty, stderrLabel: $0.stderrLabel)
         }
         return ResultWindowView(
-            windowTitle: result.windowTitle, runId: result.runId, chip: result.chip, chipTone: result.chipTone,
+            windowTitle: result.windowTitle, runId: result.runId, back: result.back, chip: result.chip, chipTone: result.chipTone,
             running: result.running, line: result.line, title: result.title, summary: result.summary,
             failedStep: result.failedStep,
             outcome: result.outcome, checksTitle: result.checksTitle, checksCaption: result.checksCaption,
             checks: result.checks, output: output, didntStart: result.didntStart, files: result.files,
-            links: result.links, runAgain: result.runAgain, review: result.review, copyDetails: result.copyDetails,
+            links: result.links, stepsTitle: result.stepsTitle, stepsProgress: result.stepsProgress, steps: result.steps, runAgain: result.runAgain, review: result.review, copyDetails: result.copyDetails,
             done: result.done, stop: result.stop, stopQuestion: result.stopQuestion, fixWith: result.fixWith,
             refusal: result.refusal)
     }

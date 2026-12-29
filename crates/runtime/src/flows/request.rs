@@ -25,7 +25,6 @@ use super::{flow_checks, inputs, raise};
 use crate::confirmations;
 use crate::error;
 use crate::gates;
-use crate::notifications;
 use crate::ops::{Answer, Caller, run_state, to_map};
 use crate::server::Shared;
 
@@ -75,7 +74,8 @@ pub(crate) struct Requested {
 /// nothing for is refused with `not_approved`, and one that uses a member the coordinator
 /// doesn't run with `unsupported_format_version`; each is recorded as a rejected run that never
 /// starts. A request that takes the offer `taking` marks it taken in the commit that records the
-/// run, refused or not.
+/// run, refused or not, except that one refused with `already_running` records nothing and
+/// leaves the offer open.
 pub(crate) async fn answer(
     shared: &Arc<Shared>,
     caller: &Caller,
@@ -348,6 +348,8 @@ pub(crate) async fn request(
                 return (Err(error), None);
             }
             let mut refusal: Option<Box<ProtocolError>> = None;
+            // A run of the offer's child is ahead: the offer stays open and nothing is recorded.
+            let left_open = std::cell::Cell::new(false);
             let decide = |facts: &runs::RequestFacts| {
                 let catalogue = decide_with.catalogue();
                 let composition = Composition::from_catalogue(&catalogue);
@@ -377,9 +379,13 @@ pub(crate) async fn request(
                 }
                 match decided {
                     Err(mut error) => {
-                        error
-                            .details
-                            .insert("run_id".to_owned(), Value::String(new_run.run_id.clone()));
+                        if super::person::leaves_open(offer.as_deref(), &error) {
+                            left_open.set(true);
+                        } else {
+                            error
+                                .details
+                                .insert("run_id".to_owned(), Value::String(new_run.run_id.clone()));
+                        }
                         let error_json = serde_json::to_string(&error).unwrap_or_default();
                         refusal = Some(error);
                         RequestDecision::Rejected { error_json }
@@ -404,11 +410,14 @@ pub(crate) async fn request(
                         offer_id,
                         &store_request,
                         &new_run,
-                        decide,
+                        |facts| {
+                            let decision = decide(facts);
+                            (!left_open.get()).then_some(decision)
+                        },
                         &mut overcoil_store::flows::never,
                     )
                     .map(|taken| match taken {
-                        TakeOutcome::NotOpen => None,
+                        TakeOutcome::NotOpen | TakeOutcome::LeftOpen => None,
                         TakeOutcome::Request(outcome) => Some(outcome),
                     }),
             };
@@ -418,7 +427,8 @@ pub(crate) async fn request(
     // A request that recorded nothing holds no inputs.
     let (outcome, refusal) = stored.inspect_err(|_| forget()).map_err(internal)?;
     let outcome = outcome.inspect_err(|_| forget()).map_err(internal)?;
-    // Nothing was recorded: the drain's refusal, or an offer no longer open.
+    // Nothing was recorded: the drain's refusal, an offer left open behind a run of its child, or
+    // one no longer open.
     let Some(outcome) = outcome else {
         forget();
         if let Some(refusal) = refusal {
@@ -433,9 +443,7 @@ pub(crate) async fn request(
             let mut confirmation_expires_at = None;
             if state == "awaiting_confirmation" {
                 // The person is asked in the app; the notice names the flow and never an input.
-                shared
-                    .post_waiting_run(notifications::waiting_run(&run_id, &name))
-                    .await;
+                shared.post_waiting_run(&run_id, &name).await;
                 confirmation_expires_at = Some(now.saturating_add(lifetime));
             } else if state != "queued" {
                 forget();

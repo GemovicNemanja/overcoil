@@ -1,6 +1,8 @@
 //! The boundary transactions of flows: `flow.dispatch`, the dispatch transaction for a flow's
 //! run, and `step.dispatch`, for a step run or a poll's attempt record.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use rusqlite::{TransactionBehavior, params};
 
 use super::{
@@ -65,7 +67,15 @@ pub struct CallerFacts {
     /// The chain and the sequence number of its head that the flow's dispatch record names: a
     /// decision later in that chain withdrew the flow's requester since its boundary.
     pub flow_chain_head: Option<(i64, u64)>,
+    /// The runs ahead of it outside its flow run that sit inside another run of a flow it sits
+    /// inside too ([`beside`]).
+    pub beside: Beside,
 }
+
+/// By run, the flows a step run and a run ahead of it both sit inside, each by a run of its own:
+/// the conflict check leaves such a run out while the person allows one of those flows several
+/// runs (`spec/policy/flows.md`, conflicts and `exclusive`).
+pub type Beside = BTreeMap<String, BTreeSet<String>>;
 
 /// The facts a flow's boundary reads, all from inside the transaction: the dispatch
 /// transaction's, and, for a sub-flow, which is a step run of its parent, what the flow-run
@@ -135,6 +145,53 @@ fn runs_ahead_outside(
         .into_iter()
         .filter(|ahead| !inside.contains(ahead))
         .collect())
+}
+
+/// The flow runs `run_id` sits inside, from the flow whose step it is outwards, each with its
+/// flow's command. A detached run is a run of its own, so it sits inside none, and neither does
+/// what runs inside it sit inside the flow that handed it off.
+fn enclosing_flows(
+    tx: &rusqlite::Connection,
+    run_id: &str,
+) -> Result<Vec<(String, String)>, StoreError> {
+    let mut statement = tx.prepare(
+        "WITH RECURSIVE inside(run_id, depth) AS (
+             SELECT flow_run_id, 1 FROM flow_step_runs WHERE run_id = ?1 AND detached = 0
+             UNION
+             SELECT s.flow_run_id, inside.depth + 1 FROM inside
+             JOIN flow_step_runs s ON s.run_id = inside.run_id AND s.detached = 0)
+         SELECT inside.run_id, r.command_id FROM inside JOIN runs r ON r.run_id = inside.run_id
+         ORDER BY inside.depth",
+    )?;
+    let rows = statement
+        .query_map([run_id], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(rows)
+}
+
+/// Which of the runs `ahead` of the step run `run_id` sit inside another run of a flow it sits
+/// inside, at any depth of sub-flows, with those flows' commands.
+pub(crate) fn beside(
+    tx: &rusqlite::Connection,
+    run_id: &str,
+    ahead: &[String],
+) -> Result<Beside, StoreError> {
+    let mut found = Beside::new();
+    if ahead.is_empty() {
+        return Ok(found);
+    }
+    let own = enclosing_flows(tx, run_id)?;
+    for other in ahead {
+        let flows: BTreeSet<String> = enclosing_flows(tx, other)?
+            .into_iter()
+            .filter(|(run, flow)| own.iter().any(|(mine, of)| of == flow && mine != run))
+            .map(|(_, flow)| flow)
+            .collect();
+        if !flows.is_empty() {
+            found.insert(other.clone(), flows);
+        }
+    }
+    Ok(found)
 }
 
 /// The other runs ahead of `run_id` at its boundary, of any command, its own included, in the
@@ -214,10 +271,17 @@ fn caller_facts(tx: &rusqlite::Connection, parent: StepRunRow) -> Result<CallerF
         flow_run,
         flow,
         flow_chain_head,
+        beside: Beside::new(),
     })
 }
 
 impl Store {
+    /// Which of the runs `ahead` of the step run `run_id` sit inside another run of a flow it
+    /// sits inside, as its `step.dispatch` transaction reads them ([`beside`]).
+    pub fn beside(&self, run_id: &str, ahead: &[String]) -> Result<Beside, StoreError> {
+        beside(&self.conn, run_id, ahead)
+    }
+
     /// The other runs ahead of `run_id` at its boundary, as its `step.dispatch` transaction reads
     /// them ([`other_runs_ahead`]); empty for a run the store doesn't hold.
     pub fn other_runs_ahead(&self, run_id: &str) -> Result<Vec<RunAhead>, StoreError> {
@@ -252,7 +316,7 @@ impl Store {
         }
         let at = now.wall_ms;
         let command_id = run.command_id.clone();
-        let caller = match select_step_run(&tx, run_id)? {
+        let mut caller = match select_step_run(&tx, run_id)? {
             Some(parent) => Some(caller_facts(&tx, parent)?),
             None => None,
         };
@@ -265,6 +329,9 @@ impl Store {
             )?,
             None => active_runs_ahead(&tx, &run.command_id, run_id)?,
         };
+        if let Some(caller) = &mut caller {
+            caller.beside = beside(&tx, run_id, &ahead)?;
+        }
         let (boundary, tip) = boundary_facts(&tx, &*self.keys, &mut self.lockdown, run, ahead)?;
         let sub_flow = caller.is_some();
         let facts = FlowDispatchFacts { boundary, caller };
@@ -389,7 +456,7 @@ impl Store {
             return Ok(DispatchOutcome::NotQueued);
         }
         let later = run.state == "running";
-        let caller = caller_facts(&tx, parent)?;
+        let mut caller = caller_facts(&tx, parent)?;
         let command_id = run.command_id.clone();
         let ahead = runs_ahead_outside(
             &tx,
@@ -397,6 +464,7 @@ impl Store {
             run_id,
             &caller.parent.instance.flow_run_id,
         )?;
+        caller.beside = beside(&tx, run_id, &ahead)?;
         let (boundary, tip) = boundary_facts(&tx, &*self.keys, &mut self.lockdown, run, ahead)?;
         let facts = StepDispatchFacts {
             boundary,
