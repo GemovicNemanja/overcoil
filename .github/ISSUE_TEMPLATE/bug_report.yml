@@ -5,13 +5,13 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting. Never paste a secret's value, a token or private output here: a secret slot's name is enough.
+        Thanks for reporting. This page is public. Never paste a secret's value, a token or private output here: a secret slot's name is enough. For a security problem, use **Report a vulnerability** on the Security tab instead.
   - type: input
     id: version
     attributes:
       label: Overcoil version
       description: The output of `overcoil --version`.
-      placeholder: overcoil 0.10.1
+      placeholder: overcoil 0.11.4
     validations:
       required: true
   - type: input
@@ -48,5 +48,5 @@ body:
     id: details
     attributes:
       label: Details
-      description: The command file, if it can be shared, and the output of `overcoil --json doctor`. Remove anything private first.
+      description: The command file, if it can be shared, and the output of `overcoil --json doctor`. Remove anything private first, such as names, email addresses and paths in your home folder.
       render: text

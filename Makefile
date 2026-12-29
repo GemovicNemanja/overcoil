@@ -1,12 +1,25 @@
 .DEFAULT_GOAL := help
-.PHONY: help check test-plugin fmt fmt-check lint test build test-macos bash bindings app app-signed release test-shell snapshots eval
+.PHONY: help setup check conventions private-check test-plugin fmt fmt-check lint test build test-macos bash bindings app app-signed release test-shell snapshots eval
 
 help: ## Show the available targets
 	@awk 'BEGIN {FS = ":.*?## "; printf "Usage: make <target>\n\nTargets:\n"} \
 	/^[a-zA-Z_-]+:.*?## / {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-REPOSITORY_CHECKS =
-check: $(REPOSITORY_CHECKS) test-plugin fmt-check lint test ## Run every check that Linux CI runs, cheapest first
+setup: ## Copy the repository's git hooks into this clone (once per clone, and when they change)
+	scripts/hooks.sh install
+
+check: conventions private-check test-plugin fmt-check lint test ## Run every check that Linux CI runs, cheapest first
+	@scripts/hooks.sh check
+
+conventions: ## Check rule files, crate rules, the test layout, emoji and plan identifiers
+	scripts/check-conventions.sh
+
+# This repository is public, so nothing private may be committed (AGENTS.md §9).
+private-check: ## Check for private addresses and paths, broken links and the changelog's shape, in every commit not yet on main too
+	scripts/check-private.sh
+	@if git rev-parse --quiet --verify 'origin/main^{commit}' >/dev/null; then \
+	  echo scripts/check-private.sh --history origin/main $(HISTORY_HEAD); \
+	  scripts/check-private.sh --history origin/main $(HISTORY_HEAD); fi
 
 # The Stream Deck plugin is plain JavaScript that Stream Deck's Node.js 24 runs (decision 0026), so
 # its tests run under Node.js 24 with Node's own test runner and no package.

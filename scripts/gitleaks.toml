@@ -1,0 +1,18 @@
+# The secret scan of `scripts/check-private.sh --secrets` and of CI over the commits:
+# gitleaks's own rules, with the fake credentials the tests and fixtures hold on purpose set
+# aside by path. A real secret has no business in either place, so a test or fixture that needs
+# one uses a fake slot (AGENTS.md §4, principle 8).
+[extend]
+useDefault = true
+
+[allowlist]
+description = "The fake credentials of tests and fixtures"
+paths = [
+  '''(^|/)fixtures/''',
+  '''(^|/)tests/''',
+]
+# The unit tests inside crates/*/src give their fake credential the bytes 0 to 31 as its key,
+# written in base64; it protects nothing.
+regexes = [
+  '''AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8''',
+]

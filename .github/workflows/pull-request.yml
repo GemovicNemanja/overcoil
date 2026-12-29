@@ -1,0 +1,40 @@
+name: pull request
+
+# Checks the pull request's own metadata: its title, branch name, commit subjects and addresses,
+# and template sections. It lives apart from ci.yml so that editing a title or description re-runs only this
+# check, never the builds.
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pull-request-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  metadata:
+    name: metadata
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+          # The commit subject check walks the history between the base and the head.
+          fetch-depth: 0
+
+      # The title, body and branch name are a stranger's text: they reach the script as environment
+      # variables, never inside the command.
+      - name: Pull request conventions
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: scripts/check-conventions.sh pr
