@@ -441,18 +441,21 @@ impl Shared {
 
     /// The attention items open now (`spec/protocol/operations.md`, `runtime.status`): every
     /// run waiting for a person's confirmation, every item this runtime notified since it
-    /// started that has not cleared, and one for notifications the helper can't post.
+    /// started that has not cleared, and one for notifications the helper can't post while the
+    /// settings file asks for any.
     pub async fn attention_items(self: &Arc<Self>) -> Result<u64, String> {
         let waiting = self
             .with_store(|store| store.awaiting_confirmation_count())
             .await?
             .map_err(|e| e.to_string())?;
-        let off = u64::from(matches!(
-            self.notification_state(),
-            crate::notifications::NotificationState::Off
-                | crate::notifications::NotificationState::NotAsked
-                | crate::notifications::NotificationState::Asking
-        ));
+        let off = u64::from(
+            matches!(
+                self.notification_state(),
+                crate::notifications::NotificationState::Off
+                    | crate::notifications::NotificationState::NotAsked
+                    | crate::notifications::NotificationState::Asking
+            ) && !self.settings.notifications_both_off(),
+        );
         Ok(waiting
             .saturating_add(self.notified.open())
             .saturating_add(off))

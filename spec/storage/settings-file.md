@@ -220,6 +220,7 @@ Each key's catalogue entry is its meaning. These add what a comment can't hold:
 | Key | Means |
 |---|---|
 | `notifications.when_a_run_finishes` | `all` requests a [finish notification](../policy/decisions.md#notifications) for every eligible end. `failures`: a run posts only when it didn't end well: its process didn't succeed, or its routine reported its task incomplete or failed, or its required result file is missing or unreadable. `none`: no run posts on finishing; the menu bar still shows how it ended |
+| `notifications.when_a_run_finishes` and `notifications.when_something_needs_you` together | At `none` and false at the file's top level, the person wants no notifications: the menu has no row about macOS not allowing them, and `runtime.status` doesn't count it ([core-screens.md](../design/core-screens.md#the-menu)). A line that turns finishes on for one command, folder, client or schedule doesn't change that |
 | `notifications.when_a_run_reports_findings`, `notifications.sound` | Resolve separately from finishes. Apply the [posting rules](../policy/decisions.md#notifications) once per end |
 | `runs.at_the_same_time`, `runs.queue_limit` | [Running and admission limits](../policy/decisions.md#the-running-cap) |
 | `runs.keep_mac_awake` | [One assertion](../policy/decisions.md#keeping-the-mac-awake) shared by the processes asking for it |

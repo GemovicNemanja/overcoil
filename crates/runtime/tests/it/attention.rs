@@ -749,6 +749,60 @@ async fn the_attention_topic_reports_each_change_of_the_count() {
     running.stop().await;
 }
 
+/// Notifications the helper can't post count once, in each state that posts nothing for want of
+/// the person's word, and not at all while the settings file has both kinds off; a save that turns
+/// one on again counts them at once, which the `attention` topic reports.
+#[tokio::test]
+async fn notifications_off_count_once_unless_the_file_turns_both_kinds_off() {
+    let temp = world();
+    let notifier = FakeNotifier::with(NotificationState::Authorized);
+    let running = serve(&temp, &notifier).await;
+    let mut client = local(&temp, &running).await;
+    for (state, counted) in [
+        (NotificationState::Authorized, 0),
+        (NotificationState::NotAsked, 1),
+        (NotificationState::Asking, 1),
+        (NotificationState::Off, 1),
+        (NotificationState::Unavailable, 0),
+        (NotificationState::NotAsked, 1),
+    ] {
+        *notifier.state.lock().unwrap() = Some(state);
+        assert_eq!(attention_items(&mut client).await, counted, "{state:?}");
+    }
+
+    let mut watcher = local(&temp, &running).await;
+    ok(watcher
+        .call("events.watch", json!({"topics": ["attention"]}), None)
+        .await);
+    let file = |finishes: &str, needs_you: bool| {
+        format!(
+            "notifications:\n  when_a_run_finishes: {finishes}\n  when_something_needs_you: {needs_you}\n"
+        )
+    };
+    for (finishes, needs_you, counted) in [
+        ("none", false, 0),
+        ("none", true, 1),
+        ("none", false, 0),
+        ("failures", false, 1),
+    ] {
+        let status = temp
+            .saved_settings(&mut client, &file(finishes, needs_you), |status| {
+                let read = &status["settings"]["notifications"];
+                read["when_a_run_finishes"] == finishes
+                    && read["when_something_needs_you"] == needs_you
+            })
+            .await;
+        assert_eq!(status["attention_items"], counted, "{finishes} {needs_you}");
+        let event = tokio::time::timeout(Duration::from_secs(10), watcher.next_object())
+            .await
+            .expect("an event arrives")
+            .unwrap();
+        assert_eq!(event["event"], "attention.changed");
+        assert_eq!(event["data"]["open_items"], counted);
+    }
+    running.stop().await;
+}
+
 /// How many state changes `changes` holds now, and how many changes of any other kind.
 fn drain(changes: &mut tokio::sync::broadcast::Receiver<RunChange>) -> (u64, u64) {
     let (mut states, mut others) = (0, 0);
