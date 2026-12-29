@@ -57,12 +57,28 @@ mod tree {
                 .env("PATH", std::env::var_os("PATH").unwrap_or_default())
                 .env("HOME", self.temp.path("home"))
                 .env("GIT_CONFIG_GLOBAL", "/dev/null")
-                .env("GIT_CONFIG_NOSYSTEM", "1");
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                // Git may guess who commits from the account it runs in, which a CI runner's
+                // account doesn't let it do. Refusing the guess makes every machine the same.
+                .envs([
+                    ("GIT_CONFIG_COUNT", "1"),
+                    ("GIT_CONFIG_KEY_0", "user.useConfigOnly"),
+                    ("GIT_CONFIG_VALUE_0", "true"),
+                ]);
             command
         }
 
         pub fn git(&self, args: &[&str]) {
-            let output = self.command("git").args(args).output().unwrap();
+            // A merge needs a committer even when it stops before committing.
+            let output = self
+                .command("git")
+                .args(args)
+                .envs([
+                    ("GIT_COMMITTER_NAME", "Test"),
+                    ("GIT_COMMITTER_EMAIL", "test@example.com"),
+                ])
+                .output()
+                .unwrap();
             assert!(output.status.success(), "git {args:?}: {output:?}");
         }
 
