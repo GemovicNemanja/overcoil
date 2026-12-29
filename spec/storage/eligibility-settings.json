@@ -149,7 +149,7 @@
     {
       "name": "approval.changed_version_runs_nothing",
       "value": "A changed command that needs approval is refused `not_approved` until the new version is approved; the earlier approved version never runs in its place. A changed low-risk command runs its new version",
-      "why": "Running a cached definition is the fallback `ENGINEERING.md` §4 principle 7 forbids."
+      "why": "Running a cached definition is the fallback `AGENTS.md` §4 principle 7 forbids."
     },
     {
       "name": "approval.identity_conflicts",

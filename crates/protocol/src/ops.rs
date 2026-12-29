@@ -1102,6 +1102,10 @@ pub struct Run {
     /// The offer a run was taken from; absent for every other run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offer: Option<RunOffer>,
+    /// The label of the fan-out item a run was made for: a run taken from an offer, or a detached
+    /// run; absent for every other run, and where the run's inputs hold nothing that labels it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_label: Option<String>,
     /// A flow's own run's deadline and end; absent for every other run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flow: Option<RunFlow>,

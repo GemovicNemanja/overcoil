@@ -172,13 +172,13 @@ an agent can confirm that its save was read.
   choice. The app always sends the member, and its question's default button now depends on the
   action, as above.
 - The CLI reads `OVERCOIL_CLIENT` and `OC_RUN_ID` and prints no colour, so it reads no `NO_COLOR`.
-- `ENGINEERING.md` §4 rule 1 already says the app offers skipping clean-up only on its Skip clean-up
+- `AGENTS.md` §4 rule 1 already says the app offers skipping clean-up only on its Skip clean-up
   page.
 
 ## Consequences
 
 - **The owner's model holds without trusting the file.** No gate reads a value from it; an agent
-  that writes a safety line gets a page in front of the person and nothing else. `ENGINEERING.md` §4
+  that writes a safety line gets a page in front of the person and nothing else. `AGENTS.md` §4
   rule 1 and `ARCHITECTURE.md` §8.6 say so in place of "the file never widens reach".
 - **Loosening is now possible where it wasn't.** Retention above today's defaults, a longer
   confirmation, fewer approvals: each takes one Touch ID. A person who taps without reading can
@@ -200,8 +200,8 @@ an agent can confirm that its save was read.
   states, and `settings.show` names the difference.
 - **More code.** 116 keys, each read, validated, layered and reported, most of
   which need code before they are honoured; the catalogue marks which.
-- **Required changes:** `ARCHITECTURE.md` §4.5, §4.7, §4.9, §5.6, §5.7, §6, §8.5, §8.6, §9.1, §10.2, §11.8
-  and §13.1; `ENGINEERING.md` §4 and its Cursor mirror; `spec/storage/settings-file.md`, the new
+- **Required changes:** `ARCHITECTURE.md` §4.5, §4.7, §4.9, §5.6, §5.7, §6, §8.5, §8.6, §9.1 and §10.2,
+  the delivery plan; `AGENTS.md` §4 and its Cursor mirror; `spec/storage/settings-file.md`, the new
   `spec/storage/settings.json` and the storage README; `spec/storage/retention.md`;
   `spec/policy/approval.md`, `decisions.md` and `presence.md`; `spec/scheduling/schedules.md`;
   `spec/protocol/cli.md`; `spec/design/core-screens.md`; and the headers of 0017, 0023 and 0024.

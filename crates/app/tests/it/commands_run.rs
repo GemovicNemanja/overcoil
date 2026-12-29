@@ -24,7 +24,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 #[cfg(test)]
-mod helpers {
+pub(crate) mod helpers {
     use super::*;
 
     /// The example command's row, with the Commands window open.
@@ -77,6 +77,22 @@ mod helpers {
 
     pub fn command_id(world: &Rc<RefCell<World>>) -> String {
         world.borrow().commands[0].core.id.clone().unwrap()
+    }
+
+    /// Presses Run and answers the core's `SendRun`, as the shell does once the loader shows.
+    pub fn press_run(app: &mut Core, press: Action) {
+        app.dispatch(press).unwrap();
+        let command_id = app
+            .state()
+            .effects
+            .iter()
+            .find_map(|effect| match effect {
+                Effect::SendRun { command_id } => Some(command_id.clone()),
+                _ => None,
+            })
+            .expect("the press asks the shell to send it");
+        app.dispatch(act(WindowAction::CommandsSendRun { command_id }))
+            .unwrap();
     }
 
     /// Run on the example's row, whether or not the row offers it.
@@ -340,7 +356,8 @@ fn run_asks_for_a_run_with_the_defaults_and_opens_nothing() {
     world.borrow_mut().request_state = Some(RunState::Queued);
     let mut app = opened(&world);
     let schema = world.borrow().commands[0].core.schema_digest.clone();
-    app.dispatch(run_action(&app)).unwrap();
+    let press = run_action(&app);
+    press_run(&mut app, press);
     let calls = world.borrow().calls_of(OperationName::RunRequest);
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0].params["command"], json!(command_id(&world)));
@@ -372,7 +389,7 @@ fn run_of_a_touch_id_command_asks_on_its_page() {
     let mut app = opened(&world);
     let run = row(&app).run.unwrap();
     assert!(run.touch_id);
-    app.dispatch(run.action.unwrap()).unwrap();
+    press_run(&mut app, run.action.unwrap());
     let decision = app
         .state()
         .decision_window
@@ -414,13 +431,15 @@ fn a_refused_run_is_the_windows_line() {
             details: serde_json::Map::new(),
         },
     );
-    app.dispatch(run_action(&app)).unwrap();
+    let press = run_action(&app);
+    press_run(&mut app, press);
     let window = app.state().commands_window.clone().expect("it stays open");
     assert_eq!(window.refusal, Some(message));
     assert!(app.state().decision_window.is_none());
 
     world.borrow_mut().refusals.clear();
-    app.dispatch(run_action(&app)).unwrap();
+    let press = run_action(&app);
+    press_run(&mut app, press);
     assert_eq!(app.state().commands_window.clone().unwrap().refusal, None);
 }
 

@@ -6,6 +6,8 @@
 //! and withdraws it. The binary takes the platform's from [`crate::platform::notifier`]; a test
 //! substitutes one that records, so no test posts a notification.
 
+use overcoil_protocol::escapes::escaped;
+
 /// One notification: the item it is about, which is also its identity, so a repeat for the same
 /// item replaces the delivered one, what a click on it opens, and what it says.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -424,13 +426,16 @@ pub fn findings_item(command_id: &str) -> String {
 }
 
 /// The notice for the run `run_id` whose routine flagged findings, under its command's item; a
-/// click opens that run. It names the command and never what the findings say, which is the
-/// routine's claim.
-pub fn findings(command_id: &str, run_id: &str, command: &str) -> Notice {
+/// click opens that run. It names the command, after the item the run was made for by its
+/// `label`, and never what the findings say, which is the routine's claim.
+pub fn findings(command_id: &str, run_id: &str, command: &str, label: Option<&str>) -> Notice {
     Notice {
         item: findings_item(command_id),
         opens: run_id.to_owned(),
-        title: format!("{command} has findings"),
+        title: match label {
+            Some(label) => format!("{} has findings", escaped(label)),
+            None => format!("{command} has findings"),
+        },
         body: format!("A run of {command} reported findings. Open Overcoil to read them."),
     }
 }
@@ -480,16 +485,22 @@ pub const FINISH_SUMMARY_CHARACTERS: usize = 200;
 /// from [`finish_words`], then on a line of its own the routine's `summary` of a run that ended
 /// well, when it reported one (`spec/design/core-screens.md`, Notifications), and a click opens
 /// that run. The row and task words come first and always, so a process that finished never
-/// reads as a task done unless the routine reported one. The summary is the routine's one line
+/// reads as a task done unless the routine reported one. A run made for one item is titled by
+/// the item's `label`, with the command before the words. The summary is the routine's one line
 /// for a person, kept to one line and cut short past [`FINISH_SUMMARY_CHARACTERS`] with an
-/// ellipsis; the notification carries no input and none of the run's output.
+/// ellipsis; the notification carries no other input and none of the run's output.
 pub fn finished(
     command_id: &str,
     run_id: &str,
     command: &str,
+    label: Option<&str>,
     words: &str,
     summary: Option<&str>,
 ) -> Notice {
+    let words = match label {
+        Some(_) => format!("{command} \u{b7} {words}"),
+        None => words.to_owned(),
+    };
     let summary = summary
         .map(|summary| {
             summary
@@ -513,10 +524,10 @@ pub fn finished(
     Notice {
         item: finished_item(command_id),
         opens: run_id.to_owned(),
-        title: command.to_owned(),
+        title: label.map_or_else(|| command.to_owned(), escaped),
         body: match summary {
             Some(summary) => format!("{words}\n{summary}"),
-            None => words.to_owned(),
+            None => words,
         },
     }
 }
@@ -635,13 +646,17 @@ pub fn item_url(item: &str) -> String {
 /// The title of the notice for a run that waits for the person's confirmation.
 pub const WAITING_TITLE: &str = "A run is waiting for you";
 
-/// The notice for a run that entered `awaiting_confirmation`: it names the command, never an
-/// input, since inputs may be sensitive.
-pub fn waiting_run(run_id: &str, command: &str) -> Notice {
+/// The notice for a run that entered `awaiting_confirmation`: it names the command, and the item
+/// the run was made for by its `label`, which no sensitive input gives; never another input.
+pub fn waiting_run(run_id: &str, command: &str, label: Option<&str>) -> Notice {
+    let run = match label {
+        Some(label) => format!("\u{201c}{}\u{201d} \u{b7} {command}", escaped(label)),
+        None => command.to_owned(),
+    };
     Notice::opening_itself(
         run_id.to_owned(),
         WAITING_TITLE.to_owned(),
-        format!("{command} is waiting for your confirmation in Overcoil."),
+        format!("{run} is waiting for your confirmation in Overcoil."),
     )
 }
 
@@ -923,6 +938,7 @@ mod tests {
             "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d",
             "run_01j8x4a0b2c4d6e8f0g2h4j6k8",
             "Sweep",
+            None,
         );
         assert_eq!(notice.item, "findings.4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d");
         assert_eq!(notice.opens, "run_01j8x4a0b2c4d6e8f0g2h4j6k8");
@@ -1011,6 +1027,7 @@ mod tests {
             "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d",
             "run_01j8x4a0b2c4d6e8f0g2h4j6k8",
             "Sweep",
+            None,
             "Finished \u{b7} reports done",
             None,
         );
@@ -1030,6 +1047,7 @@ mod tests {
                 "c",
                 "r",
                 "Sweep",
+                None,
                 "Finished \u{b7} reports done",
                 Some(summary),
             )
@@ -1108,9 +1126,34 @@ mod tests {
         );
     }
 
+    /// Every notice of a run made for one item names it, its hidden characters as escapes, and its
+    /// command.
+    #[test]
+    fn a_run_made_for_one_item_is_named_by_it_in_its_notices() {
+        let label = Some("Sync\u{202e} stalls");
+        let finish = finished(
+            "c",
+            "run_1",
+            "Fix issue",
+            label,
+            "Finished",
+            Some("Merged."),
+        );
+        assert_eq!(finish.title, "Sync\\u{202e} stalls");
+        assert_eq!(finish.body, "Fix issue \u{b7} Finished\nMerged.");
+        let found = findings("c", "run_1", "Fix issue", label);
+        assert_eq!(found.title, "Sync\\u{202e} stalls has findings");
+        assert!(found.body.starts_with("A run of Fix issue reported"));
+        let waits = waiting_run("run_1", "Fix issue", label);
+        assert_eq!(
+            waits.body,
+            "\u{201c}Sync\\u{202e} stalls\u{201d} \u{b7} Fix issue is waiting for your confirmation in Overcoil."
+        );
+    }
+
     #[test]
     fn a_waiting_run_is_its_own_item_and_names_its_command() {
-        let notice = waiting_run("run_01j8x4a0b2c4d6e8f0g2h4j6k8", "Greet");
+        let notice = waiting_run("run_01j8x4a0b2c4d6e8f0g2h4j6k8", "Greet", None);
         assert_eq!(notice.item, "run_01j8x4a0b2c4d6e8f0g2h4j6k8");
         assert_eq!(notice.title, WAITING_TITLE);
         assert_eq!(
@@ -1130,7 +1173,7 @@ mod tests {
         let command = "4b3a2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d";
         let run = "run_01j8x4a0b2c4d6e8f0g2h4j6k8";
         for notice in [
-            waiting_run(run, "Greet"),
+            waiting_run(run, "Greet", None),
             waiting_flow(run, "Deploy"),
             offering_flow(run, "Deploy"),
             blocked_schedule(command, "Sync"),
@@ -1146,9 +1189,9 @@ mod tests {
             assert!(waits_for_person(&notice.item), "{}", notice.item);
         }
         for notice in [
-            finished(command, run, "Sync", "Finished", None),
+            finished(command, run, "Sync", None, "Finished", None),
             scheduled_failure(command, run, "Sync", "failed"),
-            findings(command, run, "Sync"),
+            findings(command, run, "Sync", None),
         ] {
             assert_eq!(notice.opens, run, "{}", notice.item);
             assert!(!waits_for_person(&notice.item), "{}", notice.item);
@@ -1169,7 +1212,7 @@ mod tests {
             waiting_flow(run, "Deploy"),
             blocked_schedule(command, "Sync"),
             scheduled_failure(command, run, "Sync", "failed"),
-            findings(command, run, "Sync"),
+            findings(command, run, "Sync", None),
         ] {
             notified.post_once(&notifier, &notice);
             notified.clear(&notifier, &notice.item);
@@ -1195,7 +1238,7 @@ mod tests {
         let notifier = Recording::default();
         let notified = Notified::default();
         let run = "run_01j8x4a0b2c4d6e8f0g2h4j6k8";
-        notified.post_waiting_run(&notifier, &waiting_run(run, "Greet"));
+        notified.post_waiting_run(&notifier, &waiting_run(run, "Greet", None));
         assert_eq!(notified.open(), 0, "the store counts waiting runs");
         notified.run_moved(&notifier, run, "awaiting_confirmation");
         assert!(notifier.withdrawn().is_empty(), "it still waits");
@@ -1206,7 +1249,7 @@ mod tests {
         assert_eq!(notifier.withdrawn(), [run.to_owned()]);
         for state in ["queued", "cancelled", "rejected"] {
             let notifier = Recording::default();
-            notified.post_waiting_run(&notifier, &waiting_run(run, "Greet"));
+            notified.post_waiting_run(&notifier, &waiting_run(run, "Greet", None));
             notified.run_moved(&notifier, run, state);
             assert_eq!(notifier.withdrawn(), [run.to_owned()], "{state}");
         }
@@ -1222,7 +1265,7 @@ mod tests {
         let waiting = "run_01j8x4a0b2c4d6e8f0g2h4j6k8";
         let ended = "run_01j8x4a0b2c4d6e8f0g2h4j6k9";
         notified.post_once(&notifier, &lockdown());
-        notified.post_waiting_run(&notifier, &waiting_run(waiting, "Greet"));
+        notified.post_waiting_run(&notifier, &waiting_run(waiting, "Greet", None));
         let delivered = [
             LOCKDOWN_ITEM.to_owned(),
             waiting.to_owned(),

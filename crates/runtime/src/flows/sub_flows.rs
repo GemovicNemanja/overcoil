@@ -52,7 +52,6 @@ use super::{
     child_entry, detach, enclosing_of, flow_dispatch, new_offer, no_confirmation, raise, rejection,
     settle_unbound, step_context, stop_reading, unattended, unbound,
 };
-use crate::chain::ChainView;
 use crate::error;
 use crate::executor;
 use crate::gates;
@@ -601,8 +600,13 @@ fn decide(
     };
     // A sub-flow waits behind a run of its own command outside its parent's run, as a step run
     // does, rather than being refused with `already_running`.
-    let parallel = ChainView::new(&facts.boundary.records).parallel_runs(child);
-    if !facts.boundary.active_runs.is_empty() && !parallel {
+    let ahead = super::runs_waited_for(
+        &facts.boundary.records,
+        child,
+        &facts.boundary.active_runs,
+        &caller.beside,
+    );
+    if !ahead.is_empty() {
         return FlowDispatchDecision::Wait;
     }
     FlowDispatchDecision::Dispatch(flow_dispatch(prepared, confirmation_id, clock.wall_ms))

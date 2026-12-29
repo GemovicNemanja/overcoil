@@ -117,6 +117,9 @@ public final class ShellStore: ObservableObject {
     /// frames included, or nil for the label to draw the still image and to touch no status
     /// item, as in every test that sets none and every recorded snapshot.
     var statusIcon: EngineIconFollower?
+    /// What counts the running times on the screen each second, or nil to count none, as in every
+    /// test that sets none and every recorded snapshot.
+    var runningTimes: RunningTimesCounter?
     /// The window the person's press or key was in when they sent the last action, or nil when
     /// no press of theirs sent it, as a notification's or a link's opening does: a window that
     /// action opens goes on its screen, and the folder panel it asks for is a sheet on it
@@ -181,6 +184,8 @@ public final class ShellStore: ObservableObject {
             menuShortcut: MenuShortcutFollower(registrar: CarbonHotKeys())
         )
         store.statusIcon = EngineIconFollower()
+        store.countRunningTimes(waking: RunningTimesTimer(), shows: { [weak store] in store?.isOnScreen($0) == true })
+        store.runningTimes?.watchWindows()
         return store
     }
 
@@ -238,6 +243,24 @@ public final class ShellStore: ObservableObject {
     func tick() async {
         await perform(.refreshPending)
         statusIcon?.follow(state.menu?.icon)
+    }
+
+    /// Counts the running times of the surfaces `shows` says are on the screen, one `countRunning`
+    /// at each instant the snapshot names (`RunningTimesCounter`).
+    func countRunningTimes(waking: RunningTimesWaking, now: @escaping () -> Date = { ShellClock.now() },
+                           shows: @escaping (RunningSurface) -> Bool) {
+        runningTimes = RunningTimesCounter(waking: waking, now: now, shows: shows) { [weak self] in
+            await self?.perform(.countRunning)
+        }
+    }
+
+    /// Whether the menu's panel or a window is on the screen, where its running time is seen.
+    func isOnScreen(_ surface: RunningSurface) -> Bool {
+        switch surface {
+        case .menu: EngineMenuPanel.shown?.isVisible == true
+        case .commands: engineWindows?.isOnScreen(.commands) == true
+        case .result: engineWindows?.isOnScreen(.result) == true
+        }
     }
 
     /// Sends one action and publishes the snapshot after it, once every call sent before it is
@@ -307,6 +330,7 @@ public final class ShellStore: ObservableObject {
         }
         menuShortcut?.follow(snapshot.menuShortcut) { [weak self] action in self?.send(action) }
         followWhatShows()
+        runningTimes?.follow(snapshot.runningTimes)
         // After the effects, so System Settings is on its way before the panel looks for it.
         if let diskAccessPanel {
             diskAccessFollower.follow(snapshot.diskAccessHelper, presenter: diskAccessPanel, store: self)

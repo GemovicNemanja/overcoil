@@ -40,14 +40,14 @@ use super::channel::{
 use super::low_risk::Asks;
 use super::model::{CommandFile, Model, ProfileLookup, ReviewModel, ValueWait, title_of};
 use super::state::{
-    AgentRunsSwitchView, AppWindow, ApprovalStage, ChangedChildView, ChangedPageView, CodeLine,
-    ConnectIcon, ConnectPageView, DecisionBody, DecisionButton, DecisionPage, DecisionPageView,
-    DecisionStepLineView, DecisionWindowView, DeclineNoteView, Effect, FactIcon, FactRowView,
-    FactValueView, FailureCause, FlowDecisionStepLineView, FlowEdgeLineView, FlowInnerCommandView,
-    LineMark, OfferPageView, PairingCodeView, PresenceResult, RequestPageView, ReviewPageView,
-    RowTone, RunBlockView, RunPageView, SecretPageView, SecretsPageView, SecretsRowView,
-    SettingRowView, SettingsPageView, StatusPart, StepLineMark, StepPageView, TimeStyle,
-    WaitingIcon, WaitingPageView,
+    AgentRunsSwitchView, AlreadyRunningView, AppWindow, ApprovalStage, ChangedChildView,
+    ChangedPageView, CodeLine, ConnectIcon, ConnectPageView, DecisionBody, DecisionButton,
+    DecisionPage, DecisionPageView, DecisionStepLineView, DecisionWindowView, DeclineNoteView,
+    Effect, FactIcon, FactRowView, FactValueView, FailureCause, FlowDecisionStepLineView,
+    FlowEdgeLineView, FlowInnerCommandView, LineMark, OfferPageView, PairingCodeView,
+    PresenceResult, RequestPageView, ReviewPageView, RowTone, RunBlockView, RunPageView,
+    SecretPageView, SecretsPageView, SecretsRowView, SettingRowView, SettingsPageView, StatusPart,
+    StepLineMark, StepPageView, TimeStyle, WaitingIcon, WaitingPageView,
 };
 use super::status::{time, words};
 use super::{Action, ActionError, AppCore, ApprovalChannel, ProtocolClient, labels, strings};
@@ -731,6 +731,15 @@ fn page_view(
         DecisionPage::Update => update_parts(model)?,
         DecisionPage::SettingsProblems => settings_problems_parts(model)?,
     };
+    // An offer whose command is already running is put off or run beside it, each by an action of
+    // its own, so a press answers the footer the person read even when the run ended meanwhile.
+    let behind =
+        matches!(&parts.body, DecisionBody::Offer { offer } if offer.already_running.is_some());
+    let (dismiss, decide) = if behind {
+        (Action::CloseDecisions, Action::RunOfferBoth)
+    } else {
+        (Action::DismissDecision, Action::Decide)
+    };
     let decision = &model.decision;
     let stage = decision.stage.clone();
     let note = decision
@@ -752,10 +761,10 @@ fn page_view(
         title: parts.title,
         body: parts.body,
         footer: parts.footer,
-        dismiss: button(parts.dismiss, Action::DismissDecision, false, &stage),
+        dismiss: button(parts.dismiss, dismiss, false, &stage),
         decide: parts
             .decide
-            .map(|(label, touch_id)| button(&label, Action::Decide, touch_id, &stage)),
+            .map(|(label, touch_id)| button(&label, decide, touch_id, &stage)),
         refusal: parts.refusal,
         refused: refused_box(model, page),
         waiting: (stage == ApprovalStage::Authenticating)
@@ -2352,6 +2361,29 @@ fn step_child_title(model: &Model, flow_id: &str, step: &str) -> String {
     graph_child_title(model, flow_id, step).unwrap_or_else(|| step.to_owned())
 }
 
+/// Whether the offer's page says its command is already running: the command runs one at a time,
+/// and either the runtime kept the offer page shown from being taken for a run ahead or a run of
+/// the command the app reads is under way. An offer that holds a sensitive input has no Run both.
+fn child_runs(model: &Model, listed: &PendingPerson) -> bool {
+    let child = &listed.child.id;
+    let sensitive = listed
+        .offer_id
+        .as_deref()
+        .is_some_and(|offer_id| offer_sensitive(model, offer_id));
+    if sensitive || super::command_runs::several(model, child) {
+        return false;
+    }
+    let shown = matches!(&model.decision.at, Some(DecisionPage::Offer { offer_id })
+        if listed.offer_id.as_ref() == Some(offer_id));
+    (shown && model.decision.offer_behind.is_some())
+        || model
+            .windows
+            .records
+            .values()
+            .flatten()
+            .any(|run| run.command.id == *child && super::command_runs::under_way(run))
+}
+
 fn offer_parts(model: &Model, offer_id: &str) -> Option<Parts> {
     let listed = listed_offer(model, offer_id)?;
     let flow = model.summary_title(&listed.flow);
@@ -2367,21 +2399,50 @@ fn offer_parts(model: &Model, offer_id: &str) -> Option<Parts> {
             row(name, vec![code(text)])
         })
         .collect();
+    let child = model.summary_title(&listed.child);
+    let running = child_runs(model, listed).then(|| AlreadyRunningView {
+        command: child.clone(),
+        runs: strings::OFFER_ALREADY_RUNNING.to_owned(),
+        both: strings::OFFER_RUN_BOTH.to_owned(),
+    });
+    let already_running = running.is_some();
+    let footer = running.as_ref().map_or_else(
+        || strings::OFFER_FOOTER.to_owned(),
+        |said| format!("{}{}\n{}", said.command, said.runs, said.both),
+    );
+    // Named as its Needs you row names it: by its item, whose text a step wrote, when it has one.
+    let (title, line) = match &listed.item_label {
+        Some(label) => (
+            crate::document::output::escaped_text(label),
+            strings::item_offer_asked(&child, &flow),
+        ),
+        None => (child, strings::offer_asked(&flow)),
+    };
     Some(Parts {
-        asked: asked(strings::offer_asked(&flow), Some(&listed.made_at)),
-        title: model.summary_title(&listed.child),
+        asked: asked(line, Some(&listed.made_at)),
+        title,
         body: DecisionBody::Offer {
             offer: OfferPageView {
+                already_running: running,
                 reason: listed
                     .reason
                     .map(|reason| strings::offer_reason(reason.as_str(), None)),
                 inputs,
             },
         },
-        footer: strings::OFFER_FOOTER.to_owned(),
-        dismiss: strings::DISMISS,
+        footer,
+        dismiss: if already_running {
+            strings::LATER
+        } else {
+            strings::DISMISS
+        },
         decide: Some((
-            strings::RUN.to_owned(),
+            if already_running {
+                strings::RUN_BOTH
+            } else {
+                strings::RUN
+            }
+            .to_owned(),
             model.presence.asks(PresenceDecision::TakeOffer),
         )),
         refusal: None,
@@ -3345,6 +3406,8 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
         decision.value_wait = None;
         decision.stage = ApprovalStage::Deciding;
         decision.refused = None;
+        decision.offer_behind = None;
+        decision.run_both = false;
         decision.note = None;
         decision.code_shown = false;
     }
@@ -3601,6 +3664,22 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
     /// no Touch ID and leaves the page refused, with the sentence that says why, so the press
     /// never passes unanswered.
     pub(super) fn decide(&mut self) -> Result<(), ActionError> {
+        self.model.decision.run_both = false;
+        self.press_page()
+    }
+
+    /// Run both on an offer whose command is already running: the offer is pressed as Run presses
+    /// it, and taken once its command is allowed several runs ([`Self::take_page_offer`]), so a
+    /// Touch ID the person cancels changes nothing.
+    pub(super) fn run_offer_both(&mut self) -> Result<(), ActionError> {
+        if !matches!(self.page_idle()?, DecisionPage::Offer { .. }) {
+            return Err(ActionError::NoDecisionOpen);
+        }
+        self.model.decision.run_both = true;
+        self.press_page()
+    }
+
+    fn press_page(&mut self) -> Result<(), ActionError> {
         let page = self.page_idle()?;
         let flow_decision = match &page {
             DecisionPage::Step {
@@ -4257,18 +4336,60 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
         Ok(())
     }
 
+    /// Forgets the run ahead that kept the offer page shown from being taken once it ended, so the
+    /// page has its ordinary footer again; read with the runs the windows read.
+    pub(super) fn settle_offer_behind(&mut self) -> Result<(), ActionError> {
+        let Some(run_id) = self.model.decision.offer_behind.clone() else {
+            return Ok(());
+        };
+        let run = match self.model.windows.records.get(&run_id) {
+            Some(record) => record.clone(),
+            None => self.windows_record(&run_id)?,
+        };
+        if run.is_none_or(|run| super::result::ended(run.state)) {
+            self.model.decision.offer_behind = None;
+        }
+        Ok(())
+    }
+
     /// Runs the offer the page shows, which holds no sensitive input; its run, when it waits for
-    /// the person, is the page shown next.
+    /// the person, is the page shown next. Run both first allows its command several runs. While
+    /// a run of the command is ahead the runtime leaves the offer open, and the page stays and
+    /// says so, unless Run both asked, whose refusal is said as any other.
     fn take_page_offer(
         &mut self,
         offer_id: String,
         presence: Option<PresenceAssertion>,
     ) -> Result<(), ActionError> {
+        let both = std::mem::take(&mut self.model.decision.run_both);
+        if both {
+            let command_id = listed_offer(&self.model, &offer_id)
+                .map(|listed| listed.child.id.clone())
+                .ok_or_else(|| ActionError::UnknownOffer(offer_id.clone()))?;
+            let allow = Decision::Lifecycle(super::channel::LifecycleDecision::Settings {
+                command_id,
+                allow_parallel_runs: true,
+            });
+            if let Err(error) = self.channel.send(&allow, None) {
+                return Err(self.page_refused(error));
+            }
+            self.model.decision.offer_behind = None;
+            self.read_commands()?;
+        }
         let taken = match self
             .channel
             .take_offer(&offer_id, &BTreeMap::new(), presence.as_ref())
         {
             Ok(taken) => taken,
+            Err(ChannelError::Refused(error)) if !both && error.code == "already_running" => {
+                self.model.decision.stage = ApprovalStage::Deciding;
+                self.model.decision.offer_behind = error
+                    .details
+                    .get("active_run_id")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_owned);
+                return self.read_windows();
+            }
             Err(error) => return Err(self.page_refused(error)),
         };
         self.model.decision.stage = ApprovalStage::Deciding;

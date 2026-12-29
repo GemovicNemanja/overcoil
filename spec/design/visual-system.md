@@ -37,7 +37,7 @@ value, it takes the Graphite token that role maps to.
   `muted`, the title at 22 semibold tracked -0.5 on a tight line, its summary at 13 in `muted` at
   1.6, then its panels.
 - **Its footer** is on `surface` under a 1 `edge` rule, 24 across and 16 down: its note at 12
-  in `muted` at 1.5, at most 240 wide (the decision window's 260) and [a sentence to a
+  in `muted` at 1.5, at most 240 wide (the decision window's 260, and 270 for [an offer whose command runs](core-screens.md#an-offer-while-its-command-runs)) and [a sentence to a
   line](#type), at its start, and the buttons, 8 apart, at its end.
 - **Setup** is 720 wide, with a window's title bar, "Step N of 4" its title and the welcome's
   bar holding none. A step adds a stepper 24 under the bar: four bars 4 high and 6 apart, 32 in,
@@ -74,15 +74,18 @@ off at an edge.
   number or its mark, and a line has one number, on its first row. Neither scrolls on its own, and
   the Run block's code shows only when the person asks for it
   ([core-screens.md](core-screens.md#the-run-block)).
-- **Output keeps its lines as written.** The output box draws every line on one line; when the
-  widest is wider than the box, the lines scroll across inside the box, which keeps its width.
+- **Output and a file's text wrap.** A line wider than its panel takes as many rows as it needs
+  inside the panel, which keeps its width; neither scrolls across.
 - **No window is taller than 800 or the screen.** Every window (the decision window and each of
   its pages, recovery and re-approval included, a result, the Secrets, Commands and Connections
   windows, every step of setup and the stop question) is as tall as its content up to 800, and
   never taller than the visible height of the screen it shows on less 20 above and 20 below. A
   longer body is the one thing in the window that scrolls, between its title bar and its footer,
   and the footer and its buttons stay in view; nothing inside the body scrolls up and down on its
-  own ([core-screens.md](core-screens.md#the-decision-window)). A small window, as the stop
+  own ([core-screens.md](core-screens.md#the-decision-window)). It scrolls with the same thin
+  indicator a list of the menu has, on `glass-indicator`, 4 wide and 3 from the window's edge, over
+  the body, and never with the system's scroll bar, also where macOS is set to always show scroll
+  bars. A small window, as the stop
   question usually is, stays as small as its content.
 - **A window stays on its screen.** It opens on the screen the person is working on, centered
   across it and somewhat above its middle: a window the person opens from another of Overcoil's
@@ -105,15 +108,25 @@ off at an edge.
   switcher, however it was opened and whichever of its windows are open, unless the person keeps
   it in the Dock themselves. Its windows still come to the front and take the keyboard when the
   person opens or asks for them.
-- **The menu** keeps its 368, and a bound of its own: at most 720, and never taller than the
-  lowest screen's visible height, under its menu bar, less 20 above and 20 below. Its head and its
-  foot's rows (Commands to Quit Overcoil, with the rule over them) always show; Needs you, Running
-  and Recent scroll as one region between them when they don't fit, and the row the arrow keys
-  reach scrolls into view. A Recent row's command and its line share the row on one line: each keeps
-  its own width while both fit, and otherwise the command is cut short at its end with an
-  ellipsis and the line keeps its own width, down to a third of the row for the command; only a
-  line too long to leave the command that third, such as one naming a client by a long name,
-  is cut short at its end too. The whole line is the result's.
+- **The menu** keeps its 368, and is never taller than the lowest screen's visible height, under its
+  menu bar, less 20 above and 20 below. Its head and its foot's rows (Commands to Quit Overcoil,
+  with the rule over them) always show. Between them Running, Needs you and Recent each keep their
+  label in place over a list of their own (**Menu Separate Sections**), which shows its first 3, 4
+  and 5 rows whole, at the heights those rows have, and scrolls by itself past them. The question
+  Stop asks always shows whole, its list taller by it. When the menu would be taller than the
+  screen allows, the lists give way a row at a time, only as far as they must: Needs you to 2 rows,
+  Recent to 3, Running to 2, then Needs you, Recent and Running each to 1. Where even that doesn't
+  fit, the three scroll together as one list. A row the arrow keys reach scrolls into view in its
+  list, and a list that is scrolled keeps its place as rows come and go.
+- **A list of the menu that scrolls** shows where it is by an indicator of its own at the menu's
+  edge, on `glass-indicator`: 4 wide and fully rounded, 3 from the edge and from the list's top and
+  bottom, beside the rows, whose width it never takes. The system's scroll bar never shows, also
+  where macOS is set to always show scroll bars. An edge of the list with more past it fades out
+  over 12, the fade coming in with the first 12 scrolled. A list that fits has neither and doesn't
+  bounce. A Recent row's title and its line share the row on one line: each keeps
+  its own width while both fit, and otherwise the title is cut short at its end with an ellipsis
+  and the line keeps its own width. Only a line so long that the title would keep less than 64,
+  such as one naming a flow by a very long title, is cut short at its end too.
 - **Fix with's menu and the drag-in panel** are small by what they hold: Fix with lists at most the
   four targets [fix-handoff.md](../policy/fix-handoff.md#targets) names, then two rows, and the
   panel one title and one line.
@@ -126,7 +139,7 @@ Fix with's menu and the small questions stay solid.
 
 - **The menu** sits in the system's panel, which draws its material (Liquid Glass from macOS 26),
   its corner, its edge and its shadow; Overcoil lays only its `glass-menu` tint over it. The rows,
-  tiles, badges and the Stop button inside it keep their own fills.
+  tiles, badges and the stop question inside it keep their own fills.
 - **Its Appearance switch** is glass too: its track on `glass-control-track` and its chosen option
   on `glass-control-thumb` ([the menu](#the-menu-bar-icon-and-menu)).
 - **The tokens.** A glass token is a tint over what the glass shows through. A pill's highlight is
@@ -137,6 +150,7 @@ Fix with's menu and the small questions stay solid.
 | `glass-menu` | `rgba(255, 255, 255, 0.58)` | `rgba(26, 30, 38, 0.55)` | The menu's tint |
 | `glass-edge` | `rgba(255, 255, 255, 0.7)` | `rgba(255, 255, 255, 0.14)` | The menu's 1 point border, where Overcoil draws its frame |
 | `glass-highlight` | `rgba(255, 255, 255, 0.75)` | `rgba(255, 255, 255, 0.12)` | A 1 point light along the menu's top, inside its border |
+| `glass-indicator` | `rgba(15, 23, 42, 0.28)` | `rgba(255, 255, 255, 0.3)` | The indicator of a list in the menu, and of a window's body, that scrolls |
 | `glass-control-track` | fill `rgba(255, 255, 255, 0.28)`, border `rgba(255, 255, 255, 0.55)`, highlight `rgba(255, 255, 255, 0.6)` | fill `rgba(255, 255, 255, 0.06)`, border `rgba(255, 255, 255, 0.14)`, highlight `rgba(255, 255, 255, 0.1)` | The Appearance switch's track |
 | `glass-control-thumb` | fill `rgba(255, 255, 255, 0.75)`, border `rgba(255, 255, 255, 0.9)`, highlight `rgba(255, 255, 255, 1)`, shadow `0 1 3` at `rgba(15, 23, 42, 0.12)` | fill `rgba(255, 255, 255, 0.18)`, border `rgba(255, 255, 255, 0.22)`, highlight `rgba(255, 255, 255, 0.25)`, shadow `0 1 3` at `rgba(0, 0, 0, 0.3)` | The switch's chosen option |
 
@@ -157,8 +171,8 @@ duration and bounce; every spring has no bounce but the selection's front edge.
 | Token | Motion | With Reduce Motion | For |
 |---|---|---|---|
 | `select` | Two edges: the one in the direction of travel on a spring of 0.26 s, bounce 0.12; the other on 0.36 s, bounce 0 | No travel: the thumb fades out where it was and in where it lands, 0.15 s ease in and out | The Appearance switch's thumb |
-| `state` | A spring of 0.24 s | 0.15 s ease in and out, a switch's knob fading where it is instead of sliding | A switch's knob, a check, a chip, a step's mark, a day chip, the stepper and a progress bar, a label's ink and weight, a footer's sentence, and counts, whose changed digits roll |
-| `reveal` | In on a spring of 0.3 s, fading in as it moves 4 into place from the side it comes from; out on 0.2 s, fading | Fading only: in 0.15 s ease out, out 0.1 s ease in | A question asked in place, the schedule editor and its kind's controls, the opened output and code, the runtime's chip, a window's next page, which fades in where the last one was |
+| `state` | A spring of 0.24 s | 0.15 s ease in and out, a switch's knob fading where it is instead of sliding | A switch's knob, a check, a chip, a step's mark and words, a day chip, the stepper and a progress bar, a label's ink and weight, a footer's sentence, a command row's line about its run, and counts, whose changed digits roll |
+| `reveal` | In on a spring of 0.3 s, fading in as it moves 4 into place from the side it comes from; out on 0.2 s, fading | Fading only: in 0.15 s ease out, out 0.1 s ease in | A question asked in place, the schedule editor and its kind's controls, the opened output and code, a text shown whole and folded, what a run's end brings into its open result, a step's summary, the runtime's chip, a window's next page, which fades in where the last one was |
 | `list` | A spring of 0.35 s: a row fades in as it moves 6 down into place, a row leaving fades, and the rows around them close the gap on the same spring | Fading only, 0.15 s ease in and out, the rows around closing the gap on the same curve | Rows of Needs you, Running, Recent, the menu's sections and the Commands, Secrets, Schedules and Connections windows |
 | `press` | In at once to 85% opacity; back in 0.12 s ease out | The same | Every pill, icon button and day chip; a row that is a button keeps the system's press |
 
@@ -179,8 +193,17 @@ duration and bounce; every spring has no bounce but the selection's front edge.
 - **A day chip** chosen takes the action fill and its ink from its middle out, growing to its
   edge on `state`, and gives them back the same way; the letter is sharp on whichever fill is
   under it, never grey on grey. Under Reduce Motion the chosen look fades.
-- **The running loader** turns once a second, linear, in the menu's Running and a run's chip;
-  under Reduce Motion it is still.
+- **The running loader** is the spinner everywhere something runs: the menu's Running, a run's
+  chip, a flow's step under way, a command row's line about its run and its Run just pressed,
+  and a clean-up step. It is
+  Wonder's loader in its own outline, the glyph's path taken as its eight subpaths, a spoke each,
+  and nothing redrawn. The spokes stand still and their strength steps round clockwise: the
+  leading spoke whole, then, going back against the direction it travels, 0.82, 0.65, 0.5, 0.38,
+  0.32, 0.28 and 0.25 of the ink, in light and dark alike. The lead moves on by one spoke every
+  eighth of a second, a round a second, each step at once with nothing between, and every spinner
+  on the screen is at the same step, taken from the clock. It steps only while the menu or window
+  it is in is on the screen. Under Reduce Motion it is still, the top spoke leading and the fade
+  shown.
 - **Never animated:** keyboard focus moving between the menu's rows, hover, the elapsed time,
   output lines as they stream, the palette when the appearance changes, windows opening and
   closing, a window's frame shrinking, and the menu panel opening, which are the system's.
@@ -241,21 +264,6 @@ nearest one, named here so a later design can give it its own:
 Graphite has no accent hue: what the earlier pages drew in blue (a link, a chosen policy's
 outline, a proposed state's words) takes `action` or `ink`, as each surface's artboards draw it.
 
-### The paper tint
-
-The paper tint holds words Overcoil repeats and does not check: the command file's own words and
-what a routine reports about its run ([below](#claim-provenance)). Graphite gives it no token, so
-it keeps these values in both appearances:
-
-| Role | Value |
-|---|---|
-| Paper | `#f8f6f1` |
-| Paper rule, the quote's left edge | `#d8cba8`, 2 wide |
-| Paper border, around an outcome card | `#ece6d8` |
-| Paper label | `#6b5e45` |
-| Paper ink, a value in the file's words among Overcoil's facts | `#2c2a25` |
-| Paper meta, such as the declared risk and tags | `#5b5548` |
-
 ### States
 
 A state's badge carries its label, so color is never the only signal: its words at 11 medium in
@@ -271,15 +279,15 @@ and always sits beside words that say the same thing.
   12 in `body` on lines twice their size, the line numbers in `muted` right-aligned 16 before the
   lines.
 - **Output lines** sit on `inset`, 20 across, at 12 on lines twice their size: standard output in
-  `body`, a standard error line in `danger` on `danger-bg` across the panel's width.
+  `body`, a standard error line in `danger` on `danger-bg` across the panel's width, every row of
+  a wrapped line included.
 
 ### Contrast
 
 Every text role meets 4.5 to 1 against every surface it is drawn on, in both appearances: `ink`,
 `body`, `muted`, `ok`, `warn` and `danger` on `canvas`, `surface` and `inset`; `ink` and `muted`
 on `raised`; `action-text` on `action`; `on-danger` on `danger-fill`; and each tone on its own
-fill laid over `surface`. Rules, dots and the paper's left edge are decoration beside words and
-are not held to a ratio.
+fill laid over `surface`. Rules and dots are decoration beside words and are not held to a ratio.
 
 ## Type
 
@@ -352,13 +360,13 @@ Where the set has no icon, a stand-in is built from its shapes:
 |---|---|---|
 | The menu's foot rows: Commands, Secrets, Connections, Schedules, Appearance, Settings, Quit | list, key, link, recent, contrast, settings, log-out | 18, the 20 point drawing |
 | A Needs you tile: a secret, a changed version, a new one, a client, a request, an offer | key, pencil, file, link, circled check, play | 18, the 20 point drawing where there is one; Touch ID's fingerprint stays 14 |
-| A Needs you row's chevron; Running | chevron-right; loader | 16 |
+| A Needs you row's chevron; a Running row's spinner | chevron-right; loader | 16; 18 |
+| A command row's line about its run: under way, finished, failed or cancelled | loader, check, close | 12 |
 | A Recent row's mark | check, close | 14 |
 | A Commands folder's header; setup's folder tile | folder | 16; 20; both the 20 point drawing |
 | The Commands window's switch heads: Raycast, Deck | command, grid | 14 |
-| A row's icon buttons: Run or Resume, Disable, Enable, Archive, Replace value or Edit timing, Delete, Disconnect, Pause | play, minus-circle, circled check, archive, pencil, delete, unlink, pause | 16 |
+| A row's icon buttons: Run or Resume, a Run just pressed, Stop, Allow several runs at once, Disable, Enable, Archive, Replace value or Edit timing, Delete, Disconnect, Pause | play, loader, square, copy, minus-circle, circled check, archive, pencil, delete, unlink, pause | 16 |
 | A secondary button: Add folder…, Pause all or Resume all, Run again, a result's Stop | folder-plus, pause or play, retry, square | 18 |
-| A running row's Stop in the menu | square | 14 |
 | A ghost button, Fix with's split button and its menu's Copy fix prompt, Get started | copy, terminal and chevron-down, copy, arrow-right | 16 |
 | A notice: Secrets and Save a secret, Connections, Schedules | key, info-circle, recent | 16; the Commands window's is the fingerprint at 16 |
 | A refused approval's box | warning | 16 |
@@ -390,7 +398,7 @@ and a ghost's at 16:
 | Destructive | `danger-fill`, the label in `on-danger` | Confirming a deletion |
 | Ghost | No frame, 8 across, the label in `body` and its glyph in `muted`, hanging 8 into the footer's padding | Copy details, a question's Cancel |
 | Small | 28 high (32 on a card, 24 compact), 10 across (8 compact), on `surface` inside a `control-edge` border, the label at 12 medium in `body`, or `danger` for a deletion, the 14 point fingerprint 6 before it; a question's decision in place takes `action` with `action-text`, or `danger-fill` with `on-danger` for a deletion, and no border | A row's Replace, Delete, Allow; Replace's Save, a deletion's Delete; a waiting Commands row's Review on `action` |
-| Icon | 28 square, on `surface` inside a 1 `control-edge` border at radius 6, a 16 point [icon](#icons) centred in `body`, Enable's in `ink` and Delete's in `danger`; 6 apart at the end of their row; off at 40 percent opacity; its name its tooltip and what a screen reader says | A row's own actions: a Commands row's Run (play), Disable (minus-circle), Enable (the circled check) and Archive (archive); a Secrets row's Replace value (pencil) and Delete (delete); a Connections row's Disconnect (unlink); a Schedules row's Edit timing (pencil), Pause (pause) and Resume (play); and, 24 square with its 14 point icon, 10 after its time, a menu's running row's Stop (square). What confirms or completes a step stays a text button: Save, Cancel, Done, Approve, Decline, a deletion's Delete or Remove, Allow, Connect, Restore, Pause all, a folder header's Show in Finder and Remove, and the small ghost links |
+| Icon | 28 square, on `surface` inside a 1 `control-edge` border at radius 6, a 16 point [icon](#icons) centred in `body`, Enable's in `ink` and Delete's in `danger`; a setting that is on filled `action` with no edge, its icon in `action-text`; 6 apart at the end of their row; off at 40 percent opacity; its name its tooltip and what a screen reader says | A row's own actions: a Commands row's Run (play, the loader at full opacity from its press until the runtime answers, and Stop's square while a run is under way), Allow several runs at once (copy, filled while on), Disable (minus-circle), Enable (the circled check) and Archive (archive); a Secrets row's Replace value (pencil) and Delete (delete); a Connections row's Disconnect (unlink); a Schedules row's Edit timing (pencil), Pause (pause) and Resume (play); and a menu's running row's Stop (square), with neither fill nor edge until the pointer is on it, then on `raised`, its icon in `muted`. What confirms or completes a step stays a text button: Save, Cancel, Done, Approve, Decline, a deletion's Delete or Remove, Allow, Connect, Restore, Pause all, a folder header's Show in Finder and Remove, and the small ghost links |
 | Small ghost | 24 high, 8 across, radius 4, no frame, the label at 12 medium in `body`, underlined | A line's Withdraw, Install plugin, Update plugin |
 
 A button that is off keeps its frame and takes `muted`; a primary that is off is `raised` with its
@@ -411,7 +419,7 @@ to an earlier press shows no confirmation. A pinned confirmation takes priority 
 Copy fix prompt, Copy link) read "Copied", with the check in place of the copy glyph where they
 draw one, the change crossfading in place. An icon button (Copy path) draws the check in place of
 its copy glyph and shows "Copied" as its tooltip at once, without waiting for the pointer, on
-`raised` in place of the tooltip card's `surface`. A link button, whose menu closes with the
+`raised` in place of the tooltip card's `surface`. A link's card, whose menu closes with the
 press, shows "Copied" as its tooltip the same way. The canvas draws them as **Result Copied Light**,
 **Result Copied Dark** and **Icon Button Copied Light**.
 
@@ -430,11 +438,13 @@ press, shows "Copied" as its tooltip the same way. The canvas draws them as **Re
   info-circle, the Schedules window's recent and Save a secret's the key.
 - **A table** (the Secrets, Commands and Connections windows) is a panel with a 1 `edge` rule
   under each row, the last row's beside the panel's own edge; a row is at least 57 high, 20
-  across. The Commands window's header and "Archived · N" are bars 36 high on `raised`, their
+  across. A command's line about its run leads with a 12 point mark, 6 before its words at 12 in
+  `body`: the loader in `body`, a check in `ok`, close in `danger`, or in `muted` for a cancelled
+  run. The Commands window's header and "Archived · N" are bars 36 high on `raised`, their
   rule inside, 20 across, at 12 medium in `body`, and its archived rows have no rule. Its header's
   columns sit 12 apart over the rows' own: "Command" filling the row, then a head 76 wide over
   each switch, its 14 point mark (Raycast's command, Deck's grid) and its name at 12 semibold in
-  `ink`, 6 apart and centred, then the actions' 110. A folder's header recedes behind the rows:
+  `ink`, 6 apart and centred, then the actions' 144. A folder's header recedes behind the rows:
   on the table's `surface` over its rule, 20 across and 8 down, its parts 6 apart, each on a 16
   point line: the folder at 16 (its 20 point drawing) in `control-edge` in light and `muted` in
   dark, then at 11 in `muted` the name in medium, the path in the monospaced face and the count,
@@ -452,7 +462,8 @@ press, shows "Copied" as its tooltip the same way. The canvas draws them as **Re
   `danger-border` border at radius 8, 16 in: its title at 13 medium in `ink` over its sentence at
   12 in `body`, 4 apart, then its small buttons at its end, 12 under them, the deletion on
   `danger-fill` in `on-danger`. The Commands window asks whether to remove a folder in a band
-  across its table instead, under the folder's header: on `danger-bg` with a 1 `danger-border`
+  across its table instead, under the folder's header, and whether to stop a run in the same band
+  under its command's row: on `danger-bg` with a 1 `danger-border`
   rule under it, 20 across and 12 down, with the same words and buttons. Stopping a run asks in
   the same words' style ([core-screens.md](core-screens.md#stopping-a-run)): in the menu a box
   under the run's row, on `danger-bg` inside a 1 `danger-border` border at radius 6, 12 across and
@@ -513,13 +524,10 @@ author or a routine says (`ARCHITECTURE.md` §4.8, §7.1).
 
 - **Overcoil's facts** sit directly on the pane in labelled, ruled sections, code blocks and
   logs: paths, digests, resolved invocations, grants, run records and captured output.
-- **The file's or the routine's words** sit in the paper tint, 16 across and 12 down, each block
-  labelled with its source at 11 in the paper-label color, uppercased: "In the command file's
-  words · Overcoil doesn't check this", "In the routine's words", "Routine reports · not checked
-  by Overcoil". A quoted sentence is in curly quotes, at 14 in the ink, line height 1.625, 8 under
-  its label. A quote has the paper rule on its left edge. A reported outcome is labelled
-  separately beside the observed outcome; the run's larger form sets a paper-colored vertical rule
-  between them.
+- **The file's or the routine's words** take the surface's own type and color, and are set apart
+  by what names them: a quoted sentence in curly quotes, "Routine reports" over a reported
+  outcome beside the observed one, a check in the Checks panel, a file or a link in a card or a
+  panel of its own, headed by the name the routine gave it.
 - **Nothing crosses.** Overcoil never restates a routine's or author's claim in its own voice, in a
   headline, a status line or a toast; it says who said it and quotes it.
 
@@ -527,7 +535,7 @@ author or a routine says (`ARCHITECTURE.md` §4.8, §7.1).
 
 Two equal ledger columns side by side, never merged into one verdict and without enclosing cards.
 The compact form sets them 16 apart, each label at 11 in the secondary ink over its outcome at
-13, 4 below; the run's larger form separates them by space and a paper-colored rule:
+13, 4 below; the run's larger form separates them by space:
 
 - **Overcoil saw**: its label and the process outcome in ink.
 - **Routine reports**: its source label and task outcome in the core's tone. The run's larger
@@ -539,20 +547,79 @@ its separately labelled checks follow the ledger. Checks retain their pass/fail 
 and source. Output occupies the document width; files and run metadata follow it. A process
 that never started has no invented routine report. Flow results use the same ledger and checks.
 
+### File cards
+
+A file a routine names, in a panel 16 across and 14 down:
+
+- a 32 tile on `raised` at radius 6 with the file glyph at 16 in `body`;
+- 12 after it, the file's name at 13 medium in `ink` over its folder at 12 in the monospaced face
+  in `muted`. With no folder to name there is no second line, and the name is centered beside the
+  tile;
+- Open at the end, 32 high on `surface` inside a `control-edge` border at radius 6, 12 across, its
+  label at 13 medium in `body`.
+
+### A file's text
+
+The text of a file a result shows in full ([core-screens.md](core-screens.md#run-result)), in a
+panel, drawn in **Result Message**:
+
+- **The heading:** the routine's label for the file, or the file's name, at 13 semibold in `ink`, 20 from the start, and the card's Open
+  16 from the end, 10 above it and 10 below, over a 1 `edge` rule.
+- **The text** at 13 in `body`, in Inter, line height 1.6, 20 across and 16 down. It wraps, keeps
+  the file's line breaks, can be selected, and never scrolls on its own: a long one is
+  [folded](#folded-text), and the window's body scrolls when what shows is tall.
+
+### Folded text
+
+A long text shows its first lines, or long output its last ones, over a row that shows it whole,
+drawn in **Result Flow**. [core-screens.md](core-screens.md#run-result) says how many lines each
+shows.
+
+- **The fade:** the last 48 points of a folded text fade to nothing, by a mask on the text, so what
+  is behind it shows in both appearances. Output, whose lines are cut at the top, has no fade.
+- **The row,** inside the panel at its end, over a 1 `edge` rule: 40 high across the whole panel, 20
+  across inside, its label at 12 medium in `body` and at its end chevron-down at 16 in `muted`, or
+  chevron-up once the text shows whole. All of it takes the press, on `raised` under the pointer.
+  A screen reader hears a button with its label and "Collapsed" or "Expanded".
+- A text that shows whole anyway has neither.
+- Showing and folding move on `reveal`, the text's top where it is. Folding brings the panel's
+  heading back to the top of the body when it had scrolled away.
+
+### A flow's steps
+
+A flow's steps in its result ([core-screens.md](core-screens.md#run-result)), drawn in **Result
+Flow**: a panel headed "Steps", its rows 12 apart, each a check's row. The mark is 16: check in
+`ok`, close in `danger`, or minus-circle in `muted` for a step that didn't run. 10 after it, the
+step's title at 13 in `body` with how it settled at the end at 13 in `muted`, and 2 below them its
+routine's summary at 13 in `muted`, wrapped. A row that opens a result ends in a 16 chevron in
+`muted`, whose room the others keep.
+
+While the flow runs, drawn in **Result Flow Running**, the heading's end says how many are done, at
+12 in `muted`. A step under way has the loader at 16 in `body`, turning, its title in `ink` and how
+it stands at 12 in `body`, its digits monospaced. One that hasn't started has a 12 ring in
+`control-edge` in the mark's 16, its title in `muted` and "Not started" at 12 in `muted`, and so has
+a poll between two checks, whose work is elsewhere. Under a running step its latest line is at 12
+in `muted`, 2 below the title, on one line, and a new one crossfades with it, drawn in **Result
+Long Step**. Every row is as high whatever its step does, so none moves but for a latest line or a
+summary that arrives.
+
+A step's result opened from there starts with the back row, 8 over the chip: chevron-left at 14 in
+`muted`, 6, then the flow's title at 12 medium in `muted`, in `ink` under the pointer. A screen
+reader hears "Back to" and the title.
+
 ### Link buttons
 
-How a link a routine reports is drawn on its result. The button sits in the paper tint with the
-other words the routine reports, since its label is the routine's claim (the menu bar extra says
-a result's first link as a line of its own, [below](#the-menu-bar-icon-and-menu)):
+How a link a routine reports is drawn on its result: as a [file's card](#file-cards), with
 
-- white, the paper border, radius 8, 30 high, 10 across;
-- external-link, 14 square, in the accent;
-- the routine's label in curly quotes, 12.5 medium in the paper ink;
-- the link's host, which Overcoil reads from the address, in the monospaced face at 11.5 in the
-  secondary ink: the one part that says where the link really goes.
+- external-link, 16 square, on the tile;
+- the routine's label in the name's place, as plain text with no quotes;
+- the link's host in the folder's place, which Overcoil reads from the address: the one part that
+  says where the link really goes;
+- "Open", which a screen reader hears as the label and the host it opens.
 
-A link button opens the address through the operating system and never inside Overcoil; nothing
-else in the app opens a routine's address.
+The card's tooltip is the whole address, and its context menu has Copy link. Open opens the
+address through the operating system and never inside Overcoil; nothing else in the app opens a
+routine's address.
 
 ### The Touch ID area
 
@@ -698,9 +765,10 @@ The icon and the menu ([core-screens.md](core-screens.md#the-menu)).
   A Needs you row leads with a 28 square tile at radius 6 holding an 18 point glyph of what waits
   (a secret's key on `warn-bg` in `warn`, a changed version's pencil on `raised` in `body`), its
   title at 13 medium in `ink` over its line at 12 in `muted`, and a 16 point chevron in `muted` at
-  its end. Running is a section 16 across and 12 down, its label 8 over its runs: the loader at 16
-  in `muted`, 10 before the command at 13 medium in `body`, and its elapsed time at 12 in `muted` at
-  its end. A Recent row leads with a 20 point mark at radius 4, a 14 point check on `ok-bg`
+  its end. A Running row takes the same layout with no tile: [the spinner](#motion) at 18 in `ink`,
+  with no fill behind it, centred in the 28 square a tile takes, the command at 13 medium in `ink` over its line at 12 in `muted`, its digits all of one
+  width, and Stop's 28 square centred on the row's height, its square ending where the chevrons
+  do. The question Stop asks sits under it, 16 in from the menu's edges. A Recent row leads with a 20 point mark at radius 4, a 14 point check on `ok-bg`
   in `ok`, close on `danger-bg` in `danger`, or, for a run a stop cancelled, close on `raised` in
   `muted`; the command at 13 in `body`, and its line, when it ended and who started it, at 12
   in `muted` at its end, in `danger` for a run that failed or didn't start. The foot's rows are 32 high,
@@ -727,8 +795,8 @@ nothing a command can reach.
 
 - **Every app surface has a dark design.** The menu bar icon and menu, each page of the decision
   window, the Secrets window, the Commands window, the Connections window, the result view with Fix with, and setup are drawn in dark on the
-  canvas page **Engine app (Graphite dark)** (`704314a2-86eb-5a3d-a9c6-e77836da3a86`), beside their
-  light designs on **Engine app (Graphite)** (`9cc04d7c-e924-53cf-ace9-77aa40b657d0`).
+  canvas page **Engine app (Graphite dark)**, beside their
+  light designs on **Engine app (Graphite)**.
 - **The dark palette is the `graphite/*` tokens,** one for each `graphite-light/*` token, so a token
   keeps its job and its name and only its value changes ([Color roles](#color-roles)). Every text
   role meets the 4.5 to 1 of [Contrast](#contrast) on its dark surface, as in light.
@@ -749,11 +817,10 @@ cached value.
 
 - Text meets 4.5 to 1 as [Contrast](#contrast) states; a dimmed row keeps its chip and status line
   at full contrast.
-- No state is conveyed by color alone: chips carry labels, dots sit beside words, a paper block
-  carries its source label.
+- No state is conveyed by color alone: chips carry labels, dots sit beside words.
 - Each window's page is read title first, then the line naming who asked, before its content, and
   focus starts on the decline action, so a stray Return decides nothing.
-- A paper block announces its source label before its words, so provenance comes before content.
+- What the routine reports is announced after its label, so provenance comes before content.
 - Every control is reachable from the keyboard, and every shortcut shown is a real one.
 - A toast is announced once, politely; a countdown is announced at one minute left, not every
   second.

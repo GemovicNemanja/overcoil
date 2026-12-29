@@ -131,7 +131,7 @@ fn row_title(model: &Model, graph: &CommandGraphResult, step: &str) -> String {
 }
 
 /// How long a settled row took, from when it began to when it settled.
-fn took(row: &StepRow) -> Option<u64> {
+pub(super) fn took(row: &StepRow) -> Option<u64> {
     let began = row.began_at.as_deref()?;
     let settled = overcoil_protocol::time::parse_time(row.settled_at.as_deref()?)?;
     result::elapsed_seconds(began, settled)

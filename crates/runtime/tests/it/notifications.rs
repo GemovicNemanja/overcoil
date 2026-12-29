@@ -34,9 +34,11 @@ mod macos {
             Some(overcoil_runtime::notifications::NotificationState::Unavailable)
         );
         // The silent notifier takes a notice and does nothing with it.
-        platform
-            .notifier
-            .post(&waiting_run("run_01j8x4a0b2c4d6e8f0g2h4j6k8", "Greet"));
+        platform.notifier.post(&waiting_run(
+            "run_01j8x4a0b2c4d6e8f0g2h4j6k8",
+            "Greet",
+            None,
+        ));
         // Nor does it open the app at an item, so `app.open` answers `app_unavailable`.
         assert!(!platform.notifier.open("run_01j8x4a0b2c4d6e8f0g2h4j6k8"));
         // It takes nothing back, since it posted nothing, and lists nothing delivered, so a start

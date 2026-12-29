@@ -111,7 +111,7 @@ final class GlyphTests: ShellTestCase {
         let places: [(EngineGlyph, CGFloat)] = [
             (.list, 18), (.key, 18), (.link, 18), (.recent, 18), (.contrast, 18), (.settings, 18), (.logOut, 18),
             (.pencil, 18), (.file, 18), (.circleCheck, 18), (.folder, 20), (.folderPlus, 18), (.pause, 18),
-            (.retry, 18), (.chevronRight, 16), (.chevronLeft, 16), (.loader, 16), (.check, 14), (.close, 14),
+            (.retry, 18), (.chevronRight, 16), (.chevronLeft, 16), (.loader, 18), (.loader, 16), (.loader, 14), (.loader, 12), (.check, 14), (.close, 14),
             (.play, 16), (.minusCircle, 16), (.circleCheck, 16), (.archive, 16), (.pencil, 16), (.delete, 16),
             (.unlink, 16), (.key, 16), (.infoCircle, 16), (.warning, 16), (.recent, 16), (.eye, 16), (.eyeOff, 16), (.copy, 16),
             (.terminal, 16), (.chevronDown, 16), (.chevronUp, 14), (.externalLink, 14), (.file, 16),

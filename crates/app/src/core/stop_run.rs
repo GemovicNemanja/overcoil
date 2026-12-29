@@ -1,9 +1,9 @@
 //! Stopping a run from the app (`spec/design/core-screens.md`, stopping a run): Stop on a running
-//! row of the menu and in the footer of a result under way asks first, in place, and its Stop
-//! sends `run.cancel` as the app principal, which holds `runs.cancel_all`. It is no human
-//! decision, so it takes no Touch ID and never reaches the approval channel's decisions: the
-//! cancellation is the one an agent's `run_cancel` asks for, and a flow still runs its clean-up
-//! steps after it.
+//! row of the menu, on a command's row in the Commands window and in the footer of a result under
+//! way asks first, in place, and its Stop sends `run.cancel` as the app principal, which holds
+//! `runs.cancel_all`. It is no human decision, so it takes no Touch ID and never reaches the
+//! approval channel's decisions: the cancellation is the one an agent's `run_cancel` asks for,
+//! and a flow still runs its clean-up steps after it.
 
 use overcoil_protocol::ops::{Run, RunState};
 
@@ -19,6 +19,12 @@ use super::{Action, AppCore, WindowAction, strings};
 /// Whether Stop is offered for the run: it is under way and no stop has reached it yet.
 pub(crate) fn offered(run: &Run) -> bool {
     matches!(run.state, RunState::Starting | RunState::Running) && !super::cleanup::stopping(run)
+}
+
+/// Whether Stop is offered on a command's row for the run: as `offered`, and for one that still
+/// waits for a free place, which the stop keeps from starting.
+fn offered_in_row(run: &Run) -> bool {
+    run.state == RunState::Queued || offered(run)
 }
 
 /// The question, while it asks about `run_id` at `at`: its title names the command.
@@ -74,6 +80,38 @@ pub(crate) fn menu_parts(
     (Some(stop), asks)
 }
 
+/// A command row's Stop, in Run's place, and its question, for the run under way the row shows.
+/// A run that is stopping keeps the button, off and saying so, so the row keeps its actions where
+/// they are.
+pub(crate) fn commands_parts(
+    model: &Model,
+    run: &Run,
+    title: &str,
+) -> (RowIconButtonView, Option<WindowQuestionView>) {
+    let stop = icon_button(
+        RowIcon::Stop,
+        strings::STOP_RUN,
+        Action::from(WindowAction::CommandsStopRun {
+            run_id: run.run_id.clone(),
+        }),
+        false,
+        &model.windows.stage,
+    );
+    if !offered_in_row(run) {
+        let stopping = RowIconButtonView {
+            help: strings::STOPPING.to_owned(),
+            action: None,
+            hint: Some(strings::STOPPING.to_owned()),
+            ..stop
+        };
+        return (stopping, None);
+    }
+    (
+        stop,
+        question(model, &run.run_id, StopRunPlace::Commands, title),
+    )
+}
+
 /// A result's Stop and its question, for a run under way that isn't stopping: Stop while nothing
 /// asks, and the question in its place while it does.
 pub(crate) fn result_parts(
@@ -120,6 +158,27 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
         Ok(())
     }
 
+    /// Stop on a command's row: the question, under that row.
+    pub(super) fn commands_stop_run(&mut self, run_id: String) -> Result<(), ActionError> {
+        self.window_idle()?;
+        let stoppable = self
+            .model
+            .windows
+            .records
+            .get(&run_id)
+            .and_then(Option::as_ref)
+            .is_some_and(offered_in_row);
+        if !self.model.windows.commands_open || !stoppable {
+            return Err(ActionError::NotStoppable(run_id));
+        }
+        self.model.windows.stop_run = Some(StopRunAsk {
+            run_id,
+            at: StopRunPlace::Commands,
+        });
+        self.model.windows.refusal = None;
+        Ok(())
+    }
+
     /// Stop in a result's footer: the question, above the footer, for the window's run.
     pub(super) fn result_stop_run(&mut self) -> Result<(), ActionError> {
         self.window_idle()?;
@@ -155,8 +214,8 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
     /// Stop in the question: `run.cancel` for its run, at once and with no Touch ID. The
     /// question closes whatever the runtime answers, and the menu and the result read the run
     /// again, so a run the stop reached reads "Stopping" and one that ended meanwhile, which the
-    /// runtime answers `not_needed`, shows how it ended. A refusal is the result's line; in the
-    /// menu, which has no line, it goes to the log.
+    /// runtime answers `not_needed`, shows how it ended. A refusal is the line of the window that
+    /// asked; in the menu, which has no line, it goes to the log.
     pub(super) fn confirm_stop_run(&mut self) -> Result<(), ActionError> {
         self.window_idle()?;
         let ask = self
@@ -170,6 +229,10 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
             Err(ClientError::Refused(error)) => match ask.at {
                 StopRunPlace::Result => {
                     self.model.windows.refusal = Some((WindowKind::Result, error.message.clone()));
+                }
+                StopRunPlace::Commands => {
+                    self.model.windows.refusal =
+                        Some((WindowKind::Commands, error.message.clone()));
                 }
                 StopRunPlace::Menu => self.model.effects.push(Effect::Log {
                     line: format!(
@@ -196,6 +259,15 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
                 .get(&ask.run_id)
                 .and_then(Option::as_ref)
                 .is_some_and(offered),
+            // A row whose command allows several runs has no Stop, so nothing asks there.
+            StopRunPlace::Commands => windows
+                .records
+                .get(&ask.run_id)
+                .and_then(Option::as_ref)
+                .is_some_and(|run| {
+                    offered_in_row(run)
+                        && !super::command_runs::several(&self.model, &run.command.id)
+                }),
             StopRunPlace::Result => windows
                 .result
                 .as_ref()

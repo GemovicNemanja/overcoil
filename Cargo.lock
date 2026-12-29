@@ -612,8 +612,9 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "overcoil-app"
-version = "0.11.1"
+version = "0.11.4"
 dependencies = [
+ "jiff",
  "overcoil-fixtures",
  "overcoil-format",
  "overcoil-platform-macos",
@@ -628,7 +629,7 @@ dependencies = [
 
 [[package]]
 name = "overcoil-catalogue"
-version = "0.11.1"
+version = "0.11.4"
 dependencies = [
  "overcoil-fixtures",
  "overcoil-format",
@@ -638,7 +639,7 @@ dependencies = [
 
 [[package]]
 name = "overcoil-cli"
-version = "0.11.1"
+version = "0.11.4"
 dependencies = [
  "overcoil-app",
  "overcoil-catalogue",
@@ -658,7 +659,7 @@ dependencies = [
 
 [[package]]
 name = "overcoil-engine"
-version = "0.11.1"
+version = "0.11.4"
 dependencies = [
  "libc",
  "overcoil-fixtures",
@@ -671,7 +672,7 @@ dependencies = [
 
 [[package]]
 name = "overcoil-fixtures"
-version = "0.11.1"
+version = "0.11.4"
 dependencies = [
  "serde",
  "serde_json",
@@ -680,7 +681,7 @@ dependencies = [
 
 [[package]]
 name = "overcoil-format"
-version = "0.11.1"
+version = "0.11.4"
 dependencies = [
  "overcoil-fixtures",
  "pulldown-cmark",
@@ -691,7 +692,7 @@ dependencies = [
 
 [[package]]
 name = "overcoil-integrations"
-version = "0.11.1"
+version = "0.11.4"
 dependencies = [
  "overcoil-fixtures",
  "overcoil-format",
@@ -704,7 +705,7 @@ dependencies = [
 
 [[package]]
 name = "overcoil-platform-macos"
-version = "0.11.1"
+version = "0.11.4"
 dependencies = [
  "block2",
  "core-foundation",
@@ -720,7 +721,7 @@ dependencies = [
 
 [[package]]
 name = "overcoil-protocol"
-version = "0.11.1"
+version = "0.11.4"
 dependencies = [
  "overcoil-fixtures",
  "overcoil-format",
@@ -730,7 +731,7 @@ dependencies = [
 
 [[package]]
 name = "overcoil-runtime"
-version = "0.11.1"
+version = "0.11.4"
 dependencies = [
  "jiff",
  "libc",
@@ -751,7 +752,7 @@ dependencies = [
 
 [[package]]
 name = "overcoil-store"
-version = "0.11.1"
+version = "0.11.4"
 dependencies = [
  "libc",
  "overcoil-fixtures",

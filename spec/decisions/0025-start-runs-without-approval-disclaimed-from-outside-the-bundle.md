@@ -101,7 +101,7 @@ the owner's runbook for the reads with a grant and the Documents dialog.
    a value, beside `POSIX_SPAWN_SETSID` and the descriptor and signal setup of every run. A
    standard-library `Command` with a `pre_exec` hook forks and can't carry the attribute. When the
    symbol is missing or the call fails, nothing is spawned and the run needs approval, refused at
-   the admission gate with `not_approved` (`ENGINEERING.md` §4 principle 7).
+   the admission gate with `not_approved` (`AGENTS.md` §4 principle 7).
 2. **The first program is never inside an Overcoil bundle.** macOS judges a disclaimed process by
    the outermost bundle holding the program it starts as, so a run started from anything inside
    `Overcoil.app` would carry Overcoil's grant whatever the disclaim says. A run meets condition 6

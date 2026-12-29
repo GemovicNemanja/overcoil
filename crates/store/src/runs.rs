@@ -1519,15 +1519,17 @@ pub(crate) fn write_finish(
 /// The request transaction's writes inside `tx`: a request ID already used by the principal
 /// replays the earlier submission or conflicts, writing nothing; otherwise the run row, the
 /// decision and the deduplication row. Answers the outcome and the change to record once the
-/// transaction commits, none when nothing was written.
+/// transaction commits, none when nothing was written. `decide` may answer none, for a request
+/// that is to leave nothing behind: the answer is then none, and the caller drops the
+/// transaction, which holds a run row without a decision.
 pub(crate) fn request_in(
     tx: &rusqlite::Connection,
     keys: &dyn crate::keys::KeyStore,
     lockdown: &mut Option<crate::chain::Lockdown>,
     request: &Request,
     run: &NewRun,
-    decide: impl FnOnce(&RequestFacts) -> RequestDecision,
-) -> Result<(RequestOutcome, Option<RunChange>), StoreError> {
+    decide: impl FnOnce(&RequestFacts) -> Option<RequestDecision>,
+) -> Result<Option<(RequestOutcome, Option<RunChange>)>, StoreError> {
     let earlier: Option<(String, String, Option<String>)> = tx
         .query_row(
             "SELECT op, params_digest, run_id FROM request_dedup
@@ -1538,12 +1540,12 @@ pub(crate) fn request_in(
         .optional()?;
     if let Some((op, digest, run_id)) = earlier {
         if op != request.op || digest != request.params_digest {
-            return Ok((
+            return Ok(Some((
                 RequestOutcome::Conflict {
                     op: request.op.clone(),
                 },
                 None,
-            ));
+            )));
         }
         let run_id = run_id.ok_or_else(|| StoreError::Invalid {
             what: "a run request\u{2019}s deduplication row names no run".to_owned(),
@@ -1551,7 +1553,7 @@ pub(crate) fn request_in(
         let earlier = select_run(tx, &run_id)?.ok_or_else(|| StoreError::Invalid {
             what: format!("deduplication names the missing run {run_id}"),
         })?;
-        return Ok((RequestOutcome::Replayed(Box::new(earlier)), None));
+        return Ok(Some((RequestOutcome::Replayed(Box::new(earlier)), None)));
     }
     tx.execute(
         "INSERT INTO runs (run_id, command_id, root_id, path, name, requested_by,
@@ -1578,8 +1580,11 @@ pub(crate) fn request_in(
     )?;
     let active = active_runs(tx, &run.command_id, &run.run_id)?;
     let facts = request_facts(tx, keys, lockdown, &run.run_id, active)?;
+    let Some(decision) = decide(&facts) else {
+        return Ok(None);
+    };
     let (state, rejection) =
-        apply_request_decision(tx, &run.run_id, request.submitted_at, decide(&facts))?;
+        apply_request_decision(tx, &run.run_id, request.submitted_at, decision)?;
     tx.execute(
         "INSERT INTO request_dedup (principal_id, request_id, op, params_digest,
             submitted_at, run_id)
@@ -1600,12 +1605,12 @@ pub(crate) fn request_in(
         Some(request.submitted_at),
         rejection,
     );
-    Ok((
+    Ok(Some((
         RequestOutcome::Created {
             state: state.to_owned(),
         },
         Some(change),
-    ))
+    )))
 }
 
 impl Store {
@@ -1660,8 +1665,17 @@ impl Store {
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let (outcome, change) =
-            request_in(&tx, &*self.keys, &mut self.lockdown, request, run, decide)?;
+        let requested = request_in(
+            &tx,
+            &*self.keys,
+            &mut self.lockdown,
+            request,
+            run,
+            |facts| Some(decide(facts)),
+        )?;
+        let (outcome, change) = requested.ok_or_else(|| StoreError::Invalid {
+            what: "a run request without a decision".to_owned(),
+        })?;
         let Some(change) = change else {
             return Ok(outcome);
         };

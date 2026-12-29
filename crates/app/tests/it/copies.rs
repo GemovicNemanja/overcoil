@@ -5,7 +5,7 @@
 //! both items to the installed copy. Nothing here reads a process list, a bundle or an item of
 //! the Mac's.
 
-// Its fakes are test code, so clippy treats them as such (ENGINEERING.md §5).
+// Its fakes are test code, so clippy treats them as such (AGENTS.md §5).
 #![cfg(test)]
 
 use std::cell::RefCell;
@@ -199,7 +199,7 @@ fn the_other_copy_is_read_only_when_its_app_is_there() {
         None
     );
 
-    // The owner's case: 0.10.1 installed in ~/Applications with its runtime running, and the
+    // 0.10.1 installed in ~/Applications with its runtime running, and the
     // cask's 0.10.1 in /Applications. From the cask's copy, the installed copy is the other one;
     // from the installed copy, the cask's is a second copy that isn't open.
     let mut fake = Fake::both("0.10.1", "0.10.1");

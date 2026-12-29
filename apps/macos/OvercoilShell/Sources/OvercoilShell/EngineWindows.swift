@@ -28,6 +28,13 @@ public protocol EngineWindowsFollowing: AnyObject {
     func follow(_ state: OvercoilCore.State, store: ShellStore)
     /// Whether any window is open, which keeps the store's timer running.
     var anyOpen: Bool { get }
+    /// Whether the window is open with any of it to be seen: not minimized, wholly covered or on
+    /// another space.
+    func isOnScreen(_ window: AppWindow) -> Bool
+}
+
+public extension EngineWindowsFollowing {
+    func isOnScreen(_ window: AppWindow) -> Bool { false }
 }
 
 /// One kind of window: its key, the core's name for it, its title and content while the state
@@ -312,19 +319,20 @@ enum EngineWindowArrival: Equatable {
 /// visible frame, with no window: every window's frame is this, so none is ever taller than its
 /// bound or reaches past the screen's edges.
 enum EngineWindowPlacement {
-    /// The tallest a window, or with the menu's `bound` the menu, may be on a screen whose visible
-    /// frame is `visible`: `bound`, `EngineMetrics.windowMaxHeight` for a window, and never more
-    /// than the visible height less the margin above and below. Without a screen, the bound alone.
-    static func tallest(visible: CGRect?, bound: CGFloat = EngineMetrics.windowMaxHeight) -> CGFloat {
+    /// The tallest a window may be on a screen whose visible frame is `visible`:
+    /// `EngineMetrics.windowMaxHeight`, and never more than the visible height less the margin
+    /// above and below. Without a screen, the bound alone.
+    static func tallest(visible: CGRect?) -> CGFloat {
+        let bound = EngineMetrics.windowMaxHeight
         guard let visible else { return bound }
         return max(0, min(bound, visible.height - 2 * EngineMetrics.screenMargin))
     }
 
-    /// The menu's tallest: its own bound, `EngineMetrics.menuMaxHeight`, on the lowest screen the
-    /// menu bar may open it on, since the panel's screen is known only once it shows.
-    static func menuTallest(screens: [CGRect]) -> CGFloat {
-        let bound = EngineMetrics.menuMaxHeight
-        return screens.map { tallest(visible: $0, bound: bound) }.min() ?? tallest(visible: nil, bound: bound)
+    /// The menu's tallest: the visible height of the lowest screen the menu bar may open it on,
+    /// since the panel's screen is known only once it shows, less the margin above and below. Nil
+    /// without a screen, which bounds nothing.
+    static func menuTallest(screens: [CGRect]) -> CGFloat? {
+        screens.map { max(0, $0.height - 2 * EngineMetrics.screenMargin) }.min()
     }
 
     /// How far a new window steps from an open one it would cover, right and down: the canvas's
@@ -332,7 +340,7 @@ enum EngineWindowPlacement {
     static let cascade: CGFloat = EngineMetrics.barHeight
 
     /// The window's frame for content of `content` size: as tall as the content and no taller
-    /// than `tallest(visible:bound:)`. A new window (`current` nil) sits centred across the visible
+    /// than `tallest(visible:)`. A new window (`current` nil) sits centred across the visible
     /// frame and somewhat above its middle, as AppKit centres a window, a quarter of the room
     /// above it and at least the margin, unless that covers one of Overcoil's open windows,
     /// `others`, front to back: then it cascades from the frontmost one it covers
@@ -532,6 +540,11 @@ final class EngineWindowFollower: NSObject, EngineWindowsFollowing, NSWindowDele
     }
 
     var anyOpen: Bool { !windows.isEmpty }
+
+    func isOnScreen(_ window: AppWindow) -> Bool {
+        guard let key = surfaces.first(where: { $0.window == window })?.key else { return false }
+        return windows[key]?.occlusionState.contains(.visible) == true
+    }
 
     /// The windows the snapshot's effects ask to come forward with the keyboard.
     static func raised(_ effects: [Effect]) -> [AppWindow] {

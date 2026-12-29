@@ -54,6 +54,12 @@ struct EngineTooltipKey: PreferenceKey {
     }
 }
 
+extension EnvironmentValues {
+    /// The help of the control to draw as if the pointer rested on it. Only a snapshot, which has
+    /// no pointer, sets it.
+    @Entry var engineTooltipRestsOn: String?
+}
+
 /// A control's help: after the pointer rests on it a moment, its window shows `text` in the
 /// tooltip card. Empty or no words show nothing. While `pinned`, as a copy control's "Copied" for
 /// the moment the core says so, the card shows at once wherever the pointer is.
@@ -65,6 +71,7 @@ struct EngineTooltip: ViewModifier {
 
     @SwiftUI.State private var shown = false
     @SwiftUI.State private var waiting: Task<Void, Never>?
+    @Environment(\.engineTooltipRestsOn) private var restsOn
 
     func body(content: Content) -> some View {
         content
@@ -85,7 +92,7 @@ struct EngineTooltip: ViewModifier {
                 shown = false
             }
             .anchorPreference(key: EngineTooltipKey.self, value: .bounds) { anchor in
-                guard shown || pinned, let text, !text.isEmpty else { return nil }
+                guard let text, !text.isEmpty, shown || pinned || restsOn == text else { return nil }
                 return EngineTooltipRequest(text: text, anchor: anchor, pinned: pinned)
             }
     }

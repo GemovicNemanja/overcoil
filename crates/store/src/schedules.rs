@@ -508,25 +508,31 @@ fn insert_group(
     Ok(())
 }
 
-/// Extends the schedule's latest record to `due_at` when it is an `overlap` group of the current
-/// revision that ends at the cursor, and answers whether it did. Every record of a due instant
-/// moves the cursor to it or past it, so a group that ends at the cursor is the latest record,
-/// and nothing was settled between its last instant and `due_at`.
-fn extend_overlap_group(
+/// Extends the schedule's latest record to the group's last due instant when it is a group of the
+/// same reason, without a cause, and of the current revision that ends at the cursor, and answers
+/// whether it did. Every record of a due instant moves the cursor to it or past it, so a group
+/// that ends at the cursor is the latest record, and nothing was settled between its last instant
+/// and the new group's first.
+fn extend_group(
     tx: &Transaction<'_>,
     schedule: &ScheduleRow,
-    due_at: i64,
+    group: &Group,
+    reason: &str,
 ) -> Result<bool, StoreError> {
+    let count = i64::try_from(group.count).map_err(|_| StoreError::Invalid {
+        what: "a skipped group too large for the column".to_owned(),
+    })?;
     let extended = tx.execute(
-        "UPDATE skipped_occurrences SET last_due_at = ?4, count = count + 1
+        "UPDATE skipped_occurrences SET last_due_at = ?4, count = count + ?6
          WHERE schedule_id = ?1 AND revision = ?2 AND last_due_at = ?3
            AND reason = ?5 AND cause IS NULL",
         params![
             schedule.schedule_id,
             revision_param(schedule.revision)?,
             schedule.cursor_due_at,
-            due_at,
-            OVERLAP
+            group.last,
+            reason,
+            count,
         ],
     )?;
     Ok(extended > 0)
@@ -843,14 +849,14 @@ impl Store {
             } if !crate::runs::active_runs(&tx, &run.command_id, &run.run_id)?.is_empty() => {
                 // Every active run of the command was recorded before this occurrence's would
                 // be, so each is ahead of it.
-                if extend_overlap_group(&tx, &schedule, due_at)? {
+                let group = Group {
+                    first: due_at,
+                    last: due_at,
+                    count: 1,
+                };
+                if extend_group(&tx, &schedule, &group, OVERLAP)? {
                     stop_at(crash, SchedulePoint::ClaimAfterExtendSkipped)?;
                 } else {
-                    let group = Group {
-                        first: due_at,
-                        last: due_at,
-                        count: 1,
-                    };
                     insert_group(&tx, &schedule, &group, OVERLAP, None, at)?;
                     stop_at(crash, SchedulePoint::ClaimAfterInsertSkipped)?;
                 }
@@ -988,7 +994,9 @@ impl Store {
         {
             return Ok(false);
         }
-        insert_group(&tx, &schedule, group, reason, cause, at)?;
+        if cause.is_some() || !extend_group(&tx, &schedule, group, reason)? {
+            insert_group(&tx, &schedule, group, reason, cause, at)?;
+        }
         stop_at(crash, SchedulePoint::SkipAfterInsert)?;
         tx.execute(
             "UPDATE schedules SET cursor_due_at = ?2 WHERE schedule_id = ?1",

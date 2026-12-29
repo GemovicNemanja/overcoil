@@ -90,8 +90,8 @@ fn a_finish_notifications_link_opens_the_last_run() {
     assert!(world.borrow().decisions.is_empty());
 }
 
-/// A version 2 result's links are buttons in its result window, in its order, the label quoted as
-/// plain text beside the host read from the address, announced host first after the label.
+/// A version 2 result's links are buttons in its result window, in its order, the label as
+/// plain text over the host read from the address, announced host first after the label.
 /// Pressing one hands the exact address to the operating system; Copy link puts it on the
 /// pasteboard.
 #[test]
@@ -100,7 +100,7 @@ fn a_results_links_are_buttons_that_name_where_they_go() {
     let run_id = finished_run(
         &mut world.borrow_mut(),
         result_with_links(json!([
-            {"label": "Pull request 4821", "url": "https://code.example.com/acme/app/pull/4821"},
+            {"label": "Pull request 100", "url": "https://code.example.com/acme/app/pull/100"},
             {"label": "code.example.com", "url": "https://evil.example.net/Path?q=a#f"},
             {"label": "Not in the form", "url": "http://code.example.com/"},
         ])),
@@ -113,10 +113,11 @@ fn a_results_links_are_buttons_that_name_where_they_go() {
     .unwrap();
     let links = app.state().result_window.clone().unwrap().links;
     let button = |label: &str, host: &str, url: &str| LinkButtonView {
-        label: strings::quoted(label),
+        label: label.to_owned(),
         host: host.to_owned(),
         url: url.to_owned(),
         accessibility_label: strings::link_accessibility(label, host),
+        open_label: strings::RESULT_OPEN.to_owned(),
         open: Action::OpenLink {
             url: url.to_owned(),
         },
@@ -132,9 +133,9 @@ fn a_results_links_are_buttons_that_name_where_they_go() {
         links,
         [
             button(
-                "Pull request 4821",
+                "Pull request 100",
                 "code.example.com",
-                "https://code.example.com/acme/app/pull/4821"
+                "https://code.example.com/acme/app/pull/100"
             ),
             button(
                 "code.example.com",
@@ -159,7 +160,7 @@ fn a_results_links_are_buttons_that_name_where_they_go() {
     assert_eq!(
         app.state().effects,
         [Effect::OpenUrl {
-            url: "https://code.example.com/acme/app/pull/4821".to_owned()
+            url: "https://code.example.com/acme/app/pull/100".to_owned()
         }]
     );
 

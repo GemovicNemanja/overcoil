@@ -1,7 +1,7 @@
 // Surfaces holding more than the canvas's samples do (spec/design/visual-system.md, long
 // content): the canvas layout reports a view that can't fit its width, so a surface wider than
-// its canvas fails here; output lines scroll inside their box and the Run block's code wraps
-// inside its panel; a menu row's two parts share their line; the windows stay at their widths
+// its canvas fails here; output lines and the Run block's code wrap
+// inside their panels; a menu row's two parts share their line; the windows stay at their widths
 // with long names and 30 rows; every window (the decision window with its recovery and
 // re-approval pages, the result, Secrets with Replace and Delete, Commands, Connections, setup
 // and the stop question) stops at 800 with its body scrolling once and its footer's buttons in
@@ -62,7 +62,7 @@ final class LongContentTests: ShellTestCase {
 
     // MARK: Code and output
 
-    func testCodeWrapsInsideItsPanelAndOutputScrollsInsideItsBox() {
+    func testCodeAndOutputWrapInsideTheirPanels() {
         let lines = [CodeLine(number: 1, mark: .same, text: Self.token(300), noted: false)]
             + (2...400).map { CodeLine(number: UInt64($0), mark: .same, text: "echo \"step \($0)\"", noted: false) }
         let inner = EngineMetrics.windowWidth - 2 * EngineMetrics.bodyAcross
@@ -77,9 +77,18 @@ final class LongContentTests: ShellTestCase {
                 .line(number: 1, stderr: false, line: Line(segments: [.text(text: "short")]), matched: false),
                 .line(number: 2, stderr: true, line: Line(segments: [.text(text: Self.token(300))]), matched: false),
             ],
-            whole: nil, empty: nil, stderrLabel: "Error output"
+            fold: nil, stderrLabel: "Error output"
         )
-        XCTAssertEqual(width(ResultOutputBox(output: output, palette: .light) { _ in }.engineCanvas(width: inner)), inner)
+        for palette in [EnginePalette.light, .dark] {
+            let box = NSHostingView(rootView: ResultOutputBox(output: output, palette: palette) { _ in }.engineCanvas(width: inner))
+            XCTAssertEqual(box.fittingSize.width, inner)
+            // The long line takes the rows it needs, and nothing scrolls across.
+            let row = 12 * EngineLeading.code
+            XCTAssertGreaterThan(box.fittingSize.height, 6 * row)
+            box.frame = NSRect(origin: .zero, size: box.fittingSize)
+            box.layoutSubtreeIfNeeded()
+            XCTAssertTrue(Self.scrollViews(in: box).isEmpty)
+        }
         // Lines that fit are drawn whole, no wider than the panel.
         XCTAssertEqual(width(DecisionRunBlock(block: Self.block([lines[1]], shown: true), palette: .light) { _ in }.engineCanvas(width: inner)), inner)
     }
@@ -105,15 +114,15 @@ final class LongContentTests: ShellTestCase {
         XCTAssertEqual(width(row.engineCanvas(width: EngineMetrics.menuWidth)), EngineMetrics.menuWidth)
         // A short title keeps its own width beside a long line, and both short ones fit whole.
         let short = EngineSharedLine(spacing: 12) {
-            Text("Disk janitor").lineLimit(1)
+            Text("Tidy folders").lineLimit(1)
             Text("9:00 · scheduled").lineLimit(1)
         }
         XCTAssertLessThan(NSHostingView(rootView: short).fittingSize.width, EngineMetrics.menuWidth)
     }
 
     /// A long title is cut short first and the line keeps its own width, as the canvas's "Weekly
-    /// metrics report" beside "Fri · Claude Code"; only a line too long to leave the
-    /// title a third of the row, such as one naming a client by a long name, is cut short too.
+    /// metrics report" beside "Fri · Claude Code"; only a line that would leave the title less
+    /// than 64, such as one naming a flow by a very long title, is cut short too.
     func testARecentRowCutsItsTitleBeforeItsLine() {
         let room: CGFloat = 292
         func widths(_ title: CGFloat, _ line: CGFloat) -> [CGFloat] {
@@ -121,10 +130,8 @@ final class LongContentTests: ShellTestCase {
         }
         XCTAssertEqual(widths(100, 120), [100, 120], "both fit whole")
         XCTAssertEqual(widths(180, 150), [142, 150], "the title is cut and the line keeps its width")
-        let third = room * EngineSharedLine.firstLeast
-        let long = widths(180, 900)
-        XCTAssertEqual(long[0], third, accuracy: 0.001, "a long line leaves the title a third")
-        XCTAssertEqual(long[1], room - third, accuracy: 0.001, "and takes the rest")
+        XCTAssertEqual(widths(900, 220), [72, 220], "however long the title is")
+        XCTAssertEqual(widths(180, 900), [64, room - 64], "a line longer than the row leaves the title 64")
         XCTAssertEqual(widths(40, 900), [40, room - 40], "a short title keeps its own width")
     }
 
@@ -228,7 +235,7 @@ final class LongContentTests: ShellTestCase {
             FactRowView(label: label, values: [FactValueView(text: value, note: nil, noteTone: nil, marked: false, chip: false, code: false, tone: nil, action: nil)], icon: icon)
         }
         let review = ReviewPageView(
-            description: "Reads new messages in #product-feedback since the last run and saves them as one Markdown file per day in your Feedback folder.",
+            description: "Reads new messages in #ideas since the last run and saves them as one Markdown file per day in your Feedback folder.",
             factsLabel: "Details",
             facts: [
                 fact("Runs", "Automatically, without asking", .runs),
@@ -295,16 +302,43 @@ final class LongContentTests: ShellTestCase {
         ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap { scrollViews(in: $0) }
     }
 
+    /// A window that is never ordered in, which a scroll view needs to size what it scrolls.
+    static func window(_ host: NSView) -> NSWindow {
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        return window
+    }
+
+    static func settle(_ host: NSView, in window: NSWindow) {
+        for _ in 0..<3 {
+            window.layoutIfNeeded()
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+        }
+        host.layoutSubtreeIfNeeded()
+    }
+
+    /// Whether `scroll` holds more down than it shows.
+    static func scrollsDown(_ scroll: NSScrollView) -> Bool {
+        (scroll.documentView?.frame.height ?? 0) > scroll.contentView.bounds.height + 1
+    }
+
+    /// Whether the system's vertical scroll bar shows in `scroll`.
+    static func showsBar(_ scroll: NSScrollView) -> Bool {
+        scroll.hasVerticalScroller && scroll.verticalScroller?.isHidden == false
+    }
+
     func testTheDecisionPageScrollsOnceWithTheCodeInline() throws {
         let store = try store()
         let host = NSHostingView(rootView: DecisionWindowScreen(window: proposal(lines: 400), store: store))
         host.appearance = NSAppearance(named: .aqua)
         host.frame = NSRect(origin: .zero, size: host.fittingSize)
         host.layoutSubtreeIfNeeded()
+        Self.settle(host, in: Self.window(host))
         // One scroll view, the page's, which scrolls down and never across.
         let scrolls = Self.scrollViews(in: host)
         XCTAssertEqual(scrolls.count, 1)
-        XCTAssertTrue(scrolls[0].hasVerticalScroller)
+        XCTAssertTrue(Self.scrollsDown(scrolls[0]))
         XCTAssertFalse(scrolls[0].hasHorizontalScroller)
         // The Run block itself scrolls nowhere.
         let inner = EngineMetrics.windowWidth - 2 * EngineMetrics.bodyAcross
@@ -389,8 +423,14 @@ final class LongContentTests: ShellTestCase {
             host.cacheDisplay(in: host.bounds, to: bitmap)
             let accent = Self.pixels(of: EnginePalette.light.accent, in: bitmap, from: height - 70, to: height, height: height)
             XCTAssertGreaterThan(accent, 200, "\(name)'s footer shows at \(height)", file: file, line: line)
-            let scrolls = Self.scrollViews(in: host).filter(\.hasVerticalScroller)
-            XCTAssertEqual(scrolls.count, 1, "\(name) scrolls once at \(height)", file: file, line: line)
+            let scrolling = NSHostingView(rootView: view)
+            scrolling.frame = host.frame
+            Self.settle(scrolling, in: Self.window(scrolling))
+            let scrolls = Self.scrollViews(in: scrolling)
+            XCTAssertEqual(scrolls.filter(Self.scrollsDown).count, 1, "\(name) scrolls once at \(height)", file: file, line: line)
+            for scroll in scrolls {
+                XCTAssertFalse(Self.showsBar(scroll), "\(name) never shows the system's bar", file: file, line: line)
+            }
         }
         XCTAssertEqual(OffscreenRendererCount.windows(), 0, file: file, line: line)
     }
@@ -503,7 +543,7 @@ final class LongContentTests: ShellTestCase {
         let store = try store()
         let window = commands(60, archived: 20)
         try assertBounded(CommandsWindowScreen(window: window, store: store), "Commands")
-        // The owner's twenty commands, eight archived, already reach the bound.
+        // Twenty commands, eight archived, already reach the bound.
         try assertBounded(CommandsWindowScreen(window: commands(20, archived: 8), store: store), "Commands of twenty")
     }
 
@@ -529,11 +569,11 @@ final class LongContentTests: ShellTestCase {
             lines: (1...200).map { number in
                 .line(number: UInt64(number), stderr: false, line: Line(segments: [.text(text: number % 20 == 0 ? Self.token(300) : "line \(number)")]), matched: false)
             },
-            whole: nil, empty: nil, stderrLabel: "Error output"
+            fold: nil, stderrLabel: "Error output"
         )
         let result = ResultWindowView(
-            windowTitle: "Disk janitor", runId: "r1", chip: "Succeeded", chipTone: .success, running: false,
-            line: [.words(text: "Today at 9:00", tone: nil)], title: "Disk janitor", summary: Self.prose(1000),
+            windowTitle: "Tidy folders", runId: "r1", chip: "Succeeded", chipTone: .success, running: false,
+            line: [.words(text: "Today at 9:00", tone: nil)], title: "Tidy folders", summary: Self.prose(1000),
             outcome: nil, checksTitle: "Checks", checksCaption: nil,
             checks: (0..<20).map { ResultCheckView(name: "Check \($0)", ok: true) },
             output: output, didntStart: nil, files: [], links: [], runAgain: nil, review: nil,
@@ -542,14 +582,14 @@ final class LongContentTests: ShellTestCase {
         try assertBounded(ResultWindowScreen(result: result, store: store), "Result")
     }
 
-    /// A result whose output is folded, with `lines` lines once opened, or "No output" for none.
+    /// A result whose output is folded, with `lines` lines once opened.
     func foldedResult(lines: Int) -> ResultWindowView {
         let output = ResultOutputView(
             label: "Output", exit: nil, size: "\(lines) lines", folded: true,
             lines: (0..<lines).map { number in
                 .line(number: UInt64(number + 1), stderr: false, line: Line(segments: [.text(text: "line \(number + 1)")]), matched: false)
             },
-            whole: nil, empty: lines == 0 ? "No output" : nil, stderrLabel: "Error output"
+            fold: nil, stderrLabel: "Error output"
         )
         return ResultWindowView(
             windowTitle: "Result", runId: "r1", chip: "Finished", chipTone: .success, running: false,
@@ -565,7 +605,7 @@ final class LongContentTests: ShellTestCase {
         func height(_ result: ResultWindowView, open: Bool) -> CGFloat {
             NSHostingView(rootView: ResultWindowScreen(result: result, store: store, outputOpen: open)).fittingSize.height
         }
-        for lines in [0, 10] {
+        for lines in [1, 10] {
             let folded = height(foldedResult(lines: lines), open: false)
             let opened = height(foldedResult(lines: lines), open: true)
             XCTAssertGreaterThan(opened, folded, "\(lines) lines: the opened output asks for more room")
@@ -709,7 +749,7 @@ final class LongContentTests: ShellTestCase {
                                 words: "Proposed by Claude Code", open: .refresh)
             },
             runningLabel: running > 0 ? "Running" : nil,
-            running: (0..<running).map { MenuRunView(runId: "r\($0)", title: "Run \($0)", elapsed: "1m 12s", steps: nil, open: .refresh) },
+            running: (0..<running).map { MenuRunView(runId: "r\($0)", title: "Run \($0)", line: "1m 12s", open: .refresh) },
             recentLabel: recent > 0 ? "Recent" : nil,
             recent: (0..<recent).map { index in
                 MenuRecentView(runId: "e\(index)", title: "Ended \(index)", word: "succeeded", tone: .success,
@@ -727,42 +767,6 @@ final class LongContentTests: ShellTestCase {
         )
     }
 
-    func testTheMenuStopsAtItsBoundWithItsHeadAndFootRowsInPlace() throws {
-        let store = try store()
-        // On the laptop's screen, never the Mac's own, whose height would move the bound.
-        func drawn(_ menu: MenuView, screens: [CGRect]? = nil) throws -> (host: NSView, bitmap: NSBitmapImageRep) {
-            let host = NSHostingView(rootView: EngineMenuScreen(menu: menu, store: store, screens: screens ?? [Self.laptop]))
-            host.appearance = NSAppearance(named: .aqua)
-            host.frame = NSRect(origin: .zero, size: host.fittingSize)
-            return (host, try Self.drawn(host))
-        }
-        let tallest = EngineWindowPlacement.menuTallest(screens: [Self.laptop])
-        XCTAssertLessThanOrEqual(tallest, EngineMetrics.menuMaxHeight)
-        let crowded = try drawn(menu(waiting: 30, running: 5, recent: 5))
-        let bare = try drawn(menu(waiting: 0, running: 0, recent: 0))
-        XCTAssertEqual(crowded.host.frame.height, tallest, "the crowded menu stops at its bound")
-        XCTAssertEqual(crowded.host.frame.width, EngineMetrics.menuWidth)
-        let scrolls = Self.scrollViews(in: crowded.host).filter(\.hasVerticalScroller)
-        XCTAssertEqual(scrolls.count, 1, "its sections scroll as one")
-        XCTAssertTrue(Self.scrollViews(in: bare.host).isEmpty)
-        // The head and the foot rows keep their whole height, as a menu with no sections draws
-        // them, and the sections alone give way: the scroll is what is left, less the foot's rule.
-        XCTAssertEqual(try XCTUnwrap(scrolls.first).frame.height + bare.host.frame.height + 1, crowded.host.frame.height, accuracy: 1)
-        // A menu with room for its rows draws them whole.
-        let few = try drawn(menu(waiting: 2, running: 1, recent: 3))
-        XCTAssertLessThan(few.host.frame.height, tallest)
-        XCTAssertTrue(Self.scrollViews(in: few.host).isEmpty)
-        // A screen as short as a 1024 by 768 one with the Dock shown stops the same menu at the
-        // lower bound it leaves, its sections scrolling.
-        let short = CGRect(x: 0, y: 70, width: 1024, height: 673)
-        let lower = EngineWindowPlacement.menuTallest(screens: [Self.laptop, short])
-        XCTAssertLessThan(lower, few.host.frame.height)
-        let fewOnShort = try drawn(menu(waiting: 2, running: 1, recent: 3), screens: [Self.laptop, short])
-        XCTAssertEqual(fewOnShort.host.frame.height, lower, "the menu stops at the lowest screen's bound")
-        XCTAssertEqual(Self.scrollViews(in: fewOnShort.host).filter(\.hasVerticalScroller).count, 1)
-        XCTAssertEqual(OffscreenRendererCount.windows(), 0)
-    }
-
     /// The menu bar's panel keeps the size the menu was first laid out at and grows only to the
     /// least its content needs. A Needs you that arrives after that, as it does when the app
     /// starts before the runtime answers, still gets its whole height: the menu needs as much at
@@ -774,7 +778,10 @@ final class LongContentTests: ShellTestCase {
         let bare = menu(waiting: 0, running: 0, recent: 0)
         let waiting = menu(waiting: 1, running: 0, recent: 0)
         let crowded = menu(waiting: 30, running: 5, recent: 5)
-        let tallest = EngineWindowPlacement.menuTallest(screens: [Self.laptop])
+        // A crowded menu on a low screen, where its sections give way.
+        let low = CGRect(x: 0, y: 0, width: 1024, height: 673)
+        let least = NSHostingView(rootView: EngineMenuScreen(menu: crowded, store: store, screens: [low])).fittingSize.height
+        XCTAssertLessThanOrEqual(least, try XCTUnwrap(EngineWindowPlacement.menuTallest(screens: [low])) + 1)
         let whole = NSHostingView(rootView: EngineMenuScreen(menu: waiting, store: store, screens: [Self.laptop])).fittingSize.height
 
         let host = NSHostingView(rootView: EngineMenuScreen(menu: bare, store: store, screens: [Self.laptop]))
@@ -797,17 +804,16 @@ final class LongContentTests: ShellTestCase {
         panel.frame = NSRect(origin: .zero, size: panel.fittingSize)
         panel.layoutSubtreeIfNeeded()
         XCTAssertEqual(panel.frame.height, whole, accuracy: 0.5, "the panel grows to Needs you")
-        XCTAssertTrue(Self.scrollViews(in: host).isEmpty, "the waiting row is drawn whole")
 
         let controller = NSHostingController(rootView: EngineMenuScreen(menu: waiting, store: store, screens: [Self.laptop]))
         for offered in [0, before, whole + 200] {
             XCTAssertEqual(controller.sizeThatFits(in: CGSize(width: EngineMetrics.menuWidth, height: offered)).height,
                            whole, accuracy: 0.5, "offered \(offered)")
         }
-        let crowding = NSHostingController(rootView: EngineMenuScreen(menu: crowded, store: store, screens: [Self.laptop]))
-        for offered in [0, before, tallest + 200] {
+        let crowding = NSHostingController(rootView: EngineMenuScreen(menu: crowded, store: store, screens: [low]))
+        for offered in [0, before, least + 200] {
             XCTAssertEqual(crowding.sizeThatFits(in: CGSize(width: EngineMetrics.menuWidth, height: offered)).height,
-                           tallest, accuracy: 0.5, "crowded, offered \(offered)")
+                           least, accuracy: 0.5, "crowded, offered \(offered)")
         }
 
         host.rootView = EngineMenuScreen(menu: bare, store: store, screens: [Self.laptop])
@@ -932,10 +938,10 @@ final class LongContentTests: ShellTestCase {
         XCTAssertEqual(EngineWindowPlacement.tallest(visible: Self.laptop), 800)
         XCTAssertEqual(EngineWindowPlacement.tallest(visible: roomy), 800)
         XCTAssertEqual(EngineWindowPlacement.tallest(visible: low), 660)
-        XCTAssertEqual(EngineWindowPlacement.menuTallest(screens: [roomy]), 720)
+        XCTAssertEqual(EngineWindowPlacement.menuTallest(screens: [roomy]), roomy.height - 40)
         XCTAssertEqual(EngineWindowPlacement.menuTallest(screens: [low]), 660)
         XCTAssertEqual(EngineWindowPlacement.menuTallest(screens: [Self.laptop, CGRect(x: 0, y: 0, width: 1024, height: 600)]), 560)
-        XCTAssertEqual(EngineWindowPlacement.menuTallest(screens: []), 720)
+        XCTAssertNil(EngineWindowPlacement.menuTallest(screens: []))
     }
 
     /// A new window that would open over one of Overcoil's open windows cascades from it, the

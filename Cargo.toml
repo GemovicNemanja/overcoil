@@ -7,7 +7,7 @@ resolver = "3"
 # The product version every executable reports and every bundle carries (scripts/version.sh):
 # `overcoil --version`, `overcoil-runtime --version`, the runtime's hello and the bundles'
 # CFBundleShortVersionString all read this one value, and update.sh tells releases apart by it.
-version = "0.11.1"
+version = "0.11.4"
 edition = "2024"
 publish = false
 # Every crate is under the Apache License 2.0 (LICENSE.md), with its notice in NOTICE.
@@ -78,7 +78,7 @@ overcoil-platform-macos = { path = "crates/platform-macos" }
 # #[expect(unsafe_code, reason = "...")]. Pure crates also forbid it in their source.
 unsafe_code = "deny"
 
-# Library code must not panic on input (ENGINEERING.md §5). The root clippy.toml allows unwrap, expect
+# Library code must not panic on input (AGENTS.md §5). The root clippy.toml allows unwrap, expect
 # and panic in tests.
 [workspace.lints.clippy]
 unwrap_used = "deny"
@@ -86,5 +86,5 @@ expect_used = "deny"
 panic = "deny"
 todo = "deny"
 unimplemented = "deny"
-# Every unsafe block states the invariant it relies on in a `// SAFETY:` comment (ENGINEERING.md §5).
+# Every unsafe block states the invariant it relies on in a `// SAFETY:` comment (AGENTS.md §5).
 undocumented_unsafe_blocks = "deny"

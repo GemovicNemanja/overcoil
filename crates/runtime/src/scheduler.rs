@@ -391,6 +391,16 @@ async fn settle(
     let Some(due) = recurrence.summary(row.cursor_due_at, now) else {
         return Ok(());
     };
+    if schedules::file_gone(&shared.catalogue(), &row.command_id) {
+        // Nothing to run and nothing for the person to look at: what comes due while the file is
+        // gone is one quiet group, never made up for if the file comes back.
+        let group = Group {
+            first: due.first,
+            last: due.last,
+            count: due.count,
+        };
+        return skip_gone(shared, row, group).await;
+    }
     let lateness = now - due.last;
     let runnable =
         lateness <= GRACE_MS || lateness <= occurrences::allowed_lateness(&missed_policy(row));
@@ -445,6 +455,27 @@ async fn skip(
         .map_err(|e| e.to_string())?;
     shared.log.record(&missed);
     Ok(())
+}
+
+/// Records the due instants of a schedule whose command's file is gone, with no attention item.
+async fn skip_gone(shared: &Arc<Shared>, row: &ScheduleRow, group: Group) -> Result<(), String> {
+    let (id, revision) = (row.schedule_id.clone(), row.revision);
+    let at = shared.now_ms();
+    shared
+        .with_store(move |store| {
+            store.skip_occurrences(
+                &id,
+                revision,
+                &group,
+                "command_unavailable",
+                None,
+                at,
+                &mut stored::never,
+            )
+        })
+        .await?
+        .map(drop)
+        .map_err(|e| e.to_string())
 }
 
 /// Claims the occurrence due at `due`: the invocation prepared from the saved inputs and the

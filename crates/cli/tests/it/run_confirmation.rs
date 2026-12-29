@@ -26,7 +26,7 @@ use overcoil_store::policy::Policy;
 use support::runtime::{AcceptingVerifier, Fixture};
 use support::{cli, variant};
 
-/// The owner's command: `printf` with a format that ends in a line feed, then the input.
+/// A command of `printf` with a format that ends in a line feed, then the input.
 const ARGV: &str = r#"["/usr/bin/printf", "%s\n", {"param": "word"}]"#;
 
 /// The CLI as the built-in principal, and a run polled to its end.
@@ -63,7 +63,7 @@ mod helpers {
         }
     }
 
-    /// The owner's command as a `touch_id` command, carried over from `confirm`.
+    /// That command as a `touch_id` command, carried over from `confirm`.
     pub fn touch_id_command(fixture: &mut Fixture) {
         let file = String::from_utf8(variant("2c1d", "print-a-message", ARGV))
             .unwrap()

@@ -10,8 +10,7 @@
 Decision 0024 removes the main window, and with it the only surface of seven capabilities whose
 contracts stay: disabling, revoking, archiving and restoring a command; profiles; saved examples and
 verification; artifacts and routine state; choosing which commands Raycast exports; and granting
-`runs.observe_scheduled`. The old screens can't be removed until each has a home (`ARCHITECTURE.md` §9.1,
-§11.8). The owner placed them on 2026-11-24, and the canvas page "Engine app" draws two new
+`runs.observe_scheduled`. The old screens can't be removed until each has a home (`ARCHITECTURE.md` §9.1). The owner placed them on 2026-11-24, and the canvas page "Engine app" draws two new
 surfaces: the **Commands Window**, opened from the menu's "Commands…" row, and **Decision Scheduled
 Runs Access**. Approve New gains a "Buttons" row, and the Command File shows `buttons: [raycast]`.
 
@@ -62,7 +61,7 @@ commands apart, with Restore. It reads only what `command.list` reports.
   (`decision.restore_command`) carry a presence assertion and are refused with `presence_required`
   without one. Enabling lets an approval in force run again, and a restored file that uses nothing
   Overcoil adds runs at once without approval, so both widen reach.
-- **All four are human decisions on the approval channel** (`ENGINEERING.md` §4, rule 1). The CLI, MCP
+- **All four are human decisions on the approval channel** (`AGENTS.md` §4, rule 1). The CLI, MCP
   and shims have no path to any of them, the narrowing ones included; an agent archives only its own
   unapproved proposal, with `proposal.archive`, as it can today.
 - **No separate Revoke.** Withdrawing a command's approval while keeping its file in place,
@@ -194,8 +193,8 @@ after it is made, and an expired request decides nothing either; the client may 
   key from running it.
 - **The CLI follows.** `profile edit` no longer opens the app: profiles live with the agent, through
   `profile.save` and `profile.delete`. `client manage` opens the Connections window.
-- **Spec changes:** `ARCHITECTURE.md` §3.3, §4.3, §4.5, §4.7, §5.3, §7.2, §9.1, §9.3, §9.4, §9.7, §9.8,
-  §10.2 and §11.8; `ENGINEERING.md` §4; `spec/format/` (`buttons` in the frontmatter schemas and
+- **Spec changes:** `ARCHITECTURE.md` §3.3, §4.3, §4.5, §4.7, §5.3, §7.2, §9.1, §9.3, §9.4, §9.7, §9.8
+  and §10.2, the delivery plan; `AGENTS.md` §4; `spec/format/` (`buttons` in the frontmatter schemas and
   parsing.md, and its place outside the digest in digests.md); `spec/policy/approval.md`,
   `admission.md`, `decisions.md` and `presence.md`; `spec/export/`; `spec/protocol/principals.md`
   and `operations.md`, `cli.md` and `transport.md`; `spec/policy/gates.md`; and the design area. The registries follow with the engine, as

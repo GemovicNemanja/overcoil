@@ -174,6 +174,32 @@ pub(crate) mod helpers {
         }
     }
 
+    /// Keeps `bytes` as the artifact `name` of the example run.
+    pub fn keep_artifact(world: &Rc<RefCell<World>>, name: &str, bytes: &[u8]) {
+        let run_id = world.borrow().runs.keys().next().unwrap().clone();
+        keep_artifact_of(world, &run_id, name, bytes);
+    }
+
+    /// Keeps `bytes` as the artifact `name` of the run `run_id`.
+    pub fn keep_artifact_of(world: &Rc<RefCell<World>>, run_id: &str, name: &str, bytes: &[u8]) {
+        let mut held = world.borrow_mut();
+        let artifact = overcoil_protocol::ops::ArtifactEntry {
+            name: name.to_owned(),
+            size: bytes.len() as u64,
+            media_type: None,
+            created_at: "2026-09-15T07:00:14.000Z".to_owned(),
+            expires_at: None,
+            removed_at: None,
+            removal_reason: None,
+        };
+        held.artifacts
+            .entry(run_id.to_owned())
+            .or_default()
+            .push(artifact);
+        held.artifact_bytes
+            .insert((run_id.to_owned(), name.to_owned()), bytes.to_vec());
+    }
+
     /// The example world with two saved secrets, Codex and Raycast connected, and the
     /// example run in Recent as its schedule's.
     pub fn world() -> Rc<RefCell<World>> {
@@ -324,7 +350,7 @@ fn the_menu_counts_what_each_window_holds_and_lists_recent_runs() {
 
 /// A run that failed says so by its red cross alone: its Recent line is when it ended and who
 /// started it, with no word for how it ended. A run that didn't start shares that cross, so its
-/// line keeps "didn't start" and why.
+/// line keeps "didn't start", and its result says why.
 #[test]
 fn a_failed_run_says_so_by_its_mark_and_a_refused_one_by_its_line() {
     for state in [
@@ -369,10 +395,8 @@ fn a_failed_run_says_so_by_its_mark_and_a_refused_one_by_its_line() {
     assert_eq!(
         words_of(&row.line),
         format!(
-            "<time>{sep}{}{sep}{}{sep}{}",
+            "<time>{sep}{}",
             strings::RECENT_DIDNT_START,
-            strings::REFUSED_NEEDS_APPROVAL,
-            strings::WHO_LINE_RAYCAST,
             sep = strings::SOURCE_SEPARATOR,
         )
     );
@@ -467,10 +491,8 @@ fn a_run_that_didnt_start_says_why_and_offers_review_while_its_version_waits() {
     assert_eq!(
         words_of(&row.line),
         format!(
-            "<time>{sep}{}{sep}{}{sep}{}",
+            "<time>{sep}{}",
             strings::RECENT_DIDNT_START,
-            strings::REFUSED_NEEDS_APPROVAL,
-            strings::WHO_LINE_RAYCAST,
             sep = strings::SOURCE_SEPARATOR,
         )
     );
@@ -514,39 +536,33 @@ fn a_run_that_didnt_start_says_why_and_offers_review_while_its_version_waits() {
     support::record_screen("engine-result-didnt-start", &app);
 }
 
-/// Who started a run follows its line in Recent for each requester the design names, and a run
-/// whose refusal another run could get past offers Run again and no Review: a declined
+/// A refused run's Recent line says it didn't start and neither why nor who asked, whoever did
+/// and whatever refused it, and a run whose refusal another run could get past offers Run again and no Review: a declined
 /// confirmation, and an agent the person hasn't allowed, whose refusal the person's own run never
 /// meets. A command turned off offers neither.
 #[test]
-fn recent_says_who_started_a_run_and_run_again_shows_where_it_could_start() {
+fn a_refused_runs_line_gives_no_reason_and_run_again_shows_where_it_could_start() {
     let cases = [
         (
             "confirmation_declined",
             None,
             asked_by(ClientKind::StreamDeck, "stream-deck", RAYCAST),
-            strings::REFUSED_DECLINED,
-            strings::WHO_LINE_STREAM_DECK.to_owned(),
             true,
         ),
         (
             "not_approved",
             Some("client_not_allowed"),
             asked_by(ClientKind::Mcp, "codex", CODEX),
-            strings::REFUSED_AGENT_NOT_ALLOWED,
-            overcoil_app::core::labels::client_label("codex"),
             true,
         ),
         (
             "command_disabled",
             None,
             asked_by(ClientKind::Cli, "cli", RAYCAST),
-            strings::REFUSED_TURNED_OFF,
-            strings::CLIENT_CLI_ASKER.to_owned(),
             false,
         ),
     ];
-    for (code, reason, requested_by, why, who, again) in cases {
+    for (code, reason, requested_by, again) in cases {
         let world = world();
         approved_automatic(&world);
         let run_id = refuse(&world, code, reason, requested_by);
@@ -557,7 +573,7 @@ fn recent_says_who_started_a_run_and_run_again_shows_where_it_could_start() {
         assert_eq!(
             words_of(&row.line),
             format!(
-                "<time>{sep}{}{sep}{why}{sep}{who}",
+                "<time>{sep}{}",
                 strings::RECENT_DIDNT_START,
                 sep = strings::SOURCE_SEPARATOR,
             ),
@@ -2458,22 +2474,25 @@ fn the_outcome_pair_shows_only_when_the_report_differs() {
     assert_eq!(pair.reports.unwrap().outcome, strings::TASK_CARD_UNREADABLE);
 }
 
-/// A run that succeeded shows 1 to 5 lines of output open, and folds none or 6 or more behind a
-/// press; a run that failed never folds its output. Output of 1 to 5 lines shows every line with
-/// no "Show the whole log"; longer output shows its last 3 lines and the button. Its header reads
-/// "Last lines of output" only while lines are left out, and "Output" once every line shows.
+/// A run that succeeded shows 1 to 12 lines of output open, and folds more behind a press; a run
+/// that failed never folds its output. Output of 1 to 12 lines shows every line with no "Show the
+/// whole log"; longer output shows its last 12 lines and the button. Its header reads "Last lines
+/// of output" only while lines are left out, and "Output" once every line shows. A run that
+/// succeeded having written nothing shows no output at all, and one that failed so keeps the panel
+/// for its exit code.
 #[test]
 fn a_succeeded_runs_short_output_starts_open() {
-    let written: Vec<(&str, &str)> = vec![("stdout", "a line"); 6];
+    let written: Vec<(&str, &str)> = vec![("stdout", "a line"); 13];
     let cases = [
-        (RunState::Succeeded, 0, true),
-        (RunState::Succeeded, 1, false),
-        (RunState::Succeeded, 5, false),
-        (RunState::Succeeded, 6, true),
-        (RunState::Failed, 0, false),
-        (RunState::Failed, 1, false),
-        (RunState::Failed, 5, false),
-        (RunState::Failed, 6, false),
+        (RunState::Succeeded, 0, None),
+        (RunState::Succeeded, 1, Some(false)),
+        (RunState::Succeeded, 12, Some(false)),
+        (RunState::Succeeded, 13, Some(true)),
+        (RunState::Failed, 0, Some(false)),
+        (RunState::TimedOut, 0, Some(false)),
+        (RunState::Failed, 1, Some(false)),
+        (RunState::Failed, 12, Some(false)),
+        (RunState::Failed, 13, Some(false)),
     ];
     for (state, count, folded) in cases {
         let world = world();
@@ -2492,23 +2511,24 @@ fn a_succeeded_runs_short_output_starts_open() {
         let mut app = refreshed(&world);
         app.dispatch(act(WindowAction::OpenResult { run_id }))
             .unwrap();
-        let output = app
-            .state()
-            .result_window
-            .clone()
-            .unwrap()
-            .output
-            .expect("a run that started shows its output");
+        let output = app.state().result_window.clone().unwrap().output;
         let case = format!("{state:?} with {count} lines");
+        assert_eq!(output.is_some(), folded.is_some(), "{case}");
+        let (Some(output), Some(folded)) = (output, folded) else {
+            continue;
+        };
         assert_eq!(output.folded, folded, "{case}");
+        let empty = (count == 0).then_some("It printed nothing.");
+        assert_eq!(output.empty.as_deref(), empty, "{case}");
+        assert!(output.exit.is_some(), "{case}");
         assert_eq!(output.size, strings::result_lines(count as u64));
-        let (shown, whole) = if count <= 5 {
+        let (shown, whole) = if count <= 12 {
             (count, false)
         } else {
-            (3, true)
+            (12, true)
         };
         assert_eq!(output.lines.len(), shown, "{case}");
-        assert_eq!(output.whole.is_some(), whole, "{case}");
+        assert_eq!(output.fold.is_some(), whole, "{case}");
         // "Last lines of output" only while lines are left out; every line shown is the output.
         let label = if state == RunState::Failed && whole {
             strings::RESULT_LAST_LINES
@@ -2642,48 +2662,8 @@ fn the_windows_words_set_their_apostrophes_curly() {
     }
 }
 
-/// A Recent row's words for why a run didn't start are the design's, for every refusal its table
-/// names, each a code the error registry holds; a refusal it doesn't name adds none.
-#[test]
-fn why_a_run_didnt_start_reads_in_the_designs_words() {
-    use overcoil_app::core::labels::refusal_words;
-    let text = overcoil_fixtures::spec_text("design/core-screens.md").unwrap();
-    let section = text
-        .split("\n### Why a run didn't start\n")
-        .nth(1)
-        .and_then(|rest| rest.split("\n## ").next())
-        .unwrap();
-    let registry = overcoil_fixtures::spec_json("protocol/errors.json").unwrap();
-    let registered = |code: &str| {
-        registry["codes"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|entry| entry["code"] == code)
-    };
-    let mut listed = 0;
-    for row in section.lines().filter(|line| line.starts_with("| `")) {
-        let cells: Vec<&str> = row.split('|').map(str::trim).collect();
-        let named: Vec<&str> = cells[1].split('`').skip(1).step_by(2).collect();
-        let words = cells[2].trim_matches('"');
-        let (codes, reason): (Vec<&str>, Option<&str>) = if cells[1].contains("with reason") {
-            (vec![named[0]], Some(named[1]))
-        } else {
-            (named, None)
-        };
-        for code in codes {
-            assert!(registered(code), "{code} is a registered code");
-            let reason = reason.or(Some("never_approved"));
-            assert_eq!(refusal_words(code, reason), Some(words), "{code}");
-            listed += 1;
-        }
-    }
-    assert!(listed >= 16, "{listed}");
-    assert_eq!(refusal_words("capability_denied", None), None);
-}
-
 #[cfg(test)]
-mod flow_results {
+pub(crate) mod flow_results {
     use super::*;
     use overcoil_protocol::envelope::ProtocolError;
     use overcoil_protocol::ops::{
@@ -2893,7 +2873,7 @@ fn a_flows_result_shows_its_flow_results_summary_and_links() {
     assert_eq!(
         links,
         [(
-            strings::quoted("Triage board"),
+            "Triage board".to_owned(),
             "tracker.example.com".to_owned(),
             "https://tracker.example.com/board/7".to_owned(),
         )]
@@ -2906,7 +2886,6 @@ fn a_flows_result_shows_its_flow_results_summary_and_links() {
     assert_eq!(window.output, None, "a flow has no output of its own");
     assert_eq!(window.failed_step, None, "no step failed");
     assert!(copied.contains("8 issues picked."), "{copied}");
-    assert!(!copied.contains(strings::RESULT_NO_OUTPUT), "{copied}");
 
     // A missing flow result contributes neither a summary nor links.
     world
@@ -2959,7 +2938,7 @@ fn a_failed_flow_names_its_failed_step_and_its_routines_summary() {
     );
     let (app, window, copied) = opened_in(&world);
     assert_eq!(window.summary.as_deref(), Some("8 issues picked."));
-    let failed = format!("Step {} failed: {said}", strings::quoted("notify"));
+    let failed = format!("{} failed: {said}", strings::quoted("notify"));
     assert_eq!(window.failed_step.as_deref(), Some(failed.as_str()));
     assert_eq!(window.output, None);
     assert!(window.fix_with.is_some(), "a failed flow offers Fix with");
@@ -3008,7 +2987,7 @@ fn a_flow_whose_step_was_refused_says_it_didnt_start_and_why() {
     let (window, copied) = opened(&world);
     assert_eq!(window.summary, None);
     let failed = format!(
-        "Step {} didn\u{2019}t start: {}",
+        "{} didn\u{2019}t start: {}",
         strings::quoted("scan"),
         no_full_disk_access().message
     );
@@ -3036,19 +3015,19 @@ fn a_flow_whose_item_failed_names_the_item_and_its_exit() {
             "failed",
             "",
             json!([]),
-            json!({"langfuse": settlement("ran", true, None)}),
+            json!({"events": settlement("ran", true, None)}),
         )),
         vec![
             StepRow {
                 fans_out: true,
                 failed: Some(true),
                 settled: Some(overcoil_protocol::ops::StepSettled::Ran),
-                ..support::flow_runs::row("langfuse", StepLane::Settled)
+                ..support::flow_runs::row("events", StepLane::Settled)
             },
             StepRow {
                 items: vec![2],
                 item_label: Some("item-value".to_owned()),
-                ..ran("langfuse", ITEM_RUN, RunState::Failed)
+                ..ran("events", ITEM_RUN, RunState::Failed)
             },
         ],
         vec![(item, Some(read))],
@@ -3059,8 +3038,8 @@ fn a_flow_whose_item_failed_names_the_item_and_its_exit() {
     assert!(!copied.contains("item-value"));
     assert!(
         exit.starts_with(&format!(
-            "Step {} failed on item 3: Exit code 1",
-            strings::quoted("langfuse")
+            "{} failed on item 3: Exit code 1",
+            strings::quoted("events")
         )),
         "{exit}"
     );
@@ -3091,7 +3070,7 @@ fn a_failed_flow_keeps_the_step_when_the_child_is_unavailable() {
         };
         ended_flow(&world, RunState::Failed, None, vec![row], vec![]);
         let (window, copied) = opened(&world);
-        let line = format!("Step {} {detail}", strings::quoted("publish"));
+        let line = format!("{} {detail}", strings::quoted("publish"));
         assert_eq!(window.failed_step.as_deref(), Some(line.as_str()));
         assert!(copied.contains(&line));
         assert_eq!(window.output, None);
@@ -3126,7 +3105,7 @@ fn a_failed_flow_names_a_refusal_before_any_child_run() {
         );
         let (window, copied) = opened(&world);
         let expected = format!(
-            "Step {} didn\u{2019}t start: {words}",
+            "{} didn\u{2019}t start: {words}",
             strings::quoted("prepare")
         );
         assert_eq!(window.failed_step.as_deref(), Some(expected.as_str()));
@@ -3187,7 +3166,7 @@ fn a_failed_flow_explains_a_spawn_failure_and_a_retained_result() {
     );
     let (window, copied) = opened(&world);
     let expected = format!(
-        "Step {} didn\u{2019}t start: Executable unavailable",
+        "{} didn\u{2019}t start: Executable unavailable",
         strings::quoted("fetch")
     );
     assert_eq!(window.failed_step.as_deref(), Some(expected.as_str()));
@@ -3232,7 +3211,7 @@ fn a_failed_flow_reads_only_the_subflows_reported_summary() {
     );
     let (window, copied) = opened(&world);
     let expected = format!(
-        "Step {} failed: The server rejected [redacted].",
+        "{} failed: The server rejected [redacted].",
         strings::quoted("scan")
     );
     assert_eq!(window.failed_step.as_deref(), Some(expected.as_str()));
@@ -3243,7 +3222,7 @@ fn a_failed_flow_reads_only_the_subflows_reported_summary() {
         .step_rows
         .insert(FLOW_RUN.to_owned(), vec![scope]);
     let (window, copied) = opened(&world);
-    let expected = format!("Step {} failed.", strings::quoted("group"));
+    let expected = format!("{} failed.", strings::quoted("group"));
     assert_eq!(window.failed_step.as_deref(), Some(expected.as_str()));
     assert!(copied.contains(&expected));
 }
@@ -3292,7 +3271,7 @@ fn a_commands_result_shows_its_own_reports_summary_and_links() {
                 "checks": [{"name": "tests", "ok": true}],
                 "findings": null,
                 "links": [
-                    {"label": "Pull request 4821", "url": "https://code.example.com/pull/4821"},
+                    {"label": "Pull request 100", "url": "https://code.example.com/pull/100"},
                 ],
             })),
             lines: &[("stdout", "done")],
@@ -3307,14 +3286,14 @@ fn a_commands_result_shows_its_own_reports_summary_and_links() {
     assert_eq!(window.summary.as_deref(), Some("Opened a pull request."));
     assert_eq!(window.checks.len(), 1);
     let urls: Vec<&str> = window.links.iter().map(|link| link.url.as_str()).collect();
-    assert_eq!(urls, ["https://code.example.com/pull/4821"]);
+    assert_eq!(urls, ["https://code.example.com/pull/100"]);
     assert_eq!(window.output.as_ref().unwrap().size, "1 line");
     assert_eq!(window.failed_step, None);
     app.dispatch(window.copy_details.action.clone()).unwrap();
     assert!(app.state().effects.iter().any(|effect| matches!(
         effect,
-        Effect::CopyText { text, request: Some(_) } if text.contains("done") && !text.contains("Opened a pull request.")
-    )), "a command's Copy details carries its output, as before");
+        Effect::CopyText { text, request: Some(_) } if text.contains("done") && text.contains("Opened a pull request.")
+    )), "a command's Copy details carries its output and its summary");
 }
 
 /// A summary that is empty or only white space is no summary: the result window shows no summary
@@ -3362,8 +3341,8 @@ fn an_empty_summary_is_no_summary() {
 #[test]
 fn recent_leaves_the_summary_to_the_result() {
     use serde_json::json;
-    let summary = "Removed 38 scratchpads, 12 stale worktrees and 4 old release packages, freeing \
-                   41 GB, and skipped the Go build cache while the disk janitor ran";
+    let summary = "Removed 10 old downloads, 20 stale worktrees and 5 old archives, freeing \
+                   10 GB, and skipped the build cache while another clean-up ran";
     let world = world();
     end_run(
         &world,

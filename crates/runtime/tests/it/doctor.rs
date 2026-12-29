@@ -1093,7 +1093,7 @@ async fn the_bundled_bash_is_looked_at_and_never_started() {
 
 /// The real disclaimed spawn on this Mac. Nothing reads a protected location, so the privacy
 /// checks are never reached; that a disclaimed probe can't read through Overcoil's grant is the
-/// matrix's `doctor-probe-disclaimed` run.
+/// release walk's `doctor-probe-disclaimed` run.
 #[cfg(target_os = "macos")]
 mod macos {
     use super::*;

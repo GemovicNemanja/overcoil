@@ -702,7 +702,7 @@ async fn no_client_path_approves_a_flow_and_a_run_without_approval_records_no_de
     assert_eq!(records(), before, "a run without approval appends nothing");
 }
 
-/// The words that would claim a run is contained, limited or proven safe (`ENGINEERING.md` §4,
+/// The words that would claim a run is contained, limited or proven safe (`AGENTS.md` §4,
 /// honest claims; `ARCHITECTURE.md` §4.3).
 const CONTAINMENT: [&str; 6] = ["contain", "sandbox", "isolat", "safe", "verified", "secure"];
 

@@ -1272,6 +1272,10 @@
           },
           "additionalProperties": false
         },
+        "item_label": {
+          "description": "Present only for a run made for one fan-out item, taken from its offer or handed off for it: the item's label (operations.md, where a run came from).",
+          "$ref": "#/$defs/item_label"
+        },
         "flow": {
           "description": "Present only for a flow's run: the wall-clock instant of its deadline, null before its boundary; whether it went on past a failed step, null until it ends; when the chain recorded the decision that stopped it by withdrawing its requester, null when none did; and its first stop, null while nothing has stopped it (operations.md, where a run came from).",
           "type": "object",

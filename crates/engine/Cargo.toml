@@ -28,7 +28,7 @@ workspace = true
 
 # Named after the crate rather than its tests/it directory: every crate's executable would
 # otherwise be called `it`, and a tool that prunes target/ by executable name takes
-# same-named executables for older builds of one (ENGINEERING.md §6).
+# same-named executables for older builds of one (AGENTS.md §6).
 [[test]]
 name = "engine"
 path = "tests/it/main.rs"

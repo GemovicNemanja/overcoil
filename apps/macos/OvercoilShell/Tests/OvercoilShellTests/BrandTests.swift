@@ -141,7 +141,7 @@ final class BrandTests: ShellTestCase {
                 host.cacheDisplay(in: host.bounds, to: bitmap)
                 return (bitmap, Self.menuScale)
             }
-            // With no screen, so the bound is 720 and never the Mac's own, and with Reduce
+            // With no screen, so nothing of the Mac's own bounds it, and with Reduce
             // transparency, so the menu's glass is its solid surface and the coil's ground is one
             // color, as the swatches draw it.
             let (bitmap, scale) = try drawn(EngineMenuScreen(menu: menu, store: store, screens: [])

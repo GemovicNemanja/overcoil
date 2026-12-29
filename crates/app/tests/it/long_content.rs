@@ -20,7 +20,7 @@ mod samples {
     /// Words, `length` characters of them, as an agent's long description or summary reads.
     fn prose(length: usize) -> String {
         let words = "the routine reads every new message since the last run and writes one file \
-                     per day while it skips what the disk janitor already cleaned up ";
+                     per day while it skips what the folder clean-up already cleaned up ";
         words.chars().cycle().take(length).collect()
     }
 
@@ -41,7 +41,7 @@ mod samples {
         let mut path = format!("{}/Code/workspaces", support::SAMPLE_HOME);
         let mut index = 0;
         while path.len() < length {
-            path.push_str(&format!("/scratchpad-folder-{index:02}"));
+            path.push_str(&format!("/download-folder-{index:02}"));
             index += 1;
         }
         path.truncate(length);
@@ -54,7 +54,7 @@ mod samples {
                         -maxdepth 2 -type d -name 'go-build*' -mtime +7); do"
             .to_owned();
         while line.len() < 300 {
-            line.push_str(" du -sh \"$dir\" | tee -a \"$OC_STATE/janitor.log\";");
+            line.push_str(" du -sh \"$dir\" | tee -a \"$OC_STATE/tidy.log\";");
         }
         line.truncate(300);
         line
@@ -107,17 +107,17 @@ mod samples {
         let description = prose(600);
         titled(
             &world,
-            "Clean up the Go build cache, the npm cache and every stale scratchpad folder that agents left behind in the workspaces",
+            "Clean up the build cache, the npm cache and every old download folder left behind in the workspaces",
             Some(&description),
         );
-        let slot = token("langfuse_public_key", 90);
+        let slot = token("events_public_key", 90);
         decisions::naming_secret(&world, &slot);
         let folder = long_path(200);
         {
             let mut held = world.borrow_mut();
             held.secrets = vec![windows::secret(&slot, None)];
             let (entry, show) = held.command_mut();
-            entry.core.source.path = format!("{}.md", token("disk-janitor", 120));
+            entry.core.source.path = format!("{}.md", token("tidy-folders", 120));
             if let Some(authored) = show.authored.as_mut() {
                 authored.cwd = Some(overcoil_format::Cwd::Absolute(folder.clone()));
             }
@@ -221,7 +221,7 @@ mod samples {
                 core.needs_approval = Some(true);
             }
         }
-        titled(&world, "Disk janitor", None);
+        titled(&world, "Tidy folders", None);
         let app = refreshed(&world);
         let DecisionBody::Changed { changed } = body(&app) else {
             panic!("a changed page");
@@ -253,8 +253,8 @@ mod samples {
     fn give_secret() {
         let world = shared();
         decisions::proposed(&world);
-        titled(&world, "Disk janitor", None);
-        decisions::naming_secret(&world, &token("langfuse_public_key", 90));
+        titled(&world, "Tidy folders", None);
+        decisions::naming_secret(&world, &token("events_public_key", 90));
         let app = refreshed(&world);
         assert!(matches!(body(&app), DecisionBody::Secret { .. }));
         support::record_screen("long-give-secret", &app);
@@ -265,16 +265,16 @@ mod samples {
     #[test]
     fn result_failure() {
         let world = windows::world();
-        titled(&world, "Disk janitor", None);
+        titled(&world, "Tidy folders", None);
         windows::approved_automatic(&world);
         let long = long_line();
         let mut lines: Vec<(&str, String)> = (1..=36)
-            .map(|line| ("stdout", format!("janitor: checked folder {line} of 36")))
+            .map(|line| ("stdout", format!("tidy: checked folder {line} of 36")))
             .collect();
         lines.push(("stdout", long.clone()));
-        lines.push(("stderr", format!("janitor: {long}")));
+        lines.push(("stderr", format!("tidy: {long}")));
         lines.push(("stderr", token("error:/private/var/folders/xz", 300)));
-        lines.push(("stdout", "janitor: done".to_owned()));
+        lines.push(("stdout", "tidy: done".to_owned()));
         let lines: Vec<(&str, &str)> = lines
             .iter()
             .map(|(stream, line)| (*stream, line.as_str()))
@@ -292,8 +292,8 @@ mod samples {
                     "status": "failed",
                     "summary": prose(1000),
                     "deliverables": [{
-                        "path": format!("{folder}/{}.log", token("janitor-report", 80)),
-                        "label": "Janitor report"
+                        "path": format!("{folder}/{}.log", token("tidy-report", 80)),
+                        "label": "Tidy report"
                     }],
                     "checks": [
                         {"name": prose(240), "ok": false},
@@ -323,7 +323,7 @@ mod samples {
         decisions::proposed(&world);
         titled(
             &world,
-            "Clean up the Go build cache, the npm cache and every stale scratchpad folder",
+            "Clean up the build cache, the npm cache and every old download folder",
             None,
         );
         windows::end_run(
@@ -336,9 +336,9 @@ mod samples {
                 report: Some(json!({
                     "overcoil_result": 1,
                     "status": "complete",
-                    "summary": format!("go-build (skipped_disk_janitor_running), npm (skipped_disk_janitor_running); {}", prose(900)),
+                    "summary": format!("go-build (skipped_folder_cleanup_running), npm (skipped_folder_cleanup_running); {}", prose(900)),
                 })),
-                lines: &[("stdout", "janitor: done")],
+                lines: &[("stdout", "tidy: done")],
             },
         );
         let mut app = refreshed(&world);
@@ -353,13 +353,13 @@ mod samples {
     }
 
     /// The menu with more than it has room for: 20 commands waiting in Needs you, a run running
-    /// and one that ended, so its sections scroll as one between its head and its foot rows. The
+    /// and one that ended, so Needs you scrolls past the rows it shows. The
     /// fake runtime lists two history entries a page, which is all the menu reads of it.
     #[test]
     fn crowded_menu() {
         let world = windows::world();
         decisions::proposed(&world);
-        titled(&world, "Disk janitor", None);
+        titled(&world, "Tidy folders", None);
         {
             let mut held = world.borrow_mut();
             let template = held.commands[0].clone();
@@ -420,7 +420,7 @@ mod samples {
                 })
                 .collect();
         }
-        titled(&world, "Disk janitor", None);
+        titled(&world, "Tidy folders", None);
         let mut app = refreshed(&world);
         app.dispatch(Action::from(WindowAction::OpenSecretsWindow))
             .unwrap();
@@ -448,7 +448,7 @@ mod samples {
     #[test]
     fn commands_window() {
         let world = windows::world();
-        titled(&world, "Disk janitor", None);
+        titled(&world, "Tidy folders", None);
         {
             let mut held = world.borrow_mut();
             let template = held.commands[0].clone();

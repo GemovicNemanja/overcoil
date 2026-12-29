@@ -258,8 +258,8 @@ pub(crate) fn origin_of<'m>(model: &'m Model, run_id: &'m str) -> &'m str {
     id
 }
 
-/// "Step 1 of Deploy wonder-core, started by you", from the flow run whose step it is.
-/// "Step 1 of Deploy wonder-core": the step and its flow, without who started it.
+/// "Step 1 of Deploy harbor-core, started by you", from the flow run whose step it is.
+/// "Step 1 of Deploy harbor-core": the step and its flow, without who started it.
 pub(crate) fn step_of(model: &Model, flow_run_id: &str, step: &str) -> String {
     let Some(flow) = model.person.runs.get(flow_run_id) else {
         return strings::step_of_flow("", strings::A_FLOW);

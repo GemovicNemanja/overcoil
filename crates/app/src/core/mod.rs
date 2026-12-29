@@ -18,9 +18,11 @@ pub mod strings;
 mod agents;
 mod cleanup;
 mod clients;
+mod command_runs;
 mod confirmation;
 mod copied;
 mod decision;
+mod details;
 mod diff;
 mod examples;
 mod fix;
@@ -41,6 +43,7 @@ mod result;
 mod review;
 mod run_sheet;
 mod running_flows;
+mod running_times;
 mod schedule_edit;
 mod schedule_stop;
 mod schedules;
@@ -87,7 +90,7 @@ use waits::{PresenceAsker, Waits};
 
 use model::{
     ApprovedSource, BackgroundSteps, ClientsModel, FailureGroup, GrantChoice, Model, ProfileLookup,
-    ReapprovalModel, RecoveryModel, ReviewModel, RunModel, TaskProblem,
+    ReapprovalModel, RecoveryModel, ReviewModel, RunModel, ShownFiles, TaskProblem,
 };
 
 /// How many pages a listing is followed for before the core stops asking.
@@ -221,6 +224,11 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
     pub fn dispatch(&mut self, action: Action) -> Result<(), ActionError> {
         self.model.effects.clear();
         self.asked = None;
+        // The clock alone moved: nothing is read, ended or cleared, only said again.
+        if action == Action::CountRunning {
+            self.rederive();
+            return Ok(());
+        }
         self.end_overdue_waits(self.config.clock.now());
         // After a recovery, everything is read again before the action, which then acts on it.
         if std::mem::take(&mut self.waits.refresh_due) {
@@ -231,7 +239,10 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
         // they keep the notice the person's last action left.
         if !matches!(
             action,
-            Action::RefreshPending | Action::CopyFinished { .. } | Action::CopiedEnded
+            Action::RefreshPending
+                | Action::CopyFinished { .. }
+                | Action::CopiedEnded
+                | Action::RunEndShown
         ) {
             self.model.notice = None;
         }
@@ -239,7 +250,7 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
         let answers_presence = action.answers_presence();
         let pressed_on_page = matches!(
             action,
-            Action::Decide | Action::DismissDecision | Action::SendDecline
+            Action::Decide | Action::RunOfferBoth | Action::DismissDecision | Action::SendDecline
         );
         let outcome = self.perform(action);
         if let Err(error) = &outcome {
@@ -410,6 +421,7 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
             Action::CloseDecisions => self.close_decisions(),
             Action::ShowDecision { page } => self.show_decision(page),
             Action::Decide => self.decide(),
+            Action::RunOfferBoth => self.run_offer_both(),
             Action::DismissDecision => self.dismiss_decision(),
             Action::EditDeclineNote { text } => self.edit_decline_note(text),
             Action::SendDecline => self.send_decline(),
@@ -427,6 +439,8 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
                 Ok(())
             }
             Action::CopiedEnded => self.copied_ended(),
+            // The derivation after it reads the clock, which is all a run's end shown waits for.
+            Action::RunEndShown | Action::CountRunning => Ok(()),
             Action::SettingsFixHandedOff { outcome } => self.settings_fix_handed_off(outcome),
             Action::SetupGetStarted => self.setup_get_started(),
             Action::SetupBack => self.setup_back(),
@@ -1359,8 +1373,58 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
     }
 
     /// Reads a run: its record, all of its output, its result and its artifacts.
-    fn read_run(&mut self, run_id: &str) -> Result<RunModel, ActionError> {
+    /// `held` is the flow of an earlier read of the same run, whose ended steps aren't read again.
+    fn read_run(
+        &mut self,
+        run_id: &str,
+        held: Option<&flow_run::FlowRunModel>,
+    ) -> Result<RunModel, ActionError> {
         let status = ops::run_status(&mut self.client, run_id)?;
+        let chunks = self.read_output(run_id)?;
+        let result = ops::served(ops::result_get(&mut self.client, run_id))?;
+        let title = self.model.summary_title(&status.run.command);
+        let mut flow = self.read_shown_flow(&status.run, held)?;
+        if let Some(flow) = flow.as_mut().filter(|_| !result::ended(status.run.state)) {
+            self.read_latest_lines(flow)?;
+        }
+        // A flow's run has read its parent's record already.
+        let known = status.run.parent.as_ref().and_then(|parent| {
+            flow.as_ref()
+                .and_then(|flow| flow.runs.get(&parent.run_id))
+                .cloned()
+        });
+        let handed_off_by = self.handed_off_by(&status.run, known.as_ref())?;
+        let failed_step = match flow.as_ref() {
+            Some(flow) if result::ended(status.run.state) => flow.failed_step(&self.model),
+            _ => None,
+        };
+        let mut shown = ShownFiles::default();
+        if result::ended(status.run.state) {
+            let mut left = result::FILE_TEXT_BYTES;
+            if let Some(flow) = &flow {
+                self.read_step_files(flow, result.as_ref(), &mut left, &mut shown)?;
+            } else if let Some(read) = &result {
+                let files = result::deliverables(&self.model.support, &status.run.run_id, read);
+                self.read_file_texts(&status.run, files, &mut left, &mut shown)?;
+            }
+        }
+        Ok(RunModel {
+            run: status.run,
+            title,
+            chunks,
+            result,
+            handed_off_by,
+            failed_step,
+            shown,
+            flow,
+        })
+    }
+
+    /// All of a run's output, page by page.
+    fn read_output(
+        &mut self,
+        run_id: &str,
+    ) -> Result<Vec<overcoil_protocol::envelope::Chunk>, ActionError> {
         let mut chunks = Vec::new();
         let mut after_seq = 0;
         for _ in 0..MAX_PAGES {
@@ -1380,28 +1444,40 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
             }
             after_seq = output.next_seq;
         }
-        let result = ops::served(ops::result_get(&mut self.client, run_id))?;
-        let title = self.model.summary_title(&status.run.command);
-        let flow = self.read_flow(&status.run)?;
-        // A flow's run has read its parent's record already.
-        let known = status.run.parent.as_ref().and_then(|parent| {
-            flow.as_ref()
-                .and_then(|flow| flow.runs.get(&parent.run_id))
-                .cloned()
-        });
-        let handed_off_by = self.handed_off_by(&status.run, known.as_ref())?;
-        let failed_step = match flow.as_ref() {
-            Some(flow) if result::ended(status.run.state) => flow.failed_step(),
-            _ => None,
-        };
-        Ok(RunModel {
-            run: status.run,
-            title,
-            chunks,
-            result,
-            handed_off_by,
-            failed_step,
-        })
+        Ok(chunks)
+    }
+
+    /// Adds `files`, which `run` named, to `shown`, each in its run's artifact directory with its
+    /// text, read through the runtime and escaped as output is. A file keeps its card when the
+    /// runtime refuses it, when it isn't UTF-8 or has nothing to read, and when it passes `left`,
+    /// what the window's files have left of `result::FILE_TEXT_BYTES`; and so does every file of
+    /// a run that was given a value its output is redacted of, since the runtime doesn't redact
+    /// files.
+    pub(super) fn read_file_texts(
+        &mut self,
+        run: &Run,
+        files: Vec<result::Deliverable>,
+        left: &mut u64,
+        shown: &mut ShownFiles,
+    ) -> Result<(), ActionError> {
+        let redacts = result::redacts(run);
+        for file in files {
+            let mut text = None;
+            if let Some(name) = file.artifact.as_deref().filter(|_| !redacts && *left > 0) {
+                match ops::artifact_read(&mut self.client, &run.run_id, name, *left) {
+                    Ok(served) => {
+                        text = result::file_text(&served);
+                        if text.is_some() {
+                            *left = left.saturating_sub(served.length);
+                        }
+                    }
+                    Err(ClientError::Refused(_)) => {}
+                    Err(error) => return Err(error.into()),
+                }
+            }
+            shown.files.push((file, text));
+        }
+        Ok(())
     }
 
     // Recovery from integrity lockdown.
@@ -1974,7 +2050,8 @@ fn notice_of(error: &ProtocolError) -> Notice {
 
 /// The snapshot the model makes.
 fn derive(model: &Model) -> State {
-    State {
+    let mut state = State {
+        running_times: Vec::new(),
         notice: model.notice.clone(),
         effects: model.effects.clone(),
         disk_access_helper: model.disk_access_helper.then(disk_access_helper),
@@ -1990,7 +2067,9 @@ fn derive(model: &Model) -> State {
         schedules_window: windows::schedules_window(model),
         commands_window: windows::commands_window(model),
         connections_window: windows::connections_window(model),
-    }
+    };
+    state.running_times = running_times::derive(model, &state);
+    state
 }
 
 /// The windows a snapshot holds open, in the order the shell opens them.

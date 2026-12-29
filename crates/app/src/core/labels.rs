@@ -159,32 +159,6 @@ pub fn run_outcome_words(
     }
 }
 
-/// Why a run didn't start, in the few words the menu's Recent puts after "didn't start", from
-/// its refusal's code and `details.reason` (`spec/design/core-screens.md`, the menu); none for a
-/// refusal these words don't name, whose result says why.
-pub fn refusal_words(code: &str, reason: Option<&str>) -> Option<&'static str> {
-    Some(match code {
-        "not_approved" if reason == Some("client_not_allowed") => {
-            strings::REFUSED_AGENT_NOT_ALLOWED
-        }
-        "not_approved" => strings::REFUSED_NEEDS_APPROVAL,
-        "command_disabled" => strings::REFUSED_TURNED_OFF,
-        "confirmation_declined" => strings::REFUSED_DECLINED,
-        "confirmation_expired" => strings::REFUSED_NOT_CONFIRMED,
-        "integrity_lockdown" => strings::REFUSED_LOCKDOWN,
-        "already_running" => strings::REFUSED_ALREADY_RUNNING,
-        "queue_full" => strings::REFUSED_QUEUE_FULL,
-        "executable_not_found" => strings::REFUSED_PROGRAM_NOT_FOUND,
-        "full_disk_access_missing" => strings::REFUSED_FULL_DISK_ACCESS,
-        "volume_unavailable" => strings::REFUSED_DRIVE,
-        "secret_unavailable" => strings::REFUSED_SECRET,
-        "command_invalid" | "unsupported_format_version" => strings::REFUSED_FILE_INVALID,
-        "command_unavailable" => strings::REFUSED_FILE_UNREADABLE,
-        "identity_conflict" => strings::REFUSED_DUPLICATE_ID,
-        _ => return None,
-    })
-}
-
 /// Whether asking for a run again could start it while nothing but the person's decision in
 /// Overcoil changes: not for a version that waits for approval or a command turned off or a
 /// lockdown, which only that decision lifts. A refusal of an agent the person hasn't allowed is

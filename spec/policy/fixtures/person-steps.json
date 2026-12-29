@@ -403,6 +403,75 @@
       }
     },
     {
+      "name": "an-offer-while-its-child-runs",
+      "covers": "already_running: an offer can't be taken while its child has an active run and runs one at a time, and stays open",
+      "input": {
+        "json": {
+          "person": "offer",
+          "run": "unattended",
+          "grant_policy": null,
+          "wait_seconds": null,
+          "offer_seconds": null,
+          "events": [
+            {"at": 60, "event": "child_runs"},
+            {"at": 70, "event": "take"}
+          ]
+        }
+      },
+      "expected": {
+        "step": "offered",
+        "offer": "open",
+        "refusal": "already_running"
+      }
+    },
+    {
+      "name": "an-offer-once-its-childs-run-ended",
+      "covers": "an offer left open behind a run of its child is taken as before once that run ended",
+      "input": {
+        "json": {
+          "person": "offer",
+          "run": "unattended",
+          "grant_policy": null,
+          "wait_seconds": null,
+          "offer_seconds": null,
+          "events": [
+            {"at": 60, "event": "child_runs"},
+            {"at": 70, "event": "take"},
+            {"at": 80, "event": "child_run_ends"},
+            {"at": 90, "event": "take"}
+          ]
+        }
+      },
+      "expected": {
+        "step": "offered",
+        "offer": "taken",
+        "refusal": null
+      }
+    },
+    {
+      "name": "an-offer-while-its-child-allows-several-runs",
+      "covers": "an offer is taken beside a run of its child while the person allows the child several",
+      "input": {
+        "json": {
+          "person": "offer",
+          "run": "unattended",
+          "grant_policy": null,
+          "wait_seconds": null,
+          "offer_seconds": null,
+          "events": [
+            {"at": 60, "event": "child_runs"},
+            {"at": 70, "event": "allow_several"},
+            {"at": 80, "event": "take"}
+          ]
+        }
+      },
+      "expected": {
+        "step": "offered",
+        "offer": "taken",
+        "refusal": null
+      }
+    },
+    {
       "name": "an-offer-at-the-last-second-of-its-lifetime",
       "covers": "an offer of a step that leaves offer_seconds out is open through the instant 24 hours after it was made",
       "input": {

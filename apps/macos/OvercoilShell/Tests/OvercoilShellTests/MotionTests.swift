@@ -35,7 +35,6 @@ final class MotionTests: ShellTestCase {
         XCTAssertEqual(EngineMotion.pressedOpacity, 0.85)
         XCTAssertEqual(EngineMotion.pressRelease, 0.12)
         XCTAssertEqual(EngineMotion.fade, 0.15)
-        XCTAssertEqual(EngineMotion.spinPeriod, 1.0)
         XCTAssertEqual(EngineMotion.rise, 6)
         XCTAssertEqual(EngineMotion.drop, 4)
     }
@@ -91,17 +90,6 @@ final class MotionTests: ShellTestCase {
         XCTAssertEqual(drawn(0, .top).minY, placed.minY - 6, accuracy: 0.01, "a row comes down from the top")
         XCTAssertEqual(drawn(0, .bottom).minY, placed.minY + 6, accuracy: 0.01, "a strip comes up from the footer")
         XCTAssertEqual(drawn(0.5, .top).minY, placed.minY - 3, accuracy: 0.01)
-    }
-
-    func testTheLoaderTurnsOnceAPeriodAndHoldsStillWhenItShould() {
-        XCTAssertEqual(EngineMotion.spinAngle(at: 0), 0, accuracy: 1e-9)
-        XCTAssertEqual(EngineMotion.spinAngle(at: 0.25), 90, accuracy: 1e-9)
-        XCTAssertEqual(EngineMotion.spinAngle(at: 10.5), 180, accuracy: 1e-6)
-        XCTAssertTrue(EngineMotion.spinIsStill(Self.reduced), "Reduce Motion stops spinning")
-        XCTAssertFalse(EngineMotion.spinIsStill(Self.full))
-        ShellClock.pinned = Date(timeIntervalSinceReferenceDate: 0)
-        defer { ShellClock.pinned = nil }
-        XCTAssertTrue(EngineMotion.spinIsStill(Self.full), "a drawn image never depends on when it was drawn")
     }
 
     // MARK: The selection's two edges

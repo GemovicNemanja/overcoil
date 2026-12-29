@@ -417,7 +417,7 @@ fn a_program_starts_inside_overcoil_when_it_or_its_interpreter_lies_in_an_own_bu
 /// The app's own starter on this Mac. Each stand-in writes its process ID and waits for the test
 /// to look before it ends, so the test reads the responsible process of a live process. Nothing
 /// reads a protected location, so the privacy checks are never reached; that the disclaim keeps
-/// Overcoil's grant from a login shell is the matrix's `fix-with-disclaimed` run.
+/// Overcoil's grant from a login shell is the release walk's `fix-with-disclaimed` run.
 #[cfg(target_os = "macos")]
 mod macos {
     use super::*;

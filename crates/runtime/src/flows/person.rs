@@ -533,11 +533,20 @@ async fn open_offer(shared: &Arc<Shared>, offer_id: &str) -> Result<OfferRow, Bo
     Ok(offer)
 }
 
+/// Whether taking the offer `taking` records nothing for this refusal and leaves the offer open:
+/// a run of its child is ahead, which only the wait or allowing several runs answers. Any other
+/// refusal is recorded on the run the offer was taken for.
+pub(crate) fn leaves_open(taking: Option<&str>, refusal: &ProtocolError) -> bool {
+    taking.is_some() && refusal.code == "already_running"
+}
+
 /// `decision.take_offer`: the person takes an open offer, which is an ordinary run request of
 /// its child for the app principal, with the offer's inputs and each sensitive one entered
 /// again, the offer marked taken in the commit that records the run. While the runtime drains it
 /// is `shutting_down`, and while its child's file or its flow's is gone `command_unavailable`,
-/// before any presence is consumed; either way the offer stays open.
+/// before any presence is consumed; either way the offer stays open. It stays open too when the
+/// request's own transaction finds a run of the child ahead: the answer is then
+/// `already_running`, naming that run, and no run is recorded ([`leaves_open`]).
 pub(crate) async fn take_offer(
     shared: &Arc<Shared>,
     params: &Map<String, Value>,
@@ -635,14 +644,8 @@ fn offered_label(
     offer: &OfferRow,
     types: &BTreeMap<String, ParameterType>,
 ) -> Option<String> {
-    use super::plan::Binding;
-    let step = plan.step(&offer.instance.step)?;
-    let item = match &step.for_each {
-        Some(fan_out) => &fan_out.item,
-        None => &plan.scope_of(step)?.for_each.as_ref()?.item,
-    };
     let held: BoundInputs = serde_json::from_str(&offer.inputs_json).ok()?;
-    let value_of = |name: &str| match held.get(name)? {
+    label_from(plan, &offer.instance.step, |name| match held.get(name)? {
         BoundValue::Text(text) if types.get(name) == Some(&ParameterType::Json) => {
             Some(serde_json::from_str(text).unwrap_or_else(|_| Value::from(text.clone())))
         }
@@ -650,6 +653,64 @@ fn offered_label(
         BoundValue::Integer(number) => Some(Value::from(*number)),
         BoundValue::Boolean(flag) => Some(Value::from(*flag)),
         BoundValue::Commitment(_) => None,
+    })
+}
+
+/// The label of the item a run was made for (`spec/protocol/operations.md`, `run.status`): its
+/// offer's, for a run taken from one, and for a detached run what its own inputs hold of the item
+/// it was handed off for, by the same rule. None for every other run. Nothing is stored for it: it
+/// is read from the offer or the run, and the flow's source.
+pub(crate) fn run_label(
+    store: &Store,
+    run: &overcoil_store::runs::RunRow,
+) -> Result<Option<String>, StoreError> {
+    if let Some(offer) = store.offer_taken_by(&run.run_id)? {
+        if offer.instance.items.is_empty() {
+            return Ok(None);
+        }
+        let Some(plan) = super::attempts::plan_of(store, &offer.instance.flow_run_id)? else {
+            return Ok(None);
+        };
+        let types = store
+            .revision_source(&run.command_id, &run.full_file_revision)?
+            .flatten()
+            .map(|bytes| captured_types(&bytes))
+            .unwrap_or_default();
+        return Ok(offered_label(&plan, &offer, &types));
+    }
+    let Some(step) = store.step_parent(&run.run_id)?.filter(|step| {
+        // A step run that isn't detached is its flow's, whose rows label it.
+        step.detached() && !step.instance.items.is_empty()
+    }) else {
+        return Ok(None);
+    };
+    let Some(plan) = super::attempts::plan_of(store, &step.instance.flow_run_id)? else {
+        return Ok(None);
+    };
+    let held: ProtocolInputs = serde_json::from_str(&run.inputs_json).unwrap_or_default();
+    Ok(label_from(&plan, &step.instance.step, |name| {
+        match held.get(name)? {
+            ProtocolValue::Text(text) => Some(Value::from(text.clone())),
+            ProtocolValue::Integer(number) => Some(Value::from(*number)),
+            ProtocolValue::Boolean(flag) => Some(Value::from(*flag)),
+            ProtocolValue::Json(value) => Some(value.clone()),
+            ProtocolValue::Masked(_) => None,
+        }
+    }))
+}
+
+/// The label an instance of `step` has from what its inputs, by `value_of`, hold of its fan-out
+/// item, its step's own or its scope's.
+fn label_from(
+    plan: &super::plan::Plan,
+    step: &str,
+    value_of: impl Fn(&str) -> Option<Value>,
+) -> Option<String> {
+    use super::plan::Binding;
+    let step = plan.step(step)?;
+    let item = match &step.for_each {
+        Some(fan_out) => &fan_out.item,
+        None => &plan.scope_of(step)?.for_each.as_ref()?.item,
     };
     let mut members = Map::new();
     for (name, binding) in &step.bindings {

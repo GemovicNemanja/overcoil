@@ -306,6 +306,7 @@ struct DecisionPageScreen: View {
                 note: footerNote.text,
                 noteColor: footerNote.color,
                 noteWidth: footerNote.width,
+                alreadyRunning: alreadyRunning,
                 palette: palette
             ) {
                 if case .cleanup = page.body {
@@ -392,11 +393,21 @@ struct DecisionPageScreen: View {
     /// The updater's failure page's note, "Turn updates off with auto_update in Settings.", runs
     /// up to 280 wide, as "Decision Update Failed" draws it.
     static let updateNoteWidth: CGFloat = 280
+    /// The width of the footer's sentence for an offer whose command is already running.
+    static let alreadyRunningNoteWidth: CGFloat = 270
+
+    /// The footer's parts for an offer whose command is already running, unless the footer says
+    /// that Touch ID is up or why the decision failed.
+    var alreadyRunning: AlreadyRunningView? {
+        guard case .offer(let offer) = page.body, page.waiting == nil, page.refusal == nil else { return nil }
+        if case .failed = page.stage { return nil }
+        return offer.alreadyRunning
+    }
 
     /// The footer's sentence: while Touch ID is up, that the page waits for it; after a failed
     /// decision, the core's sentence in the danger ink, up to 240 wide as the canvas's refused
     /// pages draw it; the decision's refusal in the warning ink, up to 260 wide; or what the
-    /// decision covers, up to 260 wide.
+    /// decision covers, up to 260 wide, or 270 for an offer whose command is already running.
     var footerNote: (text: String?, color: Color?, width: CGFloat) {
         let width = Self.noteWidth
         if let waiting = page.waiting {
@@ -410,6 +421,9 @@ struct DecisionPageScreen: View {
         }
         if case .update = page.body {
             return (page.footer, nil, Self.updateNoteWidth)
+        }
+        if alreadyRunning != nil {
+            return (page.footer, nil, Self.alreadyRunningNoteWidth)
         }
         return (page.footer, nil, width)
     }
@@ -1181,7 +1195,7 @@ struct DecisionStepList: View {
                 Circle().fill(palette.action)
                 Text(step.number).engineType(11, .semibold, leading: nil, color: palette.actionText)
             case .running:
-                EngineGlyphView(glyph: .loader, size: 16, color: palette.ink)
+                EngineGlyphView(glyph: .loader, size: 16, color: palette.ink).engineSpinning()
             case .ahead:
                 Circle().strokeBorder(palette.edge, lineWidth: 1)
                 Text(step.number).engineType(11, .medium, leading: nil, color: palette.muted)

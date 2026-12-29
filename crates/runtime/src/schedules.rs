@@ -6,7 +6,7 @@
 //! None of these approves or enables anything. The person's approval of a version, on the
 //! approval channel, turns on the schedules its file holds, a version that runs without approval
 //! turns its own on (`crate::unapproved_schedules`), and only a person's decision there pauses or
-//! resumes one (`ENGINEERING.md` section 4). A schedule proposed apart from its file before
+//! resumes one (`AGENTS.md` section 4). A schedule proposed apart from its file before
 //! schedules moved into the files stays `proposed`, which no decision turns on.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -622,6 +622,17 @@ pub(crate) fn present_entry<'a>(catalogue: &'a Catalogue, command_id: &str) -> O
         .or_else(|| present().next())
 }
 
+/// Whether the command's file is gone: every entry the catalogue remembers of it is `missing`,
+/// which a scan says only of a folder it read. A file in a folder that can't be read is not gone,
+/// nor is a command the catalogue doesn't know.
+pub(crate) fn file_gone(catalogue: &Catalogue, command_id: &str) -> bool {
+    let entries = catalogue.by_id(command_id);
+    !entries.is_empty()
+        && entries
+            .iter()
+            .all(|entry| entry.state == overcoil_protocol::ops::CatalogueState::Missing)
+}
+
 /// The entries of the `schedule` member of a catalogue entry's file, in written order, none when
 /// it has none or isn't valid.
 pub(crate) fn file_entries(entry: &Entry) -> Vec<ScheduleEntry> {
@@ -1001,6 +1012,7 @@ pub(crate) async fn cores(shared: &Arc<Shared>) -> Result<Vec<ScheduleCore>, Box
     let mut items: Vec<ScheduleCore> = read
         .rows
         .iter()
+        .filter(|row| !file_gone(&catalogue, &row.command_id))
         .filter_map(|row| {
             let standing = standing(
                 row,
@@ -1098,6 +1110,9 @@ async fn show_inner(
         return Err(not_found());
     }
     let catalogue = shared.catalogue();
+    if file_gone(&catalogue, &row.command_id) {
+        return Err(not_found());
+    }
     let standing = standing(
         row,
         &chain,

@@ -5,14 +5,13 @@ surfaces `ARCHITECTURE.md` §9.1 names and the attention behavior in §9.5.
 
 The area defines no versioned format and holds no fixtures
 (`spec/README.md`). The deliverables are stated as documents; the working
-visual surface behind them is the owner's Wonder canvas, file
-`01a062fe-86fe-7bf2-bbea-f346ce1be02e`, whose page **Engine app (Graphite)**
-(`9cc04d7c-e924-53cf-ace9-77aa40b657d0`) is the deliverable these documents
+visual surface behind them is the owner's design canvas, which isn't public,
+whose page **Engine app (Graphite)** is the deliverable these documents
 describe: the menu bar icon and menu, the decision window, the Secrets window,
 the Commands window, the Connections window, the notifications and result view, setup, the Stream Deck keys and the settings
 and command files ([decision 0024](../decisions/0024-run-commands-as-an-engine-with-one-tap-per-change.md),
 [decision 0034](../decisions/0034-restyle-the-app-to-the-graphite-design-in-inter.md)).
-Its page **Engine app (Graphite dark)** (`704314a2-86eb-5a3d-a9c6-e77836da3a86`) holds the dark design of
+Its page **Engine app (Graphite dark)** holds the dark design of
 every app surface ([visual-system.md](visual-system.md#appearance)). The pages
 **Engine app** and **Engine app (dark)** hold the earlier design the Graphite
 pages replace; nothing follows them.
@@ -27,7 +26,7 @@ review screen and the Settings sheet are not part of the design.
 
 | Document | What it holds |
 |---|---|
-| [`visual-system.md`](visual-system.md) | The windows, the Graphite color tokens and the roles they fill, the Inter type scale, spacing and radii, and the shared components: badges, buttons, panels and notices, list rows, grouped lists, the paper tint and the outcome pair, the Touch ID mark, toasts, banners, link buttons, the app icon, the menu bar icon and menu, the light and dark appearances, and the accessibility rules every surface keeps |
+| [`visual-system.md`](visual-system.md) | The windows, the Graphite color tokens and the roles they fill, the Inter type scale, spacing and radii, and the shared components: badges, buttons, panels and notices, list rows, grouped lists, claim provenance and the outcome pair, the Touch ID mark, toasts, banners, file cards, a file's text, folded text, a flow's steps, link buttons, the app icon, the menu bar icon and menu, the light and dark appearances, and the accessibility rules every surface keeps |
 | [`core-screens.md`](core-screens.md) | Every surface: the menu bar icon and its menu, the decision window and its pages, the Secrets window, the Commands window, the Connections window, the notifications, a run's result with Fix with, setup, the Stream Deck keys and their settings, and the two files; the words each contract value is shown as, the facts each surface reads, and where the canvas and the contracts differ |
 | [`flows.md`](flows.md) | The twelve paths through those surfaces, from setup to a failed run, a secret, a schedule, a Stream Deck key, a waiting step, a preference, a button and an agent's request |
 

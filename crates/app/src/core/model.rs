@@ -289,6 +289,11 @@ pub(crate) struct DecisionModel {
     /// The runtime's refusal of the approval the page shown pressed, which its box says until the
     /// page is shown again or pressed again.
     pub refused: Option<Box<overcoil_protocol::envelope::ProtocolError>>,
+    /// The run ahead that kept the offer page shown from being taken, as the runtime named it,
+    /// until it ended.
+    pub offer_behind: Option<String>,
+    /// Whether the offer pressed is taken by Run both, which first allows its command several runs.
+    pub run_both: bool,
     /// The decline's note, while the person writes it.
     pub note: Option<String>,
     /// Whether the page shown shows its Run block's code; hidden each time a page is shown.
@@ -330,6 +335,8 @@ impl Default for DecisionModel {
             stage: ApprovalStage::Deciding,
             refused: None,
             note: None,
+            offer_behind: None,
+            run_both: false,
             code_shown: false,
             ended: None,
             saved_import: None,
@@ -357,6 +364,8 @@ pub(crate) struct WindowsModel {
     /// What the core read of each running flow's run beside its record: its graph, its step
     /// rows and its step runs' results, which a stopped flow's clean-up page shows.
     pub flows: BTreeMap<String, super::flow_run::FlowRunModel>,
+    /// How far the output of each running flow's step runs had come, by run ID.
+    pub output_seen: BTreeMap<String, super::flow_run::OutputSeen>,
     /// The saved secrets, as `secret.list` last said; none when the runtime doesn't serve it.
     pub secrets: Option<Vec<overcoil_protocol::ops::SecretEntry>>,
     /// Every client `client.list` last listed; none when the runtime doesn't serve it.
@@ -393,6 +402,12 @@ pub(crate) struct WindowsModel {
     pub refusal: Option<(WindowKind, String)>,
     /// The question whether running flows stop or finish, while it asks.
     pub stop: Option<StopModel>,
+    /// The commands whose Run was pressed in the Commands window and not answered yet, by ID.
+    pub starting: BTreeSet<String>,
+    /// The listed runs the Commands window has seen ended since it opened, by run ID, each with
+    /// the instant its row began to say how it ended; none for one that says nothing, as one
+    /// that ended before the window opened.
+    pub ends_seen: BTreeMap<String, Option<i64>>,
     /// The question whether to stop a run, while it asks, and where.
     pub stop_run: Option<StopRunAsk>,
     /// Whether the folder panel answers Add folder rather than setup's folder step.
@@ -410,6 +425,7 @@ impl Default for WindowsModel {
             records: BTreeMap::new(),
             flow_steps: BTreeMap::new(),
             flows: BTreeMap::new(),
+            output_seen: BTreeMap::new(),
             secrets: None,
             clients: None,
             result: None,
@@ -431,6 +447,8 @@ impl Default for WindowsModel {
             stage: ApprovalStage::Deciding,
             refusal: None,
             stop: None,
+            starting: BTreeSet::new(),
+            ends_seen: BTreeMap::new(),
             stop_run: None,
             adding_folder: false,
             editing: None,
@@ -446,10 +464,11 @@ pub(crate) struct StopRunAsk {
 }
 
 /// Where the question whether to stop a run asks: under the run's row in the menu's Running,
-/// or above the footer of its result.
+/// under its command's row in the Commands window, or above the footer of its result.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum StopRunPlace {
     Menu,
+    Commands,
     Result,
 }
 
@@ -502,6 +521,20 @@ pub(crate) struct ResultWindowModel {
     /// window saw the run it shows end, so a second press meant for Stop, which Run again
     /// replaces, starts nothing. None for a window opened on a run that had already ended.
     pub again_from: Option<i64>,
+    /// The flows' results the person came through to this step's, the nearest last; empty for a
+    /// result opened any other way.
+    pub came_from: Vec<CameFrom>,
+    /// The texts shown whole though they are long, by the path their Open opens.
+    pub unfolded: BTreeSet<String>,
+}
+
+/// A flow's result the back row shows again: its run and its title.
+#[derive(Debug, Clone)]
+pub(crate) struct CameFrom {
+    pub run_id: String,
+    pub title: String,
+    /// What was unfolded in it, which it shows again.
+    pub unfolded: BTreeSet<String>,
 }
 
 /// A Fix with press the platform is performing: its target and the fix prompt, which a fallback
@@ -800,6 +833,20 @@ pub(crate) struct RunModel {
     /// For a flow's run that ended with a step that failed, the first that did and why; none for
     /// any other run.
     pub failed_step: Option<String>,
+    /// The files the window shows, and the links and rows of a flow's steps.
+    pub shown: ShownFiles,
+    /// What the core read of a flow's run: its steps; none for any other run.
+    pub flow: Option<super::flow_run::FlowRunModel>,
+}
+
+/// What a result shows of the files its run, or a flow's steps, named.
+#[derive(Debug, Default)]
+pub(crate) struct ShownFiles {
+    /// Each file with its whole text, escaped, or none for one that keeps its card.
+    pub files: Vec<(super::result::Deliverable, Option<String>)>,
+    /// The reports of a flow's steps whose files and links it shows; empty for any other run,
+    /// whose own report holds its links.
+    pub reports: Vec<serde_json::Map<String, serde_json::Value>>,
 }
 
 #[derive(Debug)]

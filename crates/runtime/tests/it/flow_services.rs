@@ -35,7 +35,7 @@ const FLOW: &str = "ac6d5b7f-2a8e-4d4f-b1b2-6e7f8091a2e1";
 const SUB: &str = "ac6d5b7f-2a8e-4d4f-b1b2-6e7f8091a2e2";
 
 #[cfg(test)]
-mod helpers {
+pub(crate) mod helpers {
     use super::*;
 
     /// A child's command ID from its suffix.

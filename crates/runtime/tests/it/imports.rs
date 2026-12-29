@@ -295,15 +295,15 @@ async fn an_application_yaml_config_imports_as_written() {
         "secrets.yaml",
         format!(
             "# fake settings\ndefaults: &defaults\n  host: https://example.invalid\n\
-             langfuse:\n  <<: *defaults\n  public_key: \"{FAKE_PUBLIC}\"  # quoted\n\
+             events:\n  <<: *defaults\n  public_key: \"{FAKE_PUBLIC}\"  # quoted\n\
              \x20 secret_key: |\n    {FAKE_SECRET}\n"
         )
         .as_bytes(),
     );
     let decision = json!({"file": config, "entries": [
-        {"slot": "fake_public", "key": "langfuse.public_key"},
-        {"slot": "fake_secret", "key": "langfuse.secret_key"},
-        {"slot": "fake_host", "key": "langfuse.host"},
+        {"slot": "fake_public", "key": "events.public_key"},
+        {"slot": "fake_secret", "key": "events.secret_key"},
+        {"slot": "fake_host", "key": "events.host"},
     ]});
     let request_id = ask(&mut world.local, &decision, "config").await;
     let saved = save(&mut world.app, &request_id, &decision).await;
@@ -326,11 +326,10 @@ async fn an_application_yaml_config_imports_as_written() {
     let broken = write(
         &world.files,
         "broken.yaml",
-        format!("langfuse:\n  public_key: {FAKE_PUBLIC}\n  secret_key: \"{FAKE_SECRET}\n")
-            .as_bytes(),
+        format!("events:\n  public_key: {FAKE_PUBLIC}\n  secret_key: \"{FAKE_SECRET}\n").as_bytes(),
     );
     let decision = json!({"file": broken, "entries": [
-        {"slot": "fake_broken", "key": "langfuse.public_key"},
+        {"slot": "fake_broken", "key": "events.public_key"},
     ]});
     let request_id = ask(&mut world.local, &decision, "broken").await;
     let refusal = challenge(&mut world.app, &request_id, &decision).await;

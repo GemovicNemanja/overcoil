@@ -29,7 +29,7 @@ a later run or a new approval has already dealt with a failure.
 The live alternatives:
 
 - **Copy every failure into a new log**, with its code, message and details. The log is then a
-  second home for facts `runs` and `occurrences` already hold, which `ENGINEERING.md` §5 forbids, and
+  second home for facts `runs` and `occurrences` already hold, which `AGENTS.md` §5 forbids, and
   the two copies can disagree.
 - **Derive every problem when it is read**, from `runs`, `occurrences` and the chain. That needs
   no table for runs and occurrences, but a refused decision still needs a home. Whether a problem

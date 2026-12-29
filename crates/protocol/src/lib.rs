@@ -20,6 +20,7 @@ pub mod credential;
 pub mod decisions;
 pub mod envelope;
 pub mod errors;
+pub mod escapes;
 pub mod frame;
 pub mod ops;
 pub mod presence;

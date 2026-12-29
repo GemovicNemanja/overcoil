@@ -536,7 +536,7 @@ mod quarantined {
     use super::*;
 
     #[tokio::test]
-    #[ignore = "quarantined: issue 468 of the development repository"]
+    #[ignore = "quarantined: FSEvents loses changes under heavy file-system load"]
     async fn an_external_file_is_served_through_fsevents_without_a_restart() {
         let temp = Temp::new();
         let mut config = temp.config();

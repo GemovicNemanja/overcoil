@@ -4,7 +4,8 @@
 // Show in Finder and Remove, the question Remove asks under it while it is open, and a row per
 // command in it with its line, its Raycast and Deck switches and its actions: Run, Disable or
 // Enable and Archive as square icon buttons, each with its name as its tooltip, or Review and
-// Archive for a version waiting for approval; then the archived ones with Restore; and Add folder
+// Archive for a version waiting for approval, with a run's line and Stop in Run's place while one
+// of the command is under way (the canvas's "Commands Running"); then the archived ones with Restore; and Add folder
 // beside Done. Every switch and button sends the action the core put on it; the core decides which
 // take Touch ID and which are off and why, which the glyph, the tooltip and the screen reader's
 // words show. A folder's full path, which the core gives, is the help of its shortened path and of an
@@ -23,7 +24,7 @@ public struct CommandsWindowScreen: View {
     static let width: CGFloat = 640
     /// A switch column's width, its head centred over its switches, and the actions column's.
     static let switchColumn: CGFloat = 76
-    static let actionsColumn: CGFloat = 110
+    static let actionsColumn: CGFloat = 144
     /// The table's header and "Archived · N": 36 high on the raised fill, their rule inside.
     static let headHeight: CGFloat = 36
 
@@ -82,6 +83,10 @@ public struct CommandsWindowScreen: View {
                     ForEach(folder.rows, id: \.commandId) { row in
                         commandRow(row)
                             .engineTransition(.list)
+                        if let question = row.stopQuestion {
+                            EngineRemoveFolderQuestion(question: question, palette: palette, send: send)
+                                .engineTransition(.reveal)
+                        }
                     }
                 }
                 if let archived = window.archivedLabel {
@@ -100,7 +105,7 @@ public struct CommandsWindowScreen: View {
                 }
             }
             .engineAnimates(.list, value: Self.rows(window))
-            .engineAnimates(.reveal, value: window.folders.map { $0.removing != nil })
+            .engineAnimates(.reveal, value: Self.questions(window))
             .padding(LineBox.border)
         }
     }
@@ -110,6 +115,14 @@ public struct CommandsWindowScreen: View {
     static func rows(_ window: CommandsWindowView) -> [String] {
         window.folders.flatMap { ["folder:" + $0.name] + $0.rows.map(\.commandId) }
             + window.archived.map { "archived:" + $0.commandId }
+    }
+
+    /// Where a question asks in the list, by the key of the folder or the command it asks under.
+    static func questions(_ window: CommandsWindowView) -> [String] {
+        window.folders.flatMap { folder in
+            (folder.removing == nil ? [] : ["folder:" + folder.name])
+                + folder.rows.filter { $0.stopQuestion != nil }.map(\.commandId)
+        }
     }
 
     /// The table's header, 36 high on the raised fill over its rule, 20 across, its columns 12
@@ -205,16 +218,28 @@ public struct CommandsWindowScreen: View {
     }
 
     /// A command's row, at least 57 high, 20 across and 12 down over its rule: its title at 13
-    /// medium over its line at 12, its two switches and its actions.
+    /// medium over its line at 12, its two switches and its actions. While a run of it is under
+    /// way, or has just ended, the run's line fades in over its own, which keeps its room, so the
+    /// row keeps its height.
     func commandRow(_ row: CommandRowView) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.title)
                     .engineType(13, .medium, color: row.dimmed ? palette.muted : palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(row.line)
-                    .engineType(12, color: row.attention ? palette.warn : palette.muted)
-                    .fixedSize(horizontal: false, vertical: true)
+                ZStack(alignment: .topLeading) {
+                    Text(row.line)
+                        .engineType(12, color: row.attention ? palette.warn : palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .engineShown(row.runLine == nil)
+                        .accessibilityHidden(row.runLine != nil)
+                    if let line = row.runLine {
+                        EngineCommandRunLine(line: line, palette: palette, send: send)
+                            .id(EngineCommandRunLine.key(line))
+                            .engineTransition(.state)
+                    }
+                }
+                .engineAnimates(.state, value: row.runLine.map(EngineCommandRunLine.key))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
@@ -232,8 +257,8 @@ public struct CommandsWindowScreen: View {
         .accessibilityElement(children: .contain)
     }
 
-    /// A row's actions, 6 apart at the column's end: Review on the action fill or Run, then
-    /// Disable or Enable, then Archive.
+    /// A row's actions, 6 apart at the column's end: Review on the action fill, or Run and Allow
+    /// several runs at once, then Disable or Enable, then Archive.
     func rowActions(_ row: CommandRowView) -> some View {
         HStack(spacing: 6) {
             if let review = row.review {
@@ -249,9 +274,10 @@ public struct CommandsWindowScreen: View {
         }
     }
 
-    /// A row's icon buttons in order: Run, Disable or Enable, then Archive.
+    /// A row's icon buttons in order: Run, Allow several runs at once, Disable or Enable, then
+    /// Archive.
     static func iconButtons(_ row: CommandRowView) -> [RowIconButtonView] {
-        [row.run, row.lifecycle, row.archive].compactMap { $0 }
+        [row.run, row.several, row.lifecycle, row.archive].compactMap { $0 }
     }
 
     /// An archived command's row, at least 57 high with no rule: its title and its line in the
@@ -303,7 +329,64 @@ public struct CommandsWindowScreen: View {
     }
 }
 
-/// The question Remove asks under its folder's header: on the danger background over the danger
+/// A command row's line about its run: a 12 point mark, 6, then the core's words at 12 in the body
+/// ink, their digits of one width so the time counts up in place. The mark is the loader, turning,
+/// while the run is under way, then the check in the success ink, the cross in the danger ink, or
+/// in the muted ink for a run a stop cancelled. Once the run ended the line is a button that opens
+/// its result.
+struct EngineCommandRunLine: View {
+    let line: CommandRunLineView
+    let palette: EnginePalette
+    let send: (Action) -> Void
+
+    static let markSize: CGFloat = 12
+
+    /// What the line crossfades on: another run or another mark, never the time.
+    static func key(_ line: CommandRunLineView) -> String {
+        "\(line.runId) \(line.mark)"
+    }
+
+    static func look(_ mark: CommandRunMark, _ palette: EnginePalette) -> (glyph: EngineGlyph, ink: Color, spins: Bool) {
+        switch mark {
+        case .waiting, .running, .stopping: return (.loader, palette.body, true)
+        case .finished: return (.check, palette.ok, false)
+        case .failed: return (.close, palette.danger, false)
+        case .stopped: return (.close, palette.muted, false)
+        }
+    }
+
+    var body: some View {
+        if let open = line.open {
+            Button { send(open) } label: { content }
+                .buttonStyle(.wholeLabel)
+        } else {
+            content
+        }
+    }
+
+    var content: some View {
+        HStack(spacing: 6) {
+            mark
+            Text(line.words)
+                .monospacedDigit()
+                .engineType(12, color: palette.body)
+                .lineLimit(1)
+                .engineStill()
+        }
+    }
+
+    @ViewBuilder var mark: some View {
+        let look = Self.look(line.mark, palette)
+        let glyph = EngineGlyphView(glyph: look.glyph, size: Self.markSize, color: look.ink)
+        if look.spins {
+            glyph.engineSpinning()
+        } else {
+            glyph
+        }
+    }
+}
+
+/// The question Remove asks under its folder's header, and Stop under its command's row: on the danger background over the danger
 /// border as its rule, 20 across and 12 down, its title at 13 medium in the ink over its message at
 /// 12 in the body ink, 4 apart, then 12 below them Cancel and Remove on the danger fill, small, at
 /// its end. Remove carries no Touch ID mark: removing a folder takes none.

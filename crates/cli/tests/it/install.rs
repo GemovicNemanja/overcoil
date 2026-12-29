@@ -6,7 +6,7 @@
 //! `sleep`, is a fake earlier on `PATH` that records its call, and the app's executable is a fake
 //! that records the step it was asked for and from which bundle, so nothing here signs, registers,
 //! unregisters, starts, stops, kills, opens or reads anything of the person's, and the tests run on
-//! Linux as on macOS. Installing, updating and uninstalling a real signed build are the matrix's
+//! Linux as on macOS. Installing, updating and uninstalling a real signed build are the release walk's
 //! `install`, `update`, `update-failure`, `uninstall` and `uninstall-remove-data` scenarios.
 
 use std::fs;
@@ -3217,10 +3217,9 @@ fn a_registration_that_fails_or_finds_no_lsregister_is_said_and_the_update_succe
 }
 
 /// A bounded step awaits its timer's end, so once `run_bounded` returns, nothing it started still
-/// runs. Each call here bounds a command that ends at once, so the watchdog is told to stop while
-/// its timer may still be starting, before it runs `sleep`: a `SIGTERM` then reaches the trap the
-/// timer took over from the watchdog and is lost, and only `SIGKILL` stops it. The calls run in a
-/// process group of their own, which is empty once they have ended.
+/// runs. Each call here bounds a command that ends at once, so the timer is stopped while it may
+/// still be starting. The calls run in a process group of their own, which is empty once they have
+/// ended.
 #[test]
 fn a_bounded_step_leaves_no_process_running_once_it_returns() {
     let (status, left) = bounded_calls(
@@ -3231,45 +3230,86 @@ fn a_bounded_step_leaves_no_process_running_once_it_returns() {
     assert!(!left, "a process of the bounded calls still runs");
 }
 
-/// Bash 3.2, the one macOS ships, ignores a signal while `trap` sets its handler, so the watchdog
-/// loses a stop that comes then, and it used to run its whole bound and end with 124 for a command
-/// that had ended at once. Here the watchdog's trap is set that way and the stop is sent while the
-/// signal is ignored, every time: the step still ends with the command's status and leaves
-/// nothing running.
+/// Bash runs a trap only between two commands, so a stop that comes just before a `wait` blocks
+/// is seen when that wait ends, and a timer stopped that way ran its whole bound for a command
+/// that had ended at once. So a bounded step sets no trap and stops what it started with `SIGKILL`
+/// alone, which no process can miss: here a trap or any other signal ends the script with 99.
 #[test]
-fn a_bounded_step_whose_stop_is_lost_while_its_trap_is_set_ends_with_the_commands_status() {
-    let world = World::new();
-    let ignoring = world.dir.join("ignoring");
-    let sent = world.dir.join("stop-sent");
+fn a_bounded_step_stops_its_timer_with_a_signal_that_cannot_be_missed() {
     let (status, left) = bounded_calls(
         r#"source "$1"
-ignoring="$2" stop_sent="$3"
-# The caller tells the watchdog to stop only while the watchdog ignores the signal, and notes
-# that it did once the signal is sent.
+trap() { builtin kill -KILL $$; }
 kill() {
-  local status=0
-  if [ "$1" = -TERM ]; then
-    until [ -e "$ignoring" ]; do :; done
-  fi
-  builtin kill "$@" || status=$?
-  [ "$1" != -TERM ] || : >"$stop_sent"
-  return "$status"
-}
-# The watchdog sets its trap as Bash 3.2 does, the signal ignored first, and is told to stop then.
-trap() {
-  if [ "$#" -eq 2 ] && [ -n "$1" ] && [ "$2" = TERM ]; then
-    builtin trap '' TERM
-    : >"$ignoring"
-    until [ -e "$stop_sent" ]; do :; done
-  fi
-  builtin trap "$@"
+  [ "$1" = -KILL ] || exit 99
+  builtin kill "$@"
 }
 run_bounded 30 true
 "#,
-        &[&ignoring, &sent],
+        &[],
     );
-    assert!(sent.exists(), "the watchdog was never told to stop");
     assert_eq!(status.code(), Some(0), "{status}");
+    assert!(!left, "a process of the bounded call still runs");
+}
+
+/// A bounded step ends with the command's own status, one that a signal ended included, and with
+/// 124 only when its timer ended first, also for a command that ignores `SIGTERM`.
+#[test]
+fn a_bounded_step_ends_with_the_commands_status_or_124_at_its_bound() {
+    let (status, left) = bounded_calls(
+        r#"source "$1"
+ends_with() {
+  local expected="$1" status=0
+  shift
+  call=$((call + 1))
+  run_bounded "$@" || status=$?
+  [ "$status" -eq "$expected" ] || exit "$((100 + call))"
+}
+call=0
+ends_with 0 30 true
+ends_with 7 30 sh -c 'exit 7'
+ends_with 127 30 no-such-tool
+ends_with 143 30 sh -c 'kill -TERM $$'
+ends_with 137 30 sh -c 'kill -KILL $$'
+ends_with 124 0 sleep 30
+ends_with 124 0 sh -c 'trap "" TERM; exec sleep 30'
+"#,
+        &[],
+    );
+    assert_eq!(
+        status.code(),
+        Some(0),
+        "{status}: 101 is the first call, 102 the second, and so on"
+    );
+    assert!(!left, "a process of the bounded calls still runs");
+}
+
+/// The watcher kills the command and then ends, and the step may look between the two. Here the
+/// watcher ends only once the step has gone on to stop the timer, every time: the bound that
+/// passed is still told from a command that something else killed.
+#[test]
+fn a_bounded_step_tells_its_bound_from_another_kill_however_late_its_watcher_ends() {
+    let world = World::new();
+    let went_on = world.dir.join("went-on");
+    let (status, left) = bounded_calls(
+        r#"source "$1"
+went_on="$2"
+kill() {
+  local status=0
+  builtin kill "$@" || status=$?
+  if [ "$2" != "$pid" ]; then
+    : >"$went_on"
+  elif [ "$status" -eq 0 ]; then
+    until [ -e "$went_on" ]; do :; done
+  fi
+  return "$status"
+}
+status=0
+run_bounded 0 sleep 30 || status=$?
+exit "$status"
+"#,
+        &[&went_on],
+    );
+    assert_eq!(status.code(), Some(124), "{status}");
     assert!(!left, "a process of the bounded call still runs");
 }
 

@@ -1,7 +1,7 @@
 //! The snapshot a shell renders: `spec/design/core-screens.md` as data.
 //!
-//! Every panel and value carries its [`Provenance`], so the shell draws author and routine claims
-//! in the paper tint and engine facts on white from the state alone. A value the engine
+//! Every panel and value carries its [`Provenance`], so the shell can set author and routine
+//! claims apart from engine facts from the state alone. A value the engine
 //! withholds is [`Displayed::Withheld`]; the em dash is the shell's. Every string a person reads is
 //! here, from `strings`; a shell adds only the operating system's own idiom.
 
@@ -230,6 +230,16 @@ pub enum Effect {
     /// Dispatch `CopiedEnded` once `ms` milliseconds have passed: the copy control just pressed
     /// says "Copied" until then, and reads as before once the action has been sent.
     EndCopiedAfter {
+        ms: u64,
+    },
+    /// Dispatch `WindowAction::CommandsSendRun` for the command once this snapshot is drawn: its
+    /// pressed Run shows the loader before the runtime is asked.
+    SendRun {
+        command_id: String,
+    },
+    /// Dispatch `RunEndShown` once `ms` milliseconds have passed: a command's row says how its
+    /// run ended until then, and reads as before once the action has been sent.
+    EndRunShownAfter {
         ms: u64,
     },
     OpenSystemSettings {
@@ -545,9 +555,36 @@ pub enum PresenceStatus {
     Refused { message: String },
 }
 
+/// A surface that shows how long a run has run so far.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum RunningSurface {
+    /// The menu's Running.
+    Menu,
+    /// The Commands window's rows.
+    Commands,
+    /// The result of a run under way.
+    Result,
+}
+
+/// When the running times of one surface next read differently.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct RunningTimeView {
+    pub surface: RunningSurface,
+    /// In Unix milliseconds: the first of its runs to complete another second, or another minute
+    /// once its time is said in hours and minutes.
+    pub changes_at: i64,
+}
+
 /// The whole snapshot.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
 pub struct State {
+    /// When the running times each surface shows next read differently; empty while none shows
+    /// one. The shell dispatches `CountRunning` at the earliest instant of a surface that is on
+    /// the screen, and never for one that isn't.
+    #[uniffi(default = [])]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub running_times: Vec<RunningTimeView>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notice: Option<Notice>,
     /// Effects the last action asked for, in order. Cleared by the next action.
@@ -888,11 +925,11 @@ pub struct AboutRowView {
     pub value: Vec<StatusPart>,
 }
 
-/// One link button: the routine's label as inert text beside the host Overcoil read from the
+/// One link button: the routine's label as inert text over the host Overcoil read from the
 /// address, which is where the link really goes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
 pub struct LinkButtonView {
-    /// The routine's label in curly quotes, plain text.
+    /// The routine's label, plain text.
     pub label: String,
     /// The URL's host as written.
     pub host: String,
@@ -900,6 +937,8 @@ pub struct LinkButtonView {
     pub url: String,
     /// The label, then "opens" and the host, so the host is heard before the label's claim.
     pub accessibility_label: String,
+    /// "Open".
+    pub open_label: String,
     /// Opens the link; the core checks its form again first.
     pub open: Action,
     /// "Copy link", the menu row's label, or "Copied" for a moment after the write succeeds.
@@ -1319,7 +1358,7 @@ pub struct FlowEdgeLineView {
 /// A new command's review (`spec/design/core-screens.md`, Review).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
 pub struct ReviewPageView {
-    /// The author's description, in the paper treatment.
+    /// The author's description.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     /// The notice under the description, led by the warning glyph, when the version runs
@@ -1599,6 +1638,21 @@ pub struct OfferPageView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     pub inputs: Vec<FactRowView>,
+    /// The footer's parts while the command is already running, beside Later and Run both.
+    #[uniffi(default = None)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub already_running: Option<AlreadyRunningView>,
+}
+
+/// The footer of an offer whose command is already running, in parts, so a long title is cut at
+/// its end and each sentence keeps to one line. The page's `footer` is the same words whole.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct AlreadyRunningView {
+    pub command: String,
+    /// " is already running.", right after the title.
+    pub runs: String,
+    /// "Run both to allow several at once.", on the second line.
+    pub both: String,
 }
 
 /// What a page of the decision window asks for, which a Needs you row's tile shows.
@@ -2182,15 +2236,29 @@ pub struct MenuItemRowView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
 pub struct MenuRunView {
     pub run_id: String,
+    /// Its command's title, or for a run made for one item the item's label.
     pub title: String,
-    /// How long it has run: "1m 12s"; none before it started.
+    /// The whole name, shown under the pointer: the title, and after an item's label its
+    /// command's.
+    #[uniffi(default = "")]
+    #[serde(default)]
+    pub help: String,
+    /// What a screen reader says of the row: the whole name, then the line.
+    #[uniffi(default = "")]
+    #[serde(default)]
+    pub accessibility_label: String,
+    /// For a run titled by its item, its command's title, which starts its line and is cut short
+    /// before `line` is.
+    #[uniffi(default = None)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub elapsed: Option<String>,
-    /// A flow's place among its steps, "Step 2 of 5", or "Stopping" for a run a stop reached.
+    pub command: Option<String>,
+    /// The line under its title: how long it has run, "1m 12s", after a flow's place among its
+    /// steps, "Step 2 of 5 · 1m 12s", or after "Stopping" for a run a stop reached; after
+    /// `command` it starts with the separator, " · Step 2 of 5 · 1m 12s".
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub steps: Option<String>,
+    pub line: Option<String>,
     pub open: Action,
-    /// Stop, after its time: the square icon button that asks whether to stop the run; none
+    /// Stop, at the row's end: the square icon button that asks whether to stop the run; none
     /// while it is stopping.
     #[uniffi(default = None)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2206,15 +2274,20 @@ pub struct MenuRunView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
 pub struct MenuRecentView {
     pub run_id: String,
+    /// Its command's title, or for a run made for one item the item's label.
     pub title: String,
+    /// The whole name, as a running row's `help`.
+    #[uniffi(default = "")]
+    #[serde(default)]
+    pub help: String,
     /// The run's row word: "Finished", "Failed".
     pub word: String,
     /// The mark beside it: a check for `Success`, a cross for `Failure`, and the grey cross of a
     /// run a stop cancelled for `Neutral`.
     pub tone: Tone,
-    /// When it ended, "didn't start" with why for a refused run, whose red cross a failed run
-    /// shares, and who started it: "9:00 · scheduled", "8:52 · Codex". The mark says how any other
-    /// run ended. The routine's summary is the result window's.
+    /// When it ended and who started it, "9:00 · scheduled", "8:52 · Codex", or for a refused run,
+    /// whose red cross a failed run shares, "9:00 · didn't start". The mark says how any other run
+    /// ended. The routine's summary is the result window's.
     pub line: Vec<StatusPart>,
     pub open: Action,
 }
@@ -2612,6 +2685,11 @@ pub struct CommandRowView {
     pub title: String,
     /// Its state, run setting or first schedule: "Runs automatically · weekdays at 9:00".
     pub line: String,
+    /// What its newest run under way, or for a few seconds the one that just ended, says in place
+    /// of `line`, which keeps its room in the row so nothing moves.
+    #[uniffi(default = None)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_line: Option<CommandRunLineView>,
     /// Whether the line is drawn in `oc/attention`: a version waiting for approval.
     pub attention: bool,
     /// Whether the title is drawn in the secondary ink: a command turned off.
@@ -2624,6 +2702,8 @@ pub struct CommandRowView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review: Option<WindowButtonView>,
     /// Run now, off with its reason while the command can not run from here; none beside Review.
+    /// The loader from its press until the runtime answered, and Stop while a run of the command
+    /// is under way.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<RowIconButtonView>,
     /// Disable, or Enable, which takes Touch ID; none for a command only its file turns on and
@@ -2632,6 +2712,46 @@ pub struct CommandRowView {
     pub lifecycle: Option<RowIconButtonView>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archive: Option<RowIconButtonView>,
+    /// The question Stop asks, under the row, while it asks.
+    #[uniffi(default = None)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stop_question: Option<WindowQuestionView>,
+    /// Allow several runs at once, or Run one at a time while it is on, between Run and Disable;
+    /// none beside Review.
+    #[uniffi(default = None)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub several: Option<RowIconButtonView>,
+}
+
+/// A command row's line about a run of the command.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct CommandRunLineView {
+    pub run_id: String,
+    pub mark: CommandRunMark,
+    /// "Running · 12s", "Running · step 1 of 4 · 48s", "2 running · several at once", "Waiting to
+    /// start", "Finished · took 7s".
+    pub words: String,
+    /// Opens the run's result, once the run ended.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open: Option<Action>,
+}
+
+/// The mark that leads a command row's line about a run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum CommandRunMark {
+    /// The loader: the run waits for a free place.
+    Waiting,
+    /// The loader: the run runs.
+    Running,
+    /// The loader: a stop reached the run, which hasn't ended yet.
+    Stopping,
+    /// The check.
+    Finished,
+    /// The red cross.
+    Failed,
+    /// The grey cross of a run a stop cancelled.
+    Stopped,
 }
 
 /// What a row's icon button does, which names its glyph.
@@ -2640,6 +2760,8 @@ pub struct CommandRowView {
 pub enum RowIcon {
     /// A Commands row's Run now.
     Run,
+    /// A Commands row's Run from its press until the runtime answered: the loader.
+    Starting,
     Disable,
     Enable,
     Archive,
@@ -2655,8 +2777,10 @@ pub enum RowIcon {
     Pause,
     /// A Schedules row's Resume.
     Resume,
-    /// A running row's Stop in the menu.
+    /// Stop on a running row of the menu, and on a Commands row while a run of it is under way.
     Stop,
+    /// A Commands row's Allow several runs at once, and Run one at a time while it is on.
+    Several,
 }
 
 /// A row's own action as a square icon button (`spec/design/visual-system.md`, buttons): its name
@@ -2665,7 +2789,8 @@ pub enum RowIcon {
 pub struct RowIconButtonView {
     pub icon: RowIcon,
     /// "Run now", "Disable", "Enable · asks for Touch ID", "Archive", "Replace value", "Delete",
-    /// "Disconnect", "Edit timing", "Pause", "Resume" or "Stop".
+    /// "Disconnect", "Edit timing", "Pause", "Resume", "Stop", "Allow several runs at once" or
+    /// "Run one at a time".
     pub label: String,
     /// The tooltip: its name, or while it can not be pressed, why.
     pub help: String,
@@ -2681,6 +2806,10 @@ pub struct RowIconButtonView {
     /// Off while a decision waits for Touch ID or is being sent, or while its row has nothing
     /// for it to act on, such as a schedule with no approval in force to resume against.
     pub off: bool,
+    /// Whether the setting it turns on or off is on, which fills it.
+    #[uniffi(default = false)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub filled: bool,
 }
 
 /// A Raycast or Deck switch, showing the file's `buttons`.
@@ -2786,6 +2915,10 @@ pub struct ResultWindowView {
     /// "Result", the window's title.
     pub window_title: String,
     pub run_id: String,
+    /// The back row over the chip, for a step's result opened from its flow's.
+    #[uniffi(default = None)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub back: Option<ResultBackView>,
     /// The outcome chip: the run's row word.
     pub chip: String,
     pub chip_tone: Tone,
@@ -2796,12 +2929,12 @@ pub struct ResultWindowView {
     /// after 31s", or while it runs how long it has run so far: "9:00 · 1m 12s".
     pub line: Vec<StatusPart>,
     pub title: String,
-    /// The routine's summary, in the paper treatment; for a flow's run, the summary the engine
+    /// The routine's summary; for a flow's run, the summary the engine
     /// composed from its steps' reports.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary: Option<String>,
     /// For a flow's run with a step that failed, below the summary: the first that failed and
-    /// why, in its child's words ("Step \u{201c}notify\u{201d} failed: \u{2026}").
+    /// why, in its child's words ("\u{201c}Clear old caches\u{201d} failed: \u{2026}").
     #[uniffi(default = None)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failed_step: Option<String>,
@@ -2816,8 +2949,8 @@ pub struct ResultWindowView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checks_caption: Option<String>,
     pub checks: Vec<ResultCheckView>,
-    /// The output; none for a run that never started, which wrote nothing, for a flow's run,
-    /// which runs no process of its own, and for a run under way until it writes something.
+    /// The output; none for a run that wrote nothing, unless it ended without succeeding, for a flow's run, which runs no process of
+    /// its own, and when a file shown in full holds the same text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output: Option<ResultOutputView>,
     /// Why a run that never started didn't: the runtime's refusal, under the title where the
@@ -2826,6 +2959,18 @@ pub struct ResultWindowView {
     pub didnt_start: Option<String>,
     pub files: Vec<ResultFileView>,
     pub links: Vec<LinkButtonView>,
+    /// The steps panel's heading, "Steps", for a flow's run.
+    #[uniffi(default = None)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steps_title: Option<String>,
+    /// How many of them settled, "1 of 4 done", while the flow is under way.
+    #[uniffi(default = None)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steps_progress: Option<String>,
+    /// A flow's steps in the order of its file, how each stands.
+    #[uniffi(default = [])]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<ResultStepView>,
     /// Run again, with the Touch ID mark when the command asks on every run; none when it can't
     /// be asked for again from here, or when only the person's decision could let it start.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2857,6 +3002,47 @@ pub struct ResultWindowView {
     pub refusal: Option<String>,
 }
 
+/// The back row of a step's result: the flow's title, which shows the flow's result again.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct ResultBackView {
+    pub label: String,
+    /// "Back to" and the flow's title.
+    pub accessibility_label: String,
+    pub action: Action,
+}
+
+/// One step of a flow, in its result's Steps panel.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct ResultStepView {
+    /// Its name in the flow, which is its row's identity.
+    pub step: String,
+    pub title: String,
+    /// How it settled or what it does, in words: "Finished", "Running \u{b7} 6s", "Not started".
+    pub state: String,
+    /// `state` without its time or its count, which change by themselves: the words whose change
+    /// crossfades.
+    pub phase: String,
+    /// Done, failed, or stopped for a step that didn't run; running for one under way and ahead
+    /// for one that hasn't started.
+    pub mark: StepLineMark,
+    /// Its routine's summary, when it reported one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+    /// While it runs, the last line its run wrote, its control sequences gone and its hidden
+    /// characters escaped.
+    #[uniffi(default = None)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest: Option<String>,
+    /// How old that line is, after the separator, " \u{b7} 3 min ago": once it is a minute old and
+    /// the app saw it come.
+    #[uniffi(default = None)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest_age: Option<String>,
+    /// Opens its run's result; none for a step with no run to open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open: Option<Action>,
+}
+
 /// A check the routine reported.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
 pub struct ResultCheckView {
@@ -2874,26 +3060,53 @@ pub struct ResultOutputView {
     pub exit: Option<String>,
     /// "18 lines".
     pub size: String,
-    /// Whether it starts folded: a run that succeeded shows 1 to 5 lines open and whole, and none
-    /// or more on a press.
+    /// Whether it starts folded: a run that succeeded shows up to 12 lines open and whole, and
+    /// more on a press.
     pub folded: bool,
     pub lines: Vec<OutputEntry>,
-    /// "Show the whole log", while lines are left out.
+    /// The row under output that is long: "Show all 240 lines", or "Show less".
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub whole: Option<WindowButtonView>,
-    /// While the run wrote nothing.
+    pub fold: Option<ResultFoldView>,
+    /// "It printed nothing.", for a run that failed without a word.
+    #[uniffi(default = None)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub empty: Option<String>,
     pub stderr_label: String,
 }
 
+/// The row under a long text or output, which shows it whole or folds it again. Whether a text
+/// is long depends on how it wraps, so the shell counts its drawn lines against `whole_lines`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct ResultFoldView {
+    pub open: bool,
+    /// "Show all 41 lines", the text's own lines, or "Show less".
+    pub label: String,
+    /// "Collapsed" or "Expanded", which a screen reader says of the row.
+    pub state: String,
+    pub action: Action,
+    /// The most drawn lines that show whole, with no row.
+    pub whole_lines: u32,
+    /// How many drawn lines a longer text shows while folded.
+    pub first_lines: u32,
+}
+
 /// A deliverable the routine named, opened through the operating system.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
 pub struct ResultFileView {
+    /// The file's name, or over its text what the routine calls it when it gave a label.
     pub name: String,
     pub folder: String,
     pub open_label: String,
     pub open: Effect,
+    /// The file's whole text, shown in place of its card: untrusted, plain, its line breaks kept
+    /// and its control and invisible characters escaped. None for a file that keeps its card.
+    #[uniffi(default = None)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// How its text folds, with its text.
+    #[uniffi(default = None)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fold: Option<ResultFoldView>,
 }
 
 /// Fix with's box and split button (`spec/design/core-screens.md`, Fix with). The hand-off

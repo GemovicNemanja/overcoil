@@ -287,18 +287,19 @@ pub fn artifact_list(
     call(client, OperationName::ArtifactList, &params, None)
 }
 
-/// `artifact.read` of the artifact's first byte: the runtime re-checks the file it admitted, so
-/// a file swapped for a link, or content retention removed, is refused before anything opens it.
-pub fn artifact_confirm(
+/// `artifact.read` of the artifact's first `length` bytes: the runtime re-checks the file it
+/// admitted, so a file swapped for a link, or content retention removed, is refused.
+pub fn artifact_read(
     client: &mut dyn ProtocolClient,
     run_id: &str,
     name: &str,
+    length: u64,
 ) -> Result<ArtifactReadResult, ClientError> {
     let params = ArtifactReadParams {
         run_id: run_id.to_owned(),
         name: name.to_owned(),
         offset: None,
-        length: Some(1),
+        length: Some(length),
     };
     call(client, OperationName::ArtifactRead, &params, None)
 }

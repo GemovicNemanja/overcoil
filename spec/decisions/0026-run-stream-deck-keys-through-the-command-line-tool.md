@@ -136,7 +136,7 @@ The alternatives:
 - **Overcoil reads one Stream Deck file.** The app reads the installed plugin's `manifest.json`
   version to tell whether the plugin is there and current; it never writes Stream Deck's folders.
 - **A new toolchain.** Building the plugin brings Node.js 24 to the repository for its tests, which
-  needs a standards subsection in `ENGINEERING.md` §5 and the check loop's targets.
+  needs a standards subsection in `AGENTS.md` §5 and the check loop's targets.
 - **Inferred, for the owner's check** (README):
   that Stream Deck loads a Node.js plugin that uses no SDK package; that `child_process` works under
   its Node.js flags; that opening the `.streamDeckPlugin` file asks the person to install it; that

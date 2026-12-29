@@ -169,47 +169,34 @@ verify_release_bundle() {
 # bound passed. Returns the command's status, 127 when it was not found, or 124 when the timer
 # killed it.
 run_bounded() {
-  local bound="$1" pid watchdog status=0 watchdog_status=0
+  local bound="$1" pid timer watcher status=0 watcher_status=0
   shift
   ( exec "$@" ) >/dev/null 2>&1 &
   pid=$!
-  # The watchdog ends with 124 once it killed the command at the bound, and otherwise with 0 when
-  # it is told to stop (SIGTERM), first killing its timer and awaiting its end, so no timer
-  # outlives the call. Being told to stop is noted before the timer is known too, so a stop that
-  # comes while the timer starts still stops it; once the timer has ended, the watchdog no longer
-  # listens. The timer is killed with SIGKILL: until the timer has started sleep, it still runs
-  # the watchdog's trap, which takes a SIGTERM and loses it, and the timer would then run its
-  # whole bound. A stop that comes while the trap is being set is lost too, since Bash 3.2, the
-  # one macOS ships, ignores the signal meanwhile; but the stop is sent only once the command has
-  # ended, so a command already gone once the trap is set stops the watchdog just the same.
-  (
-    stopped=
-    trap 'stopped=1; [ -z "${timer:-}" ] || kill -KILL "$timer" 2>/dev/null || true' TERM
-    kill -0 "$pid" 2>/dev/null || exit 0
-    sleep "$bound" &
-    timer=$!
-    if [ -n "$stopped" ]; then
-      kill -KILL "$timer" 2>/dev/null || true
-      wait "$timer" 2>/dev/null || true
-      exit 0
-    fi
-    wait "$timer" || true
-    trap '' TERM
-    if [ -n "$stopped" ]; then
-      # The trap's kill interrupted the wait above before the timer had ended.
-      wait "$timer" 2>/dev/null || true
-      exit 0
-    fi
-    # SIGKILL, which a tool can't ignore, so the wait for its end is bounded too.
-    kill -KILL "$pid" 2>/dev/null || true
-    exit 124
-  ) </dev/null >/dev/null 2>&1 &
-  watchdog=$!
+  # The timer is a sleep that holds a pipe open, and the watcher reads that pipe: it reads its end
+  # only when the timer ends, and then kills the command with SIGKILL, which a tool can't ignore,
+  # so the wait for its end is bounded too. It ends with 124 only if there was a command to kill.
+  # Both are stopped with SIGKILL and no trap is used: Bash runs one only between two commands, so
+  # a signal that comes just before a wait blocks is seen when the wait ends, a whole bound later.
+  sleep "$bound" </dev/null 2>/dev/null | {
+    while read -r _; do :; done
+    kill -KILL "$pid" && exit 124
+    exit 0
+  } >/dev/null 2>&1 &
+  watcher=$!
+  # The first process of the job just started, which is the timer; none when it has ended already.
+  timer="$(jobs -p %% 2>/dev/null)" || true
   # The waits say nothing themselves: bash otherwise reports a job a signal ended.
   wait "$pid" 2>/dev/null || status=$?
-  kill -TERM "$watchdog" 2>/dev/null || true
-  wait "$watchdog" 2>/dev/null || watchdog_status=$?
-  [ "$watchdog_status" -ne 124 ] || return 124
+  # 137 is a SIGKILL, the watcher's or another's, and the watcher alone knows which, so it is left
+  # to end by itself: with the timer gone it reads the pipe's end, and a command that is already
+  # gone it can't kill. After any other end it is stopped before the timer.
+  [ "$status" -eq 137 ] || kill -KILL "$watcher" 2>/dev/null || true
+  kill -KILL "$timer" 2>/dev/null || true
+  # A wait for either of the two answers with the status of their job, which is the watcher's.
+  wait "$watcher" 2>/dev/null || watcher_status=$?
+  wait "$timer" 2>/dev/null || true
+  [ "$status" -ne 137 ] || [ "$watcher_status" -ne 124 ] || return 124
   return "$status"
 }
 

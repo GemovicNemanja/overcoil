@@ -1,8 +1,8 @@
 //! The `runtime` crate's integration tests, one module per area, built into this one test
 //! executable: cargo links each file directly under `tests/` into an executable of its own, and
-//! each of those weighs tens of megabytes (`ENGINEERING.md` §6).
+//! each of those weighs tens of megabytes (`AGENTS.md` §6).
 
-// Declared under cfg(test) so clippy treats its helpers as test code (ENGINEERING.md §5).
+// Declared under cfg(test) so clippy treats its helpers as test code (AGENTS.md §5).
 #[cfg(test)]
 mod support;
 
@@ -88,6 +88,7 @@ mod settings_presence;
 mod settings_safety;
 mod settings_write_back;
 mod setup;
+mod several_runs;
 mod shapes;
 mod sub_flows;
 mod switches;

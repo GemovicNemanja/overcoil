@@ -213,8 +213,8 @@ is part of the owner's walk-through of the installed runtime, and its result is 
 installed Overcoil, with a secret slot `push_probe_token` granted as `GH_TOKEN`; a passing result
 would show, inside the helper launchd starts, that
 `claude auth status` reports signed in and a headless `claude -p` with `--setting-sources project`
-answers, each run without `GH_TOKEN` in its environment; that git clones the private
-`GemovicNemanja/overcoil-push-probe` and pushes a new branch with a fine-grained token limited to
+answers, each run without `GH_TOKEN` in its environment; that git clones a private
+repository made for the test and pushes a new branch with a fine-grained token limited to
 that repository; that `gh api user` and `gh pr list` work with `GH_TOKEN` alone; and that no
 process listing during the git and gh steps held the token in an argv.
 `spikes/agent-cli/OWNER-STEPS.md` is how to run it.

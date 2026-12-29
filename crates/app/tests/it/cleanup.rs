@@ -12,7 +12,7 @@ use overcoil_app::core::{
     Action, ActionError, AppWindow, ApprovalStage, DecisionBody, DecisionPage, Effect,
     StepLineMark, WindowAction, strings,
 };
-use overcoil_protocol::ops::{RunState, StepLane, StepSettled};
+use overcoil_protocol::ops::{RunState, StepSettled};
 
 #[cfg(test)]
 pub(crate) mod helpers {
@@ -178,6 +178,24 @@ pub(crate) mod helpers {
             .expect("the flow runs")
     }
 
+    /// Whether the row says its run is stopping, with its time so far.
+    pub fn says_stopping(row: &overcoil_app::core::MenuRunView) -> bool {
+        row.line
+            .as_deref()
+            .is_some_and(|line| line.starts_with("Stopping \u{b7} "))
+    }
+
+    /// Takes the stop back: the flow runs, at its third step.
+    pub fn no_stop(world: &Rc<RefCell<World>>) {
+        let mut held = world.borrow_mut();
+        let run = held.runs.get_mut(FLOW_RUN).unwrap();
+        run.cancellation = None;
+        run.flow.as_mut().unwrap().stop = None;
+        let rows = held.step_rows.get_mut(FLOW_RUN).unwrap();
+        rows[2].lane = StepLane::Active;
+        rows[2].settled = None;
+    }
+
     pub fn refreshed(world: &Rc<RefCell<World>>) -> support::Core {
         let mut app = support::core(world);
         app.dispatch(overcoil_app::core::Action::Refresh).unwrap();
@@ -220,7 +238,7 @@ fn a_stopping_flow_reads_stopping_and_opens_its_clean_up() {
     assert!(!menu.icon.needs_you);
     assert!(menu.needs_you.is_empty());
     let row = helpers::row(&app);
-    assert_eq!(row.steps.as_deref(), Some(strings::STOPPING));
+    assert!(helpers::says_stopping(&row), "{row:?}");
     assert_eq!(
         row.open,
         Action::OpenDecisions {
@@ -438,7 +456,7 @@ fn with_no_clean_up_left_the_row_opens_the_result() {
     let mut app = helpers::refreshed(&world);
     let row = helpers::row(&app);
     // Still stopping, the flow settles its own end; its row opens its result.
-    assert_eq!(row.steps.as_deref(), Some(strings::STOPPING));
+    assert!(helpers::says_stopping(&row), "{row:?}");
     assert_eq!(
         row.open,
         Action::from(WindowAction::OpenResult {
@@ -488,24 +506,20 @@ fn a_flow_stopped_by_its_deadline_has_no_clean_up_page() {
     }
     let app = helpers::refreshed(&world);
     let row = helpers::row(&app);
-    assert_eq!(row.steps.as_deref(), Some(strings::STOPPING));
+    assert!(helpers::says_stopping(&row), "{row:?}");
     assert!(matches!(row.open, Action::Window { .. }));
 }
 
 #[test]
 fn a_flow_no_stop_reached_reads_its_step() {
     let world = helpers::world();
-    {
-        let mut held = world.borrow_mut();
-        let run = held.runs.get_mut(helpers::FLOW_RUN).unwrap();
-        run.cancellation = None;
-        run.flow.as_mut().unwrap().stop = None;
-        let rows = held.step_rows.get_mut(helpers::FLOW_RUN).unwrap();
-        rows[2].lane = StepLane::Active;
-        rows[2].settled = None;
-    }
+    helpers::no_stop(&world);
     let app = helpers::refreshed(&world);
     let row = helpers::row(&app);
-    assert_ne!(row.steps.as_deref(), Some(strings::STOPPING));
+    assert!(!helpers::says_stopping(&row), "{row:?}");
+    assert!(
+        row.line.clone().unwrap().starts_with("Step 3 of "),
+        "{row:?}"
+    );
     assert!(matches!(row.open, Action::Window { .. }));
 }

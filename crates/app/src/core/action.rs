@@ -202,6 +202,9 @@ pub enum Action {
     /// The decision's button on the page shown. A decision that takes Touch ID asks for the
     /// challenge and the person's presence; `ConfirmPresence` then sends it.
     Decide,
+    /// Run both on an offer whose command is already running: the command is allowed several runs
+    /// at once, then the offer is taken, after the one Touch ID the settings file may ask for.
+    RunOfferBoth,
     /// The page's dismissing button: Decline opens the note it sends; Cancel, Not now and
     /// Dismiss act at once.
     DismissDecision,
@@ -236,6 +239,12 @@ pub enum Action {
     /// The shell's answer to `Effect::EndCopiedAfter` once its time has passed: the copy control
     /// that said "Copied" reads as before.
     CopiedEnded,
+    /// The instant `State::running_times` named has come: the running times are said again from
+    /// the start times the core holds. It reads nothing from the runtime.
+    CountRunning,
+    /// The shell's answer to `Effect::EndRunShownAfter` once its time has passed: the command's
+    /// row that said how a run ended reads as before.
+    RunEndShown,
     /// What the platform reports a Fix with press on the settings file's problems started.
     SettingsFixHandedOff {
         outcome: FixOutcome,
@@ -400,6 +409,11 @@ pub enum WindowAction {
     },
     /// Stop in the footer of a result under way: the same question, above the footer.
     ResultStopRun,
+    /// Stop on a command's row in the Commands window: the same question, under that row, for the
+    /// run the row shows.
+    CommandsStopRun {
+        run_id: String,
+    },
     /// Stop in that question: `run.cancel` for its run, with no Touch ID.
     ConfirmStopRun,
     /// Cancel in that question: nothing is sent.
@@ -408,11 +422,23 @@ pub enum WindowAction {
     OpenResult {
         run_id: String,
     },
+    /// Opens a flow's step's result from the Steps panel of the flow's result, which the back
+    /// row then shows again.
+    OpenStepResult {
+        run_id: String,
+    },
+    /// The back row: the flow's result the step's was opened from.
+    ResultBack,
     CloseResult,
     /// Run again: an ordinary run request; a run that then waits for the person opens its page
     /// in the decision window, where Run takes Touch ID.
     ResultRunAgain,
-    /// Copy details: the run's facts and output on the pasteboard.
+    /// The row under a file's long text: shows it whole, or its first lines again. `path` is the
+    /// one the file's Open opens.
+    ToggleResultText {
+        path: String,
+    },
+    /// Copy details: all the result can show, whole, on the pasteboard.
     CopyResultDetails,
     /// Copy link on one of the result's link buttons: its whole address on the pasteboard.
     CopyResultLink {
@@ -474,10 +500,22 @@ pub enum WindowAction {
         raycast: bool,
         on: bool,
     },
-    /// Run now: `run.request` as the app with every input left to its default. A run that waits
-    /// for Touch ID opens its page in the decision window, which asks at once.
+    /// Run now: its button shows the loader and takes no second press, and the core asks the
+    /// shell with `Effect::SendRun` for `CommandsSendRun`, which asks the runtime.
     CommandsRun {
         command_id: String,
+    },
+    /// The shell's answer to `Effect::SendRun`: `run.request` as the app with every input left to
+    /// its default, for a Run just pressed. A run that waits for Touch ID opens its page in the
+    /// decision window, which asks at once.
+    CommandsSendRun {
+        command_id: String,
+    },
+    /// Allow several runs at once, or Run one at a time: `decision.command_settings`, at once and
+    /// never with Touch ID.
+    CommandsAllowSeveral {
+        command_id: String,
+        several: bool,
     },
     /// Disable, at once, with Touch ID only when the settings file asks it.
     CommandsDisable {
@@ -593,6 +631,8 @@ impl Action {
                 | Self::MoveFinished { .. }
                 | Self::CopyFinished { .. }
                 | Self::CopiedEnded
+                | Self::RunEndShown
+                | Self::CountRunning
                 | Self::Window {
                     act: WindowAction::FixHandedOff { .. }
                 }

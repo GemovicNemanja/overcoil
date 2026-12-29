@@ -101,6 +101,8 @@ pub(crate) struct RecordFacts {
     /// The offer a run was taken from, and the flow run, step and item that made it; none for
     /// every other run.
     pub offer: Option<RunOffer>,
+    /// The label of the fan-out item the run was made for (`flows::person::run_label`).
+    pub item_label: Option<String>,
 }
 
 impl RecordFacts {
@@ -136,6 +138,7 @@ impl RecordFacts {
                 step: offer.instance.step,
                 items: offer.instance.items,
             }),
+            item_label: flows::person::run_label(store, row)?,
         })
     }
 }

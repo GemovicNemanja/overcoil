@@ -312,21 +312,26 @@ impl Shared {
         .map_err(|e| format!("store task: {e}"))
     }
 
-    /// Posts the notice of a run waiting for its confirmation, when the settings file's
+    /// Posts the notice of the run `run_id` of `command` waiting for its confirmation, naming the
+    /// item it was made for too, when the settings file's
     /// `notifications.when_something_needs_you` is on; the app shows what waits either way. The
     /// notice is posted with the store held and only while the run still waits, so an answer
     /// that came first posts nothing and one that comes later withdraws it.
-    pub async fn post_waiting_run(self: &Arc<Self>, notice: crate::notifications::Notice) {
+    pub async fn post_waiting_run(self: &Arc<Self>, run_id: &str, command: &str) {
         if !self.settings.when_something_needs_you() {
             return;
         }
         let shared = Arc::clone(self);
+        let (run_id, command) = (run_id.to_owned(), command.to_owned());
         let posted = self
             .with_store(move |store| {
-                let waits = store
-                    .run(&notice.item)?
-                    .is_some_and(|run| run.state == "awaiting_confirmation");
-                if waits {
+                let waiting = store
+                    .run(&run_id)?
+                    .filter(|run| run.state == "awaiting_confirmation");
+                if let Some(run) = waiting {
+                    let label = crate::flows::person::run_label(store, &run)?;
+                    let notice =
+                        crate::notifications::waiting_run(&run_id, &command, label.as_deref());
                     shared
                         .notified
                         .post_waiting_run(shared.notifier.as_ref(), &notice);

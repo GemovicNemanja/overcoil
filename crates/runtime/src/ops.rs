@@ -63,7 +63,6 @@ use crate::error;
 use crate::gates::{self, Facts, ForecastStatus, bind_error};
 use crate::ids;
 use crate::negotiation::RUNTIME_VERSIONS;
-use crate::notifications;
 use crate::notifications::NotificationState;
 use crate::observation::{self, Reach};
 use crate::profiles;
@@ -2500,7 +2499,8 @@ pub async fn run_request(shared: &Arc<Shared>, caller: &Caller, request: &Reques
 /// the offer's child for the app principal, under a request ID of its own, with the offer
 /// marked taken in the commit that records the run, so it is taken once. `request` carries the
 /// child's ID and the offer's inputs as `run.request` parameters. An offer no longer open when
-/// the commit reads it is `offer_closed`, and nothing is recorded. A version 2 child is
+/// the commit reads it is `offer_closed`, and nothing is recorded; nor is it when a run of the
+/// child is ahead, which answers `already_running` and leaves the offer open. A version 2 child is
 /// requested as its own `run.request` requests one, taking the offer in the same commit.
 pub(crate) async fn take_offer_request(
     shared: &Arc<Shared>,
@@ -2651,6 +2651,8 @@ async fn run_request_inner(
                 return (Err(error), None);
             }
             let mut refusal: Option<Box<ProtocolError>> = None;
+            // A run of the offer's child is ahead: the offer stays open and nothing is recorded.
+            let left_open = std::cell::Cell::new(false);
             let decide = |facts: &overcoil_store::runs::RequestFacts| {
                 let shared = &decide_with;
                 let entry = &decide_catalogue.entries[entry_index];
@@ -2707,9 +2709,14 @@ async fn run_request_inner(
                 }
                 match decided {
                     Err(mut error) => {
-                        error
-                            .details
-                            .insert("run_id".to_owned(), Value::String(run_id_for_error.clone()));
+                        if crate::flows::person::leaves_open(offer.as_deref(), &error) {
+                            left_open.set(true);
+                        } else {
+                            error.details.insert(
+                                "run_id".to_owned(),
+                                Value::String(run_id_for_error.clone()),
+                            );
+                        }
                         let error_json = serde_json::to_string(&error).unwrap_or_default();
                         refusal = Some(error);
                         RequestDecision::Rejected { error_json }
@@ -2739,11 +2746,15 @@ async fn run_request_inner(
                         offer_id,
                         &store_request,
                         &new_run,
-                        decide,
+                        |facts| {
+                            let decision = decide(facts);
+                            (!left_open.get()).then_some(decision)
+                        },
                         &mut overcoil_store::flows::never,
                     )
                     .map(|taken| match taken {
-                        overcoil_store::flows::TakeOutcome::NotOpen => None,
+                        overcoil_store::flows::TakeOutcome::NotOpen
+                        | overcoil_store::flows::TakeOutcome::LeftOpen => None,
                         overcoil_store::flows::TakeOutcome::Request(outcome) => Some(outcome),
                     }),
             };
@@ -2752,7 +2763,8 @@ async fn run_request_inner(
         .await
         .map_err(internal)?;
     let (outcome, refusal) = outcome;
-    // Nothing was recorded: the drain's refusal, or an offer no longer open.
+    // Nothing was recorded: the drain's refusal, an offer left open behind a run of its child, or
+    // one no longer open.
     let Some(outcome) = outcome.map_err(|e| internal(e.to_string()))? else {
         shared
             .preparations
@@ -2813,14 +2825,14 @@ async fn run_request_inner(
                 // The person is asked in the app; the helper says so (decision 0009). The notice
                 // names the command and never an input.
                 shared
-                    .post_waiting_run(notifications::waiting_run(
+                    .post_waiting_run(
                         &run_id,
                         entry
                             .title
                             .as_deref()
                             .or(entry.name.as_deref())
                             .unwrap_or(&entry.path),
-                    ))
+                    )
                     .await;
                 Some(to_time(expires_at))
             } else {
@@ -3141,6 +3153,7 @@ fn run_object(shared: &Shared, caller: &Caller, row: RunRow, facts: RecordFacts)
         payloads: facts.payloads,
         parent: facts.parent,
         offer: facts.offer,
+        item_label: facts.item_label,
         flow,
     }
 }

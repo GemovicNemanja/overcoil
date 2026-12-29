@@ -2,7 +2,7 @@
 //! with a fake notifier behind the platform interface: `runtime.status` reports the settings,
 //! read again unless the status asks for them as last read, and missing Full Disk Access is notified once and again only
 //! after a grant cleared it. No notification is posted and no permission is asked; a real post
-//! is the owner's matrix walk.
+//! is the owner's release walk.
 
 #![cfg(debug_assertions)]
 

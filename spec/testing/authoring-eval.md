@@ -8,7 +8,7 @@ Overcoil runs no model, and neither does anything `make check` or CI runs. The e
 
 - **Model quality** is what the task set measures: the agent's proposals, scored by rules fixed before any agent ran.
 - **Protocol compatibility** is tested apart from it. The MCP tests in the `integrations` and `cli` crates and the scripted transcripts here show that the server answers as `spec/mcp/` says; a transcript's JSON-RPC faults are counted on their own and never decide whether a task succeeded.
-- **A score proves only what it observed**: that this agent, model and version, on these tasks, on that day, produced proposals that met these rules. A proposal that meets every rule is not safe, correct or approved (`ENGINEERING.md` §4), and a rule that did not match says nothing about safety.
+- **A score proves only what it observed**: that this agent, model and version, on these tasks, on that day, produced proposals that met these rules. A proposal that meets every rule is not safe, correct or approved (`AGENTS.md` §4), and a rule that did not match says nothing about safety.
 
 ## The task set
 

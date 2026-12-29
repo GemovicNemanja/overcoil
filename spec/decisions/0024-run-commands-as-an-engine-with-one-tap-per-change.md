@@ -61,7 +61,7 @@ about again until its executable digest changes; editing the file sends it back 
 **A changed command runs nothing until its new version is approved.** Every run of it, a scheduled
 one included, is refused with `not_approved` until the person approves the new version, and the
 version approved before never runs in its place: running older approved bytes while the file says
-otherwise would be the fallback to a cached definition that `ARCHITECTURE.md` §8.2 and `ENGINEERING.md` §4
+otherwise would be the fallback to a cached definition that `ARCHITECTURE.md` §8.2 and `AGENTS.md` §4
 forbid. The decision window's decline action is Decline, which rejects the new version with an
 optional note for the agent.
 
@@ -224,7 +224,7 @@ process and how it reaches the runtime are settled by a spike before its contrac
   passed. Two mechanisms are untested: the Codex link's length limit, and iTerm and kitty opening a
   `.command` file without a prompt on the current macOS; both are tested on a Mac before the result view offers them.
 - **Agents can change preferences.** The running cap, notifications, keeping the Mac awake and
-  opening at login leave the human-decision list (`ENGINEERING.md` §4); none of them widens what a
+  opening at login leave the human-decision list (`AGENTS.md` §4); none of them widens what a
   command can reach, and a malformed value falls back to its default.
 - **Capabilities lose their screen.** Removing the main window removes the only surface for
   disabling, revoking, archiving and restoring a command, profiles, saved examples and
@@ -235,8 +235,8 @@ process and how it reaches the runtime are settled by a spike before its contrac
   guidance, the shipped example's prose and the registries that name operations (`policies.json`,
   `decisions.schema.json`, `capabilities.json`, `operations.schema.json`) change with the engine
   and the plugin, so the shipped runtime never tells an agent to write a key it refuses.
-- **Required changes:** `ARCHITECTURE.md` §1–§2, §3.3, §3.8, §4, §5.6, §6, §7.3, §8.4–§8.6, §9 and §11.8;
+- **Required changes:** `ARCHITECTURE.md` §1–§2, §3.3, §3.8, §4, §5.6, §6, §7.3, §8.4–§8.6 and §9, the delivery plan;
   `spec/policy/approval.md` and the policy documents that point at it; `spec/policy/fix-handoff.md`; the format's `run` and `schedule`;
   `spec/scheduling/schedules.md`; `schedule.propose` in `spec/protocol/`;
-  `spec/storage/settings-file.md`; `spec/export/stream-deck.md`; the design area; and `ENGINEERING.md`
+  `spec/storage/settings-file.md`; `spec/export/stream-deck.md`; the design area; and `AGENTS.md`
   §4.

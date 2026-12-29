@@ -4,10 +4,11 @@
 //! links a result reports, and whether Run again applies. The routine's own words are only ever
 //! quoted under their source.
 
-use overcoil_protocol::envelope::{Diagnostic, DiagnosticSeverity};
+use overcoil_protocol::envelope::{Diagnostic, DiagnosticSeverity, Encoding};
 use overcoil_protocol::ops::{
-    CatalogueState, ClientKind, InputValue, Inputs, ProcessOutcome, RequestedBy, RequesterKind,
-    ResultFileState, ResultGetResult, Run, RunPolicy, RunState, TaskOutcome, TaskStatus,
+    ArtifactReadResult, BoundValue, CatalogueState, ClientKind, EnvSource, InputValue, Inputs,
+    ProcessOutcome, RequestedBy, RequesterKind, ResultFileState, ResultGetResult, Run, RunPolicy,
+    RunState, TaskOutcome, TaskStatus,
 };
 use overcoil_protocol::scheduling::SavedValue;
 use serde_json::Value as Json;
@@ -47,6 +48,95 @@ pub(crate) struct Deliverable {
     /// The path as a person reads it: an absolute one as it is, one in the artifact directory as
     /// its normalized path there.
     pub shown: String,
+    /// Its name as `artifact.read` takes it, for one in the artifact directory.
+    pub artifact: Option<String>,
+    /// What the routine calls it, escaped onto one line; none when it gave no label.
+    pub label: Option<String>,
+}
+
+impl Deliverable {
+    /// What heads its text: what the routine calls it, or its name.
+    pub fn heading(&self) -> &str {
+        self.label
+            .as_deref()
+            .unwrap_or_else(|| self.shown.rsplit('/').next().unwrap_or(&self.shown))
+    }
+}
+
+/// The most file text one result window shows, its files taken in the result's order, and so the
+/// most any one read asks for (`spec/design/core-screens.md`, run result).
+pub(crate) const FILE_TEXT_BYTES: u64 = 65_536;
+
+/// The files a result's deliverables name, in its order, without those the runtime refused.
+pub(crate) fn deliverables(
+    support: &std::path::Path,
+    run_id: &str,
+    read: &ResultGetResult,
+) -> Vec<Deliverable> {
+    reported(read)
+        .and_then(|report| report.get("deliverables"))
+        .and_then(Json::as_array)
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .filter_map(|(index, item)| {
+            let mut file = deliverable(
+                support,
+                run_id,
+                item.get("path").and_then(Json::as_str)?,
+                deliverable_refused(&read.result_diagnostics, index),
+            )?;
+            file.label = item
+                .get("label")
+                .and_then(Json::as_str)
+                .map(str::trim)
+                .filter(|label| !label.is_empty())
+                .map(document::output::escaped_text);
+            Some(file)
+        })
+        .collect()
+}
+
+/// Whether the run was given a value its output is redacted of, a saved secret or a sensitive
+/// input (`spec/protocol/envelopes.md`), or its record doesn't say which variables it got. Files
+/// aren't redacted (`spec/results/run-directories.md`), so such a value could stand in one.
+pub(crate) fn redacts(run: &Run) -> bool {
+    run.inputs
+        .values()
+        .any(|value| matches!(value, BoundValue::Masked(_)))
+        || run.environment.as_ref().is_none_or(|variables| {
+            variables
+                .iter()
+                .any(|variable| variable.source == EnvSource::Secret || variable.slot.is_some())
+        })
+}
+
+/// A file's whole text with its line breaks, escaped as output is; none for a range that isn't
+/// the whole file, bytes that aren't UTF-8, and a file with nothing but white space.
+pub(crate) fn file_text(served: &ArtifactReadResult) -> Option<String> {
+    let whole = served.eof && served.offset == 0 && served.length == served.size;
+    if !whole || served.encoding != Encoding::Utf8 || served.data.trim().is_empty() {
+        return None;
+    }
+    let text = served.data.strip_suffix('\n').unwrap_or(&served.data);
+    Some(document::output::log_lines(text))
+}
+
+/// Whether the output says exactly what `text`, a file shown in full, says: every line on
+/// standard output, nothing lost, line feeds at either's end aside.
+pub(crate) fn output_repeats(entries: &[OutputEntry], text: &str) -> bool {
+    let mut lines = Vec::new();
+    for entry in entries {
+        match entry {
+            OutputEntry::Line {
+                stderr: false,
+                line,
+                ..
+            } => lines.push(line.plain_text()),
+            OutputEntry::Line { .. } | OutputEntry::Gap { .. } => return false,
+        }
+    }
+    lines.join("\n").trim_end_matches('\n') == text.trim_end_matches('\n')
 }
 
 /// The file a result's deliverable names, as `spec/results/result-file.md` resolves it: a path
@@ -67,6 +157,8 @@ pub(crate) fn deliverable(
         return Some(Deliverable {
             open: path.to_owned(),
             shown: path.to_owned(),
+            artifact: None,
+            label: None,
         });
     }
     let mut segments: Vec<&str> = Vec::new();
@@ -86,7 +178,9 @@ pub(crate) fn deliverable(
     let file = crate::client::Paths::new(support).artifact(run_id, &shown);
     Some(Deliverable {
         open: file.to_str()?.to_owned(),
+        artifact: Some(shown.clone()),
         shown,
+        label: None,
     })
 }
 
@@ -245,8 +339,8 @@ pub(crate) fn process_line(
     }
 }
 
-/// A link button for each link a normalized result holds, in its order, the label in curly
-/// quotes as inert text beside the host read from the address. A link whose address doesn't
+/// A link button for each link a normalized result holds, in its order, the label as inert text
+/// over the host read from the address. A link whose address doesn't
 /// have the form a link's URL must have is not shown: the runtime removed every one it refused,
 /// so only a result that didn't come from it could hold one.
 ///
@@ -270,10 +364,11 @@ pub(crate) fn link_buttons(
                 url: url.to_owned(),
             };
             Some(LinkButtonView {
-                label: strings::quoted(label),
+                label: label.to_owned(),
                 host: host.to_owned(),
                 url: url.to_owned(),
                 accessibility_label: strings::link_accessibility(label, host),
+                open_label: strings::RESULT_OPEN.to_owned(),
                 open: Action::OpenLink {
                     url: url.to_owned(),
                 },
@@ -285,6 +380,30 @@ pub(crate) fn link_buttons(
             })
         })
         .collect()
+}
+
+/// The links a result shows: the ones its run reports, then for a flow the ones of the steps whose
+/// files it shows. The flow's own links are its result step's, which may be one of those, so a
+/// link already there shows once.
+pub(crate) fn shown_links(model: &Model, run: &RunModel) -> Vec<LinkButtonView> {
+    let run_id = &run.run.run_id;
+    let mut links = run
+        .result
+        .as_ref()
+        .and_then(reported)
+        .map(|report| link_buttons(model, run_id, report))
+        .unwrap_or_default();
+    for step in &run.shown.reports {
+        for link in link_buttons(model, run_id, step) {
+            if !links
+                .iter()
+                .any(|held| held.url == link.url && held.label == link.label)
+            {
+                links.push(link);
+            }
+        }
+    }
+    links
 }
 
 /// Both streams as numbered entries, each line marked when it holds `query`, case aside; and how
@@ -316,21 +435,6 @@ pub(crate) fn output_entries(
         })
         .collect();
     (entries, number)
-}
-
-/// The whole capture as text, as the result window copies it: each line with its escapes and redaction
-/// markers, and each gap in words. Nothing is unredacted or unescaped.
-pub(crate) fn output_text(run: &RunModel) -> String {
-    let (entries, _) = output_entries(&run.chunks, "");
-    let mut text = String::new();
-    for entry in entries {
-        match entry {
-            OutputEntry::Line { line, .. } => text.push_str(&line.plain_text()),
-            OutputEntry::Gap { text: gap } => text.push_str(&gap),
-        }
-        text.push('\n');
-    }
-    text
 }
 
 /// How a run is asked for again.
@@ -407,7 +511,9 @@ mod tests {
             resolve("a/./b//c.md"),
             Some(Deliverable {
                 open: "/s/runs/run_x/artifacts/a/b/c.md".to_owned(),
-                shown: "a/b/c.md".to_owned()
+                shown: "a/b/c.md".to_owned(),
+                artifact: Some("a/b/c.md".to_owned()),
+                label: None
             })
         );
         assert_eq!(
@@ -418,7 +524,9 @@ mod tests {
             resolve("/Users/someone/out.md"),
             Some(Deliverable {
                 open: "/Users/someone/out.md".to_owned(),
-                shown: "/Users/someone/out.md".to_owned()
+                shown: "/Users/someone/out.md".to_owned(),
+                artifact: None,
+                label: None
             })
         );
         for unusable in ["../c.md", "a/../../c.md", ".", "a/", "a\0b", ""] {

@@ -562,8 +562,8 @@ mod helpers {
         json!({"kind": "interval", "anchor": "2026-03-02T09:10:00Z", "every_seconds": 3600})
     }
 
-    /// The owner's daily clean-up as a flow: a scan, then caches and worktrees beside each other
-    /// with nobody there, and the scratchpads, whose child is destructive, offered to the person.
+    /// A daily clean-up as a flow: a scan, then caches and worktrees beside each other
+    /// with nobody there, and the downloads, whose child is destructive, offered to the person.
     /// Every child but the destructive one is approved to run on its own and granted
     /// `allow_scoped`, and the flow too.
     pub fn cleanup(temp: &Temp, store: &mut Store) {
@@ -596,11 +596,11 @@ mod helpers {
             Policy::AllowScoped,
             None,
         );
-        let scratchpads = approve(
+        let downloads = approve(
             temp,
             store,
-            "scratchpads",
-            &cleanup_child(temp, "0304", "scratchpads", "destructive"),
+            "downloads",
+            &cleanup_child(temp, "0304", "downloads", "destructive"),
             Policy::Confirm,
             None,
         );
@@ -610,7 +610,7 @@ mod helpers {
             step("caches", "0302", Some("cleared"), "    needs: [scan]\n"),
             step("worktrees", "0303", Some("pruned"), "    needs: [scan]\n"),
             step(
-                "scratchpads",
+                "downloads",
                 "0304",
                 Some("removed"),
                 "    needs: [scan]\n    person: offer\n"
@@ -623,7 +623,7 @@ mod helpers {
             &flow(CLEANUP, "cleanup", "", &block),
             policy,
             Some((
-                vec![scan, caches, worktrees, scratchpads],
+                vec![scan, caches, worktrees, downloads],
                 vec![
                     grant("scan", "0301", Policy::AllowScoped, &["word"]),
                     grant("caches", "0302", Policy::AllowScoped, &["word"]),
@@ -652,18 +652,18 @@ mod helpers {
             {"step": "scan", "forecast": "unattended", "reason": null},
             {"step": "caches", "forecast": "unattended", "reason": null},
             {"step": "worktrees", "forecast": "unattended", "reason": null},
-            {"step": "scratchpads", "forecast": "offered", "reason": null},
+            {"step": "downloads", "forecast": "offered", "reason": null},
         ])
     }
 }
 
 use helpers::*;
 
-/// The owner's daily clean-up, its schedule with a saved `json` input written into its file and
+/// A daily clean-up, its schedule with a saved `json` input written into its file and
 /// turned on with the version's tap in the app: its forecast says which steps run on their own and
 /// which is offered, and at 09:10 the scheduler
 /// requests the flow's run, which passes its boundary with nobody asked, runs the scan and then the
-/// caches and worktrees under their grants, and offers the scratchpads, which wait in Needs you.
+/// caches and worktrees under their grants, and offers the downloads, which wait in Needs you.
 /// Nothing asks for a confirmation, and the occurrence is dispatched.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_daily_cleanup_runs_on_its_own_and_offers_the_rest() {
@@ -719,7 +719,7 @@ async fn a_daily_cleanup_runs_on_its_own_and_offers_the_rest() {
     for step in ["scan", "caches", "worktrees"] {
         assert_eq!(row(&rows, step, &[])["settled"], "ran", "{step}: {rows:?}");
     }
-    assert_eq!(row(&rows, "scratchpads", &[])["settled"], "offered");
+    assert_eq!(row(&rows, "downloads", &[])["settled"], "offered");
     for (child, word) in [
         ("scan", "scanned"),
         ("caches", "cleared"),
@@ -732,13 +732,13 @@ async fn a_daily_cleanup_runs_on_its_own_and_offers_the_rest() {
         );
     }
     assert!(
-        !file(&world.temp, "scratchpads").exists(),
+        !file(&world.temp, "downloads").exists(),
         "nobody took the offer"
     );
     let offers = world.app.call("offer.list", json!({}), None).await;
     let offers = offers.result.unwrap()["items"].clone();
     assert_eq!(offers.as_array().unwrap().len(), 1, "{offers}");
-    assert_eq!(offers[0]["step"], "scratchpads");
+    assert_eq!(offers[0]["step"], "downloads");
     assert_eq!(offers[0]["reason"], "person_offer");
     let confirmations: i64 = db(&world.temp)
         .query_row("SELECT count(*) FROM confirmations", [], |row| row.get(0))
@@ -747,7 +747,7 @@ async fn a_daily_cleanup_runs_on_its_own_and_offers_the_rest() {
     world.stop().await;
 }
 
-/// The owner's hourly triage, a fetch whose issues each go to a detached hand-off within a daily
+/// An hourly triage, a fetch whose issues each go to a detached hand-off within a daily
 /// cap of 2: the first occurrence hands two issues off and offers the third over the cap, and the
 /// next hour's occurrence hands off nothing new, every key already held by a run or an offer.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -2469,7 +2469,7 @@ async fn saved_inputs_bind_under_their_commands_version_at_the_approval_and_the_
     world.stop().await;
 }
 
-/// The owner's hourly triage in its real shape: each scheduled run lists the open issues and
+/// An hourly triage in full: each scheduled run lists the open issues and
 /// hands each to the `fix-issue` sub-flow with `detach`, at most 3 live and 6 a day, the rest
 /// offered (`spec/protocol/operations.md`, detached runs). A hand-off a scheduled run makes is an
 /// unattended flow run of its own (`spec/policy/flows.md`, terms): its boundary computes its
@@ -2821,7 +2821,7 @@ mod hand_offs {
 
 use hand_offs::*;
 
-/// The owner's hourly triage on a moved clock, three occurrences of one day, each fix free to run
+/// An hourly triage on a moved clock, three occurrences of one day, each fix free to run
 /// beside the others:
 ///
 /// - 09:10, five issues: three are handed off and run at once, each as a flow of its own whose

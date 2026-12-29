@@ -1942,3 +1942,182 @@ async fn a_detached_run_running_at_a_restart() {
     assert_eq!(client.wait_for_run(&flow_run).await["state"], "succeeded");
     running.stop().await;
 }
+
+/// `spec/protocol/operations.md`, where a run came from: a run taken from an item's offer carries
+/// the offer's own label and a detached run handed off for an item has one by the same rule, each
+/// still there once the flow and its lists are gone; a step run, a flow's own run and a run of its
+/// command alone carry none. A sensitive input of the run never shows in it, its notices name the
+/// label with the command, and a client that may not read the run is told only that there is none.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_run_made_for_one_item_carries_its_label() {
+    const SECRET: &str = "s3cret-value";
+    let long = "Search ".repeat(18)[..120].to_owned();
+    let hidden = "Sync   stalls\u{200b} on\u{202e} large files";
+    let temp = Temp::new();
+    temp.write_settings("notifications:\n  when_a_run_finishes: all\n");
+    let mut store = temp.open_store();
+    temp.register_root(&mut store);
+    let token = "  - name: token\n    type: text\n    sensitive: true\n";
+    let mut pins = vec![
+        approve(
+            &temp,
+            &mut store,
+            "fix",
+            &work(FIX, "fix", token, "exit 0"),
+            None,
+        ),
+        approve(
+            &temp,
+            &mut store,
+            "hand",
+            &work(OTHER, "hand", "", "exit 0"),
+            None,
+        ),
+        approve(
+            &temp,
+            &mut store,
+            "tidy",
+            &work(TIDY, "tidy", "", "exit 0"),
+            None,
+        ),
+    ];
+    pins.sort_by(|a, b| a.command_id.cmp(&b.command_id));
+    let items = json!([long, hidden]);
+    let fan = |name: &str| {
+        format!(
+            "    for_each: {{over: {{literal: {items}}}, as: {name}_issue, max_items: 2, max_parallel: 2}}\n"
+        )
+    };
+    let each = |name: &str| format!("{{each: {name}_issue, path: \"\"}}");
+    let block = format!(
+        "steps:\n{}{}{}",
+        step(
+            "fix",
+            FIX,
+            &format!("{}, token: {{input: token}}", each("fix")),
+            &format!("{}    person: offer\n", fan("fix"))
+        ),
+        step(
+            "hand",
+            OTHER,
+            &each("hand"),
+            &format!("{}{}", fan("hand"), detach(&each("hand"), 2, 9))
+        ),
+        step("tidy", TIDY, &each("tidy"), &fan("tidy")),
+    );
+    let source = String::from_utf8(flow(&block)).unwrap().replace(
+        "default: hello\n---",
+        &format!("default: hello\n{token}---"),
+    );
+    approve(
+        &temp,
+        &mut store,
+        "hands",
+        source.as_bytes(),
+        Some((
+            pins,
+            vec![
+                grant("hand", OTHER, Policy::AllowScoped),
+                grant("tidy", TIDY, Policy::AllowScoped),
+            ],
+        )),
+    );
+    let stranger = support::enroll_agent_host(&mut store, false);
+    drop(store);
+    let notifier = notifier();
+    let running = start_with(
+        &temp,
+        ZonedClock::at(NOW_MS, "UTC"),
+        &notifier,
+        overcoil_runtime::gates::Limits::default(),
+    )
+    .await;
+    let mut app = app(&running).await;
+    let mut other = Client::connect(&running.protocol_socket()).await;
+    assert!(other.authenticate(&stranger).await.ok);
+    let given = json!({"word": "hi", "token": SECRET})
+        .as_object()
+        .unwrap()
+        .clone();
+    let (flow_run, _) = running
+        .request_flow(&temp.credential().principal_id, FLOW, &given, "h-1")
+        .await
+        .unwrap();
+    let ended = app.wait_for_run(&flow_run).await;
+    assert_eq!(ended["state"], "succeeded", "{:?}", ended["rejection"]);
+
+    let cut = format!("{}\u{2026}", long[..79].trim_end());
+    let labels = [cut.as_str(), "Sync stalls\u{200b} on\u{202e} large files"];
+    let listed = app
+        .call("offer.list", json!({}), None)
+        .await
+        .result
+        .unwrap();
+    for (item, label) in labels.iter().enumerate() {
+        let at = format!("[{item}]");
+        let handed = until("the hand-off", || handed_off(&temp, &flow_run, "hand", &at)).await;
+        let shown = app.wait_for_run(&handed).await;
+        assert_eq!(shown["item_label"], json!(label), "{shown:?}");
+
+        let offer = offer_of(&temp, &flow_run, "fix", &at).unwrap();
+        let offered = listed["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|listed| listed["offer_id"] == json!(offer))
+            .unwrap();
+        let taken = app
+            .call(
+                "decision.take_offer",
+                json!({"offer_id": offer, "sensitive_inputs": {"token": SECRET}}),
+                None,
+            )
+            .await;
+        assert!(taken.ok, "{:?}", taken.error);
+        let run_id = taken.result.unwrap()["run_id"].as_str().unwrap().to_owned();
+        let shown = app.wait_for_run(&run_id).await;
+        assert_eq!(shown["state"], "succeeded", "{shown:?}");
+        assert_eq!(shown["item_label"], json!(label));
+        assert_eq!(shown["item_label"], offered["item_label"]);
+        assert_eq!(shown["inputs"]["token"]["masked"], true);
+        assert!(!Value::from(shown.clone()).to_string().contains(SECRET));
+
+        let step_run: String = db(&temp)
+            .query_row(
+                "SELECT run_id FROM flow_step_runs
+                 WHERE flow_run_id = ?1 AND step = 'tidy' AND items_json = ?2",
+                [&flow_run, &at],
+                |row| row.get(0),
+            )
+            .unwrap();
+        for plain in [&step_run, &flow_run] {
+            assert_eq!(app.wait_for_run(plain).await.get("item_label"), None);
+        }
+
+        let notice = notifier
+            .posted
+            .lock()
+            .unwrap()
+            .clone()
+            .into_iter()
+            .find(|notice| notice.opens == run_id)
+            .unwrap();
+        let named = label
+            .replace('\u{200b}', "\\u{200b}")
+            .replace('\u{202e}', "\\u{202e}");
+        assert_eq!(notice.title, named);
+        assert!(
+            notice.body.starts_with("A work command \u{b7} Finished"),
+            "{notice:?}"
+        );
+
+        let refused = other
+            .call("run.status", json!({"run_id": run_id}), None)
+            .await
+            .error
+            .unwrap();
+        assert_eq!(refused.code, "run_not_found");
+        assert!(!serde_json::to_string(&refused).unwrap().contains(label));
+    }
+    running.stop().await;
+}

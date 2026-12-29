@@ -345,7 +345,7 @@ mod tests {
         }
 
         #[test]
-        #[ignore = "quarantined: issue 468 of the development repository"]
+        #[ignore = "quarantined: FSEvents loses changes under heavy file-system load"]
         fn a_change_below_the_path_and_the_paths_removal_reach_the_handler_until_the_drop() {
             let base = std::env::temp_dir().join(format!("oc-fsevents-{}", std::process::id()));
             let _ = fs::remove_dir_all(&base);

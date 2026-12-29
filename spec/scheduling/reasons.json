@@ -58,6 +58,13 @@
       "meaning": "The schedule skips overlaps quietly, and a run of its command was still ahead of the occurrence: at the claim, which then makes no run, or at its run's boundary. Raises no attention item."
     },
     {
+      "reason": "command_unavailable",
+      "outcomes": ["skipped", "blocked"],
+      "causes": [],
+      "run_state": null,
+      "meaning": "Skipped: the command's file is gone from a folder the runtime read, so what came due is one quiet record with no attention item (schedules.md, while the file is gone). Blocked: the file can't be read now, as in a folder that is offline, so the claim created no run."
+    },
+    {
       "reason": "service_only",
       "outcomes": ["blocked"],
       "causes": [],

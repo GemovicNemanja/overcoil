@@ -142,6 +142,10 @@ pub struct World {
     pub outputs: BTreeMap<String, Vec<Chunk>>,
     pub results: BTreeMap<String, ResultGetResult>,
     pub artifacts: BTreeMap<String, Vec<ArtifactEntry>>,
+    /// What each artifact kept with its content holds, by its run and name.
+    pub artifact_bytes: BTreeMap<(String, String), Vec<u8>>,
+    /// Each `artifact.read` served: the name and the length it asked for.
+    pub artifact_reads: Vec<(String, u64)>,
     /// Every history entry, newest first. `history.list` answers the ones of the kinds, the
     /// command and the `since` asked for, `history_page` to a page.
     pub history: Vec<HistoryEntry>,
@@ -402,6 +406,8 @@ impl World {
             outputs,
             results,
             artifacts: artifact_map,
+            artifact_bytes: BTreeMap::new(),
+            artifact_reads: Vec::new(),
             history: Vec::new(),
             unserved: BTreeSet::new(),
             refusals: BTreeMap::new(),
@@ -1466,23 +1472,23 @@ impl ProtocolClient for FakeClient {
             }
             OperationName::ArtifactRead => {
                 let name = string("name");
-                match world
+                let kept = world
                     .artifacts
                     .get(&string("run_id"))
                     .and_then(|artifacts| artifacts.iter().find(|a| a.name == name))
+                    .is_some_and(|artifact| artifact.removed_at.is_none());
+                match world
+                    .artifact_bytes
+                    .get(&(string("run_id"), name.clone()))
+                    .filter(|_| kept)
                 {
-                    Some(artifact) if artifact.removed_at.is_none() => {
-                        to_object(&ArtifactReadResult {
-                            name,
-                            size: artifact.size,
-                            offset: 0,
-                            length: 1,
-                            encoding: overcoil_protocol::envelope::Encoding::Base64,
-                            data: "Iw==".to_owned(),
-                            eof: artifact.size <= 1,
-                        })
+                    Some(bytes) => {
+                        let asked = params["length"].as_u64().unwrap();
+                        let served = read_artifact(name.clone(), bytes, asked);
+                        world.artifact_reads.push((name, asked));
+                        to_object(&served)
                     }
-                    _ => return Err(ClientError::Refused(Box::new(artifact_not_found()))),
+                    None => return Err(ClientError::Refused(Box::new(artifact_not_found()))),
                 }
             }
             OperationName::ArtifactList => paged(
@@ -1672,7 +1678,13 @@ impl ProtocolClient for FakeClient {
                 let Some(run) = world.runs.get_mut(&run_id) else {
                     return Err(ClientError::Refused(Box::new(run_not_found())));
                 };
-                let cancel = if !matches!(run.state, RunState::Starting | RunState::Running) {
+                // One that still waits for a free place never starts.
+                let queued = run.state == RunState::Queued;
+                let cancel = if queued {
+                    run.state = RunState::Cancelled;
+                    run.ended_at = Some(NOW.to_owned());
+                    "requested"
+                } else if !matches!(run.state, RunState::Starting | RunState::Running) {
                     "not_needed"
                 } else if run.cancellation.is_some() {
                     "already_requested"
@@ -1683,11 +1695,19 @@ impl ProtocolClient for FakeClient {
                     }
                     "requested"
                 };
+                let state = run.state.as_str();
+                for entry in world
+                    .history
+                    .iter_mut()
+                    .filter(|entry| queued && entry.run_id.as_deref() == Some(&run_id))
+                {
+                    entry.state = state.to_owned();
+                }
                 object(json!({
                     "run_id": run_id,
-                    "state": run.state.as_str(),
+                    "state": state,
                     "cancel": cancel,
-                    "before_dispatch": (cancel == "requested").then_some(false),
+                    "before_dispatch": (cancel == "requested").then_some(queued),
                 }))
             }
             OperationName::CommandGraph => match world.graphs.get(&string("command")) {
@@ -1823,6 +1843,34 @@ fn run_not_found() -> ProtocolError {
         retryable: false,
         next_step: None,
         details: Map::new(),
+    }
+}
+
+/// The first `length` bytes of an artifact holding `bytes`, as the runtime serves them
+/// (`spec/protocol/operations.md`, `artifact.read`): text cut before a sequence the range ends
+/// inside, and `base64` for bytes that aren't UTF-8.
+fn read_artifact(name: String, bytes: &[u8], length: u64) -> ArtifactReadResult {
+    use overcoil_protocol::envelope::Encoding;
+    let end = bytes.len().min(usize::try_from(length).unwrap());
+    let range = &bytes[..end];
+    let (encoding, data, served) = match std::str::from_utf8(range) {
+        Ok(text) => (Encoding::Utf8, text.to_owned(), end),
+        Err(error) if error.error_len().is_none() && error.valid_up_to() > 0 => {
+            let cut = error.valid_up_to();
+            let text = String::from_utf8(range[..cut].to_vec()).unwrap();
+            (Encoding::Utf8, text, cut)
+        }
+        // The app reads no word of a file served in base64, so the bytes stand in for it.
+        Err(_) => (Encoding::Base64, "/w==".to_owned(), end),
+    };
+    ArtifactReadResult {
+        name,
+        size: bytes.len() as u64,
+        offset: 0,
+        length: served as u64,
+        encoding,
+        data,
+        eof: served == bytes.len(),
     }
 }
 
@@ -2955,6 +3003,29 @@ impl ApprovalChannel for FakeChannel {
             return Err(ChannelError::Refused(Box::new(error)));
         };
         let offer = world.offers[index].clone();
+        // A run of the child ahead leaves the offer open and records nothing.
+        let active = world
+            .runs
+            .values()
+            .find(|run| {
+                run.command.id == offer.child.id
+                    && matches!(
+                        run.state,
+                        RunState::AwaitingConfirmation
+                            | RunState::Queued
+                            | RunState::Starting
+                            | RunState::Running
+                    )
+            })
+            .map(|run| run.run_id.clone());
+        let several = world.commands.iter().any(|entry| {
+            entry.core.id.as_ref() == Some(&offer.child.id) && entry.core.allow_parallel_runs
+        });
+        if let Some(active) = active.filter(|_| !several) {
+            let mut error = refusal("already_running", "The command already has an active run.");
+            error.details = object(json!({"active_run_id": active}));
+            return Err(ChannelError::Refused(Box::new(error)));
+        }
         let masked: BTreeSet<String> = offer
             .inputs
             .iter()

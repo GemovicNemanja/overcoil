@@ -259,6 +259,7 @@ pub(crate) fn notify_ended(shared: &Shared, store: &Store, run_id: &str) {
         .first()
         .and_then(|entry| entry.title.clone().or_else(|| entry.name.clone()))
         .unwrap_or_else(|| run.name.clone());
+    let label = crate::flows::person::run_label(store, &run).unwrap_or_default();
     // Findings are any run's, scheduled or not: a run whose result was read flags them or
     // clears them (`spec/results/result-file.md`, Flagged findings).
     let mut said_more = false;
@@ -268,7 +269,12 @@ pub(crate) fn notify_ended(shared: &Shared, store: &Store, run_id: &str) {
             Some(result) if result.flags_findings() => {
                 said_more |= shared.notified.post_once(
                     shared.notifier.as_ref(),
-                    &notifications::findings(&run.command_id, &run.run_id, &title),
+                    &notifications::findings(
+                        &run.command_id,
+                        &run.run_id,
+                        &title,
+                        label.as_deref(),
+                    ),
                 );
             }
             Some(_) => shared.notified.clear(shared.notifier.as_ref(), &item),
@@ -315,6 +321,7 @@ pub(crate) fn notify_ended(shared: &Shared, store: &Store, run_id: &str) {
                 &run.command_id,
                 &run.run_id,
                 &title,
+                label.as_deref(),
                 &words,
                 summary.as_deref(),
             ));

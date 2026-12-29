@@ -19,7 +19,7 @@ mod cases {
     use overcoil_protocol::ops::ReviewState;
     use serde_json::{Value, json};
 
-    const TRIAGE: &str = "Weekly observability triage";
+    const TRIAGE: &str = "Weekly error triage";
     const PICK_ID: &str = "6a1f0c2e-3b4d-4e5f-8a9b-0c1d2e3f4a52";
 
     /// The box the page shows once Approve is pressed and the challenge is refused with `code`,
@@ -193,8 +193,8 @@ mod cases {
             assert_eq!(label(&refused), Some(next), "{step_reason}");
         }
         assert_eq!(
-            strings::refused_step_changed("Reduce a week of observability data"),
-            "Its schedule runs it with nobody there, but the step Reduce a week of observability data changed and isn\u{2019}t approved yet. Approve Reduce a week of observability data first, then this flow."
+            strings::refused_step_changed("Reduce a week of error data"),
+            "Its schedule runs it with nobody there, but the step Reduce a week of error data changed and isn\u{2019}t approved yet. Approve Reduce a week of error data first, then this flow."
         );
     }
 
