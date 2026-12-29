@@ -1,7 +1,8 @@
 # Specs
 
-`spec/` holds Overcoil's contracts: the behavior, formats and interfaces that `ARCHITECTURE.md` describes, stated precisely enough to implement and test against, with the fixtures that show conformance. Code implements these contracts. When a contract is missing, ambiguous or wrong, the contract changes before the code (`ENGINEERING.md` §4).
+`spec/` holds Overcoil's contracts: the behavior, formats and interfaces that `ARCHITECTURE.md` describes, stated precisely enough to implement and test against, with the fixtures that show conformance. Code implements these contracts. When a contract is missing, ambiguous or wrong, the contract changes before the code (`AGENTS.md` §4).
 
+**Everything under `spec/` is gated** (`AGENTS.md` §7). Contracts, fixtures, design deliverables and decision records merge only after the owner signs off.
 
 ## Areas
 
@@ -18,7 +19,7 @@ Each area is one directory under `spec/`, created by the pull request that write
 | `environment` | The run environment baseline, profiles and presets, protected names, agent CLI recipes and `check` warnings | §5.3, §5.4 |
 | `storage` | The SQLite schema, transactions, migrations, backups and retention, and the settings file | §8.3, §8.5, §8.6 |
 | `export` | Raycast shims, their argument mapping, and the export manifest's reconciliation; the Stream Deck plugin's keys | §9.4, §9.8 |
-| `testing` | The macOS test matrix and checklists, the walks in the owner's account and the virtual machine procedures, the list of opt-in macOS integration tests, the CI minute plan, and the authoring evaluation | §10.1, §10.3, §10.4, §10.5 |
+| `testing` | The list of opt-in macOS integration tests, the check of a real MCP client, and the authoring evaluation | §10.1, §10.3, §10.4, §10.5 |
 | `design` | The approved UI and UX design deliverables and flows | §9.1, §9.5 |
 
 [`decisions/`](decisions/README.md) holds architecture decision records. Its README defines their format and immutability.
@@ -43,8 +44,8 @@ spec/<area>/
 - **Schemas come first.** When a contract defines structured data, such as frontmatter fields, parameters, message envelopes, or an operation's parameters and results, a JSON Schema (draft 2020-12) beside the documents is the single source for its shape: members, types, required members, defaults, allowed values and bounds. Documents link to the schema and never restate it in tables or prose.
 - **Documents state what a schema can't.** That means parsing and byte-level rules, meaning and behavior, rules that relate several members, canonical forms, ordering, and how each failure is reported. Each kind of schema failure, such as a missing member or a value out of range, maps to its diagnostic or error once, not once per member.
 - **Examples are fixtures.** A document may show a short example to explain a rule. Conformance examples, such as a request with its response, are fixture cases, so tests check them.
-- **`testing` and `design`** hold a test matrix, checklists and design deliverables rather than contracts Overcoil implements, and their READMEs describe what they hold. The one exception is the authoring evaluation in `testing`, whose task set, transcripts and reports are versioned formats with a schema and fixtures.
-- Contracts use time-stable language, like every file except `ARCHITECTURE.md` (`ENGINEERING.md` §5).
+- **`testing` and `design`** hold test lists, checklists and design deliverables rather than contracts Overcoil implements, and their READMEs describe what they hold. The one exception is the authoring evaluation in `testing`, whose task set, transcripts and reports are versioned formats with a schema and fixtures.
+- Contracts use time-stable language, like every file (`AGENTS.md` §5).
 
 ## Versioning
 
@@ -87,17 +88,17 @@ Fixtures are a contract's conformance evidence: concrete inputs with their expec
   - Exhaustive and randomized variation belongs in the implementation's property tests (`ARCHITECTURE.md` §10.2), not in fixtures.
 - **Exact bytes.** Stored files are bytes, not text. Line endings, trailing whitespace, a missing final newline or a byte-order mark can be what a case tests. A `.gitattributes` file in `fixtures/` marks every file `-text`, and no editor or tool may normalize them.
 - **Versions.** A case records its format version the way real data does, such as a command file's `overcoil` field, so cases for every accepted version sit side by side in the same manifests, unless an area keeps a version's cases in manifests of their own and its fixtures README says so.
-- **Harmless and fake.** Fixtures never hold real secrets, credentials, personal data or paths from a real home folder. They use fake secret slots and disposable targets (`ENGINEERING.md` §4, `ARCHITECTURE.md` §3.9).
-- **Checked text.** The repository's emoji check covers fixtures, including the symbol and dingbat ranges it rejects (`ENGINEERING.md` §5). A case that needs those characters writes them as JSON escapes, such as `\ud83d\ude00`. The plan-identifier check skips `fixtures/` directories, because a case may need such text as data.
+- **Harmless and fake.** Fixtures never hold real secrets, credentials, personal data or paths from a real home folder. They use fake secret slots and disposable targets (`AGENTS.md` §4, `ARCHITECTURE.md` §3.9).
+- **Checked text.** The repository's emoji check covers fixtures, including the symbol and dingbat ranges it rejects (`AGENTS.md` §5). A case that needs those characters writes them as JSON escapes, such as `\ud83d\ude00`. The plan-identifier check skips `fixtures/` directories, because a case may need such text as data.
 
 ## How tests load fixtures
 
-Tests read fixtures from `spec/` when they run. A fixture, or its content, is never copied into a crate, a test source file or a snapshot, so the contract stays the one source of truth (`ENGINEERING.md` §6).
+Tests read fixtures from `spec/` when they run. A fixture, or its content, is never copied into a crate, a test source file or a snapshot, so the contract stays the one source of truth (`AGENTS.md` §6).
 
 - **Find the tree from the crate.** Cargo sets `CARGO_MANIFEST_DIR` to the crate's directory, and every crate sits at `crates/<crate>/`, so an area's fixtures are at `Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/<area>/fixtures")`. Workspace crates aren't published (`publish = false` in the workspace `Cargo.toml`), so the path always resolves inside the repository.
 - **Build every input from its manifest.** A test builds each case's input as its form describes. It fails that case, naming it, when an edit's `replace` string doesn't occur exactly once or a generated input's SHA-256 differs. Such a failure means the manifest is wrong, not the implementation. The input forms are the same in every area, so one loader serves every crate.
 - **Run every case.** A conformance test runs every case in the manifests it loads, so a new case is a new test without a change to test code. It names every failing case before it fails.
 - **Check examples against schemas.** Where an area has schemas, its tests validate every conforming `json` input and expected output against them, so examples can't drift from the shapes they illustrate.
 - **Fail on an empty corpus.** A conformance test fails when a manifest it loads is missing or holds no cases, so a renamed or moved manifest can't pass by testing nothing.
-- **Only tests read files.** A pure crate's library code still takes bytes, never paths (`ENGINEERING.md` §4). The test builds the input and passes its bytes in.
+- **Only tests read files.** A pure crate's library code still takes bytes, never paths (`AGENTS.md` §4). The test builds the input and passes its bytes in.
 - **Record the dependency.** A crate's `CLAUDE.md` lists the manifests its tests load, so a contract change shows which crates must follow.

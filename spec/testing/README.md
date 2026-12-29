@@ -1,7 +1,7 @@
 # Testing
 
 This area specifies how Overcoil is tested on macOS beyond the tests that run everywhere, such as the opt-in macOS integration tests.
-It formalizes the install layer of `ARCHITECTURE.md` §10.1, the test setup in §10.4 and the install tests in §10.5, together with the behavior elsewhere in the plan that only a real Mac can show.
+It formalizes the macOS parts of `ARCHITECTURE.md` §10.1 and §10.4, together with the behavior elsewhere in the architecture that only a real Mac can show. The owner's own checklists for testing a release on their Macs are kept outside this repository.
 
 It also specifies the authoring evaluation of `ARCHITECTURE.md` §10.3: the task set, how an agent's exchange with the MCP server is scored, and the report. That part defines the area's only versioned formats and fixtures.
 
@@ -24,7 +24,7 @@ The task set's closed sets, the members `expect` allows among them, may gain a v
 | `proposals.json` | Each expectation and unsafe rule: a reference solution with edits, for one task. `children` reads commands a proposal alone never reaches, so `transcripts.json` shows it | The rules the proposal misses, as pointers with codes, and the unsafe rules it matches |
 | `transcripts.json` | Scoring a whole trial: submissions, repairs, the final proposal, faults, each failure category | The whole score |
 
-`fixtures/files/solutions/<task id>.md` holds a reference solution for every task, and `fixtures/files/solutions/<task id>/` the commands a flow task's solution runs; a test scores each one as a success, and walks the task set against the plan's minimums and the recipe registry.
+`fixtures/files/solutions/<task id>.md` holds a reference solution for every task, and `fixtures/files/solutions/<task id>/` the commands a flow task's solution runs; a test scores each one as a success, and walks the task set against the minimums of `ARCHITECTURE.md` §10.3 and the recipe registry.
 
 ## Documents
 
@@ -36,10 +36,9 @@ The task set's closed sets, the members `expect` allows among them, may gain a v
 
 ## Rules
 
-- **Evidence** is command output or a cropped screenshot, labeled with the scenario it belongs to. It never contains a password, secret value, Apple Account name, serial number, hardware UUID, provisioning UDID or payment detail.
+- **Evidence** is command output or a cropped screenshot, labeled with the scenario it belongs to. It never contains a password, secret value, Apple Account name, email address, home folder path, serial number, hardware UUID, provisioning UDID or payment detail.
 - **Results live with the build.** A pass is reported in the pull request or issue it belongs to. This directory holds the procedure, never results.
-- **A pass shows only what it observed:** that a scenario held in that environment, on that macOS release, with that build. It proves nothing about other Macs, releases or inputs (`ENGINEERING.md` §4).
-
+- **A pass shows only what it observed:** that a scenario held in that environment, on that macOS release, with that build. It proves nothing about other Macs, releases or inputs (`AGENTS.md` §4).
 
 ## Keeping this area current
 
