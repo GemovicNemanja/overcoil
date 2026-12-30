@@ -2703,6 +2703,15 @@ pub const ENGINE_MENU_NOT_RESPONDING: &str = "Not responding";
 pub fn engine_menu_needs_you(count: usize) -> String {
     format!("Needs you \u{b7} {count}")
 }
+/// The menu's row while macOS lets the helper post nothing.
+pub const MENU_NOTIFICATIONS_TITLE: &str = "Notifications are off";
+/// Its line while nobody has answered the helper's request.
+pub const MENU_NOTIFICATIONS_NOT_ASKED: &str = "You won\u{2019}t hear when a run fails";
+/// Its line while the person has them off in System Settings.
+pub const MENU_NOTIFICATIONS_OFF: &str = "Turned off in macOS";
+/// What a screen reader calls the row's buttons.
+pub const MENU_NOTIFICATIONS_ALLOW_LABEL: &str = "Allow notifications";
+pub const MENU_NOTIFICATIONS_SETTINGS_LABEL: &str = "Open System Settings for notifications";
 pub const ENGINE_MENU_RUNNING_SECTION: &str = "Running";
 pub const ENGINE_MENU_RECENT: &str = "Recent";
 pub const ENGINE_MENU_COMMANDS: &str = "Commands";

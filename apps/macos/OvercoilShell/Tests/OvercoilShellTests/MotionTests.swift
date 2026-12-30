@@ -457,6 +457,28 @@ final class MotionTests: ShellTestCase {
         XCTAssertEqual(OffscreenRendererCount.windows(), 0)
     }
 
+    /// The core hears of the panel as it comes on the screen and as it leaves, once each, so it
+    /// reads what the menu's notifications row shows only then.
+    func testTheCoreHearsWhenTheMenuIsOnTheScreen() async throws {
+        let store = try menuStore()
+        var told: [Bool] = []
+        let host = NSHostingView(rootView: EngineMenuScreen(menu: ended, store: store, screens: [LongContentTests.laptop]) { told.append($0) })
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        let watcher = try watcher(in: host)
+        let panel = StandInPanel(isVisible: true)
+        watcher.watched = panel
+        await nextTurn()
+        XCTAssertEqual(told, [true])
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: panel)
+        await nextTurn()
+        XCTAssertEqual(told, [true])
+        panel.isVisible = false
+        NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: panel)
+        await nextTurn()
+        XCTAssertEqual(told, [true, false])
+        XCTAssertEqual(OffscreenRendererCount.windows(), 0)
+    }
+
     /// The watcher says the panel shows as it comes on the screen and that it doesn't as it
     /// leaves, each once and on the turn after the panel's notice; another window's notices and
     /// a view out of its panel say nothing new.

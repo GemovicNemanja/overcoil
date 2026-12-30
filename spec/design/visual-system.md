@@ -140,6 +140,7 @@ Fix with's menu and the small questions stay solid.
 - **The menu** sits in the system's panel, which draws its material (Liquid Glass from macOS 26),
   its corner, its edge and its shadow; Overcoil lays only its `glass-menu` tint over it. The rows,
   tiles, badges and the stop question inside it keep their own fills.
+- **Its notifications row's button** is on `glass-control-button`, a fill inside a 1 point border.
 - **Its Appearance switch** is glass too: its track on `glass-control-track` and its chosen option
   on `glass-control-thumb` ([the menu](#the-menu-bar-icon-and-menu)).
 - **The tokens.** A glass token is a tint over what the glass shows through. A pill's highlight is
@@ -153,10 +154,13 @@ Fix with's menu and the small questions stay solid.
 | `glass-indicator` | `rgba(15, 23, 42, 0.28)` | `rgba(255, 255, 255, 0.3)` | The indicator of a list in the menu, and of a window's body, that scrolls |
 | `glass-control-track` | fill `rgba(255, 255, 255, 0.28)`, border `rgba(255, 255, 255, 0.55)`, highlight `rgba(255, 255, 255, 0.6)` | fill `rgba(255, 255, 255, 0.06)`, border `rgba(255, 255, 255, 0.14)`, highlight `rgba(255, 255, 255, 0.1)` | The Appearance switch's track |
 | `glass-control-thumb` | fill `rgba(255, 255, 255, 0.75)`, border `rgba(255, 255, 255, 0.9)`, highlight `rgba(255, 255, 255, 1)`, shadow `0 1 3` at `rgba(15, 23, 42, 0.12)` | fill `rgba(255, 255, 255, 0.18)`, border `rgba(255, 255, 255, 0.22)`, highlight `rgba(255, 255, 255, 0.25)`, shadow `0 1 3` at `rgba(0, 0, 0, 0.3)` | The switch's chosen option |
+| `glass-control-button` | fill `rgba(255, 255, 255, 0.75)`, border `rgba(255, 255, 255, 0.9)` | fill `rgba(255, 255, 255, 0.12)`, border `rgba(255, 255, 255, 0.2)` | The notifications row's button |
 
-- **Reduce transparency** draws the menu solid on `surface` and the switch as its solid design.
+- **Reduce transparency** draws the menu solid on `surface`, the switch as its solid design and the
+  notifications row's button as a row's small button.
 - **Increase contrast** keeps the menu's glass with its tint at least 85% opaque, draws its border
-  in `control-edge` where Overcoil draws it, and draws the switch as its solid design.
+  in `control-edge` where Overcoil draws it, and draws the switch and the button as with
+  Reduce transparency.
 - **The offscreen snapshots** have no desktop behind them, so they draw the menu over a fixed
   backdrop, as the canvas's stage does, blurred by 40 and saturated 1.5 times under the tint in
   place of the system's material.
@@ -765,7 +769,9 @@ The icon and the menu ([core-screens.md](core-screens.md#the-menu)).
   A Needs you row leads with a 28 square tile at radius 6 holding an 18 point glyph of what waits
   (a secret's key on `warn-bg` in `warn`, a changed version's pencil on `raised` in `body`), its
   title at 13 medium in `ink` over its line at 12 in `muted`, and a 16 point chevron in `muted` at
-  its end. A Running row takes the same layout with no tile: [the spinner](#motion) at 18 in `ink`,
+  its end. The notifications row has the warning glyph on `warn-bg` in `warn` and, in the chevron's
+  place, a button 28 high at radius 6, 10 across, its label at 12 medium in `ink`, or "Asking" at 12
+  in `muted`. A Running row takes the same layout with no tile: [the spinner](#motion) at 18 in `ink`,
   with no fill behind it, centred in the 28 square a tile takes, the command at 13 medium in `ink` over its line at 12 in `muted`, its digits all of one
   width, and Stop's 28 square centred on the row's height, its square ending where the chevrons
   do. The question Stop asks sits under it, 16 in from the menu's edges. A Recent row leads with a 20 point mark at radius 4, a 14 point check on `ok-bg`

@@ -1524,6 +1524,14 @@ pub struct NotificationSettings {
     pub when_something_needs_you: bool,
 }
 
+impl NotificationSettings {
+    /// Whether the person turned off both kinds of notification, so nothing counts or asks for
+    /// the helper's permission to post them (`spec/storage/settings-file.md`).
+    pub fn both_off(self) -> bool {
+        self.when_a_run_finishes == WhenARunFinishes::Never && !self.when_something_needs_you
+    }
+}
+
 impl Default for NotificationSettings {
     fn default() -> Self {
         Self {

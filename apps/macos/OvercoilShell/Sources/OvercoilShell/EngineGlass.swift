@@ -2,7 +2,7 @@
 // Glass" light and dark). The menu is the one glass surface, as the system's own menu bar menus
 // are: it sits in the system's panel, which draws its material, its corner, its edge and its
 // shadow, and Overcoil lays only its tint over it. Its rows, tiles, badges and buttons keep their
-// own fills; its Appearance switch is glass too. Reduce transparency draws the menu on its solid
+// own fills; its Appearance switch and the button in its notifications row are glass too. Reduce transparency draws the menu on its solid
 // `surface` and the switch as it is drawn solid, and Increase contrast thickens the tint and draws
 // the switch solid. Windows, popovers and questions stay solid. Nothing here is a word a person
 // reads or a decision.
@@ -31,6 +31,12 @@ struct EngineGlassPill: Equatable {
     let shadow: EngineGlassTint?
 }
 
+/// A glass button: its fill and its 1 point border.
+struct EngineGlassButton: Equatable {
+    let fill: EngineGlassTint
+    let edge: EngineGlassTint
+}
+
 /// The canvas's glass tokens for one appearance, each stored under its token's name
 /// (`glass-menu`, `glass-control-track`, ...).
 struct EngineGlassTokens: Equatable {
@@ -47,6 +53,8 @@ struct EngineGlassTokens: Equatable {
     let controlTrack: EngineGlassPill
     /// The Appearance switch's chosen option.
     let controlThumb: EngineGlassPill
+    /// A button in one of the menu's rows.
+    let controlButton: EngineGlassButton
 
     static let light = EngineGlassTokens(
         menu: EngineGlassTint(rgb: 0xFFFFFF, opacity: 0.58),
@@ -64,6 +72,10 @@ struct EngineGlassTokens: Equatable {
             edge: EngineGlassTint(rgb: 0xFFFFFF, opacity: 0.9),
             highlight: EngineGlassTint(rgb: 0xFFFFFF, opacity: 1),
             shadow: EngineGlassTint(rgb: 0x0F172A, opacity: 0.12)
+        ),
+        controlButton: EngineGlassButton(
+            fill: EngineGlassTint(rgb: 0xFFFFFF, opacity: 0.75),
+            edge: EngineGlassTint(rgb: 0xFFFFFF, opacity: 0.9)
         )
     )
 
@@ -83,6 +95,10 @@ struct EngineGlassTokens: Equatable {
             edge: EngineGlassTint(rgb: 0xFFFFFF, opacity: 0.22),
             highlight: EngineGlassTint(rgb: 0xFFFFFF, opacity: 0.25),
             shadow: EngineGlassTint(rgb: 0x000000, opacity: 0.3)
+        ),
+        controlButton: EngineGlassButton(
+            fill: EngineGlassTint(rgb: 0xFFFFFF, opacity: 0.12),
+            edge: EngineGlassTint(rgb: 0xFFFFFF, opacity: 0.2)
         )
     )
 

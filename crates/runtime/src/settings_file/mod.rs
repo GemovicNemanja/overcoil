@@ -1144,6 +1144,16 @@ impl Held {
             .when_something_needs_you
     }
 
+    /// Whether both of the file's own notification settings in force are off.
+    pub fn notifications_both_off(&self) -> bool {
+        self.current
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .status()
+            .notifications
+            .both_off()
+    }
+
     /// Watches the file's folder when it exists and isn't watched yet; a change there marks the
     /// file to be read again.
     fn arm(&self) {
@@ -1222,6 +1232,8 @@ pub async fn reload(shared: &Arc<Shared>) {
         .await;
     if changed.unwrap_or(false) {
         shared.executor.notify_one();
+        // Turning both notification settings off, or one on again, moves the attention count.
+        shared.notified.touch();
     }
     // The updater reads `auto_update` in force at each evaluation, which a read may change.
     shared.updater.nudge();
