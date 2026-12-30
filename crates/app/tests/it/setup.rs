@@ -1356,6 +1356,17 @@ fn the_permissions_follow_the_runtime() {
     assert_eq!(shown[1].state.as_deref(), Some("Asking"));
     assert_eq!(shown[1].button, None);
 
+    // A request macOS refused without asking anyone can be sent again.
+    world.borrow_mut().runtime.notifications = Notifications::Refused;
+    app.dispatch(Action::Refresh).unwrap();
+    let shown = rows(&app);
+    assert_eq!(shown[1].state, None);
+    let again = shown[1].button.clone().unwrap();
+    assert_eq!(
+        (again.label.as_str(), again.action),
+        ("Allow", Action::RequestNotifications)
+    );
+
     {
         let mut world = world.borrow_mut();
         world.runtime.full_disk_access = FullDiskAccess::Granted;

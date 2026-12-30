@@ -268,8 +268,20 @@ impl notifications::Permission for UserPermission {
         Some(state_of(self.0.authorization(STATE_TIMEOUT).ok()?))
     }
 
-    fn ask(&self, answered: Box<dyn FnOnce() + Send>) -> bool {
-        use overcoil_platform_macos::notify::Authorization;
+    fn ask(&self, answered: notifications::Answered) -> bool {
+        use notifications::Answer;
+        use overcoil_platform_macos::notify::{Authorization, RequestError};
+        let answered = move |error: Option<RequestError>| {
+            answered(match error {
+                None => Answer::Given,
+                Some(error) => {
+                    eprintln!(
+                        "overcoil-runtime: macOS answered the notification request with an error: {error}"
+                    );
+                    Answer::Error
+                }
+            });
+        };
         // The request returns at once; the system's prompt waits for the person, and the
         // framework reports the answer to `answered`.
         match self.0.request_authorization(STATE_TIMEOUT, answered) {

@@ -1221,6 +1221,7 @@ pub async fn runtime_status(shared: &Arc<Shared>, params: &Map<String, Value>) -
             NotificationState::Authorized => Notifications::Authorized,
             NotificationState::NotAsked => Notifications::NotAsked,
             NotificationState::Asking => Notifications::Asking,
+            NotificationState::Refused => Notifications::Refused,
             NotificationState::Off => Notifications::Off,
             NotificationState::Unavailable => Notifications::Unavailable,
         },

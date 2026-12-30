@@ -126,6 +126,7 @@ final class SnapshotTests: XCTestCase {
         Shot(screen: "engine-menu-schedules-paused", state: "engine-menu-schedules-paused", part: .engineMenu),
         Shot(screen: "engine-menu-notifications-off", state: "engine-menu-notifications-off", part: .engineMenu),
         Shot(screen: "engine-menu-notifications-asking", state: "engine-menu-notifications-asking", part: .engineMenu),
+        Shot(screen: "engine-menu-notifications-refused", state: "engine-menu-notifications-refused", part: .engineMenu),
         Shot(screen: "engine-menu-notifications-blocked", state: "engine-menu-notifications-blocked", part: .engineMenu),
         Shot(screen: "engine-menu-stop", state: "engine-menu-stop", part: .engineMenu),
         Shot(screen: "engine-menu-running-row", state: "engine-menu-running-row", part: .engineMenu),

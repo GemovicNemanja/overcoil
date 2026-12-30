@@ -712,7 +712,7 @@ fn permissions_page(model: &Model, setup: &SetupModel) -> SetupPermissionsView {
                 },
             )),
         ),
-        Some(Notifications::NotAsked) => (
+        Some(Notifications::NotAsked | Notifications::Refused) => (
             None,
             Some(button(
                 strings::ONBOARD_ALLOW,

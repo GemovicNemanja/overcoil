@@ -85,7 +85,7 @@
       },
       "additionalProperties": false
     },
-    "notifications": {"enum": ["authorized", "not_asked", "asking", "off", "unavailable"]},
+    "notifications": {"enum": ["authorized", "not_asked", "asking", "refused", "off", "unavailable"]},
     "keep_awake": {
       "description": "Whether the runtime keeps the Mac out of idle sleep while something runs: the settings file's runs.keep_mac_awake in force, and whether the runtime holds the power assertion now.",
       "type": "object",

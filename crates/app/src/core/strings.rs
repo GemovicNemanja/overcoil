@@ -2707,10 +2707,13 @@ pub fn engine_menu_needs_you(count: usize) -> String {
 pub const MENU_NOTIFICATIONS_TITLE: &str = "Notifications are off";
 /// Its line while nobody has answered the helper's request.
 pub const MENU_NOTIFICATIONS_NOT_ASKED: &str = "You won\u{2019}t hear when a run fails";
+/// Its line while macOS answered the request with an error and asked nobody.
+pub const MENU_NOTIFICATIONS_REFUSED: &str = "macOS refused the request";
 /// Its line while the person has them off in System Settings.
 pub const MENU_NOTIFICATIONS_OFF: &str = "Turned off in macOS";
 /// What a screen reader calls the row's buttons.
 pub const MENU_NOTIFICATIONS_ALLOW_LABEL: &str = "Allow notifications";
+pub const MENU_NOTIFICATIONS_TRY_AGAIN_LABEL: &str = "Try again to allow notifications";
 pub const MENU_NOTIFICATIONS_SETTINGS_LABEL: &str = "Open System Settings for notifications";
 pub const ENGINE_MENU_RUNNING_SECTION: &str = "Running";
 pub const ENGINE_MENU_RECENT: &str = "Recent";

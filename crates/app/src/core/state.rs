@@ -2196,7 +2196,7 @@ pub struct MenuView {
 pub struct MenuNotificationsView {
     pub title: String,
     pub detail: String,
-    /// Allow or Open System Settings; none while the person's answer is awaited.
+    /// Allow, Try again or Open System Settings; none while the person's answer is awaited.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub button: Option<MenuNotificationsButtonView>,
     /// "Asking", in the button's place, while macOS waits for the person's answer.

@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex};
 
 use overcoil_protocol::envelope::Response;
 use overcoil_runtime::notifications::{
-    Notice, NotificationState, Notifier, OneRequest, Permission,
+    Answer, Answered, Notice, NotificationState, Notifier, OneRequest, Permission,
 };
 use overcoil_runtime::serve::{Running, start};
 use serde_json::{Map, Value, json};
@@ -133,7 +133,7 @@ mod helpers {
     /// answers it.
     pub struct Prompt {
         pub read: Mutex<NotificationState>,
-        pub waiting: Mutex<Vec<Box<dyn FnOnce() + Send>>>,
+        pub waiting: Mutex<Vec<Answered>>,
         pub asked: AtomicUsize,
     }
 
@@ -149,9 +149,18 @@ mod helpers {
         /// The person answers, and the settings read `state` from then on.
         pub fn answer(&self, state: NotificationState) {
             *self.read.lock().unwrap() = state;
+            self.answered(Answer::Given);
+        }
+
+        /// The system answers with an error and no prompt, which leaves the settings as they were.
+        pub fn refuse(&self) {
+            self.answered(Answer::Error);
+        }
+
+        fn answered(&self, answer: Answer) {
             let waiting: Vec<_> = self.waiting.lock().unwrap().drain(..).collect();
             for answered in waiting {
-                answered();
+                answered(answer);
             }
         }
     }
@@ -163,7 +172,7 @@ mod helpers {
             Some(*self.0.read.lock().unwrap())
         }
 
-        fn ask(&self, answered: Box<dyn FnOnce() + Send>) -> bool {
+        fn ask(&self, answered: Answered) -> bool {
             self.0.asked.fetch_add(1, Ordering::SeqCst);
             self.0.waiting.lock().unwrap().push(answered);
             true
@@ -651,5 +660,43 @@ async fn the_status_waits_for_the_persons_answer_to_the_notification_request() {
         .await;
     assert_eq!(again.result.unwrap()["notifications"], "off");
     assert_eq!(prompt.asked.load(Ordering::SeqCst), 1);
+    running.stop().await;
+}
+
+/// A request the system answers with an error and no prompt is `refused` in the status and counts
+/// as one item, and `decision.request_notifications` sends another, which clears it once answered.
+#[tokio::test]
+async fn a_request_the_system_refuses_shows_and_can_be_sent_again() {
+    let temp = Temp::new();
+    let prompt = Prompt::reading(NotificationState::NotAsked);
+    let mut config = temp.config();
+    config.notifier = Arc::new(Prompting(OneRequest::new(PromptSettings(prompt.clone()))));
+    let running = start(config).await.unwrap();
+    let mut app = Client::connect(&running.approval_socket()).await;
+    assert!(app.hello().await.ok);
+    for requests in 1..=2 {
+        let answered = app
+            .call("decision.request_notifications", json!({}), None)
+            .await;
+        assert_eq!(answered.result.unwrap()["notifications"], "asking");
+        assert_eq!(prompt.asked.load(Ordering::SeqCst), requests);
+        prompt.refuse();
+        assert_eq!(notifications_of(&mut app).await, "refused");
+        let last = app
+            .call(
+                "runtime.status",
+                json!({"notifications": "last_read"}),
+                None,
+            )
+            .await
+            .result
+            .unwrap();
+        assert_eq!(last["notifications"], "refused");
+        assert_eq!(last["attention_items"], 1);
+    }
+    app.call("decision.request_notifications", json!({}), None)
+        .await;
+    prompt.answer(NotificationState::Authorized);
+    assert_eq!(notifications_of(&mut app).await, "authorized");
     running.stop().await;
 }

@@ -207,8 +207,9 @@ final class RunningRowTests: ShellTestCase {
 
     /// The notifications row's view with a button labelled `label`, or saying "Asking".
     func notifications(_ label: String?) -> MenuNotificationsView {
-        MenuNotificationsView(
-            title: "Notifications are off", detail: label == "Open System Settings" ? "Turned off in macOS" : "You won\u{2019}t hear when a run fails",
+        let details = ["Open System Settings": "Turned off in macOS", "Try again": "macOS refused the request"]
+        return MenuNotificationsView(
+            title: "Notifications are off", detail: details[label ?? ""] ?? "You won\u{2019}t hear when a run fails",
             button: label.map { MenuNotificationsButtonView(label: $0, accessibilityLabel: "Allow notifications", action: .requestNotifications) },
             state: label == nil ? "Asking" : nil
         )
@@ -227,7 +228,7 @@ final class RunningRowTests: ShellTestCase {
         let tile = try box(waiting, columns: 9..<50, rows: rows)
         let words = try box(waiting, columns: 50..<200, rows: rows)
         // Where each row's words have ended and its button hasn't begun.
-        for (label, end) in [("Allow", CGFloat(280)), ("Open System Settings", 206)] {
+        for (label, end) in [("Allow", CGFloat(280)), ("Try again", 262), ("Open System Settings", 206)] {
             let row = try draw(menu(waiting: true, notifications: notifications(label), alone: true))
             XCTAssertEqual(row.size, waiting.size, label)
             XCTAssertEqual(try box(row, columns: 9..<50, rows: rows), tile, label)

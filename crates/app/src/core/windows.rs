@@ -138,6 +138,15 @@ pub(crate) fn notifications_row(model: &Model) -> Option<MenuNotificationsView> 
             None,
             Some(strings::ONBOARD_ASKING.to_owned()),
         ),
+        Notifications::Refused => (
+            strings::MENU_NOTIFICATIONS_REFUSED,
+            Some(button(
+                strings::TRY_AGAIN,
+                strings::MENU_NOTIFICATIONS_TRY_AGAIN_LABEL,
+                Action::RequestNotifications,
+            )),
+            None,
+        ),
         Notifications::Off => (
             strings::MENU_NOTIFICATIONS_OFF,
             Some(button(
