@@ -1,7 +1,7 @@
 {
   "Name": "Overcoil",
   "UUID": "dev.overcoil.streamdeck",
-  "Version": "0.11.6.0",
+  "Version": "0.11.7.0",
   "Author": "Overcoil",
   "Description": "Run Overcoil commands from keys and see each run on its key.",
   "Category": "Overcoil",
