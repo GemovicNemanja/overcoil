@@ -160,8 +160,14 @@ Once the new bundle is in place, `update.sh` registers it and its runtime helper
 before it starts the new runtime, so the helper doesn't start while macOS's record of the app still
 describes the version before. A rollback does the same for the previous bundle, before its runtime
 starts. The registration is bounded, and one that fails or doesn't finish is said and stops nothing.
-Once the new runtime answers, an update whose registration succeeded restarts macOS's notification
-service, so notifications take the icon the new version carries; a rollback doesn't.
+
+Once the new bundle's registration succeeds, `update.sh` restarts macOS's notification service, so
+notifications take the icon the new version carries. It does so before the new runtime starts and
+never after one has: a helper that connected to the service before the restart can't post until it
+starts again. So it also waits for the service that ran before to end, and not for the new one, which
+macOS starts when it is next needed. The restart and the wait are bounded, and one that fails or
+doesn't finish is said and stops nothing.
+A rollback restarts nothing again.
 
 When its drain finds runs still running, it sends `decision.undrain` and stops
 with nothing changed.
