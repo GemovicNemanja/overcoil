@@ -272,6 +272,8 @@ string_enum! {
         Authorized = "authorized",
         NotAsked = "not_asked",
         Asking = "asking",
+        /// The system answered the latest request with an error, and nobody was asked.
+        Refused = "refused",
         Off = "off",
         Unavailable = "unavailable",
     }

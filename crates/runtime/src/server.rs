@@ -454,6 +454,7 @@ impl Shared {
                 crate::notifications::NotificationState::Off
                     | crate::notifications::NotificationState::NotAsked
                     | crate::notifications::NotificationState::Asking
+                    | crate::notifications::NotificationState::Refused
             ) && !self.settings.notifications_both_off(),
         );
         Ok(waiting

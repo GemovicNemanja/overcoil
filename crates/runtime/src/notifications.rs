@@ -43,6 +43,9 @@ pub enum NotificationState {
     NotAsked,
     /// The one request was sent and waits for the person's answer; nothing is posted.
     Asking,
+    /// The system answered the latest request with an error and nobody has been asked, so another
+    /// can be sent; nothing is posted.
+    Refused,
     /// The person turned them off, or allowed them only in a way that shows nothing; nothing is
     /// posted.
     Off,
@@ -57,6 +60,7 @@ impl NotificationState {
             Self::Authorized => "authorized",
             Self::NotAsked => "not_asked",
             Self::Asking => "asking",
+            Self::Refused => "refused",
             Self::Off => "off",
             Self::Unavailable => "unavailable",
         }
@@ -104,6 +108,18 @@ pub trait Notifier: Send + Sync {
     }
 }
 
+/// How the system answered a request for the person's permission.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Answer {
+    /// Without an error; the settings say what the answer was.
+    Given,
+    /// With an error, as when it refuses the request without showing its prompt.
+    Error,
+}
+
+/// What runs once the system answered a request.
+pub type Answered = Box<dyn FnOnce(Answer) + Send>;
+
 /// The platform's notification permission, as the one request needs it: a read of the settings
 /// and the system's request. The platform's notifier implements it; a test substitutes a fake.
 pub trait Permission: Send + Sync {
@@ -112,9 +128,9 @@ pub trait Permission: Send + Sync {
     fn read(&self) -> Option<NotificationState>;
 
     /// Sends the system's request for the person's answer and returns without waiting for it.
-    /// `answered` runs once, on any thread, when the system reports the answer. False when no
-    /// request was sent, and then `answered` never runs.
-    fn ask(&self, answered: Box<dyn FnOnce() + Send>) -> bool;
+    /// `answered` runs once, on any thread, with how the system answered. False when no request
+    /// was sent, and then `answered` never runs.
+    fn ask(&self, answered: Answered) -> bool;
 }
 
 /// The one request for the helper's notifications (`decision.request_notifications`, decision
@@ -125,59 +141,101 @@ pub trait Permission: Send + Sync {
 /// notification daemon records the helper's settings as changed, and a read made while its
 /// prompt is on the screen can report them off before the person has chosen anything. Only an
 /// authorization the read reports is taken before the answer arrives.
+///
+/// The system can also answer with an error and ask nobody, which leaves its settings unanswered:
+/// that is `Refused` until another request is answered without an error or the settings read
+/// anything but unanswered.
 pub struct OneRequest<P> {
     permission: P,
-    asking: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    latest: std::sync::Arc<std::sync::Mutex<Latest>>,
+}
+
+/// Where the latest request stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Latest {
+    /// None was sent, or its answer is in the settings.
+    Settled,
+    /// It waits for its answer.
+    Waiting,
+    /// The system answered it with an error.
+    Refused,
 }
 
 impl<P: Permission> OneRequest<P> {
     pub fn new(permission: P) -> Self {
         Self {
             permission,
-            asking: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            latest: std::sync::Arc::new(std::sync::Mutex::new(Latest::Settled)),
         }
+    }
+
+    fn latest(&self) -> std::sync::MutexGuard<'_, Latest> {
+        self.latest
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Whether a request was sent and its answer has not arrived.
     pub fn waiting(&self) -> bool {
-        self.asking.load(std::sync::atomic::Ordering::SeqCst)
+        *self.latest() == Latest::Waiting
     }
 
     /// Where the settings stand: the read, except that while the request waits for the person
-    /// anything short of `Authorized` is `Asking`. None when the settings could not be read.
+    /// anything short of `Authorized` is `Asking`, and that unanswered settings are `Refused`
+    /// once the system answered the latest request with an error. None when the settings could
+    /// not be read.
     pub fn state(&self) -> Option<NotificationState> {
+        let before = *self.latest();
         let read = self.permission.read()?;
-        if self.waiting() && read != NotificationState::Authorized {
-            return Some(NotificationState::Asking);
+        let mut latest = self.latest();
+        // Settings that read answered settle an earlier refusal for good. One that arrived during
+        // the read stays, since the read may be older than it.
+        if before == Latest::Refused
+            && *latest == Latest::Refused
+            && read != NotificationState::NotAsked
+        {
+            *latest = Latest::Settled;
         }
-        Some(read)
+        Some(match (*latest, read) {
+            (Latest::Waiting, read) if read != NotificationState::Authorized => {
+                NotificationState::Asking
+            }
+            (Latest::Refused, NotificationState::NotAsked) => NotificationState::Refused,
+            (_, read) => read,
+        })
     }
 
-    /// Sends the request when nobody has answered and none waits, without waiting for the
-    /// person, and answers where the settings stand then: `Asking` once the request is sent. In
-    /// every other state it asks nothing.
+    /// Sends the request when nobody has answered and none waits, one the system refused before
+    /// included, without waiting for the person, and answers where the settings stand then:
+    /// `Asking` until the system answers it. In every other state it asks nothing.
     pub fn request(&self) -> Option<NotificationState> {
-        use std::sync::atomic::Ordering;
-        if self.waiting() {
-            return self.state();
+        let state = self.state()?;
+        if !matches!(
+            state,
+            NotificationState::NotAsked | NotificationState::Refused
+        ) {
+            return Some(state);
         }
-        let read = self.permission.read()?;
-        if read == NotificationState::NotAsked
-            && self
-                .asking
-                .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-                .is_ok()
-        {
-            let asking = std::sync::Arc::clone(&self.asking);
-            let sent = self
-                .permission
-                .ask(Box::new(move || asking.store(false, Ordering::SeqCst)));
-            if !sent {
-                self.asking.store(false, Ordering::SeqCst);
+        let earlier = {
+            let mut latest = self.latest();
+            if *latest == Latest::Waiting {
+                return Some(NotificationState::Asking);
             }
-            return self.state();
+            std::mem::replace(&mut *latest, Latest::Waiting)
+        };
+        let answers = std::sync::Arc::clone(&self.latest);
+        let sent = self.permission.ask(Box::new(move |answer| {
+            *answers
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = match answer {
+                Answer::Given => Latest::Settled,
+                Answer::Error => Latest::Refused,
+            };
+        }));
+        if !sent {
+            *self.latest() = earlier;
         }
-        Some(read)
+        self.state()
     }
 }
 
@@ -808,7 +866,7 @@ mod tests {
     #[derive(Default)]
     struct Settings {
         read: std::sync::Mutex<Option<NotificationState>>,
-        asked: std::sync::Mutex<Vec<Box<dyn FnOnce() + Send>>>,
+        asked: std::sync::Mutex<Vec<Answered>>,
         refuses: std::sync::atomic::AtomicBool,
         answers_at_once: std::sync::atomic::AtomicBool,
     }
@@ -830,9 +888,14 @@ mod tests {
 
         /// The person answers every request that waits.
         fn answer(&self) {
+            self.answer_with(Answer::Given);
+        }
+
+        /// The system answers every request that waits.
+        fn answer_with(&self, answer: Answer) {
             let waiting: Vec<_> = self.asked.lock().unwrap().drain(..).collect();
             for answered in waiting {
-                answered();
+                answered(answer);
             }
         }
     }
@@ -842,13 +905,13 @@ mod tests {
             *self.read.lock().unwrap()
         }
 
-        fn ask(&self, answered: Box<dyn FnOnce() + Send>) -> bool {
+        fn ask(&self, answered: Answered) -> bool {
             use std::sync::atomic::Ordering;
             if self.refuses.load(Ordering::SeqCst) {
                 return false;
             }
             if self.answers_at_once.load(Ordering::SeqCst) {
-                answered();
+                answered(Answer::Given);
                 return true;
             }
             self.asked.lock().unwrap().push(answered);
@@ -893,6 +956,76 @@ mod tests {
         assert_eq!(one.state(), Some(NotificationState::Authorized));
         settings.answer();
         assert_eq!(one.state(), Some(NotificationState::Authorized));
+    }
+
+    /// A request the system answers with an error and no prompt, sent and answered.
+    fn refused(settings: &Settings) -> OneRequest<&Settings> {
+        let one = OneRequest::new(settings);
+        assert_eq!(one.request(), Some(NotificationState::Asking));
+        settings.answer_with(Answer::Error);
+        assert_eq!(one.state(), Some(NotificationState::Refused));
+        assert!(!one.waiting());
+        one
+    }
+
+    #[test]
+    fn a_refused_request_can_be_sent_again_until_one_is_answered() {
+        let settings = Settings::reading(NotificationState::NotAsked);
+        let one = refused(&settings);
+        // Reading again changes nothing, and an unread state says nothing.
+        assert_eq!(one.state(), Some(NotificationState::Refused));
+        *settings.read.lock().unwrap() = None;
+        assert_eq!(one.state(), None);
+        assert_eq!(one.request(), None);
+        settings.set(NotificationState::NotAsked);
+
+        // Each further request is asked meanwhile, and refused again when the system does.
+        assert_eq!(one.request(), Some(NotificationState::Asking));
+        assert_eq!(settings.asked(), 1);
+        settings.answer_with(Answer::Error);
+        assert_eq!(one.state(), Some(NotificationState::Refused));
+
+        // One answered without an error clears it, whatever the settings read.
+        one.request();
+        settings.answer();
+        assert_eq!(one.state(), Some(NotificationState::NotAsked));
+
+        // One the system didn't take leaves the refusal before it.
+        let one = refused(&settings);
+        settings
+            .refuses
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(one.request(), Some(NotificationState::Refused));
+        assert!(!one.waiting());
+    }
+
+    #[test]
+    fn answered_settings_clear_a_refusal_for_good() {
+        for answered in [
+            NotificationState::Off,
+            NotificationState::Authorized,
+            NotificationState::Unavailable,
+        ] {
+            let settings = Settings::reading(NotificationState::NotAsked);
+            let one = refused(&settings);
+            settings.set(answered);
+            assert_eq!(one.request(), Some(answered));
+            assert_eq!(settings.asked(), 0, "{answered:?}");
+            settings.set(NotificationState::NotAsked);
+            assert_eq!(one.state(), Some(NotificationState::NotAsked));
+        }
+    }
+
+    #[test]
+    fn a_no_in_the_prompt_is_off_even_when_an_error_comes_with_it() {
+        for answer in [Answer::Given, Answer::Error] {
+            let settings = Settings::reading(NotificationState::NotAsked);
+            let one = OneRequest::new(&settings);
+            one.request();
+            settings.set(NotificationState::Off);
+            settings.answer_with(answer);
+            assert_eq!(one.state(), Some(NotificationState::Off), "{answer:?}");
+        }
     }
 
     #[test]

@@ -762,6 +762,7 @@ async fn notifications_off_count_once_unless_the_file_turns_both_kinds_off() {
         (NotificationState::Authorized, 0),
         (NotificationState::NotAsked, 1),
         (NotificationState::Asking, 1),
+        (NotificationState::Refused, 1),
         (NotificationState::Off, 1),
         (NotificationState::Unavailable, 0),
         (NotificationState::NotAsked, 1),

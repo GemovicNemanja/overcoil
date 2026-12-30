@@ -1,5 +1,6 @@
 //! The menu's row for notifications macOS doesn't let the helper post (`spec/design/core-screens.md`,
-//! the menu): first in Needs you while the runtime reports them `not_asked`, `asking` or `off`,
+//! the menu): first in Needs you while the runtime reports them `not_asked`, `asking`, `refused` or
+//! `off`,
 //! counted once in the label and the icon, with no page in the decision window, gone once they are
 //! `authorized`, and never there while the settings file has both kinds of notification off.
 
@@ -66,6 +67,16 @@ mod cases {
                 "You won\u{2019}t hear when a run fails",
                 None,
                 Some("Asking"),
+            ),
+            (
+                Notifications::Refused,
+                "macOS refused the request",
+                Some((
+                    "Try again",
+                    "Try again to allow notifications",
+                    Action::RequestNotifications,
+                )),
+                None,
             ),
             (
                 Notifications::Off,
@@ -142,6 +153,7 @@ mod cases {
             for state in [
                 Notifications::NotAsked,
                 Notifications::Asking,
+                Notifications::Refused,
                 Notifications::Off,
             ] {
                 let world = world(state);
@@ -189,6 +201,37 @@ mod cases {
             Err(ActionError::NoSetupOpen)
         );
         assert_eq!(world.borrow().notification_requests, 1);
+    }
+
+    #[test]
+    fn a_refused_request_shows_and_try_again_asks_once_more() {
+        let world = world(Notifications::NotAsked);
+        world.borrow_mut().notification_answer = Notifications::Asking;
+        let mut app = opened(&world);
+        app.dispatch(Action::MenuOnScreen { shows: true }).unwrap();
+        app.dispatch(Action::RequestNotifications).unwrap();
+        for requests in [1, 2] {
+            assert_eq!(world.borrow().notification_requests, requests);
+            let row = menu(&app).notifications.unwrap();
+            assert_eq!((row.button, row.state.as_deref()), (None, Some("Asking")));
+
+            // macOS refuses it, which the timer reads while the menu shows.
+            world.borrow_mut().runtime.notifications = Notifications::Refused;
+            app.dispatch(Action::RefreshPending).unwrap();
+            let row = menu(&app).notifications.unwrap();
+            assert_eq!(row.detail, "macOS refused the request");
+            assert_eq!(row.state, None);
+            app.dispatch(row.button.unwrap().action).unwrap();
+        }
+        assert!(!app.state().effects.contains(&Effect::CloseMenu));
+
+        // The prompt came this time and the person said no: the row says that instead.
+        world.borrow_mut().runtime.notifications = Notifications::Off;
+        app.dispatch(Action::RefreshPending).unwrap();
+        assert_eq!(
+            menu(&app).notifications.unwrap().detail,
+            "Turned off in macOS"
+        );
     }
 
     #[test]

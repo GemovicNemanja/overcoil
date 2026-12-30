@@ -539,6 +539,7 @@ pub async fn request_notifications(
             NotificationState::Authorized => Notifications::Authorized,
             NotificationState::NotAsked => Notifications::NotAsked,
             NotificationState::Asking => Notifications::Asking,
+            NotificationState::Refused => Notifications::Refused,
             NotificationState::Off => Notifications::Off,
             NotificationState::Unavailable => Notifications::Unavailable,
         },

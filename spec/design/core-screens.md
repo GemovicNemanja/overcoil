@@ -396,21 +396,22 @@ the menu, and with the icon hidden there is no menu for either to open.
   ([flows.md](../policy/flows.md#offers)). Artboards **Menu Rows Offers Dark** and **Menu Rows
   Offers Light**.
   While macOS lets the helper post nothing, a row about that is the section's first (**Menu
-  Notifications Off Dark**, **Menu Notifications Blocked Dark**), titled "Notifications are off",
-  as `runtime.status` reports `notifications`
+  Notifications Off Dark**, **Menu Notifications Refused Dark**, **Menu Notifications Blocked
+  Dark**), titled "Notifications are off", as `runtime.status` reports `notifications`
   ([operations.md](../protocol/operations.md#runtimestatus)):
 
   | `notifications` | Its line | At its end |
   |---|---|---|
   | `not_asked` | "You won’t hear when a run fails" | Allow, which asks for the permission (`decision.request_notifications`) and leaves the menu open |
   | `asking` | "You won’t hear when a run fails" | "Asking", with nothing to press |
+  | `refused` | "macOS refused the request" | Try again, which asks once more as Allow does |
   | `off` | "Turned off in macOS" | Open System Settings, which opens its notifications pane |
   | `authorized`, `unavailable` | No row | |
 
   N and the icon count it once. It has no page in the decision window and opens none; its button is
-  all it does, which the arrow keys reach and a screen reader calls "Allow notifications" or "Open
-  System Settings for notifications". The app reads the settings again as the menu opens with the
-  row in it, while it shows, and for 10 minutes after its button was pressed, so the row goes by
+  all it does, which the arrow keys reach and a screen reader calls "Allow notifications",
+  "Try again to allow notifications" or "Open System Settings for notifications". The app reads the
+  settings again as the menu opens with the row in it, while it shows, and for 10 minutes after its button was pressed, so the row goes by
   itself once the person allowed them. There is no row, and nothing is counted, while the settings
   file has both `when_a_run_finishes` at `none` and `when_something_needs_you` at false
   ([settings-file.md](../storage/settings-file.md#what-a-key-means)).
@@ -1990,8 +1991,8 @@ without asking you.", or, as **Setup Permissions Ask First** draws it while the 
 unticked, "Lets approved commands reach Documents, Desktop, Downloads and iCloud Drive. Commands that
 need no approval never get it.", and notifications are "How
 Overcoil tells you a run finished or something needs you." Each row's action is "Open System
-Settings", or "Allow" for notifications not asked yet, and where it stands once the runtime reports
-it: "On", "Off" with "Open System Settings", or "Asking" while the system's prompt is up.
+Settings", or "Allow" for notifications not asked yet or whose request macOS refused,
+and where it stands once the runtime reports it: "On", "Off" with "Open System Settings", or "Asking" while the system's prompt is up.
 
 **The drag-in panel.** Grant opens System Settings at Privacy & Security, Full Disk Access, beside
 a floating Overcoil panel whose icon, the outer `Overcoil.app` bundle, the person drags into the

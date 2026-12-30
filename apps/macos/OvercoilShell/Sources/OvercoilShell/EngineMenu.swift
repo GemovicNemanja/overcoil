@@ -1211,8 +1211,8 @@ struct EngineMenuRow<Content: View>: View {
 }
 
 /// Needs you's first row while macOS lets the helper post nothing (the canvas's "Menu
-/// Notifications Off" and "Menu Notifications Blocked"): laid out as the rows under it, with the
-/// warning tile and, at its end, its one button or "Asking" in the button's place. Only the button
+/// Notifications Off", "Menu Notifications Refused" and "Menu Notifications Blocked"):
+/// laid out as the rows under it, with the warning tile and, at its end, its one button or "Asking" in the button's place. Only the button
 /// takes a click; the arrow keys reach it, drawing the row on the raised fill as any other.
 struct EngineNotificationsRow: View {
     let row: MenuNotificationsView

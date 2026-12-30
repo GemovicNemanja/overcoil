@@ -90,6 +90,29 @@ impl fmt::Display for Authorization {
     }
 }
 
+/// The error the framework answered a request for authorization with: its domain and code, and
+/// never its text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RequestError {
+    pub domain: String,
+    pub code: isize,
+}
+
+impl RequestError {
+    fn of(error: &NSError) -> Self {
+        Self {
+            domain: error.domain().to_string(),
+            code: error.code(),
+        }
+    }
+}
+
+impl fmt::Display for RequestError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} {}", self.domain, self.code)
+    }
+}
+
 /// Why notifications are unavailable to this process.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NotifyError {
@@ -423,25 +446,33 @@ impl Notifications {
     /// authorization is not determined; in any other state it asks nothing and reports it.
     /// Returns the authorization read before asking, waiting at most `timeout` for that read,
     /// and never waits for the person: `answered` runs once, on the framework's queue, when the
-    /// system reports the answer, and only when this returned `NotDetermined`. The system shows
-    /// its prompt, so this is the person's own step and never a test's.
+    /// system reports the answer, and only when this returned `NotDetermined`. It gets the error
+    /// the system answered with, if any: the system can refuse a request without a prompt, and
+    /// the authorization then stays not determined. The system shows its prompt, so this is the
+    /// person's own step and never a test's.
+    #[expect(
+        unsafe_code,
+        reason = "the framework hands the error to the completion block as a raw pointer"
+    )]
     pub fn request_authorization(
         &self,
         timeout: Duration,
-        answered: impl FnOnce() + Send + 'static,
+        answered: impl FnOnce(Option<RequestError>) + Send + 'static,
     ) -> Result<Authorization, NotifyError> {
         let current = self.authorization(timeout)?;
         if current != Authorization::NotDetermined {
             return Ok(current);
         }
         let answered = Mutex::new(Some(answered));
-        let block = block2::RcBlock::new(move |_granted: Bool, _error: *mut NSError| {
+        let block = block2::RcBlock::new(move |_granted: Bool, error: *mut NSError| {
+            // SAFETY: the framework passes null or an error that lives for the callback.
+            let error = unsafe { error.as_ref() }.map(RequestError::of);
             let once = answered
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .take();
             if let Some(answered) = once {
-                answered();
+                answered(error);
             }
         });
         UNUserNotificationCenter::currentNotificationCenter()
@@ -561,6 +592,20 @@ mod tests {
         posts.withdraw("run_d");
         assert!(posts.finish("run_c", kept));
         assert!(posts.under_way.is_empty());
+    }
+
+    #[test]
+    fn a_requests_error_is_its_domain_and_code() {
+        let error = NSError::new(1, &NSString::from_str("UNErrorDomain"));
+        let read = RequestError::of(&error);
+        assert_eq!(
+            read,
+            RequestError {
+                domain: "UNErrorDomain".to_owned(),
+                code: 1
+            }
+        );
+        assert_eq!(read.to_string(), "UNErrorDomain 1");
     }
 
     #[test]

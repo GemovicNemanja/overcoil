@@ -1442,8 +1442,8 @@ pub(crate) mod samples {
         support::record_screen("engine-skip-cleanup", &app);
     }
 
-    /// Menu Notifications Off and Menu Notifications Blocked: the row first in Needs you over a
-    /// changed command, counted with it, and "Asking" between the two.
+    /// Menu Notifications Off, Menu Notifications Refused and Menu Notifications Blocked: the row first in Needs you over a
+    /// changed command, counted with it, and "Asking" while the request waits.
     #[test]
     fn menu_notifications() {
         use overcoil_protocol::ops::Notifications;
@@ -1454,6 +1454,7 @@ pub(crate) mod samples {
         for (state, name) in [
             (Notifications::NotAsked, "engine-menu-notifications-off"),
             (Notifications::Asking, "engine-menu-notifications-asking"),
+            (Notifications::Refused, "engine-menu-notifications-refused"),
             (Notifications::Off, "engine-menu-notifications-blocked"),
         ] {
             world.borrow_mut().runtime.notifications = state;
