@@ -2,8 +2,7 @@
 
 The notes of each published version of Overcoil, newest first. Each version's section says what changed since the published version before it: what you can do now and what was fixed. Its GitHub release page shows the same notes.
 
-## 0.11.5 - 2026-12-29
-
+## 0.11.6 - 2026-12-30
 - A long step shows what it's doing right now and how long it has been running.
 - A command can run several times at once, if you allow it in the Commands window.
 - An offer stays in Needs you until it really starts.
@@ -17,6 +16,7 @@ The notes of each published version of Overcoil, newest first. Each version's se
 - Pressing Run shows right there that the command is running, with a Stop button, and how it ended.
 - The menu's Running row lines up with the rows around it.
 - Deleting a command removes its schedule from the Schedules window.
+- If macOS stops showing Overcoil's notifications, Needs you says so and lets you turn them back on.
 
 ## 0.11.1 - 2026-12-23
 
