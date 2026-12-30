@@ -154,7 +154,16 @@ app. The app installs it when all of these hold:
 It first has the release verifier judge the staged bundle again. Then it starts the staged bundle's `Contents/Resources/update/update.sh` with
 `--source`, `--app`, `--after-app-quits`, `--newer-only`, `--reopen-app` and `--outcome`, disclaimed
 and in its own session, and quits. `update.sh` drains, swaps and starts the new runtime as it does
-when a person runs it. When its drain finds runs still running, it sends `decision.undrain` and stops
+when a person runs it.
+
+Once the new bundle is in place, `update.sh` registers it and its runtime helper with Launch Services
+before it starts the new runtime, so the helper doesn't start while macOS's record of the app still
+describes the version before. A rollback does the same for the previous bundle, before its runtime
+starts. The registration is bounded, and one that fails or doesn't finish is said and stops nothing.
+Once the new runtime answers, an update whose registration succeeded restarts macOS's notification
+service, so notifications take the icon the new version carries; a rollback doesn't.
+
+When its drain finds runs still running, it sends `decision.undrain` and stops
 with nothing changed.
 
 When the verifier refuses the staged bundle again or the script doesn't start, the app stays open,
