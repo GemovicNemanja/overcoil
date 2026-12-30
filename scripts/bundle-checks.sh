@@ -1,9 +1,10 @@
 # The checks install.sh and update.sh make of a bundle before it is copied into place, sourced
 # by both, so an update verifies the new bundle exactly as an installation does, the
 # registration with Launch Services both make once the bundle is in place, and the restart of
-# macOS's notification service update.sh makes once that registration succeeds. The caller
-# defines `fail` and sets TEAM from the release's signing-team. scripts/sign-lib.sh sources it
-# too, for requirement_for, the one text every executable is signed with.
+# macOS's notification service update.sh makes once that registration succeeds, before it starts
+# the runtime helper. The caller defines `fail` and sets TEAM from the release's signing-team.
+# scripts/sign-lib.sh sources it too, for requirement_for, the one text every executable is signed
+# with.
 #
 # verify_release_bundle is the check of a new bundle (decision 0047): the team comes from the
 # installed app when there is one, which is the copy a person already trusts, and only for a
@@ -240,18 +241,56 @@ register_with_launch_services() {
 
 # How long the notification service's restart may take, in seconds.
 RESTART_WAIT=30
+# How many looks, a tenth of a second apart, the service that ran before gets to end: 5 seconds.
+SERVICE_END_LOOKS=50
+
+# The process IDs of the current user's notification service, a line each; none when none runs.
+notification_service_processes() {
+  pgrep -x -U "$(id -u)" usernoted 2>/dev/null || true
+}
+
+# Waits, for SERVICE_END_LOOKS looks, until none of the processes $1 names is the notification
+# service any more, and fails when one still is. Each look asks for the service by its name, so
+# an ID another program took over counts as ended, and a new service, which launchd starts when
+# it is next needed, is not waited for.
+await_notification_service_end() {
+  local before="$1" now pid looks=0 ended
+  [ -n "$before" ] || return 0
+  while :; do
+    now="$(notification_service_processes)"
+    now=" ${now//$'\n'/ } "
+    ended=1
+    for pid in $before; do
+      case "$now" in *" $pid "*) ended=0 ;; esac
+    done
+    [ "$ended" = 0 ] || return 0
+    [ "$looks" -lt "$SERVICE_END_LOOKS" ] || return 1
+    sleep 0.1
+    looks=$((looks + 1))
+  done
+}
 
 # Restarts macOS's notification service, usernoted, which launchd starts again when it is next
 # needed. The service keeps the icon it read for an identifier while it runs, so after Launch
 # Services has registered a bundle with a new icon, a notification still shows the earlier one
-# until the service restarts. killall is found on PATH and ends only the current user's
-# process; Notification Center is left running. It is best effort and says what it did in one
-# line: a killall that fails, such as when no usernoted runs, or is still running after
-# RESTART_WAIT seconds, which is killed, is said, and the caller goes on.
+# until the service restarts. It is called only while no runtime helper runs: one that connected
+# to the service before the restart reads its authorization as never asked, gets no prompt when it
+# asks, and posts nothing until it starts again. killall only sends the signal, so once it
+# succeeded the processes that ran before it are waited for, or a helper started at once could
+# still connect to the service that is ending. killall is found on PATH and ends only the current
+# user's process; Notification Center is left running. It is best effort and says what it did in
+# one line: a killall that fails, such as when no usernoted runs, or is still running after
+# RESTART_WAIT seconds, which is killed, is said, and so is a service that hasn't ended once its
+# looks are used up, and the caller goes on.
 restart_notification_service() {
-  local name status=0
+  local name before status=0
   name="$(basename "$0" .sh)"
+  before="$(notification_service_processes)"
   run_bounded "$RESTART_WAIT" killall usernoted || status=$?
+  if [ "$status" = 0 ] && ! await_notification_service_end "$before"; then
+    echo "$name: macOS’s notification service was asked to restart but has not ended yet, so Overcoil may post no notifications until its runtime starts again" >&2
+    return 0
+  fi
   case "$status" in
     0) printf 'restarted macOS’s notification service so notifications show the current icon\n' ;;
     124) echo "$name: killall usernoted did not end within $RESTART_WAIT s, so notifications may still show an earlier icon" >&2 ;;

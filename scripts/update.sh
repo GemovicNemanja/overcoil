@@ -46,7 +46,16 @@
 #    still describes the version before; the Dock, Finder and notifications take the icon this
 #    version carries from the same record. The registration takes at most REGISTER_WAIT seconds,
 #    which the start then waits, and one that fails, finds no lsregister, does not finish or is of
-#    a copy outside the Applications folders is said, and the update goes on.
+#    a copy outside the Applications folders is said, and the update goes on. Once the
+#    registration succeeds, macOS's notification service is restarted (killall usernoted, within
+#    RESTART_WAIT seconds), since it keeps the icon it read for the identifier while it runs;
+#    Notification Center and the Dock are left running. killall only sends the signal, so the
+#    update then waits for the service that ran before to end, 5 seconds at most, and not for a new
+#    one, which launchd starts when it is next needed. A killall that fails, as when no usernoted
+#    runs, or does not finish, and a service that does not end, is said, and the update goes on.
+#    The restart comes here, while no
+#    helper runs, and never after a start: a helper that connected to the service before it
+#    restarted reads its authorization as never asked and posts nothing until it starts again.
 # 5. The installed bundle claims the background item: its own executable reads the item's status
 #    (--claim-background), which makes macOS point the item at that bundle. A copy of Overcoil
 #    opened from anywhere else, such as a release's build folder that Spotlight offered, takes
@@ -65,22 +74,18 @@
 #    no answer comes within it, launchd is asked to start it once more, and the update waits a
 #    shorter second bound. A runtime already starting is left to finish, since a request starts
 #    no second one.
-# 6. Once the new runtime answers, and only if step 4's registration succeeded, macOS's
-#    notification service is restarted (killall usernoted, within RESTART_WAIT seconds), since it
-#    keeps the icon it read for the identifier while it runs; Notification Center and the Dock are
-#    left running. A killall that fails, as when no usernoted runs, or does not finish is said,
-#    and the update still succeeds. An update that ends without a launchd job restarts nothing,
-#    since no runtime answered.
-# 7. When the new runtime does not answer, which is also how a failed migration or a store
+# 6. When the new runtime does not answer, which is also how a failed migration or a store
 #    from a newer Overcoil shows, the update rolls back: the helper is stopped as in step 3, the
 #    previous bundle is renamed back and registered with Launch Services as in step 4, since the
 #    record then describes the version that failed, and when the new runtime migrated the store
 #    before failing, the backup that migration took replaces the store, whose files are kept
-#    beside the backups (spec/storage/migrations.md). The previous bundle claims the background item when its
-#    version has the step, every version after LAST_WITHOUT_CLAIM, since an earlier one would
-#    open its window for an option it does not know; the claim after the swap already pointed
-#    the item at this path. The previous runtime is started as in step 5, and must answer. A
-#    rollback restarts no notification service.
+#    beside the backups (spec/storage/migrations.md). The previous bundle claims the background
+#    item when its version has the step, every version after LAST_WITHOUT_CLAIM, since an earlier
+#    one would open its window for an option it does not know; the claim after the swap already
+#    pointed the item at this path. The previous runtime is started as in step 5, and must answer.
+#    A rollback does not restart the notification service again: the failed runtime may still run,
+#    and the most a second restart would mend is an icon that differs between the two versions,
+#    which the service reads again the next time it starts.
 #
 # The command-line link points into the installed bundle's path, so it follows the swap. Exit
 # status: 0 updated, 1 refused, failed or rolled back, 2 usage.
@@ -317,9 +322,9 @@ fi
 CLEAN_STAGED=""
 printf 'swapped %s for the new version; the previous one is at %s until the runtime answers\n' "$APP" "$PREVIOUS"
 
-REGISTERED=0
 if register_with_launch_services "$APP"; then
-  REGISTERED=1
+  # Only here, before any start: a helper that runs while the service restarts is cut off from it.
+  restart_notification_service
 fi
 claim_background
 if ! start_runtime; then
@@ -340,9 +345,6 @@ if "$APP/Contents/MacOS/Overcoil" --await-runtime --wait "$START_WAIT" || {
   RESULT=installed
   rm -rf "$PREVIOUS"
   printf 'updated %s\n' "$APP"
-  if [ "$REGISTERED" = 1 ]; then
-    restart_notification_service
-  fi
   exit 0
 fi
 

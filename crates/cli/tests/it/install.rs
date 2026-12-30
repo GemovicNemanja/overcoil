@@ -105,18 +105,31 @@ cp -R "$1" "$2"
 "#,
         ),
         // A process named `OvercoilRuntime` runs with `FAKE_RUNTIME_RUNNING`, and any other the
-        // scripts look for with `FAKE_APP_OPEN`.
+        // scripts look for with `FAKE_APP_OPEN`. The notification service runs, as process 501,
+        // with `FAKE_SERVICE_LOOKS`: after a `killall` it is still found for that many looks, and
+        // then the one launchd started in its place, 777, is.
         (
             "pgrep",
             r#"echo "pgrep $*" >> "$FAKE_LOG"
 case "$*" in
   *OvercoilRuntime*) [ -n "${FAKE_RUNTIME_RUNNING:-}" ] ;;
+  *usernoted*)
+    [ -n "${FAKE_SERVICE_LOOKS:-}" ] || exit 1
+    if grep -q '^killall ' "$FAKE_LOG"; then
+      echo look >> "$FAKE_LOG.looks"
+      if [ "$(grep -c look "$FAKE_LOG.looks")" -gt "$FAKE_SERVICE_LOOKS" ]; then
+        echo 777
+        exit 0
+      fi
+    fi
+    echo 501 ;;
   *) [ -n "${FAKE_APP_OPEN:-}" ] ;;
 esac
 "#,
         ),
         // `sleep 1`, the update's wait between looks at the runtime, returns at once, so a wait
-        // the scripts count in seconds costs the tests nothing and shows in the log. Any longer
+        // the scripts count in seconds costs the tests nothing and shows in the log, and so does
+        // `sleep 0.1`, its wait between looks at the notification service. Any longer
         // one is a bounded step's timer (`run_bounded` in `bundle-checks.sh`), which writes its
         // process ID to `$FAKE_LOG.timers` and ends once a stand-in that never ends has started
         // and left `$FAKE_LOG.hangs`, and otherwise runs until the step's end stops it: no test's
@@ -133,6 +146,7 @@ if [ "$1" = 1 ]; then
   done
   exit 0
 fi
+[ "$1" != 0.1 ] || exit 0
 echo "$$" >> "$FAKE_LOG.timers"
 until [ -e "$FAKE_LOG.hangs" ] || [ "$SECONDS" -ge "$1" ]; do /bin/sleep 0.01; done
 /bin/rm -f "$FAKE_LOG.hangs"
@@ -627,7 +641,7 @@ exit "${FAKE_STEP_EXIT:-0}"
         /// The calls without the timers of the bounded steps, the registration with Launch
         /// Services and the notification service's restart: whether a timer starts before its
         /// step's stand-in ends depends on how soon each is scheduled, so the timers are counted
-        /// only for a stand-in that never ends (`bounded_waits`). Every other wait is of a second.
+        /// only for a stand-in that never ends (`bounded_waits`).
         pub fn calls_without_timers(&self) -> Vec<String> {
             self.calls()
                 .into_iter()
@@ -685,9 +699,9 @@ exit "${FAKE_STEP_EXIT:-0}"
         }
     }
 
-    /// Whether a call is a bounded step's timer rather than a wait of a second.
+    /// Whether a call is a bounded step's timer rather than a wait between looks.
     fn is_timer(call: &str) -> bool {
-        call.starts_with("sleep ") && call != "sleep 1"
+        call.starts_with("sleep ") && call != "sleep 1" && call != "sleep 0.1"
     }
 
     fn is_step(call: &str) -> bool {
@@ -3132,11 +3146,96 @@ fn registers_before_each_start(world: &World, markers: &[&str]) {
     }
 }
 
+/// Asserts that the notification service was restarted exactly once, after the new bundle's
+/// registration and before its claim, with nothing but looks at the service between them, so
+/// before any start: a helper that runs while the service restarts can't post until it starts
+/// again. Answers how many looks came after the restart.
+fn restarts_the_service_before_any_start(world: &World) -> usize {
+    assert_eq!(world.killed(), ["killall usernoted"]);
+    let calls = world.calls_without_timers();
+    let steps: Vec<&str> = calls
+        .iter()
+        .map(String::as_str)
+        .skip_while(|call| !call.starts_with("lsregister -f "))
+        .take_while(|call| !call.ends_with(" --claim-background"))
+        .collect();
+    let is_look = |call: &&str| call.starts_with("pgrep -x -U ") && call.ends_with(" usernoted");
+    assert!(steps.len() > 2 && is_look(&steps[1]), "{calls:?}");
+    assert_eq!(steps[2], "killall usernoted", "{calls:?}");
+    let after = &steps[3..];
+    assert!(
+        after
+            .iter()
+            .all(|call| is_look(call) || *call == "sleep 0.1"),
+        "{calls:?}"
+    );
+    after.iter().filter(|call| is_look(call)).count()
+}
+
 #[test]
-fn an_update_registers_the_installed_app_and_its_helper_before_the_new_runtime_starts() {
+fn the_new_runtime_starts_only_once_the_notification_service_that_ran_before_ended() {
+    // Gone at the first look, and only at the fourth: the claim and the start follow the look
+    // that no longer finds it, though a new service runs by then.
+    for (still_runs, looks) in [("0", 1), ("3", 4)] {
+        let mut world = World::new();
+        world.installed_earlier();
+        world.set("FAKE_SERVICE_LOOKS", still_runs);
+        let output = world.update(&[]);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        assert_eq!(
+            restarts_the_service_before_any_start(&world),
+            looks,
+            "{still_runs}: {:?}",
+            world.calls()
+        );
+        assert!(stdout(&output).contains(RESTARTED), "{}", stdout(&output));
+    }
+}
+
+#[test]
+fn a_notification_service_that_does_not_end_is_said_and_the_runtime_starts() {
+    let mut world = World::new();
+    world.installed_earlier();
+    world.set("FAKE_SERVICE_LOOKS", "1000");
+    let output = world.update(&[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(world.installed_marker(), "new");
+    // The look right after the restart and one after each of the fifty waits, and no more.
+    assert_eq!(restarts_the_service_before_any_start(&world), 51);
+    registers_before_each_start(&world, &["new"]);
+    assert_eq!(
+        stderr(&output)
+            .matches("update: macOS\u{2019}s notification service was asked to restart but has not ended yet, so Overcoil may post no notifications until its runtime starts again\n")
+            .count(),
+        1,
+        "{}",
+        stderr(&output)
+    );
+    assert!(!stdout(&output).contains(RESTARTED), "{}", stdout(&output));
+    assert!(stdout(&output).contains("updated "), "{}", stdout(&output));
+}
+
+#[test]
+fn a_restart_that_fails_or_finds_no_service_waits_for_none() {
+    // Whether no service ran, or the restart of one that runs failed, nothing is looked for after.
+    for (exit, service) in [("0", None), ("1", Some("1000"))] {
+        let mut world = World::new();
+        world.installed_earlier();
+        world.set("FAKE_KILLALL_EXIT", exit);
+        if let Some(looks) = service {
+            world.set("FAKE_SERVICE_LOOKS", looks);
+        }
+        let output = world.update(&[]);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        assert_eq!(restarts_the_service_before_any_start(&world), 0, "{exit}");
+        assert!(!stderr(&output).contains("has not ended yet"), "{exit}");
+    }
+}
+
+#[test]
+fn an_update_registers_and_restarts_the_service_before_the_new_runtime_starts() {
     // Answering at the first start and only at the second: either way the bundle is registered
-    // once, before the first, and the notification service restarted after the wait that
-    // confirmed the new runtime.
+    // and the notification service restarted once, before the first.
     for answers_from in ["1", "2"] {
         let mut world = World::new();
         world.installed_earlier();
@@ -3149,27 +3248,24 @@ fn an_update_registers_the_installed_app_and_its_helper_before_the_new_runtime_s
             .iter()
             .rposition(|call| call.starts_with("Overcoil.app new --await-runtime --wait "))
             .unwrap();
-        // Then only the notification service is restarted, and the app opens again.
+        restarts_the_service_before_any_start(&world);
+        // Once the runtime answers, only the app opens again.
         assert_eq!(
             calls[confirmed + 1..],
-            [
-                "killall usernoted".to_owned(),
-                format!("open -g {}", world.installed().display())
-            ],
+            [format!("open -g {}", world.installed().display())],
             "{answers_from}"
         );
-        assert_eq!(world.killed(), ["killall usernoted"], "{answers_from}");
         let app = world.installed();
         let app = app.display();
         assert!(
             stdout(&output).contains(&format!(
-                "registered {app} and its runtime helper with Launch Services, which the Dock, Finder and notifications take their icon from\n"
+                "registered {app} and its runtime helper with Launch Services, which the Dock, Finder and notifications take their icon from\n{RESTARTED}"
             )),
             "{answers_from}: {}",
             stdout(&output)
         );
         assert!(
-            stdout(&output).ends_with(&format!("updated {app}\n{RESTARTED}")),
+            stdout(&output).ends_with(&format!("updated {app}\n")),
             "{answers_from}: {}",
             stdout(&output)
         );
@@ -3184,7 +3280,8 @@ fn an_update_registers_the_installed_app_and_its_helper_before_the_new_runtime_s
 #[test]
 fn a_rollback_registers_the_previous_app_before_its_runtime_starts() {
     // The registration succeeds, fails, or never ends: each time both bundles are registered
-    // before their runtime starts, the rollback goes on, and no notification service restarts.
+    // before their runtime starts, and the rollback goes on. The notification service restarts
+    // only for the new bundle, once it is registered.
     for (name, value, says) in [
         ("FAKE_LSREGISTER_EXIT", "0", None),
         (
@@ -3220,7 +3317,11 @@ fn a_rollback_registers_the_previous_app_before_its_runtime_starts() {
             "{name}: {}",
             stderr(&output)
         );
-        assert!(world.killed().is_empty(), "{name}: {:?}", world.calls());
+        if says.is_none() {
+            restarts_the_service_before_any_start(&world);
+        } else {
+            assert!(world.killed().is_empty(), "{name}: {:?}", world.calls());
+        }
     }
 }
 
@@ -3417,7 +3518,7 @@ fn a_restart_of_the_notification_service_that_fails_is_said_and_the_update_succe
     assert_eq!(world.installed_marker(), "new");
     assert_eq!(world.applications(), ["Overcoil.app"]);
     registers_before_each_start(&world, &["new"]);
-    assert_eq!(world.killed(), ["killall usernoted"]);
+    restarts_the_service_before_any_start(&world);
     assert!(
         stderr(&output).contains(
             "update: killall usernoted ended with status 1, so macOS\u{2019}s notification service was not restarted and notifications may still show an earlier icon\n"
@@ -3448,6 +3549,7 @@ fn a_restart_of_the_notification_service_that_does_not_end_is_killed_at_its_boun
         (1..=2).contains(&waits.len()) && waits.iter().all(|wait| wait == "sleep 30"),
         "{waits:?}"
     );
+    restarts_the_service_before_any_start(&world);
     let pid = fs::read_to_string(format!("{}.killall", world.log.display())).unwrap();
     let alive = Command::new("sh")
         .arg("-c")
@@ -3470,7 +3572,7 @@ fn a_restart_of_the_notification_service_that_does_not_end_is_killed_at_its_boun
 }
 
 #[test]
-fn an_update_registers_only_a_bundle_it_put_in_place_and_restarts_nothing_unconfirmed() {
+fn an_update_registers_and_restarts_only_for_a_bundle_it_put_in_place() {
     let cases: &[(&str, &str, Option<i32>, &[&str])] = &[
         // Refused or failed before the swap.
         ("FAKE_BROKEN", "1", Some(1), &[]),
@@ -3479,6 +3581,9 @@ fn an_update_registers_only_a_bundle_it_put_in_place_and_restarts_nothing_unconf
         // Rolled back, whether or not the previous runtime answers.
         ("FAKE_AWAIT_EXIT", "1", Some(1), &["new", "old"]),
         ("FAKE_SPAWNS_FROM_START", "1000", Some(1), &["new", "old"]),
+        // The same with a restart that fails or never ends: a rollback doesn't try another.
+        ("FAKE_KILLALL_EXIT", "1", Some(1), &["new", "old"]),
+        ("FAKE_KILLALL_HANGS", "1", Some(1), &["new", "old"]),
         // Updated, with no launchd job to start, so no runtime answered.
         ("FAKE_KICKSTART_EXIT", "113", Some(0), &["new"]),
     ];
@@ -3486,15 +3591,17 @@ fn an_update_registers_only_a_bundle_it_put_in_place_and_restarts_nothing_unconf
         let mut world = World::new();
         world.installed_earlier();
         world.set(name, value);
+        if name.starts_with("FAKE_KILLALL") {
+            world.set("FAKE_AWAIT_EXIT", "1");
+        }
         let output = world.update(&[]);
         assert_eq!(output.status.code(), *code, "{name}: {}", stderr(&output));
         registers_before_each_start(&world, registered);
-        assert!(world.killed().is_empty(), "{name}: {:?}", world.calls());
-        assert!(
-            !stdout(&output).contains("notification service")
-                && !stderr(&output).contains("notification service"),
-            "{name}"
-        );
+        if registered.is_empty() {
+            assert!(world.killed().is_empty(), "{name}: {:?}", world.calls());
+        } else {
+            restarts_the_service_before_any_start(&world);
+        }
     }
 }
 
