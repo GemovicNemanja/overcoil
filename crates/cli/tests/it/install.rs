@@ -135,6 +135,7 @@ if [ "$1" = 1 ]; then
 fi
 echo "$$" >> "$FAKE_LOG.timers"
 until [ -e "$FAKE_LOG.hangs" ] || [ "$SECONDS" -ge "$1" ]; do /bin/sleep 0.01; done
+/bin/rm -f "$FAKE_LOG.hangs"
 "#,
         ),
         // Starting the helper is when a new runtime would migrate the store: with
@@ -580,11 +581,10 @@ exit "${FAKE_STEP_EXIT:-0}"
         }
 
         /// In the order they came: the requests to launchd, without the looks at the job between
-        /// them, the waits of a second, and the app's waits for a runtime to answer or stop, up to
-        /// the update's registration with Launch Services.
+        /// them, the waits of a second, and the app's waits for a runtime to answer or stop.
         pub fn starts_and_waits(&self) -> Vec<String> {
             let domain = domain();
-            self.calls_before_registration()
+            self.calls_without_timers()
                 .into_iter()
                 .filter_map(|call| {
                     if call.starts_with("launchctl print ") {
@@ -624,31 +624,22 @@ exit "${FAKE_STEP_EXIT:-0}"
             self.home.join(".local/bin/overcoil")
         }
 
-        /// The calls an update made before it registered the installed bundle with Launch
-        /// Services, which it does last, once the new runtime answered: whether a bounded step's
-        /// timer starts before the step's stand-in ends depends on how soon each is scheduled, so
-        /// the timers are counted only for a stand-in that never ends (`registration_waits`).
-        pub fn calls_before_registration(&self) -> Vec<String> {
-            let mut calls = self.calls();
-            if calls.iter().any(|call| call.starts_with("lsregister ")) {
-                let confirmed = calls
-                    .iter()
-                    .rposition(|call| is_step(call) && call.contains(" --await-runtime --wait "))
-                    .map_or(calls.len(), |at| at + 1);
-                calls.truncate(confirmed);
-            }
-            calls
-        }
-
-        /// The waits after the update's last wait for a runtime to answer: the timers of the
-        /// registration and of the notification service's restart, each of which shows only
-        /// once it started.
-        pub fn registration_waits(&self) -> Vec<String> {
-            let before = self.calls_before_registration().len();
+        /// The calls without the timers of the bounded steps, the registration with Launch
+        /// Services and the notification service's restart: whether a timer starts before its
+        /// step's stand-in ends depends on how soon each is scheduled, so the timers are counted
+        /// only for a stand-in that never ends (`bounded_waits`). Every other wait is of a second.
+        pub fn calls_without_timers(&self) -> Vec<String> {
             self.calls()
                 .into_iter()
-                .skip(before)
-                .filter(|call| call.starts_with("sleep "))
+                .filter(|call| !is_timer(call))
+                .collect()
+        }
+
+        /// The timers of the bounded steps, each of which shows only once it started.
+        pub fn bounded_waits(&self) -> Vec<String> {
+            self.calls()
+                .into_iter()
+                .filter(|call| is_timer(call))
                 .collect()
         }
 
@@ -692,6 +683,11 @@ exit "${FAKE_STEP_EXIT:-0}"
                 Err(_) => Vec::new(),
             }
         }
+    }
+
+    /// Whether a call is a bounded step's timer rather than a wait of a second.
+    fn is_timer(call: &str) -> bool {
+        call.starts_with("sleep ") && call != "sleep 1"
     }
 
     fn is_step(call: &str) -> bool {
@@ -2249,7 +2245,7 @@ fn an_update_drains_stops_swaps_starts_and_confirms_the_new_runtime() {
     );
     assert!(
         !world
-            .calls_before_registration()
+            .calls_without_timers()
             .iter()
             .any(|call| call.starts_with("sleep"))
     );
@@ -3102,54 +3098,78 @@ fn not_registered(script: &str, status: &str, app: &Path) -> String {
     }
 }
 
+/// Asserts that each registration came once the bundle marked by its place in `markers` was in
+/// place and before the claim and the start that follow it, and that nothing started a runtime
+/// from a bundle not yet registered.
+fn registers_before_each_start(world: &World, markers: &[&str]) {
+    let calls = world.calls_without_timers();
+    let registrations: Vec<usize> = calls
+        .iter()
+        .enumerate()
+        .filter(|(_, call)| call.starts_with("lsregister -f "))
+        .map(|(at, _)| at)
+        .collect();
+    assert_eq!(registrations.len(), markers.len(), "{calls:?}");
+    assert_eq!(world.registered(), vec![REGISTERED; markers.len()]);
+    for (at, marker) in registrations.iter().zip(markers) {
+        // The claim names the bundle in place by its marker, and comes before the start.
+        assert_eq!(
+            calls[at + 1..]
+                .iter()
+                .find(|call| call.starts_with("Overcoil.app ")
+                    || call.starts_with("launchctl kickstart ")),
+            Some(&format!("Overcoil.app {marker} --claim-background")),
+            "{calls:?}"
+        );
+        // The runtime before was asked to stop, and nothing was started since.
+        let before = calls[..*at].iter().rfind(|call| {
+            call.starts_with("launchctl kill ") || call.starts_with("launchctl kickstart ")
+        });
+        assert!(
+            before.is_some_and(|call| call.starts_with("launchctl kill ")),
+            "{calls:?}"
+        );
+    }
+}
+
 #[test]
-fn an_update_registers_the_installed_app_and_its_helper_once_the_new_runtime_answers() {
-    // Answering at the first start and only at the second: either way the registration comes
-    // after the wait that confirmed the new runtime, from the bundle in place.
+fn an_update_registers_the_installed_app_and_its_helper_before_the_new_runtime_starts() {
+    // Answering at the first start and only at the second: either way the bundle is registered
+    // once, before the first, and the notification service restarted after the wait that
+    // confirmed the new runtime.
     for answers_from in ["1", "2"] {
         let mut world = World::new();
         world.installed_earlier();
         world.set("FAKE_ANSWERS_FROM_START", answers_from);
         let output = world.update(&[]);
         assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-        assert_eq!(world.registered(), [REGISTERED], "{answers_from}");
-        let calls = world.calls();
-        let registration = calls
-            .iter()
-            .position(|call| call.starts_with("lsregister "))
-            .unwrap();
+        registers_before_each_start(&world, &["new"]);
+        let calls = world.calls_without_timers();
         let confirmed = calls
             .iter()
             .rposition(|call| call.starts_with("Overcoil.app new --await-runtime --wait "))
             .unwrap();
-        assert!(registration > confirmed, "{answers_from}: {calls:?}");
-        // Once registered, the notification service is restarted, and only it.
-        assert_eq!(world.killed(), ["killall usernoted"], "{answers_from}");
-        let restart = calls
-            .iter()
-            .position(|call| call.starts_with("killall "))
-            .unwrap();
-        assert!(restart > registration, "{answers_from}: {calls:?}");
-        // The app opens again last.
-        let (opened, rest) = calls[confirmed + 1..].split_last().unwrap();
+        // Then only the notification service is restarted, and the app opens again.
         assert_eq!(
-            opened,
-            &format!("open -g {}", world.installed().display()),
+            calls[confirmed + 1..],
+            [
+                "killall usernoted".to_owned(),
+                format!("open -g {}", world.installed().display())
+            ],
             "{answers_from}"
         );
+        assert_eq!(world.killed(), ["killall usernoted"], "{answers_from}");
+        let app = world.installed();
+        let app = app.display();
         assert!(
-            rest.iter().all(|call| {
-                call.starts_with("lsregister ")
-                    || call.starts_with("killall ")
-                    || call.starts_with("sleep ")
-            }),
-            "{answers_from}: nothing else follows the registration: {calls:?}"
+            stdout(&output).contains(&format!(
+                "registered {app} and its runtime helper with Launch Services, which the Dock, Finder and notifications take their icon from\n"
+            )),
+            "{answers_from}: {}",
+            stdout(&output)
         );
         assert!(
-            stdout(&output).ends_with(&format!(
-                "updated {0}\nregistered {0} and its runtime helper with Launch Services, which the Dock, Finder and notifications take their icon from\n{RESTARTED}",
-                world.installed().display()
-            )),
+            stdout(&output).ends_with(&format!("updated {app}\n{RESTARTED}")),
             "{answers_from}: {}",
             stdout(&output)
         );
@@ -3158,6 +3178,49 @@ fn an_update_registers_the_installed_app_and_its_helper_once_the_new_runtime_ans
             "{answers_from}: {}",
             stderr(&output)
         );
+    }
+}
+
+#[test]
+fn a_rollback_registers_the_previous_app_before_its_runtime_starts() {
+    // The registration succeeds, fails, or never ends: each time both bundles are registered
+    // before their runtime starts, the rollback goes on, and no notification service restarts.
+    for (name, value, says) in [
+        ("FAKE_LSREGISTER_EXIT", "0", None),
+        (
+            "FAKE_LSREGISTER_EXIT",
+            "1",
+            Some("Launch Services refused to register "),
+        ),
+        (
+            "FAKE_LSREGISTER_HANGS",
+            "1",
+            Some("Launch Services did not register "),
+        ),
+    ] {
+        let mut world = World::new();
+        world.installed_earlier();
+        world.set("FAKE_AWAIT_EXIT", "1");
+        world.set(name, value);
+        let output = world.update(&[]);
+        assert_eq!(output.status.code(), Some(1), "{name}");
+        assert_eq!(world.installed_marker(), "old", "{name}");
+        assert_eq!(world.applications(), ["Overcoil.app"], "{name}");
+        registers_before_each_start(&world, &["new", "old"]);
+        assert!(
+            stderr(&output).contains("previous version's runtime answers"),
+            "{name}: {}",
+            stderr(&output)
+        );
+        assert_eq!(
+            stderr(&output)
+                .matches(says.unwrap_or("Launch Services"))
+                .count(),
+            if says.is_some() { 2 } else { 0 },
+            "{name}: {}",
+            stderr(&output)
+        );
+        assert!(world.killed().is_empty(), "{name}: {:?}", world.calls());
     }
 }
 
@@ -3176,7 +3239,7 @@ fn a_registration_that_fails_or_finds_no_lsregister_is_said_and_the_update_succe
         );
         assert_eq!(world.installed_marker(), "new", "{status}");
         assert_eq!(world.applications(), ["Overcoil.app"], "{status}");
-        assert_eq!(world.registered(), [REGISTERED], "{status}");
+        registers_before_each_start(&world, &["new"]);
         let says = not_registered("update", status, &world.installed());
         assert!(
             stderr(&output).contains(&says),
@@ -3322,7 +3385,8 @@ fn a_registration_that_does_not_end_is_killed_at_its_bound_and_the_update_succee
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert_eq!(world.installed_marker(), "new");
     // One timer of the thirty-second bound, at whose end the tool is killed and its end awaited.
-    assert_eq!(world.registration_waits(), ["sleep 30"]);
+    assert_eq!(world.bounded_waits(), ["sleep 30"]);
+    registers_before_each_start(&world, &["new"]);
     let pid = fs::read_to_string(format!("{}.lsregister", world.log.display())).unwrap();
     let alive = Command::new("sh")
         .arg("-c")
@@ -3352,7 +3416,7 @@ fn a_restart_of_the_notification_service_that_fails_is_said_and_the_update_succe
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert_eq!(world.installed_marker(), "new");
     assert_eq!(world.applications(), ["Overcoil.app"]);
-    assert_eq!(world.registered(), [REGISTERED]);
+    registers_before_each_start(&world, &["new"]);
     assert_eq!(world.killed(), ["killall usernoted"]);
     assert!(
         stderr(&output).contains(
@@ -3362,9 +3426,7 @@ fn a_restart_of_the_notification_service_that_fails_is_said_and_the_update_succe
         stderr(&output)
     );
     assert!(
-        stdout(&output).ends_with(
-            "Launch Services, which the Dock, Finder and notifications take their icon from\n"
-        ),
+        stdout(&output).ends_with(&format!("updated {}\n", world.installed().display())),
         "{}",
         stdout(&output)
     );
@@ -3381,7 +3443,7 @@ fn a_restart_of_the_notification_service_that_does_not_end_is_killed_at_its_boun
     // The restart's timer of the thirty-second bound, at whose end killall is killed and its end
     // awaited. The registration's timer shows too when it started before lsregister's stand-in
     // ended; the registration's test counts a timer that ends.
-    let waits = world.registration_waits();
+    let waits = world.bounded_waits();
     assert!(
         (1..=2).contains(&waits.len()) && waits.iter().all(|wait| wait == "sleep 30"),
         "{waits:?}"
@@ -3408,37 +3470,25 @@ fn a_restart_of_the_notification_service_that_does_not_end_is_killed_at_its_boun
 }
 
 #[test]
-fn an_update_that_does_not_confirm_the_new_runtime_registers_nothing() {
-    let cases: &[(&str, &str, Option<i32>)] = &[
+fn an_update_registers_only_a_bundle_it_put_in_place_and_restarts_nothing_unconfirmed() {
+    let cases: &[(&str, &str, Option<i32>, &[&str])] = &[
         // Refused or failed before the swap.
-        ("FAKE_BROKEN", "1", Some(1)),
-        ("FAKE_DRAIN_EXIT", "1", Some(1)),
-        ("FAKE_STOP_FAILS_IN", ".updating.", Some(1)),
+        ("FAKE_BROKEN", "1", Some(1), &[]),
+        ("FAKE_DRAIN_EXIT", "1", Some(1), &[]),
+        ("FAKE_STOP_FAILS_IN", ".updating.", Some(1), &[]),
         // Rolled back, whether or not the previous runtime answers.
-        ("FAKE_AWAIT_EXIT", "1", Some(1)),
-        ("FAKE_SPAWNS_FROM_START", "1000", Some(1)),
+        ("FAKE_AWAIT_EXIT", "1", Some(1), &["new", "old"]),
+        ("FAKE_SPAWNS_FROM_START", "1000", Some(1), &["new", "old"]),
         // Updated, with no launchd job to start, so no runtime answered.
-        ("FAKE_KICKSTART_EXIT", "113", Some(0)),
+        ("FAKE_KICKSTART_EXIT", "113", Some(0), &["new"]),
     ];
-    for (name, value, code) in cases {
+    for (name, value, code, registered) in cases {
         let mut world = World::new();
         world.installed_earlier();
         world.set(name, value);
         let output = world.update(&[]);
         assert_eq!(output.status.code(), *code, "{name}: {}", stderr(&output));
-        assert!(
-            !world
-                .calls()
-                .iter()
-                .any(|call| call.starts_with("lsregister")),
-            "{name}: {:?}",
-            world.calls()
-        );
-        assert!(
-            !stdout(&output).contains("Launch Services")
-                && !stderr(&output).contains("Launch Services"),
-            "{name}"
-        );
+        registers_before_each_start(&world, registered);
         assert!(world.killed().is_empty(), "{name}: {:?}", world.calls());
         assert!(
             !stdout(&output).contains("notification service")
