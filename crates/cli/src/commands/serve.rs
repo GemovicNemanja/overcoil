@@ -80,6 +80,8 @@ pub fn run(args: &ServeArgs, host: &Host, streams: &mut Streams<'_>) -> i32 {
         login_user: None,
         // A foreground runtime never updates Overcoil.
         updater: None,
+        // Nothing would start a foreground runtime again.
+        relaunch: None,
         log,
     };
     let runtime = match tokio::runtime::Runtime::new() {

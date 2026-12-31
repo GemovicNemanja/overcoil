@@ -556,6 +556,7 @@ pub mod runtime {
                 unapproved: self.unapproved.clone(),
                 login_user: None,
                 updater: None,
+                relaunch: None,
                 log: overcoil_runtime::runtime_log::RuntimeLog::open(
                     self.support.join("logs"),
                     Arc::new(SystemClock),

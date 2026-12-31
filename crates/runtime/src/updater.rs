@@ -604,6 +604,11 @@ impl Updater {
         (at != i64::MIN).then_some(at)
     }
 
+    /// Whether a check is under way or asked for.
+    pub fn is_checking(&self) -> bool {
+        self.checking.load(Ordering::SeqCst) || self.requested.load(Ordering::SeqCst)
+    }
+
     /// Wakes the loop.
     pub fn nudge(&self) {
         self.nudge.notify_one();
@@ -882,7 +887,7 @@ pub async fn check_for_update(
         Some(CheckRefusal::AutoUpdateOff)
     } else if shared.is_draining() {
         Some(CheckRefusal::Draining)
-    } else if updater.checking.load(Ordering::SeqCst) || updater.requested.load(Ordering::SeqCst) {
+    } else if updater.is_checking() {
         Some(CheckRefusal::Checking)
     } else if asked.opened
         && let Some(refusal) = unasked_refusal(&updater.kept(), updater.started(), shared.now_ms())

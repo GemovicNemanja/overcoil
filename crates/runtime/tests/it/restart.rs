@@ -36,6 +36,8 @@ const CHILD_SUPPORT: &str = "RESTART_TEST_SUPPORT";
 const CHILD_ROOT: &str = "RESTART_TEST_ROOT";
 const CHILD_KEYS: &str = "RESTART_TEST_KEYS";
 const CHILD_PAUSE: &str = "RESTART_TEST_PAUSE";
+/// Set for a child runtime that relaunches, as one launchd started does.
+const CHILD_RELAUNCHES: &str = "RESTART_TEST_RELAUNCHES";
 /// The process ID of the test that started the child, which ends once that test's process is gone.
 const CHILD_PARENT: &str = "RESTART_TEST_PARENT";
 
@@ -160,6 +162,7 @@ mod helpers {
             unapproved: None,
             login_user: None,
             updater: None,
+            relaunch: None,
             log,
         }
     }
@@ -217,6 +220,26 @@ mod helpers {
     /// Starts a child runtime on the world, pausing at `pause` when one is named, and waits until
     /// it serves and has written the built-in principal's credential.
     pub fn spawn_child(temp: &Temp, pause: Option<RunPoint>) -> ChildRuntime {
+        spawn_child_with(temp, pause, false)
+    }
+
+    /// The file whose existence has a child runtime that relaunches lose the notification
+    /// service.
+    pub fn service_lost(support: &Path) -> PathBuf {
+        support.with_file_name("service-lost")
+    }
+
+    /// Waits for a child runtime this test started to exit by itself.
+    pub fn exited(mut child: ChildRuntime) -> std::process::ExitStatus {
+        child.0.take().unwrap().wait().unwrap()
+    }
+
+    /// [`spawn_child`], relaunching as a runtime launchd started does when `relaunches`.
+    pub fn spawn_child_with(
+        temp: &Temp,
+        pause: Option<RunPoint>,
+        relaunches: bool,
+    ) -> ChildRuntime {
         let mut command = Command::new(std::env::current_exe().unwrap());
         command
             .args([
@@ -235,6 +258,9 @@ mod helpers {
             .stderr(Stdio::null());
         if let Some(point) = pause {
             command.env(CHILD_PAUSE, point.as_str());
+        }
+        if relaunches {
+            command.env(CHILD_RELAUNCHES, "1");
         }
         // Held before the wait, so a child that never serves is stopped when the wait fails.
         let child = ChildRuntime(Some(command.spawn().unwrap()));
@@ -499,7 +525,24 @@ fn runtime_child() {
             std::thread::sleep(Duration::from_millis(100));
         }
     });
-    let config = config(support_dir.into(), root.into(), keys.into());
+    let mut config = config(support_dir.into(), root.into(), keys.into());
+    if std::env::var_os(CHILD_RELAUNCHES).is_some() {
+        let notifier = FakeNotifier::with(NotificationState::Authorized);
+        config.notifier = notifier.clone();
+        config.relaunch = Some(overcoil_runtime::relaunch::Setup {
+            every: Duration::from_millis(50),
+            settled_after: Duration::ZERO,
+        });
+        let marker = service_lost(&config.support);
+        std::thread::spawn(move || {
+            while !marker.exists() {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            while !notifier.post_reads(NotificationState::NotAsked) {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        });
+    }
     // The platform's request at logout, faked: the test writes a file, and this asks.
     let request = StopRequest::new();
     let asking = request.clone();
@@ -512,13 +555,12 @@ fn runtime_child() {
     });
     let pause = std::env::var(CHILD_PAUSE).ok();
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    runtime.block_on(async move {
+    let ended = runtime.block_on(async move {
         let _running = match pause {
             None => {
                 // Stopped as the binaries are.
                 let running = serve::start(config).await.unwrap();
-                running.serve_until_stopped(&request).await;
-                return;
+                return running.serve_until_stopped(&request).await;
             }
             Some(point) => {
                 let marker = config.support.with_file_name("paused");
@@ -537,8 +579,11 @@ fn runtime_child() {
                 .unwrap()
             }
         };
-        std::future::pending::<()>().await;
+        std::future::pending().await
     });
+    // The binaries end their tokio runtime, and with it what still writes, before they exit.
+    drop(runtime);
+    std::process::exit(i32::from(ended.exit_code()));
 }
 
 /// A test that fails between starting a child runtime and killing it still ends the child: the
@@ -763,6 +808,45 @@ async fn sigterm_stops_the_runs_and_leaves_them_for_the_next_start() {
     );
     left_running(&temp, &run_id);
     next_start_settles_it_interrupted(&temp, &run_id).await;
+}
+
+/// A runtime that lost the notification service ends with the relaunch's own status, which has
+/// launchd start it again, and leaves the next start its lock and its endpoints. Asked to stop
+/// instead, by `SIGTERM` or at logout, the same runtime ends with 0, which launchd leaves stopped.
+#[tokio::test]
+async fn only_a_lost_notification_service_ends_the_runtime_with_a_status_launchd_relaunches() {
+    let (temp, _) = world("exit 0");
+    let child = spawn_child_with(&temp, None, true);
+    std::fs::write(service_lost(&temp.support), b"").unwrap();
+    let exit = exited(child);
+    assert_eq!(
+        exit.code(),
+        Some(i32::from(overcoil_runtime::relaunch::EXIT_CODE)),
+        "{exit:?}"
+    );
+    let events = log_events(&temp);
+    assert_eq!(
+        events[events.len() - 3..],
+        [
+            "notification_service_lost",
+            "runtime_stopping",
+            "runtime_stopped"
+        ]
+    );
+    std::fs::remove_file(service_lost(&temp.support)).unwrap();
+
+    // The child watches for `SIGTERM` only once it serves, which a run that ended shows.
+    let child = spawn_child_with(&temp, None, true);
+    let mut client = connect(&temp).await;
+    let requested = request(&mut client, "before-sigterm", Value::Null).await;
+    let run_id = requested["run_id"].as_str().unwrap().to_owned();
+    client.wait_for_run(&run_id).await;
+    drop(client);
+    let exit = terminate(child);
+    assert_eq!(exit.code(), Some(0), "SIGTERM: {exit:?}");
+    let child = spawn_child_with(&temp, None, true);
+    let exit = ask_to_stop(&temp, child);
+    assert_eq!(exit.code(), Some(0), "a logout: {exit:?}");
 }
 
 /// A restart, as macOS makes it: the system signals the run's process with `SIGTERM` as it asks

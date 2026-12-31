@@ -3,7 +3,7 @@
 **Status:** Proposed
 **Date:** 2026-09-16
 **Supersedes:** —
-**Superseded by:** —
+**Superseded by:** 0072 in part: the helper exits 0 only when asked to stop
 
 ## Context
 

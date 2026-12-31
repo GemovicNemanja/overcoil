@@ -98,6 +98,8 @@ pub struct Shared {
     pub notified: crate::notifications::Notified,
     /// Where the helper's notification settings stood when last read.
     pub notification_state: Mutex<crate::notifications::NotificationState>,
+    /// Whether the helper lost macOS's notification service, and its relaunch.
+    pub relaunch: crate::relaunch::Relaunch,
     /// The Full Disk Access probe and its latest check.
     pub access: crate::access::Access,
     /// Judges every presence assertion.
@@ -437,6 +439,7 @@ impl Shared {
         if previous != state {
             self.notified.touch();
         }
+        self.relaunch.read(state, self.clock.as_ref());
     }
 
     /// The attention items open now (`spec/protocol/operations.md`, `runtime.status`): every
@@ -720,6 +723,7 @@ pub struct Server {
     settings: JoinHandle<()>,
     needs_you: JoinHandle<()>,
     updater: JoinHandle<()>,
+    relaunch: JoinHandle<()>,
     lock: RuntimeLock,
 }
 
@@ -1024,6 +1028,10 @@ impl Server {
             notifier: Arc::clone(&config.notifier),
             notified: crate::notifications::Notified::default(),
             notification_state: Mutex::new(crate::notifications::NotificationState::Unavailable),
+            relaunch: crate::relaunch::Relaunch::new(
+                config.relaunch,
+                config.clock.readings().continuous_ms,
+            ),
             access: crate::access::Access::new(
                 Arc::clone(&config.access),
                 Arc::clone(&config.clock),
@@ -1105,6 +1113,7 @@ impl Server {
             settings: tokio::spawn(async {}),
             needs_you: tokio::spawn(async {}),
             updater: tokio::spawn(async {}),
+            relaunch: tokio::spawn(async {}),
             lock,
         };
         match finish_starting(&server.shared, &config, started_at).await {
@@ -1123,6 +1132,12 @@ impl Server {
                 }));
                 // The startup check's own finding, and the settings the helper posts under.
                 notify_full_disk_access(&server.shared, server.shared.access.latest());
+                let watched = Arc::downgrade(&server.shared);
+                server.shared.notifier.on_read(Box::new(move |state| {
+                    if let Some(shared) = watched.upgrade() {
+                        shared.keep_notification_state(state);
+                    }
+                }));
                 server.shared.refresh_notification_state().await;
                 // Runs this start found interrupted ended there: a scheduled one is a failure of
                 // its routine, and any one posts its command's finish notification when the
@@ -1185,6 +1200,10 @@ impl Server {
                 crate::updater::after_install(&server.shared);
                 server.updater = tokio::spawn(crate::updater::run_loop(
                     Arc::clone(&server.shared),
+                    stop_rx.clone(),
+                ));
+                server.relaunch = tokio::spawn(crate::relaunch::run_loop(
+                    Arc::clone(&server.shared),
                     stop_rx,
                 ));
                 server.shared.starting.store(false, Ordering::SeqCst);
@@ -1212,8 +1231,7 @@ impl Server {
         self.shared.run_changes.subscribe()
     }
 
-    /// The state the runtime's parts share, for the paths only a debug build has.
-    #[cfg(debug_assertions)]
+    /// The state the runtime's parts share.
     pub(crate) fn shared(&self) -> &Arc<Shared> {
         &self.shared
     }
@@ -1270,6 +1288,7 @@ impl Server {
         let _ = self.settings.await;
         let _ = self.needs_you.await;
         let _ = self.updater.await;
+        let _ = self.relaunch.await;
         // Each run's job forgets its stop request once its process group has emptied and its
         // streams have ended; this waits, boundedly, until every one has.
         let deadline = stopping + RUNS_STOP_WAIT;

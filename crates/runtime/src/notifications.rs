@@ -99,6 +99,10 @@ pub trait Notifier: Send + Sync {
         self.state()
     }
 
+    /// Hands every later read of the settings a post makes to `observer`, where the platform reads
+    /// them before it posts, so a change shows without a read of its own. Called once.
+    fn on_read(&self, _observer: ReadObserver) {}
+
     /// Opens the app at an item as a click on its notice does, through [`item_url`], launching
     /// the app when it isn't running (`app.open`). True when the system took the request; what
     /// the app shows is the app's. It needs no permission for notifications, and may wait
@@ -107,6 +111,9 @@ pub trait Notifier: Send + Sync {
         false
     }
 }
+
+/// What a post's read of the settings is handed to; it never blocks.
+pub type ReadObserver = Box<dyn Fn(NotificationState) + Send + Sync>;
 
 /// How the system answered a request for the person's permission.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -186,23 +193,26 @@ impl<P: Permission> OneRequest<P> {
     /// not be read.
     pub fn state(&self) -> Option<NotificationState> {
         let before = *self.latest();
-        let read = self.permission.read()?;
-        let mut latest = self.latest();
-        // Settings that read answered settle an earlier refusal for good. One that arrived during
-        // the read stays, since the read may be older than it.
-        if before == Latest::Refused
-            && *latest == Latest::Refused
-            && read != NotificationState::NotAsked
-        {
-            *latest = Latest::Settled;
+        Some(settle(&mut self.latest(), before, self.permission.read()?))
+    }
+
+    /// Judges a read someone else made of the settings as [`OneRequest::state`] judges its own.
+    pub fn judge(&self) -> impl Fn(NotificationState) -> NotificationState + Send + 'static
+    where
+        P: 'static,
+    {
+        let latest = std::sync::Arc::clone(&self.latest);
+        // Taken before the read, as `state` takes it.
+        let before = *self.latest();
+        move |read| {
+            settle(
+                &mut latest
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner),
+                before,
+                read,
+            )
         }
-        Some(match (*latest, read) {
-            (Latest::Waiting, read) if read != NotificationState::Authorized => {
-                NotificationState::Asking
-            }
-            (Latest::Refused, NotificationState::NotAsked) => NotificationState::Refused,
-            (_, read) => read,
-        })
     }
 
     /// Sends the request when nobody has answered and none waits, one the system refused before
@@ -236,6 +246,26 @@ impl<P: Permission> OneRequest<P> {
             *self.latest() = earlier;
         }
         self.state()
+    }
+}
+
+/// Where the settings stand once they read `read`, with the latest request at `before` when the
+/// read began.
+fn settle(latest: &mut Latest, before: Latest, read: NotificationState) -> NotificationState {
+    // Settings that read answered settle an earlier refusal for good. One that arrived during
+    // the read stays, since the read may be older than it.
+    if before == Latest::Refused
+        && *latest == Latest::Refused
+        && read != NotificationState::NotAsked
+    {
+        *latest = Latest::Settled;
+    }
+    match (*latest, read) {
+        (Latest::Waiting, read) if read != NotificationState::Authorized => {
+            NotificationState::Asking
+        }
+        (Latest::Refused, NotificationState::NotAsked) => NotificationState::Refused,
+        (_, read) => read,
     }
 }
 

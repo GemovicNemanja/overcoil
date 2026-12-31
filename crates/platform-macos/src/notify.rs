@@ -332,12 +332,20 @@ impl Notifications {
     /// replaces the one delivered; a click on it opens `opens`, through `url_prefix`, which the
     /// notification carries as the content it targets. The settings are read first and nothing
     /// is posted unless the person authorized notifications, nor once [`Self::withdraw`] took
-    /// the item back meanwhile. Returns at once; the framework answers later.
+    /// the item back meanwhile. `read` gets the authorization that read found, on the framework's
+    /// queue, before anything is posted. Returns at once; the framework answers later.
     #[expect(
         unsafe_code,
         reason = "the framework hands the settings to the completion block as a raw pointer"
     )]
-    pub fn post(&self, item: &str, opens: &str, title: &str, body: &str) {
+    pub fn post(
+        &self,
+        item: &str,
+        opens: &str,
+        title: &str,
+        body: &str,
+        read: impl Fn(Authorization) + 'static,
+    ) {
         let (item, opens, title, body) = (
             item.to_owned(),
             opens.to_owned(),
@@ -352,15 +360,17 @@ impl Notifications {
         let posts = Arc::clone(&self.posts);
         let center = UNUserNotificationCenter::currentNotificationCenter();
         let block = block2::RcBlock::new(move |settings: NonNull<UNNotificationSettings>| {
+            // SAFETY: the framework passes a live settings object for the callback's duration.
+            let status = unsafe { settings.as_ref() }.authorizationStatus();
+            let authorization = Authorization::from_status(status);
+            read(authorization);
             // The request is added with the posts held, so a withdrawal either keeps it from
             // being added or removes it after it was.
             let mut held = posts.lock().unwrap_or_else(PoisonError::into_inner);
             if !held.finish(&item, post) {
                 return;
             }
-            // SAFETY: the framework passes a live settings object for the callback's duration.
-            let status = unsafe { settings.as_ref() }.authorizationStatus();
-            if !Authorization::from_status(status).allows_posting() {
+            if !authorization.allows_posting() {
                 return;
             }
             let content = UNMutableNotificationContent::new();
