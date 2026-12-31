@@ -698,7 +698,9 @@ fn permissions_page(model: &Model, setup: &SetupModel) -> SetupPermissionsView {
             )),
         )
     };
-    let (state, request) = match runtime.map(|runtime| runtime.notifications) {
+    let notifications = super::asking::shown(model);
+    let ask = |label: &str| Some(button(label, false, true, Action::RequestNotifications));
+    let (state, request) = match notifications {
         Some(Notifications::Authorized) => (Some((strings::PERMISSION_ON, Tone::Success)), None),
         Some(Notifications::Asking) => (Some((strings::ONBOARD_ASKING, Tone::Neutral)), None),
         Some(Notifications::Off) => (
@@ -712,15 +714,8 @@ fn permissions_page(model: &Model, setup: &SetupModel) -> SetupPermissionsView {
                 },
             )),
         ),
-        Some(Notifications::NotAsked | Notifications::Refused) => (
-            None,
-            Some(button(
-                strings::ONBOARD_ALLOW,
-                false,
-                true,
-                Action::RequestNotifications,
-            )),
-        ),
+        Some(Notifications::NotAsked) => (None, ask(strings::ONBOARD_ALLOW)),
+        Some(Notifications::Refused) => (None, ask(strings::TRY_AGAIN)),
         Some(Notifications::Unavailable) | None => (None, None),
     };
     SetupPermissionsView {
@@ -732,7 +727,11 @@ fn permissions_page(model: &Model, setup: &SetupModel) -> SetupPermissionsView {
             full_disk_access,
             permission_row(
                 strings::ONBOARD_NOTIFICATIONS_TITLE,
-                strings::ONBOARD_NOTIFICATIONS_LINE,
+                if notifications == Some(Notifications::Refused) {
+                    strings::ONBOARD_NOTIFICATIONS_LINE_REFUSED
+                } else {
+                    strings::ONBOARD_NOTIFICATIONS_LINE
+                },
                 state,
                 request,
             ),

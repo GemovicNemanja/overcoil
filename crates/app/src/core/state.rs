@@ -242,6 +242,11 @@ pub enum Effect {
     EndRunShownAfter {
         ms: u64,
     },
+    /// Dispatch `AskingEnded` once `ms` milliseconds have passed: the row the person asked for
+    /// notifications from says "Asking" at least until then.
+    EndAskingAfter {
+        ms: u64,
+    },
     OpenSystemSettings {
         pane: SettingsPane,
     },

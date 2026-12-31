@@ -250,6 +250,9 @@ pub enum Action {
     /// The shell's answer to `Effect::EndRunShownAfter` once its time has passed: the command's
     /// row that said how a run ended reads as before.
     RunEndShown,
+    /// The shell's answer to `Effect::EndAskingAfter` once its time has passed: the notifications
+    /// row says where they stand, read again.
+    AskingEnded,
     /// What the platform reports a Fix with press on the settings file's problems started.
     SettingsFixHandedOff {
         outcome: FixOutcome,
@@ -637,6 +640,7 @@ impl Action {
                 | Self::CopyFinished { .. }
                 | Self::CopiedEnded
                 | Self::RunEndShown
+                | Self::AskingEnded
                 | Self::CountRunning
                 | Self::MenuOnScreen { .. }
                 | Self::Window {

@@ -411,10 +411,20 @@ the menu, and with the icon hidden there is no menu for either to open.
   N and the icon count it once. It has no page in the decision window and opens none; its button is
   all it does, which the arrow keys reach and a screen reader calls "Allow notifications",
   "Try again to allow notifications" or "Open System Settings for notifications". The app reads the
-  settings again as the menu opens with the row in it, while it shows, and for 10 minutes after its button was pressed, so the row goes by
-  itself once the person allowed them. There is no row, and nothing is counted, while the settings
-  file has both `when_a_run_finishes` at `none` and `when_something_needs_you` at false
+  settings again as the menu opens with the row in it, while it shows, and for 10 minutes after its
+  button was pressed, so the row goes by itself once the person allowed them. There is no row, and
+  nothing is counted, while the settings file has both `when_a_run_finishes` at `none` and
+  `when_something_needs_you` at false
   ([settings-file.md](../storage/settings-file.md#what-a-key-means)).
+
+  **Asking shows for at least a second.** macOS can answer within milliseconds, so once Allow or Try
+  again is pressed, here or in [setup](#step-3-of-4-permissions), the row says "Asking" for at least
+  1 second, whatever `runtime.status` reports meanwhile, an authorization included, and also when
+  the menu closes and opens again. Then it says where notifications stand, which is still "Asking"
+  while the request waits. A second press within that second does nothing. The request is sent at
+  once and nothing but the row, with the one it adds to N and the icon, waits for the second. While
+  no runtime answers there is no row; one that started meanwhile is followed from its own report
+  once the second has passed.
 - **Recent:** the latest runs that ended, newest first, each with its mark, which says how it
   ended: a check for a run that succeeded, a red cross for one that failed, with its line in
   `danger`, and a grey cross for one a stop cancelled. Its line is when it ended in the
@@ -1991,8 +2001,13 @@ without asking you.", or, as **Setup Permissions Ask First** draws it while the 
 unticked, "Lets approved commands reach Documents, Desktop, Downloads and iCloud Drive. Commands that
 need no approval never get it.", and notifications are "How
 Overcoil tells you a run finished or something needs you." Each row's action is "Open System
-Settings", or "Allow" for notifications not asked yet or whose request macOS refused,
-and where it stands once the runtime reports it: "On", "Off" with "Open System Settings", or "Asking" while the system's prompt is up.
+Settings", or "Allow" for notifications not asked yet, and where it stands once the runtime reports
+it: "On", "Off" with "Open System Settings", or "Asking" while the system's prompt is up and for
+at least a second after a press, as in [the menu](#the-menu). When macOS refused the
+request (`refused`), as **Setup Permissions Refused Dark** and **Setup Permissions Refused Light**
+draw it, notifications say "macOS refused the request. Try again now, or later from the menu bar."
+in place of their line, and their action is "Try again", which asks once more. Continue goes on in
+every state.
 
 **The drag-in panel.** Grant opens System Settings at Privacy & Security, Full Disk Access, beside
 a floating Overcoil panel whose icon, the outer `Overcoil.app` bundle, the person drags into the
