@@ -324,6 +324,7 @@ pub struct FakeNotifier {
     pub withdrawn: Mutex<Vec<String>>,
     pub state: Mutex<Option<NotificationState>>,
     pub reads: AtomicUsize,
+    observer: Mutex<Option<overcoil_runtime::notifications::ReadObserver>>,
 }
 
 impl FakeNotifier {
@@ -333,7 +334,20 @@ impl FakeNotifier {
             withdrawn: Mutex::new(Vec::new()),
             state: Mutex::new(Some(state)),
             reads: AtomicUsize::new(0),
+            observer: Mutex::new(None),
         })
+    }
+
+    /// The settings now read `state`, as the platform's next post finds. False before the
+    /// runtime took the observer, when nothing heard it.
+    pub fn post_reads(&self, state: NotificationState) -> bool {
+        *self.state.lock().unwrap() = Some(state);
+        self.observer
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|observer| observer(state))
+            .is_some()
     }
 
     /// The items posted, in order.
@@ -359,6 +373,10 @@ impl Notifier for FakeNotifier {
 
     fn withdraw(&self, items: &[String]) {
         self.withdrawn.lock().unwrap().extend(items.iter().cloned());
+    }
+
+    fn on_read(&self, observer: overcoil_runtime::notifications::ReadObserver) {
+        *self.observer.lock().unwrap() = Some(observer);
     }
 
     fn state(&self) -> Option<NotificationState> {
@@ -879,6 +897,7 @@ impl Temp {
             login_user: None,
             log,
             updater: None,
+            relaunch: None,
         }
     }
 

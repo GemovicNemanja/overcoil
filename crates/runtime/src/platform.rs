@@ -244,6 +244,7 @@ pub struct PlatformNotifications {
 struct UserNotifications {
     client: overcoil_platform_macos::notify::Notifications,
     request: notifications::OneRequest<UserPermission>,
+    observer: Arc<std::sync::OnceLock<notifications::ReadObserver>>,
 }
 
 #[cfg(target_os = "macos")]
@@ -252,6 +253,7 @@ impl UserNotifications {
         Self {
             request: notifications::OneRequest::new(UserPermission(client.clone())),
             client,
+            observer: Arc::default(),
         }
     }
 }
@@ -298,8 +300,19 @@ impl notifications::Permission for UserPermission {
 #[cfg(target_os = "macos")]
 impl Notifier for UserNotifications {
     fn post(&self, notice: &notifications::Notice) {
-        self.client
-            .post(&notice.item, &notice.opens, &notice.title, &notice.body);
+        let judge = self.request.judge();
+        let observer = Arc::clone(&self.observer);
+        self.client.post(
+            &notice.item,
+            &notice.opens,
+            &notice.title,
+            &notice.body,
+            move |authorization| {
+                if let Some(observer) = observer.get() {
+                    observer(judge(state_of(authorization)));
+                }
+            },
+        );
     }
 
     fn withdraw(&self, items: &[String]) {
@@ -312,6 +325,11 @@ impl Notifier for UserNotifications {
 
     fn state(&self) -> Option<notifications::NotificationState> {
         self.request.state()
+    }
+
+    fn on_read(&self, observer: notifications::ReadObserver) {
+        // Called once, at the start; a second observer would change nothing.
+        let _ = self.observer.set(observer);
     }
 
     fn request(&self) -> Option<notifications::NotificationState> {

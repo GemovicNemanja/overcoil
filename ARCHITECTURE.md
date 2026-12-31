@@ -130,7 +130,7 @@ The app, runtime helper, CLI and bundled Bash are all signed with one identity, 
 
 ### 2.4 Background runtime
 
-- The runtime helper lives inside `Overcoil.app` at `Contents/Library/LoginItems`. launchd starts it at login and relaunches it after an abnormal exit; a clean exit is not relaunched, and the app restarts a stopped helper with `launchctl kickstart` (decision 0004).
+- The runtime helper lives inside `Overcoil.app` at `Contents/Library/LoginItems`. launchd starts it at login and relaunches it after an abnormal exit; a clean exit is not relaunched, and the app restarts a stopped helper with `launchctl kickstart` (decision 0004). A helper that macOS's notification service no longer knows, as after that service restarted, stops by itself while nothing runs or waits, and exits so that launchd relaunches it (decision 0072).
 - Registration uses Apple's `SMAppService` as a login item; no property list is written for the helper, in the bundle or in `~/Library/LaunchAgents` (decision 0004).
 - The runtime's background item can be switched off in System Settings. The app detects this and shows a banner; the CLI and Raycast shims return `runtime_unavailable` with the fix.
 - On start, the runtime reconciles missed schedule occurrences (§6) and interrupted jobs (§5.5).

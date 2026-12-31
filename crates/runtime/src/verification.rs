@@ -186,6 +186,15 @@ pub struct Verifications {
 }
 
 impl Verifications {
+    /// Whether any is in progress.
+    pub(crate) fn any(&self) -> bool {
+        !self
+            .plans
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_empty()
+    }
+
     fn plan(&self, verification_id: &str) -> Option<Plan> {
         self.plans
             .lock()

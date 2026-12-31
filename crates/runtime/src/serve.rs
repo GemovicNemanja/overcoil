@@ -113,6 +113,10 @@ pub struct Config {
     /// Where the updater finds what it runs and keeps what it builds; none for a runtime outside
     /// an installed bundle, which never checks (`spec/scheduling/auto-update.md`).
     pub updater: Option<crate::updater::Setup>,
+    /// How the runtime relaunches once macOS's notification service no longer knows it
+    /// (`crate::relaunch`); none for a runtime launchd didn't start, which nothing would start
+    /// again.
+    pub relaunch: Option<crate::relaunch::Setup>,
 }
 
 impl fmt::Debug for Config {
@@ -129,6 +133,7 @@ impl fmt::Debug for Config {
             .field("login_user", &self.login_user)
             .field("log", &self.log)
             .field("updater", &self.updater)
+            .field("relaunch", &self.relaunch)
             .finish()
     }
 }
@@ -262,6 +267,25 @@ impl StopRequest {
 
     async fn requested(&self) {
         self.asked.notified().await;
+    }
+}
+
+/// Why a runtime no longer serves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ended {
+    /// It was asked to stop, and stays stopped until something starts it.
+    Stopped,
+    /// It stopped by itself for launchd to start it again (`crate::relaunch`).
+    Relaunch,
+}
+
+impl Ended {
+    /// The process's exit code: 0, which launchd doesn't relaunch, or the relaunch's own.
+    pub fn exit_code(self) -> u8 {
+        match self {
+            Self::Stopped => 0,
+            Self::Relaunch => crate::relaunch::EXIT_CODE,
+        }
     }
 }
 
@@ -411,10 +435,12 @@ impl Running {
         self.inner.stop().await;
     }
 
-    /// Serves until the runtime is asked to stop, by `SIGTERM`, by `SIGINT` or by `request`,
-    /// and then stops it: whichever asks, the stop is the same, [`Running::stop`]. A signal that
-    /// can't be watched leaves the others.
-    pub async fn serve_until_stopped(self, request: &StopRequest) {
+    /// Serves until the runtime is asked to stop, by `SIGTERM`, by `SIGINT` or by `request`, or
+    /// stops by itself for a relaunch, and then stops it: whichever it is, the stop is the same,
+    /// [`Running::stop`]. A signal that can't be watched leaves the others. Being asked to stop,
+    /// or drained, while it stops for a relaunch makes the end a stop, so an update, an uninstall
+    /// or a logout that comes just then finds no runtime launchd starts again.
+    pub async fn serve_until_stopped(self, request: &StopRequest) -> Ended {
         let terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate());
         if let Err(error) = &terminate {
             eprintln!("overcoil-runtime: SIGTERM is not watched: {error}");
@@ -432,12 +458,41 @@ impl Running {
                 std::future::pending::<()>().await;
             }
         };
-        tokio::select! {
-            () = terminated => {}
-            () = interrupted => {}
-            () = request.requested() => {}
+        let asked = async {
+            tokio::select! {
+                () = terminated => {}
+                () = interrupted => {}
+                () = request.requested() => {}
+            }
+        };
+        tokio::pin!(asked);
+        let shared = Arc::clone(self.inner.shared());
+        let mut stopped = tokio::select! {
+            biased;
+            () = &mut asked => true,
+            () = shared.relaunch.begun() => false,
+        };
+        let stop = self.stop();
+        tokio::pin!(stop);
+        loop {
+            tokio::select! {
+                biased;
+                () = &mut asked, if !stopped => stopped = true,
+                () = &mut stop => break,
+            }
         }
-        self.stop().await;
+        if stopped || shared.is_draining() {
+            Ended::Stopped
+        } else {
+            Ended::Relaunch
+        }
+    }
+
+    /// Looks once whether the runtime may stop for a relaunch, and begins to when it may, so a
+    /// test knows what holds it. Only a debug build has it.
+    #[cfg(debug_assertions)]
+    pub async fn relaunch(&self) -> Result<(), crate::relaunch::Held> {
+        crate::relaunch::attempt(self.inner.shared()).await
     }
 }
 

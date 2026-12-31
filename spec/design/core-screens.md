@@ -1587,6 +1587,13 @@ hand stops counting at once, and its next scheduled failure posts again. A run t
 opens no item. Opening the failed run's result clears nothing, and the notification stays as any
 failed one does.
 
+When macOS's notification service no longer knows the helper, as after that service restarted, the
+settings read as never asked although the person allowed them. The runtime then restarts by itself
+once nothing runs or waits for the person ([transport.md](../protocol/transport.md#relaunching)),
+which takes about 1 to 10 seconds, and every open window stays open. Until it has, and when it
+doesn't help, the menu's row about notifications stays, as "macOS refused the request" once the
+person asked and macOS refused.
+
 A runtime that starts removes what an earlier one left about anything it doesn't find
 waiting once its start has run, and posts once again for what it does, a schedule still blocked for
 review included.

@@ -3403,6 +3403,7 @@ string_enum! {
         RuntimeStopping = "runtime_stopping",
         RuntimeStopped = "runtime_stopped",
         RuntimeQuitRefused = "runtime_quit_refused",
+        NotificationServiceLost = "notification_service_lost",
         SessionFailed = "session_failed",
         PeerRefused = "peer_refused",
         ProblemRecorded = "problem_recorded",

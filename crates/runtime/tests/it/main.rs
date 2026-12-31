@@ -63,6 +63,7 @@ mod profiles;
 mod protected_folders;
 mod provenance;
 mod readmission;
+mod relaunch;
 mod repair;
 mod requests;
 mod restart;

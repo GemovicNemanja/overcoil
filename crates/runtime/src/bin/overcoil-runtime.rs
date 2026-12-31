@@ -166,10 +166,14 @@ fn parse(args: &[String]) -> Result<Config, Failure> {
         login_user: None,
         log,
         updater,
+        // Only launchd starts a runtime again.
+        relaunch: (StartedBy::of_this_process() == StartedBy::Launchd)
+            .then_some(overcoil_runtime::relaunch::Setup::HELPER),
     })
 }
 
-/// Serves until a signal or `request` stops the runtime, and gives the exit code.
+/// Serves until a signal or `request` stops the runtime, or it stops itself for launchd to start
+/// it again, and gives the exit code.
 fn serve(config: Config, request: &StopRequest) -> u8 {
     let runtime = match tokio::runtime::Runtime::new() {
         Ok(runtime) => runtime,
@@ -192,8 +196,7 @@ fn serve(config: Config, request: &StopRequest) -> u8 {
             running.protocol_socket().display(),
             running.approval_socket().display()
         );
-        running.serve_until_stopped(request).await;
-        0
+        running.serve_until_stopped(request).await.exit_code()
     })
 }
 

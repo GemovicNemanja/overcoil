@@ -173,6 +173,9 @@ pub enum Event {
     /// The helper refused a quit event that didn't end the session, so the runtime goes on
     /// serving.
     QuitRefused,
+    /// macOS's notification service no longer knows the helper, so the runtime stops for launchd
+    /// to start it again (`crate::relaunch`).
+    NotificationServiceLost,
     /// A session that closed because a frame broke the framing (`os_error` none) or a read
     /// failed.
     SessionFailed {
@@ -707,6 +710,13 @@ pub fn entry(event: &Event, at_ms: i64) -> LogEntry {
             LogLevel::Warning,
             LogEvent::RuntimeQuitRefused,
             "The runtime refused a quit that wasn\u{2019}t a logout, restart or shut down, so it goes on serving."
+                .to_owned(),
+            None,
+        ),
+        Event::NotificationServiceLost => (
+            LogLevel::Warning,
+            LogEvent::NotificationServiceLost,
+            "macOS\u{2019}s notification service no longer knows the runtime, so it stops for launchd to start it again."
                 .to_owned(),
             None,
         ),
@@ -1256,6 +1266,21 @@ mod tests {
     fn a_refused_quit_is_a_warning_with_no_code() {
         let written = entry(&Event::QuitRefused, 0);
         assert_eq!(written.event, LogEvent::RuntimeQuitRefused);
+        assert_eq!(written.level, LogLevel::Warning);
+        assert_eq!(written.code, None);
+        assert_eq!(written.ids, LogIds::default());
+        assert!(
+            overcoil_fixtures::words::straight_apostrophe(&written.message).is_none(),
+            "{}",
+            written.message
+        );
+    }
+
+    /// A relaunch is a warning with no code and no IDs.
+    #[test]
+    fn a_lost_notification_service_is_a_warning_with_no_code() {
+        let written = entry(&Event::NotificationServiceLost, 0);
+        assert_eq!(written.event, LogEvent::NotificationServiceLost);
         assert_eq!(written.level, LogLevel::Warning);
         assert_eq!(written.code, None);
         assert_eq!(written.ids, LogIds::default());

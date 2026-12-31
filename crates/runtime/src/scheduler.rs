@@ -316,17 +316,24 @@ async fn apply(shared: &Arc<Shared>, writes: Vec<ScheduleWrite>) -> Result<(), S
 /// How many schedules the scheduler evaluates have an occurrence due by `now` after their cursor:
 /// the ones an evaluation held for the power state leaves unsettled.
 fn held_due(rows: &[ScheduleRow], now: i64) -> u64 {
-    let due = rows
-        .iter()
+    u64::try_from(due_by(rows, now).count()).unwrap_or(u64::MAX)
+}
+
+/// Whether any enabled schedule has an occurrence not settled yet that is due by `instant`.
+pub(crate) fn any_due(rows: &[ScheduleRow], instant: i64) -> bool {
+    due_by(rows, instant).next().is_some()
+}
+
+/// The enabled schedules with an occurrence past their cursor that is due by `instant`.
+fn due_by(rows: &[ScheduleRow], instant: i64) -> impl Iterator<Item = &ScheduleRow> {
+    rows.iter()
         .filter(|row| row.state == row_state::ENABLED)
-        .filter(|row| {
+        .filter(move |row| {
             Recurrence::new(&row.definition.timing)
                 .ok()
                 .and_then(|recurrence| recurrence.next_after(row.cursor_due_at))
-                .is_some_and(|next| next <= now)
+                .is_some_and(|next| next <= instant)
         })
-        .count();
-    u64::try_from(due).unwrap_or(u64::MAX)
 }
 
 /// The earliest of the next due instant of a schedule the scheduler evaluates and the next flow

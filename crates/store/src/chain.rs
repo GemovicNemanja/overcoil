@@ -1241,6 +1241,18 @@ impl Store {
             .map_err(StoreError::from)
     }
 
+    /// Whether a presence challenge this store issued can still be answered at `now_ms`: neither
+    /// consumed nor past its expiry.
+    pub fn challenge_open(&self, now_ms: i64) -> Result<bool, StoreError> {
+        Ok(self.conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM presence_challenges
+                            WHERE consumed_by_seq IS NULL AND consumed_at IS NULL
+                              AND expires_at > ?1)",
+            [now_ms],
+            |row| row.get(0),
+        )?)
+    }
+
     /// The latest `admission` record for a command in the current chain, whose generation is the
     /// command's current one (`spec/policy/admission.md`). None when the command was never
     /// admitted, and none in lockdown, where the chain names nothing.
