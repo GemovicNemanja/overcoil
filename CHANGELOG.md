@@ -2,6 +2,12 @@
 
 The notes of each published version of Overcoil, newest first. Each version's section says what changed since the published version before it: what you can do now and what was fixed. Its GitHub release page shows the same notes.
 
+## 0.11.8 - 2026-12-31
+
+- If macOS's notification service restarts, Overcoil reconnects by itself.
+- Setup says when macOS refuses to ask about notifications, and lets you try again.
+- After you press Allow for notifications, you can see that Overcoil is asking.
+
 ## 0.11.7 - 2026-12-30
 
 - A long step shows what it's doing right now and how long it has been running.
