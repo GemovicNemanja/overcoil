@@ -192,6 +192,9 @@ pub(crate) struct Model {
     /// The copy control that last put text on the pasteboard, which says "Copied" for a moment
     /// after its press (`super::copied`).
     pub copied: Option<super::copied::Copied>,
+    /// When the person last asked for the helper's notifications, in milliseconds by the core's
+    /// clock, while "Asking" may still show for it (`super::asking`).
+    pub notifications_asked_at: Option<i64>,
     pub effects: Vec<Effect>,
 }
 

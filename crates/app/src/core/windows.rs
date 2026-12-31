@@ -122,7 +122,7 @@ pub(crate) fn notifications_row(model: &Model) -> Option<MenuNotificationsView> 
             accessibility_label: accessibility_label.to_owned(),
             action,
         };
-    let (detail, button, state) = match runtime.notifications {
+    let (detail, button, state) = match super::asking::shown(model)? {
         Notifications::Authorized | Notifications::Unavailable => return None,
         Notifications::NotAsked => (
             strings::MENU_NOTIFICATIONS_NOT_ASKED,

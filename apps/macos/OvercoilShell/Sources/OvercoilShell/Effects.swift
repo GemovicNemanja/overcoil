@@ -65,6 +65,11 @@ public struct SystemEffects: EffectPerformer {
                 try? await Task.sleep(nanoseconds: ms * 1_000_000)
                 store.send(.runEndShown)
             }
+        case .endAskingAfter(let ms):
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: ms * 1_000_000)
+                store.send(.askingEnded)
+            }
         case .openUrl(let url):
             // The core checked the address's form; the system opens the exact string in the
             // person's default browser, and the shell adds nothing to it.

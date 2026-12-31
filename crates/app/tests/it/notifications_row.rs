@@ -172,11 +172,168 @@ mod cases {
         }
     }
 
+    /// The core opened over `world` with the menu on the screen, and the clock it reads.
+    fn on_screen(world: &Rc<RefCell<World>>) -> (Arc<AtomicI64>, Core) {
+        let (now, clock) = support::hand_moved_clock();
+        let mut app = support::core_with_clock(world, clock);
+        app.dispatch(Action::Refresh).unwrap();
+        app.dispatch(Action::MenuOnScreen { shows: true }).unwrap();
+        (now, app)
+    }
+
+    /// The time "Asking" shows at least passes, and the shell says so.
+    fn second_passes(now: &AtomicI64, app: &mut Core) {
+        now.fetch_add(1000, Ordering::SeqCst);
+        app.dispatch(Action::AskingEnded).unwrap();
+    }
+
+    fn says_asking(app: &Core) -> bool {
+        menu(app)
+            .notifications
+            .is_some_and(|row| row.button.is_none() && row.state.as_deref() == Some("Asking"))
+    }
+
+    fn detail(app: &Core) -> Option<String> {
+        menu(app).notifications.map(|row| row.detail)
+    }
+
+    #[test]
+    fn an_answer_within_the_second_shows_once_it_has_passed() {
+        for (answer, line) in [
+            (Notifications::Refused, Some("macOS refused the request")),
+            (Notifications::Off, Some("Turned off in macOS")),
+            (Notifications::Authorized, None),
+            (Notifications::Unavailable, None),
+        ] {
+            let world = world(Notifications::NotAsked);
+            world.borrow_mut().notification_answer = answer;
+            let (now, mut app) = on_screen(&world);
+            app.dispatch(Action::RequestNotifications).unwrap();
+            assert!(
+                app.state()
+                    .effects
+                    .contains(&Effect::EndAskingAfter { ms: 1000 })
+            );
+            assert!(says_asking(&app), "{answer:?}");
+            assert!(menu(&app).icon.needs_you);
+
+            // Neither a read, the menu closing and opening, a second press nor an early end
+            // shows it sooner or brings a button back.
+            now.fetch_add(999, Ordering::SeqCst);
+            for action in [
+                Action::RefreshPending,
+                Action::MenuOnScreen { shows: false },
+                Action::MenuOnScreen { shows: true },
+                Action::RequestNotifications,
+                Action::AskingEnded,
+            ] {
+                app.dispatch(action).unwrap();
+                assert!(says_asking(&app), "{answer:?}");
+                assert!(app.state().effects.is_empty());
+            }
+            assert_eq!(world.borrow().notification_requests, 1);
+
+            now.fetch_add(1, Ordering::SeqCst);
+            app.dispatch(Action::AskingEnded).unwrap();
+            assert_eq!(detail(&app).as_deref(), line, "{answer:?}");
+            assert_eq!(menu(&app).icon.needs_you, line.is_some());
+        }
+    }
+
+    #[test]
+    fn the_second_delays_nothing_but_the_row() {
+        let world = crate::windows::helpers::world();
+        world.borrow_mut().runtime.notifications = Notifications::NotAsked;
+        world.borrow_mut().notification_answer = Notifications::Refused;
+        let (_, mut app) = on_screen(&world);
+        app.dispatch(Action::RequestNotifications).unwrap();
+        // A command that starts waiting joins Needs you at once.
+        let before = menu(&app).needs_you.len();
+        crate::decision_window::helpers::proposed(&world);
+        app.dispatch(Action::RefreshPending).unwrap();
+        assert!(says_asking(&app));
+        assert!(menu(&app).needs_you.len() > before);
+        // The settings file turning both kinds off takes the row away at once.
+        world.borrow_mut().runtime.settings.notifications = NotificationSettings {
+            when_a_run_finishes: WhenARunFinishes::Never,
+            when_something_needs_you: false,
+        };
+        app.dispatch(Action::RefreshPending).unwrap();
+        assert_eq!(menu(&app).notifications, None);
+    }
+
+    #[test]
+    fn a_request_that_still_waits_says_asking_past_the_second() {
+        let world = world(Notifications::NotAsked);
+        world.borrow_mut().notification_answer = Notifications::Asking;
+        let (now, mut app) = on_screen(&world);
+        app.dispatch(Action::RequestNotifications).unwrap();
+        second_passes(&now, &mut app);
+        assert!(says_asking(&app));
+        // Its answer shows with the next read, with nothing to wait for.
+        world.borrow_mut().runtime.notifications = Notifications::Off;
+        app.dispatch(Action::RefreshPending).unwrap();
+        assert_eq!(detail(&app).as_deref(), Some("Turned off in macOS"));
+    }
+
+    #[test]
+    fn a_clock_set_back_ends_the_second() {
+        let world = world(Notifications::NotAsked);
+        world.borrow_mut().notification_answer = Notifications::Refused;
+        let (now, mut app) = on_screen(&world);
+        app.dispatch(Action::RequestNotifications).unwrap();
+        now.fetch_sub(60 * MINUTE_MS, Ordering::SeqCst);
+        app.dispatch(Action::RefreshPending).unwrap();
+        assert_eq!(detail(&app).as_deref(), Some("macOS refused the request"));
+    }
+
+    #[test]
+    fn a_runtime_that_restarts_after_the_press_is_followed_from_its_own_report() {
+        for (reports, line) in [
+            (
+                Notifications::NotAsked,
+                Some("You won\u{2019}t hear when a run fails"),
+            ),
+            (Notifications::Refused, Some("macOS refused the request")),
+            (Notifications::Authorized, None),
+        ] {
+            // Back within the second: "Asking" keeps it, then the new runtime's report shows.
+            let world = world(Notifications::NotAsked);
+            world.borrow_mut().notification_answer = Notifications::Asking;
+            let (now, mut app) = on_screen(&world);
+            app.dispatch(Action::RequestNotifications).unwrap();
+            world.borrow_mut().transport_down = true;
+            app.dispatch(Action::RefreshPending).unwrap_err();
+            assert_eq!(menu(&app).notifications, None);
+            world.borrow_mut().transport_down = false;
+            world.borrow_mut().runtime.notifications = reports;
+            app.dispatch(Action::RefreshPending).unwrap();
+            assert!(says_asking(&app), "{reports:?}");
+            second_passes(&now, &mut app);
+            assert_eq!(detail(&app).as_deref(), line, "{reports:?}");
+
+            // Away as the second passes: the end reads nothing, and the timer finds it.
+            world.borrow_mut().runtime.notifications = Notifications::NotAsked;
+            app.dispatch(Action::Refresh).unwrap();
+            app.dispatch(Action::RequestNotifications).unwrap();
+            world.borrow_mut().transport_down = true;
+            app.dispatch(Action::RefreshPending).unwrap_err();
+            second_passes(&now, &mut app);
+            assert_eq!(menu(&app).notifications, None);
+            world.borrow_mut().transport_down = false;
+            world.borrow_mut().runtime.notifications = reports;
+            app.dispatch(Action::RefreshPending).unwrap();
+            assert_eq!(detail(&app).as_deref(), line, "{reports:?}");
+        }
+    }
+
     #[test]
     fn allow_asks_from_the_menu_and_the_row_goes_once_the_person_allows() {
         let world = world(Notifications::NotAsked);
         world.borrow_mut().notification_answer = Notifications::Asking;
-        let mut app = opened(&world);
+        let (now, clock) = support::hand_moved_clock();
+        let mut app = support::core_with_clock(&world, clock);
+        app.dispatch(Action::Refresh).unwrap();
         app.dispatch(Action::MenuOnScreen { shows: true }).unwrap();
         app.dispatch(Action::RequestNotifications).unwrap();
         assert_eq!(world.borrow().notification_requests, 1);
@@ -186,6 +343,7 @@ mod cases {
         assert_eq!((row.button, row.state.as_deref()), (None, Some("Asking")));
 
         app.dispatch(Action::MenuOnScreen { shows: false }).unwrap();
+        second_passes(&now, &mut app);
         world.borrow_mut().runtime.notifications = Notifications::Authorized;
         asked(&world);
         app.dispatch(Action::RefreshPending).unwrap();
@@ -207,17 +365,16 @@ mod cases {
     fn a_refused_request_shows_and_try_again_asks_once_more() {
         let world = world(Notifications::NotAsked);
         world.borrow_mut().notification_answer = Notifications::Asking;
-        let mut app = opened(&world);
-        app.dispatch(Action::MenuOnScreen { shows: true }).unwrap();
+        let (now, mut app) = on_screen(&world);
         app.dispatch(Action::RequestNotifications).unwrap();
         for requests in [1, 2] {
             assert_eq!(world.borrow().notification_requests, requests);
             let row = menu(&app).notifications.unwrap();
             assert_eq!((row.button, row.state.as_deref()), (None, Some("Asking")));
 
-            // macOS refuses it, which the timer reads while the menu shows.
+            // macOS refuses it, which the second's end reads.
             world.borrow_mut().runtime.notifications = Notifications::Refused;
-            app.dispatch(Action::RefreshPending).unwrap();
+            second_passes(&now, &mut app);
             let row = menu(&app).notifications.unwrap();
             assert_eq!(row.detail, "macOS refused the request");
             assert_eq!(row.state, None);
@@ -227,7 +384,7 @@ mod cases {
 
         // The prompt came this time and the person said no: the row says that instead.
         world.borrow_mut().runtime.notifications = Notifications::Off;
-        app.dispatch(Action::RefreshPending).unwrap();
+        second_passes(&now, &mut app);
         assert_eq!(
             menu(&app).notifications.unwrap().detail,
             "Turned off in macOS"

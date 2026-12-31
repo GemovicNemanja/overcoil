@@ -3331,6 +3331,18 @@ pub type Core = AppCore<FakeClient, FakeChannel>;
 /// builds were requested, inside their window.
 pub const NOW: &str = "2026-09-15T08:01:00.000Z";
 
+/// A clock that starts at [`NOW`] and moves only as the test moves it.
+pub fn hand_moved_clock() -> (std::sync::Arc<std::sync::atomic::AtomicI64>, Clock) {
+    let now = std::sync::Arc::new(std::sync::atomic::AtomicI64::new(
+        overcoil_protocol::time::parse_time(NOW).unwrap(),
+    ));
+    let read = std::sync::Arc::clone(&now);
+    (
+        now,
+        Clock::new(move || read.load(std::sync::atomic::Ordering::SeqCst)),
+    )
+}
+
 /// A clock stopped at [`NOW`].
 pub fn stopped_clock() -> Clock {
     let now = overcoil_protocol::time::parse_time(NOW).unwrap();

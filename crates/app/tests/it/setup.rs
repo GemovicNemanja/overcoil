@@ -18,8 +18,8 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use overcoil_app::core::{
-    Action, ActionError, AgentConfiguration, AgentHost, AppearanceChoice, DecisionPage, Effect,
-    FixTarget, OpenIn, PresenceResult, SettingsPane, SetupBody, SetupPage, SetupTool,
+    Action, ActionError, AgentConfiguration, AgentHost, AppearanceChoice, Clock, DecisionPage,
+    Effect, FixTarget, OpenIn, PresenceResult, SettingsPane, SetupBody, SetupPage, SetupTool,
     SetupWindowView, StreamDeckFound, TerminalApp, Tone, strings,
 };
 use overcoil_protocol::capabilities;
@@ -82,6 +82,10 @@ pub(crate) mod helpers {
 
     /// A core over `home`, the engine app's when `engine`.
     pub fn core_in(world: &Rc<RefCell<World>>, home: &Home) -> Core {
+        core_with_clock(world, home, support::stopped_clock())
+    }
+
+    pub fn core_with_clock(world: &Rc<RefCell<World>>, home: &Home, clock: Clock) -> Core {
         AppCore::new(
             FakeClient {
                 world: Rc::clone(world),
@@ -92,7 +96,7 @@ pub(crate) mod helpers {
             Config {
                 paths: Paths::new(home.support()),
                 instance: "instance".to_owned(),
-                clock: support::stopped_clock(),
+                clock,
                 placement: Default::default(),
                 time_zone: None,
             },
@@ -101,6 +105,10 @@ pub(crate) mod helpers {
 
     /// A world with no folder and no client, and the engine app opened over it.
     pub fn first_run(home: &Home) -> (Rc<RefCell<World>>, Core) {
+        first_run_with_clock(home, support::stopped_clock())
+    }
+
+    fn first_run_with_clock(home: &Home, clock: Clock) -> (Rc<RefCell<World>>, Core) {
         let world = shared();
         {
             let mut world = world.borrow_mut();
@@ -108,14 +116,22 @@ pub(crate) mod helpers {
             world.clients = Some(Vec::new());
             world.runtime.settings.agent.agent = None;
         }
-        let mut app = core_in(&world, home);
+        let mut app = core_with_clock(&world, home, clock);
         app.dispatch(Action::Refresh).unwrap();
         (world, app)
     }
 
     /// The engine app opened on setup's page, with a folder already registered.
     pub fn at_page(home: &Home, page: SetupPage) -> (Rc<RefCell<World>>, Core) {
-        let (world, mut app) = first_run(home);
+        at_page_with_clock(home, page, support::stopped_clock())
+    }
+
+    pub fn at_page_with_clock(
+        home: &Home,
+        page: SetupPage,
+        clock: Clock,
+    ) -> (Rc<RefCell<World>>, Core) {
+        let (world, mut app) = first_run_with_clock(home, clock);
         world.borrow_mut().roots = shared().borrow().roots.clone();
         app.dispatch(Action::Refresh).unwrap();
         app.dispatch(Action::SetupGetStarted).unwrap();
@@ -1318,7 +1334,8 @@ fn your_agent_defaults_to_the_first_agent_chosen_to_connect_until_one_is_picked(
 #[test]
 fn the_permissions_follow_the_runtime() {
     let home = Home::new();
-    let (world, mut app) = at_page(&home, SetupPage::Permissions);
+    let (now, clock) = support::hand_moved_clock();
+    let (world, mut app) = at_page_with_clock(&home, SetupPage::Permissions, clock);
     let rows = |app: &Core| {
         let SetupBody::Permissions { permissions } = window(app).body else {
             panic!("the permissions step");
@@ -1356,16 +1373,36 @@ fn the_permissions_follow_the_runtime() {
     assert_eq!(shown[1].state.as_deref(), Some("Asking"));
     assert_eq!(shown[1].button, None);
 
-    // A request macOS refused without asking anyone can be sent again.
+    // macOS refused it at once: "Asking" keeps its second and its usual caption, a second press
+    // asks nothing, and then the row says so and asks again.
+    let usual = "How Overcoil tells you a run finished or something needs you.";
     world.borrow_mut().runtime.notifications = Notifications::Refused;
-    app.dispatch(Action::Refresh).unwrap();
-    let shown = rows(&app);
-    assert_eq!(shown[1].state, None);
-    let again = shown[1].button.clone().unwrap();
-    assert_eq!(
-        (again.label.as_str(), again.action),
-        ("Allow", Action::RequestNotifications)
-    );
+    for requests in [1, 2] {
+        now.fetch_add(999, Ordering::SeqCst);
+        app.dispatch(Action::Refresh).unwrap();
+        app.dispatch(Action::AskingEnded).unwrap();
+        app.dispatch(Action::RequestNotifications).unwrap();
+        assert_eq!(world.borrow().notification_requests, requests);
+        let shown = rows(&app);
+        assert_eq!(shown[1].state.as_deref(), Some("Asking"));
+        assert_eq!(shown[1].detail, usual);
+        assert_eq!(shown[1].button, None);
+
+        now.fetch_add(1, Ordering::SeqCst);
+        app.dispatch(Action::AskingEnded).unwrap();
+        let shown = rows(&app);
+        assert_eq!(shown[1].state, None);
+        assert_eq!(
+            shown[1].detail,
+            "macOS refused the request. Try again now, or later from the menu bar."
+        );
+        assert!(!shown[1].opens_settings);
+        let again = shown[1].button.clone().unwrap();
+        assert_eq!(again.label, "Try again");
+        world.borrow_mut().notification_answer = Notifications::Refused;
+        app.dispatch(again.action).unwrap();
+    }
+    now.fetch_add(1000, Ordering::SeqCst);
 
     {
         let mut world = world.borrow_mut();
@@ -1378,6 +1415,7 @@ fn the_permissions_follow_the_runtime() {
     assert_eq!(shown[0].tone, Tone::Success);
     assert_eq!(shown[0].button, None);
     assert_eq!(shown[1].state.as_deref(), Some("Off"));
+    assert_eq!(shown[1].detail, usual);
     assert_eq!(
         shown[1].button.clone().unwrap().action,
         Action::OpenSystemSettings {
@@ -1854,6 +1892,13 @@ mod canvas {
         assert!(permissions.rows[0].opens_settings);
         assert!(!permissions.rows[1].opens_settings);
         support::record_screen("engine-setup-permissions", &app);
+
+        world.borrow_mut().runtime.notifications = Notifications::Refused;
+        app.dispatch(Action::Refresh).unwrap();
+        support::record_screen("engine-setup-permissions-refused", &app);
+        // Continue works as before.
+        app.dispatch(Action::SetupForward).unwrap();
+        assert_ne!(window(&app).page, SetupPage::Permissions);
     }
 
     #[test]

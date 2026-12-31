@@ -16,6 +16,7 @@ pub mod state;
 pub mod strings;
 
 mod agents;
+mod asking;
 mod cleanup;
 mod clients;
 mod command_runs;
@@ -248,6 +249,7 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
                 | Action::CopyFinished { .. }
                 | Action::CopiedEnded
                 | Action::RunEndShown
+                | Action::AskingEnded
                 | Action::MenuOnScreen { .. }
         ) {
             self.model.notice = None;
@@ -585,17 +587,8 @@ impl<C: ProtocolClient, A: ApprovalChannel> AppCore<C, A> {
                 self.model.disk_access_helper = false;
                 Ok(())
             }
-            Action::RequestNotifications => {
-                if windows::notifications_row(&self.model).is_none() {
-                    self.agents_open()?;
-                }
-                self.follow_notifications();
-                let answer = self.channel.request_notifications()?;
-                if let Some(runtime) = self.model.runtime.as_mut() {
-                    runtime.notifications = answer;
-                }
-                self.refresh()
-            }
+            Action::RequestNotifications => self.request_notifications(),
+            Action::AskingEnded => self.asking_ended(),
             Action::MenuOnScreen { shows } => {
                 self.model.windows.menu_on_screen = shows;
                 if shows && windows::notifications_row(&self.model).is_some() {

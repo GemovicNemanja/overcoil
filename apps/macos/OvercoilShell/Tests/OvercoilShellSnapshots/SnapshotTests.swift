@@ -266,6 +266,7 @@ final class SnapshotTests: XCTestCase {
         Shot(screen: "engine-setup-connect-connected", state: "engine-setup-connect-connected", part: .engineSetup),
         Shot(screen: "engine-setup-connect-raycast", state: "engine-setup-connect-raycast", part: .engineSetup),
         Shot(screen: "engine-setup-permissions", state: "engine-setup-permissions", part: .engineSetup),
+        Shot(screen: "engine-setup-permissions-refused", state: "engine-setup-permissions-refused", part: .engineSetup),
         Shot(screen: "engine-setup-review", state: "engine-setup-review", part: .engineSetup),
         Shot(screen: "engine-setup-folder-asking", state: "engine-setup-folder-asking", part: .engineSetup),
         Shot(screen: "engine-setup-connect-asking", state: "engine-setup-connect-asking", part: .engineSetup),

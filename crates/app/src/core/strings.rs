@@ -2547,6 +2547,9 @@ pub const ONBOARD_FDA_LINE_ASKING: &str = "Lets approved commands reach Document
 pub const ONBOARD_NOTIFICATIONS_TITLE: &str = "Notifications";
 pub const ONBOARD_NOTIFICATIONS_LINE: &str =
     "How Overcoil tells you a run finished or something needs you.";
+/// The same once macOS answered the request with an error and asked nobody.
+pub const ONBOARD_NOTIFICATIONS_LINE_REFUSED: &str =
+    "macOS refused the request. Try again now, or later from the menu bar.";
 pub const ONBOARD_ALLOW: &str = "Allow";
 pub const ONBOARD_ASKING: &str = "Asking";
 pub const ONBOARD_OFF: &str = "Off";
